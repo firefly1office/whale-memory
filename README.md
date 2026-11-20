@@ -10,6 +10,8 @@
 
 [![Public examples](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml/badge.svg)](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml)
 
+![鲸鲸昨天读《海上灯塔》，以为守灯人怕黑。今天才懂，她在给晚归的船留灯。翻回昨天，手记里仍是最初那句话。](docs/assets/lighthouse-memory.gif)
+
 ## 三十秒
 
 用 Node.js 20 或更新版本，在仓库根目录运行。演示走临时目录，离线、不需要密钥：
@@ -32,7 +34,7 @@ node packages/core/demo.mjs
 - 后来你想过：现在觉得那个人其实是在护着朋友（2026-11-20）
 ```
 
-![一条经历，两种看法：当时的内容保留，后来的想法接在后面](docs/assets/then-later.png)
+[查看这条经历的静态示例](docs/assets/then-later.png)
 
 ## 数字
 
