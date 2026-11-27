@@ -139,5 +139,11 @@ export function strays(dir) {
   return strayRows(dir).map((s) => ({ file: s.file, id: s.row.id || null, t: s.row.t || null, why: s.why }))
 }
 
-/** 一行不算数的记录的记号：同一行（同样的原因、同样的内容）只告诉她一次；内容又被改了，就是另一回事。 */
-export const strayKey = (row, why) => (why === 'missing' ? row.id + '|missing' : (row.id || '#') + '|' + why + '|' + rowSha(row))
+/**
+ * 一行不算数的记录的记号：同一行（同样的原因、同样的内容）只告诉她一次；内容又被改了，就是另一回事。
+ * 记号会记进此刻链，所以只用指纹，不用那一行自己写的 id——塞进来的行，id 也是别人的字。
+ * （不见了的行没有内容可算指纹；它的 id 来自清单，是心自己生成的。）
+ */
+export const strayKey = (row, why) => (why === 'missing' ? row.id + '|missing' : why + '|' + rowSha(row))
+/** 一行外面经接口写的记录的记号（同理：只用指纹）。 */
+export const heardKey = (row) => '#' + rowSha(row)
