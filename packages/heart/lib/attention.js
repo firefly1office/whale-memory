@@ -205,9 +205,13 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
   const rest = scored.filter((c) => !c.must && c.salience > 0).slice(0, Math.max(0, capacity - musts.length))
   const winners = [...musts, ...rest].map(({ must, ...w }) => w)
   const won = new Set(winners.map((w) => w.key))
+  // 两种没进来的别混成一个数（第六轮 life6b 第 9 拍）：真的因为位置不够落选的，和显著度本来就不大于 0 的
+  // （连着出现被扣了分、没有「必须看到」那一档）。前者才是「挤」，提示里才该说「没挤进来」。
+  const squeezed = scored.filter((c) => !won.has(c.key) && (c.must || c.salience > 0))
+  const resting = scored.filter((c) => !won.has(c.key) && !c.must && !(c.salience > 0))
   const bySource = {}
-  for (const c of scored) if (!won.has(c.key)) bySource[c.source || 'unknown'] = (bySource[c.source || 'unknown'] || 0) + 1
-  return { winners, lost: { total: scored.length - winners.length, bySource } }
+  for (const c of squeezed) bySource[c.source || 'unknown'] = (bySource[c.source || 'unknown'] || 0) + 1
+  return { winners, lost: { total: squeezed.length, bySource }, resting: resting.length }
 }
 
 /**

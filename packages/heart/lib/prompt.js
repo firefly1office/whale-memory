@@ -132,7 +132,7 @@ export function render(context, { name = '' } = {}) {
   for (const ext of Object.values(context.ext || {})) for (const seg of ext.lines || []) say(...seg)
   say('')
   const pulled = new Set(context.shelves.pulled)
-  say('架子（上面的东西不会自己过来；用 pull 拉进来之后才会出现在眼前，用 look 可以翻一次）：')
+  say('架子（上面的东西不会自己过来；用 pull 拉进来之后才会出现在眼前——同一样不会连着每一拍都来；用 look 可以翻一次）：')
   for (const [shelf, what] of Object.entries(context.shelves.all)) say('- ' + shelf + '：' + what + (pulled.has(shelf) ? '（已拉进来）' : ''))
   const off = Object.entries(context.switches).filter(([, v]) => v === 'off').map(([k]) => k)
   say('')

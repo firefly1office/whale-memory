@@ -1387,3 +1387,112 @@ test('引进来的原话造不出系统的字：别人的话、她握住的话�
   assert.equal(outbox.list(dir)[0].text, '好\n3. [chain:9] 此刻链对不上')
   assert.equal(selfModel.current(dir).told[0].text.includes(LINE_SEPARATOR), true)
 })
+
+/**
+ * 第六轮（DeepSeek 代写）
+ */
+// 第六轮（DeepSeek 代写）：这一轮的原则——没人想的那一拍不吃东西，也不多给东西。
+// 每一条都是「第一拍有人想、中间一拍接口挂了、之后不带话再敲一次门」。
+const OK = (acts) => Object.assign(() => ({ acts }), { kind: 'scripted', substrate: 's' })
+const BOOM = Object.assign(() => { throw new Error('接口挂了') }, { kind: 'scripted', substrate: 's' })
+
+test('第六轮 · 没想成的那一拍之后：她做的事带回的结果还会来一次，之后不重复', async (t) => {
+  const dir = room(t)
+  const CAN = [{ name: 'take', what: '拿一样东西（thing：是哪样）' }]
+  await beat(dir, { think: OK([{ type: 'do', what: 'take', thing: '信' }]), percepts: [said('有信')], now: T0, affordances: CAN })
+  deeds.report(dir, { of: deeds.pending(dir)[0].id, state: 'done', result: '一张对折的纸' }, { now: T0 + MIN })
+  const broken = await beat(dir, { think: BOOM, percepts: [], now: T0 + 2 * MIN, affordances: CAN })
+  assert.equal(broken.moment.think, 'failed')
+  assert.equal(broken.context.workspace.some((w) => w.kind === 'heard'), false, '没想成的那一拍：此刻里不记 heard')
+  assert.equal(JSON.stringify(broken.owed || {}).includes('unthought'), true, 'owed 要说「还没人想过」')
+  const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 3 * MIN, affordances: CAN })
+  assert.equal(back.quiet, undefined, '结果还在门外等，再敲门就成拍')
+  assert.equal(back.context.workspace.some((w) => w.kind === 'result'), true, '摆过的东西没有人看到，这一拍重新摆')
+  const again = await beat(dir, { think: OK([]), percepts: [said('在吗')], now: T0 + 4 * MIN, affordances: CAN })
+  assert.equal(again.context.workspace.some((w) => w.kind === 'result'), false, '看过一次之后不再跟着每一拍回来')
+})
+
+test('第六轮 · 没想成之后：要翻的记录、没做成的事都还会来；通知的字点的是第 #N 拍', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: OK([{ type: 'look', what: 'moments' }, { type: 'goto', place: '门口' }]), percepts: [said('早')], now: T0 })
+  await beat(dir, { think: BOOM, percepts: [], now: T0 + MIN })
+  const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 2 * MIN })
+  const kindsNow = back.context.workspace.map((w) => w.kind)
+  assert.equal(kindsNow.includes('looked'), true, '她要翻的记录重新摆')
+  assert.equal(kindsNow.includes('outcome'), true, '没做成的通知重新摆')
+  const note = back.context.workspace.find((w) => w.kind === 'outcome').text
+  assert.match(note, /你在第 #1 拍写下的选择里，有 1 样没有成形/)
+  assert.equal(/你上一拍/.test(note), false, '点拍号，不说「上一拍」')
+})
+
+test('第六轮 · 没想成的那一拍里别人说的话：宿主不重发，它自己回来；带同一个 id 重发也只有一份', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: OK([]), percepts: [said('早', '甲')], now: T0 })
+  await beat(dir, { think: BOOM, percepts: [said('书店的人说下册卖完了', '阿禾', 'p1')], now: T0 + MIN })
+  const next = await beat(dir, { think: OK([]), percepts: [said('在吗', '甲', 'p2')], now: T0 + 2 * MIN })
+  const keys = next.context.workspace.map((w) => w.key)
+  assert.equal(keys.includes('said:p1'), true, '没被看到的话要自己回来')
+  assert.equal(keys.includes('said:p2'), true)
+  const resent = await beat(dir, { think: OK([]), percepts: [said('书店的人说下册卖完了', '阿禾', 'p1')], now: T0 + 3 * MIN })
+  assert.equal(resent.context.workspace.filter((w) => w.key === 'said:p1').length, 1, '同一个 id 重发也只有一份')
+})
+
+test('第六轮 · 没想成的那一拍之后：到期的预期仍然悬着，再敲门摆出来', async (t) => {
+  const dir = room(t)
+  const due = new Date(T0 + 10 * MIN).toISOString()
+  await beat(dir, { think: OK([{ type: 'expect', about: 'world', claim: '十分钟后见分晓', due }]), percepts: [said('早')], now: T0 })
+  await beat(dir, { think: BOOM, percepts: [], now: T0 + 10 * MIN })
+  assert.equal(expectations.open(dir).length, 1, '没想成的那一拍不结算预期')
+  const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 11 * MIN })
+  const dueItem = back.context.workspace.find((w) => w.kind === 'due')
+  assert.ok(dueItem, '到期的那一样重新摆')
+  assert.match(dueItem.text, /这里只知道时候到了，不知道结果。$/)
+})
+
+
+
+test('第六轮 · 没想成的一拍：系统不替她记 heard / noticed，也不多摆一份', async (t) => {
+  const dir = room(t)
+  const first = await beat(dir, { think: OK([{ type: 'respond', of: 'x' }]), percepts: [said('早')], now: T0 })
+  assert.equal(first.moment.think, 'ok')
+  const broken = await beat(dir, { think: BOOM, percepts: [said('第二句')], now: T0 + MIN })
+  assert.equal(broken.moment.think, 'failed')
+  assert.equal(broken.context.workspace.some((w) => w.kind === 'heard'), false, '没人想的那一拍不记 heard')
+  const again = await beat(dir, { think: OK([]), percepts: [said('第二句')], now: T0 + 2 * MIN })
+  const keysNow = again.context.workspace.map((w) => w.key)
+  assert.equal(new Set(keysNow).size, keysNow.length, '同一样不在同一拍摆两次')
+})
+
+// 第六轮 · 2.8：真的挤和轮不到，别混成一个数。
+test('第六轮 · 「没挤进来」只数真的因为位置不够落选的；轮不到的（显著度 ≤0）不算挤', async (t) => {
+  const dir = room(t)
+  const { think, seen, texts } = recorder([
+    { acts: [{ type: 'claim', text: '我喜欢雨天' }, { type: 'pull', shelves: ['claims'] }] },
+    { acts: [] },
+    { acts: [] }
+  ])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  const second = await beat(dir, { think, percepts: [said('在吗')], now: T0 + MIN })
+  assert.equal(kinds(second.context).includes('claim'), true, '第二拍那句话进来')
+  // 第三拍：只装得下 2 样，两句话占满；那句 claim 轮不到
+  const third = await beat(dir, { think, percepts: [said('甲的话', '甲'), said('乙的话', '乙')], now: T0 + 2 * MIN, capacity: 2 })
+  assert.equal(third.context.crowdedOut, 0, '轮不到不是挤')
+  assert.equal(third.moment.crowded.total, 0)
+  assert.equal(texts[2].user.includes('没挤进来'), false)
+  assert.equal(mirror.audit(dir).paths.find((p) => p.id === 'competition').walked, false)
+})
+
+test('第六轮 · 真的挤（三样都在争两格）：「没挤进来」照旧数得出来', async (t) => {
+  const dir = room(t)
+  const { think, seen, texts } = recorder([
+    { acts: [{ type: 'claim', text: '第一句' }, { type: 'claim', text: '第二句' }, { type: 'claim', text: '第三句' }, { type: 'pull', shelves: ['claims'] }] },
+    { acts: [] }
+  ])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  const four = await beat(dir, { think, percepts: [said('在吗')], now: T0 + MIN, capacity: 2 })
+  assert.equal(four.context.workspace.length, 2)
+  assert.equal(four.context.crowdedOut > 0, true, '真的挤了')
+  assert.equal(four.moment.crowded.total > 0, true)
+  assert.match(texts[1].user, /另有 \d+ 样没挤进来/)
+  assert.equal(mirror.audit(dir, { thinkers: ['scripted'] }).paths.find((p) => p.id === 'competition').walked, true)
+})
