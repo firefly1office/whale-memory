@@ -31,7 +31,6 @@ import * as attention from './attention.js'
 import * as outbox from './outbox.js'
 import * as dreamLog from './dream.js'
 import * as body from './body.js'
-import * as handover from './handover.js'
 
 export const ACTS = Object.freeze({
   rest: '什么都不做。',
