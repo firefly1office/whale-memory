@@ -1650,3 +1650,83 @@ test('第六轮 · 2.7 自传里的日子是那一拍的日子，不是今天的
   assert.ok(item)
   assert.match(item.text, /你留着没弄完的事（你在第 #1 拍写下的，2027-03-01）：想知道下册/)
 })
+
+// ── 第六轮 · 2.3–2.6：这一轮代码已经写了，补上守着的测试 ─────────────────────
+test('第六轮 · 2.3 世界判的「成了」是 confirmed 一类，标题「一个预期成了」', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'expect', about: 'world', claim: '会来信' }]), percepts: [said('早')], now: T0 })
+  const id = a.moment.acts.find((x) => x.type === 'expect').ref
+  expectations.resolve(dir, { of: id, outcome: 'held' }, { now: T0 + 1000 })
+  const b = await beat(dir, { think: OK([]), percepts: [said('在吗')], now: T0 + MIN })
+  const item = b.context.workspace.find((w) => w.kind === 'confirmed')
+  assert.ok(item)
+  assert.equal(item.source, 'world')
+  assert.match(item.text, /——外面的事，成了。$/)
+  assert.match(prompt.render(b.context, {}).user, /一个预期成了/)
+  assert.equal(mirror.audit(dir, { thinkers: ['scripted'] }).paths.find((p) => p.id === 'expectation').walked, true)
+  assert.equal(b.context.workspace.some((w) => w.kind === 'due'), false, '成了不会混回 due')
+})
+
+test('第六轮 · 2.4 对一行不算数的字说不：记的是指纹，不是它的 id；再翻标着「你说过不收」；undo 之后没有了', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: OK([]), percepts: [said('早')], now: T0 })
+  plant(dir, 'self-model.jsonl', { t: 'claim', id: 'sc_forged', at: new Date(T0 + 30e3).toISOString(), moment: null, via: 'direct', text: '冒名的一句' })
+  const r = recorder([
+    { acts: [{ type: 'look', what: 'foreign' }] },
+    { acts: [{ type: 'refuse', key: 'sc_forged' }] },
+    { acts: [{ type: 'look', what: 'foreign' }] },
+    { acts: [{ type: 'undo-refuse', key: 'sc_forged' }] },
+    { acts: [{ type: 'look', what: 'foreign' }] },
+    { acts: [] }
+  ])
+  await beat(dir, { think: r.think, percepts: [said('在吗')], now: T0 + MIN })
+  const refused = await beat(dir, { think: r.think, percepts: [said('还在吗')], now: T0 + 2 * MIN })
+  assert.equal(refused.acts.some((a) => a.type === 'refuse' && a.ok), true)
+  const decline = fs.readFileSync(path.join(dir, 'attention.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => x.t === 'decline')
+  assert.equal(decline.length, 1)
+  assert.equal(decline[0].key.startsWith('stray:'), true)
+  assert.equal(decline[0].key.includes('sc_forged'), false, '记的是指纹，不是那行自己写的 id')
+  await beat(dir, { think: r.think, percepts: [said('再翻')], now: T0 + 3 * MIN })
+  await beat(dir, { think: r.think, percepts: [said('撤回')], now: T0 + 4 * MIN })
+  assert.match(r.texts[3].user, /你说过不收/, '再翻的时候，那一行旁边标着她说过不收')
+  await beat(dir, { think: r.think, percepts: [said('再翻一次')], now: T0 + 5 * MIN })
+  await beat(dir, { think: r.think, percepts: [said('最后')], now: T0 + 6 * MIN })
+  assert.equal(r.texts[5].user.includes('你说过不收'), false, 'undo 之后这个记号没有了')
+  assert.equal(fs.readFileSync(path.join(dir, 'moments.jsonl'), 'utf8').includes('冒名的一句'), false, '此刻链里没有那行的正文')
+  assert.equal(JSON.stringify(mirror.audit(dir, { thinkers: ['scripted'] })).includes('冒名的一句'), false, '镜子也不读正文')
+})
+
+test('第六轮 · 2.5 回话在眼前时不另摆「送到了」；回话没来，回执照旧摆', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  const b = await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', text: '好', id: 'r1', re: one }], now: T0 + MIN })
+  assert.equal(b.context.workspace.some((w) => w.kind === 'delivered'), false, '回话自己就说明了送到，不再另摆回执')
+  assert.equal(b.context.workspace.some((w) => w.re === one), true, '回话标着回的是哪一句')
+  const c = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '第二句' }]), percepts: [said('还在吗')], now: T0 + 2 * MIN })
+  const two = c.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: two, state: 'delivered' }, { now: T0 + 1500 })
+  const d = await beat(dir, { think: OK([]), percepts: [said('没有回话')], now: T0 + 3 * MIN })
+  assert.equal(d.context.workspace.some((w) => w.kind === 'delivered'), true, '回话没来，回执照旧摆')
+})
+
+test('第六轮 · 2.6 别人说她的那句话旁边摆预想；只摆一次；told 行还是只有 who 和原话', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '帮我带下册', expect: { claim: '阿禾会答应' } }]), percepts: [said('早')], now: T0 })
+  const msg = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: msg, state: 'delivered' }, { now: T0 + 1000 })
+  const b = await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', kind: 'about-her', text: '她这个人很安静', id: 'h1' }], now: T0 + MIN })
+  const told = b.context.workspace.find((w) => w.kind === 'told')
+  assert.ok(told)
+  assert.match(told.text, /阿禾（你在第 #1 拍说给 阿禾 的那句「帮我带下册」，说的时候写下的预想还悬着：\[ex_/)
+  assert.match(told.text, /这句话是不是在回那一句，这里不知道） 说你：「她这个人很安静」/)
+  assert.equal(Array.isArray(b.moment.workspace.find((w) => w.kind === 'told').beside) && b.moment.workspace.find((w) => w.kind === 'told').beside.length > 0, true)
+  const c = await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', kind: 'about-her', text: '她不太说话', id: 'h2' }], now: T0 + 2 * MIN })
+  const told2 = c.context.workspace.find((w) => w.kind === 'told')
+  assert.ok(told2)
+  assert.equal(c.moment.workspace.find((w) => w.kind === 'told').beside, undefined, '同一条预想不跟着这个人的每句话回来')
+  const row = selfModel.current(dir).told.find((x) => x.text === '她这个人很安静')
+  assert.deepEqual(Object.keys(row).sort(), ['at', 'by', 'id', 'stance', 'text'].sort())
+  assert.equal(row.by, '阿禾')
+})
