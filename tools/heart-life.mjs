@@ -168,7 +168,8 @@ while (beats < maxBeats) {
   const worldTime = pending.length ? START + Math.min(...pending.map((w) => w.at)) : Infinity
   const replyTime = replies.length ? Math.min(...replies.map((r) => r.at)) : Infinity
   const next = Math.min(wakeAt, worldTime, replyTime, resultAt)
-  if (!Number.isFinite(next)) break
+  // --beats 是上限，不是定数：外面没有事了、她也没有约时间，就没有下一拍——到此为止，照实说停在哪
+  if (!Number.isFinite(next)) { console.log('  （外面没有事了，她也没有约时间：到此为止。跳了 ' + beats + ' 拍；--beats 给的上限是 ' + maxBeats + '）'); break }
   clock = Math.max(clock + MIN, next)
 }
 

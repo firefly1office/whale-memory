@@ -648,8 +648,8 @@ test('回话标明回的是哪一句：宿主说回的是她哪条话，核对�
   outbox.report(dir, { of: toHe.id, state: 'delivered' }, { now: T0 + MIN })
   const b = await beat(dir, { think, percepts: [{ from: '阿禾', text: '好。', re: toHe.id }], now: T0 + 2 * MIN })
   const reply = seen[1].workspace.find((w) => w.kind === 'addressed')
-  assert.match(reply.text, /^阿禾（回的是你在第 #1 拍说给 阿禾 的那句「要，帮我带《灯塔》下册」；你说那句话时写下的预想：\[ex_[a-z0-9]+\]「阿禾会说好」）：好。$/)
-  assert.equal(reply.text.includes('下雨'), false, '只是碰巧在同一拍里立的预期，系统不替她并到这句回话旁边')
+  // 她亲手附上的照直摆；同一拍里另立的也摆，但写明系统不知道它和这句回话有没有关系——不替她把两件事并在一起
+  assert.match(reply.text, /^阿禾（回的是你在第 #1 拍说给 阿禾 的那句「要，帮我带《灯塔》下册」；你说那句话时写下的预想：\[ex_[a-z0-9]+\]「阿禾会说好」；同一拍里你还立过预期（还悬着；它和这句回话有没有关系，这里不知道）：\[ex_[a-z0-9]+\]「今天会下雨」）：好。$/)
   assert.equal(reply.re, toHe.id)
   assert.equal(b.moment.workspace.find((w) => w.kind === 'addressed').re, toHe.id)
   assert.equal(b.moment.unbacked, undefined)
@@ -733,7 +733,7 @@ test('在外面做的事：宿主声明了才有 do；她做了，宿主去办�
   const b = await beat(dir, { think, percepts: [], now: T0 + 2 * MIN, affordances: CAN, capacity: 4 })
   assert.equal(b.quiet, undefined)
   const result = seen[1].workspace.find((w) => w.kind === 'result')
-  assert.match(result.text, /^你在第 #1 拍做的那件事——take（thing：门口石头底下的信）——办成了；你做这件事时写下的预想：\[ex_[a-z0-9]+\]「是书店寄来的」。带回来的结果：「信封上没有寄信人，里面是一张对折的纸。」$/)
+  assert.match(result.text, /^你在第 #1 拍做的那件事——take（thing：门口石头底下的信）——办成了；你做这件事时写下的预想：\[ex_[a-z0-9]+\]「是书店寄来的」；同一拍里你还立过预期（还悬着；它和这件事有没有关系，这里不知道）：\[ex_[a-z0-9]+\]「今天会下雨」。带回来的结果：「信封上没有寄信人，里面是一张对折的纸。」$/)
   assert.deepEqual(letter.args, { thing: '门口石头底下的信' }, '附上的预想不带给宿主')
   assert.equal(result.ref, letter.id)
   assert.equal(seen[1].workspace.find((w) => w.key.startsWith('outcome:deed:')).text, '你在第 #1 拍做的那件事——go（place：镇西）——被 宿主 拦下了（天黑了）。')
@@ -930,6 +930,43 @@ test('翻得到、连得上：不算数的行超过五处可以接着往前翻�
   const held = seen[2].workspace.find((w) => w.kind === 'held')
   assert.match(held.text, /^先前照你的规矩搁下的（阿禾（回的是你在第 #1 拍说给 阿禾 的那句「帮我带下册」））：好。$/)
   assert.equal(held.re, outbox.list(dir)[0].id)
+})
+
+// ── 第四次虚构实验（life4a / life4b，真模型，DeepSeek 代理跑的）的原始回答里读出来的 ─────────────────
+// 每一条都是系统的错：她照合理的写法写了，系统无声丢掉，或者回了一句让她信了假事的话。
+test('第四次虚构实验读出来的：附上的预想写成 { claim, confidence } 也收；对一句「别人对你说的话」用 respond，不回「没有这条」；refuse 一个眼前没有的 key 不装作成了；感觉写成一句话不丢', async (t) => {
+  const dir = room(t)
+  const mem = path.join(room(t, null), 'memory')
+  const memory = bridge(mem)
+  const exp = await import('../packages/core/lib/self-experience.js')
+  introduce(dir, { by: '写故事的人', lines: ['她话不多。'] }, { now: T0 - MIN })
+  const { think, seen } = recorder([
+    // 一、她照「立一个预期」那一样的写法，把附上的预想写成了对象；另一件事附的是个数（不成形）
+    { acts: [{ type: 'do', what: 'take', thing: '信', expect: { claim: '信是给我的，拿得到', about: 'world', confidence: 0.7 } }, { type: 'do', what: 'go', place: '镇西', expect: 42 }, { type: 'pull', shelves: ['told'] }, { type: 'write', text: '今天去拿信', feeling: '有点空，像走到门口才发现门不在那儿' }] },
+    // 二、对眼前那句「别人对你说的话」用 respond；用整个 key 对「别人对你的描述」表态；refuse 一个眼前没有的东西
+    (c) => ({ acts: [{ type: 'respond', of: c.workspace.find((w) => w.kind === 'addressed').key, stance: 'set-aside' }, { type: 'respond', of: c.workspace.find((w) => w.kind === 'told').key, stance: 'set-aside' }, { type: 'refuse', key: 'sc_forged' }, { type: 'refuse', key: c.workspace.find((w) => w.kind === 'told').ref }] }),
+    { acts: [] }, { acts: [] }
+  ])
+  const a = await beat(dir, { think, percepts: [said('有你一封信', '邮差')], memory, now: T0, affordances: CAN })
+  assert.deepEqual(a.acts.map((x) => [x.type, x.ok]), [['do', true], ['do', true], ['expect', false], ['pull', true], ['write', true]])
+  const [letter] = deeds.pending(dir)
+  assert.deepEqual(expectations.open(dir).map((e) => [e.claim, e.about, e.confidence, e.on]), [['信是给我的，拿得到', 'world', 0.7, letter.id]])
+  assert.deepEqual(exp.loadAll(mem)[0].then.feeling, ['有点空', '像走到门口才发现门不在那儿'], '写成一句话的感觉照样收下')
+  deeds.report(dir, { of: letter.id, state: 'done', result: '一张对折的纸' }, { now: T0 + MIN })
+  const b = await beat(dir, { think, percepts: [said('刚才在忙，才看到。')], memory, now: T0 + 2 * MIN, affordances: CAN, capacity: 9 })
+  assert.match(seen[1].workspace.find((w) => w.kind === 'result').text, /办成了；你做这件事时写下的预想：\[ex_[a-z0-9]+\]「信是给我的，拿得到」。带回来的结果：「一张对折的纸」$/)
+  assert.match(seen[1].workspace.find((w) => w.key.endsWith(':failed')).text, /「expect」（附上的预想（expect）写得不成形，没有立下：写一句话，或者 \{ claim, confidence \}）/)
+  assert.deepEqual(b.acts.map((x) => [x.type, x.ok]), [['respond', false], ['respond', true], ['refuse', false], ['refuse', true]])
+  assert.equal(selfModel.current(dir).told[0].stance, 'set-aside')
+  const c = await beat(dir, { think, percepts: [], memory, now: T0 + 3 * MIN, affordances: CAN })
+  assert.equal(c.quiet, undefined)
+  const note = seen[2].workspace.find((w) => w.key.endsWith(':failed')).text
+  assert.match(note, /「respond」（respond 只管「别人对你的描述」。\[said:[A-Za-z0-9_]+\] 是别的东西——它在记录里，没有丢；对它不用表态）/)
+  assert.match(note, /「refuse」（眼前没有 key 是「sc_forged」的东西。refuse 的 key 是眼前每一样前面方括号里的那一串）/)
+  assert.equal(/没有这条|No such/.test(note), false, '不说成「没有那句话」：那句话在')
+  assert.deepEqual(prompt.lint(note.replace(/「[^」]*」/g, '「」')), [])
+  await beat(dir, { think, percepts: [said('在吗')], memory, now: T0 + 4 * MIN, affordances: CAN })
+  assert.equal(seen[3].workspace.some((w) => w.kind === 'told'), false, '用它指着的那条记录的 id 去 refuse，也认：这一样不再来')
 })
 
 test('自传那一侧（续）：她上一拍写进自传的行被抽掉、被就地改掉，都要告诉她；一次从别处写进很多条时，这一拍标得出来路的，下一拍也标得出', async (t) => {

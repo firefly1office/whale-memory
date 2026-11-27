@@ -239,17 +239,25 @@ function gather(dir, g) {
   const deedList = deeds.list(dir)
   const listed = provenance.manifest(dir)
   const inList = (key, id) => { const m = listed.get(key); return Boolean(m && m.has(id)) }
-  // 她说一句话、做一件事的时候亲手附上的预想（那条预期的 on 指着这句话 / 这件事），还悬着的：后果回来时原样摆在旁边。
-  // 这层关系是她自己连上的——系统不因为两件事碰巧在同一拍里，就替她把它们并在一起。对不对得上，由她判。
-  const beside = (id, when) => {
+  // 后果回来时，把她还悬着的预期原样摆在旁边。两种，分开说：
+  //   - 她说那句话、做那件事的时候亲手附上的（那条预期的 on 指着它）：这层关系是她自己连上的；
+  //   - 同一拍里另立的：系统不知道它和这件事有没有关系，就照实说「不知道」——不因为两件事碰巧同一拍，就替她并在一起。
+  //     （第四次虚构实验里，她两次都是在同一拍里另立一条预期，而不是附在动作上；不摆，那条预期就一直悬着没人提。）
+  // 对不对得上，由她判。
+  const besideOnce = new Set()
+  const beside = (x, when, what) => {
     if (sw.expect !== 'on' || off.has('expect')) return ''
-    const list = expectLog.open(dir).filter((e) => e.on === id).slice(0, 2)
-    return list.length ? '；' + when + '写下的预想：' + list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、') : ''
+    const open = expectLog.open(dir).filter((e) => !e.check)
+    const tied = open.filter((e) => e.on === x.id).slice(0, 2)
+    const near = open.filter((e) => !e.on && Number.isInteger(x.moment) && e.moment === x.moment && !besideOnce.has(e.id)).slice(0, 2 - tied.length)
+    for (const e of near) besideOnce.add(e.id)   // 同一条「另立的」预期，一拍里只摆一次
+    const words = (list) => list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、')
+    return (tied.length ? '；' + when + '写下的预想：' + words(tied) : '') + (near.length ? '；同一拍里你还立过预期（还悬着；它和' + what + '有没有关系，这里不知道）：' + words(near) : '')
   }
   // 回话：宿主说这一句回的是她哪一条话（re）。核对得上——确有这条、是她在拍里说的、是说给这个人的（名字逐字相同）、
   // 已经报过送到——才连上；核对不上，照普通的一句话摆，并记一笔（镜子把它列成宿主的问题）。
   const backedBy = (re, from) => { const to = typeof re === 'string' && re ? sent.get(re) : null; return to && to.to === from && to.state === 'delivered' ? to : null }
-  const replyLead = (m, from) => from + '（回的是你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」' + beside(m.id, '你说那句话时') + '）：'
+  const replyLead = (m, from) => from + '（回的是你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」' + beside(m, '你说那句话时', '这句回话') + '）：'
   // 「上一拍」如果是没收尾的半截拍，它没有留下「她看到过」的记录：往回找到最近收了尾的那一拍，把那一拍欠她的话补上，并照实说是哪一拍
   let back = g.all.length - 1
   while (back >= 0 && g.all[back].recovered) back -= 1
@@ -324,7 +332,7 @@ function gather(dir, g) {
       const m = sent.get(r.of)
       if (!m) continue
       if (r.state === 'delivered') push({ key: 'delivered:' + r.id, kind: 'delivered', source: 'world', ref: m.id, text: '你对 ' + m.to + ' 说的那句话送到了。对方回不回、回什么，是之后的事。' })
-      else push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: '你对 ' + m.to + ' 说的那句话' + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + beside(m.id, '你说那句话时') + '。' })
+      else push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: '你对 ' + m.to + ' 说的那句话' + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + beside(m, '你说那句话时', '这件事') + '。' })
     }
     // 她在外面做的事有了着落。带着结果回来的，是她自己那一下换来的知觉：能引出一拍，没挤进来也在门外等
     const did = new Map(deedList.map((d) => [d.id, d]))
@@ -333,10 +341,10 @@ function gather(dir, g) {
       if (!d) continue
       const which = '你在第 #' + d.moment + ' 拍做的那件事——' + deeds.words(d) + '——'
       if (r.state === 'done' && r.result) {
-        const lead = which + '办成了' + beside(d.id, '你做这件事时') + '。带回来的结果：'
+        const lead = which + '办成了' + beside(d, '你做这件事时', '这件事') + '。带回来的结果：'
         push({ key: 'result:' + r.id, kind: 'result', source: 'world', ref: d.id, ignites: true, bufferable: true, quote: r.result, lead, text: lead + '「' + r.result + '」' })
       } else if (r.state === 'done') push({ key: 'done:' + r.id, kind: 'done', source: 'world', ref: d.id, text: which + '办成了。宿主没有带回别的结果。' })   // 只是一张回执：有空位才摆，look: deeds 随时翻得到
-      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: which + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + beside(d.id, '你做这件事时') + '。' })
+      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: which + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + beside(d, '你做这件事时', '这件事') + '。' })
     }
     // 交给宿主好几拍了还没有回报的：如实告诉她一次（只说记录里有的；宿主实际做了没有，这里不知道）。它不能单独引出一拍。
     const lag = (x) => (Number.isInteger(x.moment) ? arrival.seq - 1 - x.moment : -1)
@@ -443,7 +451,7 @@ function looked(dir, what, seq) {
     const skip = Number(what.split(':')[1]) || 0
     const every = provenance.strayRows(dir)
     const list = every.slice(Math.max(0, every.length - skip - 5), Math.max(0, every.length - skip))
-    return '各本账里不算数的行（一共 ' + every.length + ' 处，这里是' + (skip ? '跳过最近 ' + skip + ' 处之后的 ' : '最近 ') + list.length + ' 处；每一处后面是那一行现在写着的字' + (every.length - skip > 5 ? '；再往前的，look: foreign 带上 skip: ' + (skip + 5) + ' 接着翻' : '') + '）：' + (list.map((s) => strayWords(s, seq - 1)).join('；') || none) + '。'
+    return '各本账里不算数的行（一共 ' + every.length + ' 处，这里是' + (skip ? '跳过最近 ' + skip + ' 处之后的 ' : '最近 ') + list.length + ' 处；每一处后面是那一行现在写着的字' + (every.length - skip > 5 ? '；再往前的，look: foreign 带上 skip: ' + (skip + 5) + ' 接着翻' : '') + '）：' + (list.map((s) => strayWords(s, seq - 1)).join('；') || none) + '。这些行不算数，也不会自己再摆到眼前。'
   }
   return '没有这种记录：' + what
 }
@@ -457,14 +465,32 @@ function act(dir, a, ctx) {
   const fromResult = (r) => (r && r.ok === false ? failed(r.error) : done(r && r.id))
   // 她在说这句话 / 做这件事的时候附上的预想（expect）：立成一条预期，on 指着这句话 / 这件事——后果回来时摆在旁边。
   // 立不成（expect 关着、写得太长）：这句话 / 这件事照样算数，预想那一样另记成一条「没做成」，不无声丢掉。
+  // （第四次虚构实验里，她照「立一个预期」那一样的写法把它写成了 { claim, about, confidence }，被无声丢掉了。两种写法现在都收。）
   const attach = (on, about) => {
-    if (typeof a.expect !== 'string' || !a.expect.trim()) return {}
+    const given = a.expect
+    if (given === undefined || given === null || given === '') return {}
+    const spec = typeof given === 'string' ? { claim: given } : given && typeof given === 'object' && !Array.isArray(given) ? given : null
+    if (!spec || typeof spec.claim !== 'string' || !spec.claim.trim()) return { attachError: '附上的预想（expect）写得不成形，没有立下：写一句话，或者 { claim, confidence }' }
     if (sw.expect !== 'on') return { attachError: 'expect 开关关着，附上的预想没有立下' }
-    try { expectLog.expect(dir, { about, claim: a.expect, on }, { now }); return {} } catch (error) { return { attachError: short(error && error.message ? error.message : error, 160) } }
+    try {
+      expectLog.expect(dir, { about: expectLog.ABOUT.includes(spec.about) ? spec.about : about, claim: spec.claim, confidence: spec.confidence ?? null, due: spec.due ?? null, on }, { now })
+      return {}
+    } catch (error) { return { attachError: short(error && error.message ? error.message : error, 160) } }
   }
+  // 眼前每一样前面方括号里的是它的 key；有些动作要的是它指着的那条记录的 id。她把整个 key 写进来，替她对上——
+  // 这两种写法都是系统自己定的，不该让她绊在这上面。
+  const view = (ctx.context && ctx.context.workspace) || []
+  const shown = (v) => (typeof v === 'string' ? view.find((w) => w.key === v.trim()) || null : null)
+  const pointed = (v) => { const hit = shown(v); return hit && hit.ref ? hit.ref : v }
   switch (a.type) {
     case 'rest': case 'sleep': return done()
-    case 'refuse': { if (typeof a.key === 'string' && a.key.trim()) attention.decline(dir, { key: a.key }, opt); return done() }
+    case 'refuse': {
+      if (typeof a.key !== 'string' || !a.key.trim()) return done()   // 不写 key：只是说一声不
+      const hit = shown(a.key) || view.find((w) => w.ref === a.key.trim())
+      if (!hit) return failed('眼前没有 key 是「' + short(a.key.trim(), 40) + '」的东西。refuse 的 key 是眼前每一样前面方括号里的那一串')
+      attention.decline(dir, { key: hit.key }, opt)
+      return done()
+    }
     case 'undo-refuse': return done(attention.undecline(dir, { key: a.key }, opt).id)
     case 'carry': return done(inner.hold(dir, { text: a.text }, opt).id)
     case 'wake': {
@@ -477,20 +503,25 @@ function act(dir, a, ctx) {
     case 'write': { if (!memory) return failed('这颗心没有接上自传'); const r = memory.write(a); noteWrote(dir, 'memory:' + body.MEMORY_FILES[0], r.id, r.sha || ''); return done(r.id) }
     case 'revise': {
       if (!memory) return failed('这颗心没有接上自传')
-      const r = memory.revise(a)
+      const r = memory.revise({ ...a, id: pointed(a.id) })
       if (r && r.ok === false) return failed(r.error)
       if (r) noteWrote(dir, 'memory:' + body.MEMORY_FILES[1], body.memoryKey(body.MEMORY_FILES[1], r))
       return done(a.id)
     }
     case 'expect': { if (sw.expect !== 'on') return failed('expect 开关关着'); return done(expectLog.expect(dir, a, { now, acts: ctx.actNames }).id) }
-    case 'resolve': return fromResult(expectLog.resolve(dir, a, opt))
+    case 'resolve': return fromResult(expectLog.resolve(dir, { ...a, of: pointed(a.of) }, opt))
     case 'claim': return done(selfModel.claim(dir, a, opt).id)
-    case 'revise-claim': return fromResult(selfModel.revise(dir, a, opt))
-    case 'withdraw': return fromResult(selfModel.withdraw(dir, a, opt))
-    case 'carry-claim': return fromResult(selfModel.carry(dir, { of: a.of, on: true }, opt))
-    case 'uncarry-claim': return fromResult(selfModel.carry(dir, { of: a.of, on: false }, opt))
+    case 'revise-claim': return fromResult(selfModel.revise(dir, { ...a, of: pointed(a.of) }, opt))
+    case 'withdraw': return fromResult(selfModel.withdraw(dir, { ...a, of: pointed(a.of) }, opt))
+    case 'carry-claim': return fromResult(selfModel.carry(dir, { of: pointed(a.of), on: true }, opt))
+    case 'uncarry-claim': return fromResult(selfModel.carry(dir, { of: pointed(a.of), on: false }, opt))
     case 'question': return done(selfModel.question(dir, a, opt).id)
-    case 'respond': return fromResult(selfModel.respond(dir, a, opt))
+    case 'respond': {
+      // （第四次虚构实验里，她对一句别人对她说的话用了 respond，系统回「没有这条别人的说法」，她于是信了「记录里根本没有那句话」。）
+      const hit = shown(a.of)
+      if (hit && hit.kind !== 'told') return failed('respond 只管「别人对你的描述」。[' + hit.key + '] 是别的东西——它在记录里，没有丢；对它不用表态')
+      return fromResult(selfModel.respond(dir, { ...a, of: pointed(a.of) }, opt))
+    }
     case 'care': return done(careLog.care(dir, a, opt).id)
     case 'release': return fromResult(careLog.release(dir, a, opt))
     case 'attend': return done(attention.attend(dir, a, opt).id)
@@ -499,7 +530,7 @@ function act(dir, a, ctx) {
     case 'drop': return done(attention.pull(dir, { shelves: a.shelves, on: false }, opt).id)
     case 'rule': return done(attention.rule(dir, { from: a.from, kind: a.kind, policy: a.policy }, opt).id)
     case 'reach': { if (sw.reach !== 'on') return failed('reach 开关关着'); const row = outbox.put(dir, a, opt); return done(row.id, attach(row.id, 'other')) }
-    case 'retract': return fromResult(deeds.list(dir).some((d) => d.id === a.of) ? deeds.retract(dir, { of: a.of }, opt) : outbox.retract(dir, { of: a.of }, opt))
+    case 'retract': { const of = pointed(a.of); return fromResult(deeds.list(dir).some((d) => d.id === of) ? deeds.retract(dir, { of }, opt) : outbox.retract(dir, { of }, opt)) }
     case 'do': { const row = deeds.put(dir, a, { now, can: ctx.world }); return done(row.id, attach(row.id, 'world')) }
     case 'switch': return done(switches.set(dir, { name: a.name, state: a.state, note: a.note }, opt).id, { name: a.name, state: a.state })
     case 'look': {
