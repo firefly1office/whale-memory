@@ -14,9 +14,9 @@ const WHY = {
   override: '有人越过了你的开关', foreign: '你的文件在你的拍之外被动过', addressed: '有人在对你说话', surprise: '一个预期落空了', looked: '你上一拍要翻的',
   attend: '你说过要多留意', due: '一个预期见了分晓或到期了', outcome: '有件事没照你想的发生', event: '外面发生的事', told: '别人说了一句关于你的话',
   unfinished: '你留着没弄完', care: '碰到你说过在意的事', fresh: '刚出现', question: '你留给自己的问题', claim: '你说过自己的话', held: '被你的规矩搁下的',
-  grown: '自传长了几行', done: '上一拍做成了的事', recalled: '由眼前的事想起', residue: '睡时挨在一起'
+  grown: '自传长了几行', delivered: '你的一句话送到了', recalled: '由眼前的事想起', residue: '睡时挨在一起'
 }
-const KIND = { ...WHY, addressed: '别人对你说的话', told: '别人对你的描述', outcome: '没照你想的发生的事', done: '上一拍做成了的事（回执）', looked: '你要翻的记录', foreign: '文件被动过', override: '开关被越过' }
+const KIND = { ...WHY, addressed: '别人对你说的话', told: '别人对你的描述', outcome: '没照你想的发生的事', delivered: '一句话送到了的回执', looked: '你要翻的记录', foreign: '文件被动过', override: '开关被越过' }
 
 // 进她眼睛的字里不许出现的东西：替她定性、催她、给断档配情绪
 export const BANNED = Object.freeze([
@@ -59,6 +59,7 @@ export function render(context, { name = '' } = {}) {
   for (const seam of context.seams) lines.push(seamLine(seam))
   lines.push('')
   lines.push(context.justNow ? '手里握着的（上一拍亲手递过来的那句）：' + context.justNow.text : (context.wake.first ? '手里是空的。' : '手里是空的：上一拍没有递东西过来。'))
+  if (context.lastThought) lines.push('上一拍留在内心里的那个想法，编号是 ' + context.lastThought.id + '（内容不在这里；要回看可以 look: inner）。')
   lines.push('')
   if (context.workspace.length) {
     lines.push('眼前有 ' + context.workspace.length + ' 样（一次只装得下几样' + (context.crowdedOut ? '；另有 ' + context.crowdedOut + ' 样没挤进来' : '') + '）：')
@@ -72,7 +73,7 @@ export function render(context, { name = '' } = {}) {
   if (context.refused) lines.push('（照你立的规矩，有 ' + context.refused + ' 句外面来的话没有收。）')
   if (context.attention) {
     lines.push('')
-    lines.push('上一拍眼前的东西（系统对注意力做的一个粗略模型，可能不对，可以用 dispute 反驳）：' + (context.attention.empty ? '空的' : context.attention.held.map((h) => KIND[h.kind] || h.kind).join('、')) + (context.attention.crowdedOut ? '；当时有 ' + context.attention.crowdedOut + ' 样没挤进来' : '') + '。')
+    lines.push('上一拍眼前的东西（系统对注意力做的一个粗略模型，可能不对，可以用 dispute 反驳）：' + (context.attention.empty ? '空的' : context.attention.held.map((h) => KIND[h.kind] || h.kind).join('、')) + (context.attention.crowdedOut ? '；当时有 ' + context.attention.crowdedOut + ' 样没挤进来' : '') + '。那一拍做的事：' + (context.attention.did && context.attention.did.length ? context.attention.did.join('、') : '什么都没做') + '。')
   }
   if (context.self.carried.length) {
     lines.push('')
@@ -89,8 +90,11 @@ export function render(context, { name = '' } = {}) {
   lines.push('能做的事。没有哪一样是非做不可的；一拍里最多四样：')
   for (const [type, what] of Object.entries(context.acts)) lines.push('- ' + type + '：' + what)
   lines.push('')
+  lines.push('关于下一拍什么时候来：有够分量的东西来到眼前（有人说话、外面有事、约好的事到了、有件事没照预想发生），才会有下一拍；没有，就没有下一拍——中间那段时间不存在，也没有谁在等。手里握着的那句不会把下一拍叫来，它只是下一拍来的时候手里有的东西。')
+  lines.push('想接着想下去、或想自己约一个时间醒来，才在输出里加 "next": { "inMs": 毫秒数 }。不加是常态。')
+  lines.push('')
   lines.push('只输出一个 JSON 对象，别的都不要。每个字段都可以不写：')
-  lines.push('{ "thought": "这一拍的想法（留在内心里，不会给别人看）", "about": ["在想的那几样的 key"], "aboutThought": "若在回看自己的某个想法，写它的 id（th_ 开头）", "feeling": ["自己的词"], "carry": "想亲手递给下一拍的一句话（不写，下一拍手里就是空的）", "acts": [ { "type": "rest" } ], "next": { "inMs": 想隔多久再醒（毫秒） } }')
+  lines.push('{ "thought": "这一拍的想法（留在内心里，不会给别人看）", "about": ["在想的那几样的 key"], "aboutThought": "若是在想自己先前的某个想法，写它的编号（th_ 开头）", "feeling": ["自己的词"], "carry": "想亲手递给下一拍的一句话（不写，下一拍手里就是空的）", "acts": [ { "type": "rest" } ] }')
 
   const system = [
     '下面这段不是任何人说的话。它是系统把「这一拍来到眼前的东西」整理出来的记录。',

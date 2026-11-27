@@ -38,6 +38,7 @@ export const ACTS = Object.freeze({
   claim: '说一句关于自己的话（text；hold: sure / think / wonder；from: 若是认下别人的说法）。',
   'revise-claim': '换个说法（of, text）。旧的那句留着。',
   withdraw: '收回一句关于自己的话，或放下一个问题（of）。不必给理由。',
+  disown: '这一行不是我写的（of：那一行的编号）。它会从「你关于自己的话」里拿掉，原样留在记录里作证。',
   'carry-claim': '把一句关于自己的话带在身上（of）：之后每一拍它都在你面前。',
   'uncarry-claim': '不再带着那句话（of）。它还是你的，只是要你去翻才看得到。',
   question: '给自己留一个问题（text）。不用回答。',
@@ -122,15 +123,16 @@ function gather(dir, { percepts, memory, sw, lastMoment, overrideRow, stand, jus
   if (!off.has('outcome')) {
     if (lastMoment && Array.isArray(lastMoment.acts)) {
       // 做成了的事不该占着眼前——它照她想的发生了，后果自己会回来（写下的会被想起，立下的会到期）。
-      // 所以成功的合成一条不起眼的回执；没照她想的发生的（没做成、被宿主改了时间）才显眼。
+      // 所以做成了的不单列（「上一拍做了什么」那一行里有）；没照她想的发生的（没做成、被宿主改了时间）才来到眼前。
       const did = lastMoment.acts.filter((a) => a.type !== 'rest' && a.type !== 'look' && a.type !== 'sleep')
       const failed = did.filter((a) => !a.ok)
-      const went = did.filter((a) => a.ok)
       if (failed.length) push({ key: 'outcome:' + lastMoment.seq + ':failed', kind: 'outcome', source: 'self', text: '你上一拍想做而没做成的：' + failed.map((a) => '「' + a.type + '」（' + (a.error || '原因不明') + '）').join('；') + '。' })
-      if (went.length) push({ key: 'done:' + lastMoment.seq, kind: 'done', source: 'self', text: '你上一拍做成了的：' + went.map((a) => a.type + (a.ref ? '（' + a.ref + '）' : '')).join('、') + '。' })
       if (lastMoment.tempo && lastMoment.tempo.clamped) push({ key: 'outcome:' + lastMoment.seq + ':tempo', kind: 'outcome', source: 'system', text: '你上一拍想隔 ' + lastMoment.tempo.asked + ' 毫秒再醒，宿主只允许 ' + lastMoment.tempo.granted + ' 毫秒。' })
     }
-    for (const m of outbox.settledSince(dir, since)) push({ key: 'outcome:outbox:' + m.id, kind: 'outcome', source: 'world', ref: m.id, text: '你想对 ' + m.to + ' 说的那句话：' + (m.state === 'delivered' ? '送到了' : m.state === 'held' ? '被 ' + (m.by || '宿主') + ' 拦下了' + (m.reason ? '（' + m.reason + '）' : '') : '没送成' + (m.reason ? '（' + m.reason + '）' : '')) + '。' })
+    for (const m of outbox.settledSince(dir, since)) {
+      if (m.state === 'delivered') push({ key: 'delivered:' + m.id, kind: 'delivered', source: 'world', ref: m.id, text: '你想对 ' + m.to + ' 说的那句话送到了。（对方回不回、回什么，是之后的事。）' })
+      else push({ key: 'outcome:outbox:' + m.id, kind: 'outcome', source: 'world', ref: m.id, text: '你想对 ' + m.to + ' 说的那句话' + (m.state === 'held' ? '被 ' + (m.by || '宿主') + ' 拦下了' : '没送成') + (m.reason ? '（' + m.reason + '）' : '') + '。' })
+    }
   }
 
   // 四、她自己约好的事：要翻的记录、见了分晓的预期、到期的预期
@@ -216,6 +218,7 @@ function act(dir, a, { seq, memory, sw, now }) {
     case 'claim': return done(selfModel.claim(dir, { ...a, ...stamp }, opt).id)
     case 'revise-claim': return fromResult(selfModel.revise(dir, { ...a, ...stamp }, opt))
     case 'withdraw': return fromResult(selfModel.withdraw(dir, { ...a, ...stamp }, opt))
+    case 'disown': return fromResult(selfModel.disown(dir, { of: a.of, ...stamp }, opt))
     case 'carry-claim': return fromResult(selfModel.carry(dir, { of: a.of, on: true, ...stamp }, opt))
     case 'uncarry-claim': return fromResult(selfModel.carry(dir, { of: a.of, on: false, ...stamp }, opt))
     case 'question': return done(selfModel.question(dir, { ...a, ...stamp }, opt).id)
@@ -310,8 +313,10 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
 
     // 她自己约的时间到了吗（上一拍她说过隔多久再醒，而现在确实过了那么久）
     const selfTimed = Boolean(lastMoment && lastMoment.tempo && lastMoment.tempo.by === 'self' && arrival.gapMs !== null && arrival.gapMs >= lastMoment.tempo.granted * 0.95)
-    // 安静就是安静：没有东西进来、手里没握着什么、不是她约的时间——这一拍不发生
-    if (lastMoment && !winners.length && !justNow && !selfTimed && !overrideRow) return { ok: true, quiet: true, refused }
+    // 安静就是安静：没有够分量的东西进来、也不是她约的时间——这一拍不发生，什么都不写。
+    // （手里握着的那句不会自己把她叫起来：它是下一拍来的时候手里有的东西，不是闹钟。）
+    const ignited = winners.some((w) => w.salience >= attention.IGNITION || attention.MUST_SEE.includes(w.kind))
+    if (lastMoment && !ignited && !selfTimed && !overrideRow) return { ok: true, quiet: true, refused }
 
     const seams = []
     if (lastMoment && lastMoment.substrate && lastMoment.substrate !== substrate) seams.push({ kind: 'substrate-change', from: lastMoment.substrate, to: substrate })
@@ -337,6 +342,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       wake: { first: !lastMoment, selfTimed, percepts: admitted, override: Boolean(overrideRow) },
       seams,
       justNow,
+      lastThought: lastMoment && lastMoment.thought && lastMoment.thought.id ? { id: lastMoment.thought.id } : null,
       workspace: winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, ...(w.from ? { from: w.from } : {}), ...(w.ref ? { ref: w.ref } : {}), text: w.text, why: w.why })),
       crowdedOut: lost.total, refused,
       attention: off.has('schema') ? null : attention.schema(lastMoment),

@@ -67,6 +67,17 @@ export function withdraw(dir, { of, note, moment = null, via = 'direct' } = {}, 
 }
 
 /**
+ * 不认：这一行标着是她的，可它不是她写的（拍外塞进来的、冒名的）。她说一声，它就从「她关于自己的话」里拿掉；
+ * 原来那一行不删——它留在记录里，连同她的这句「不是我写的」一起作证。
+ */
+export function disown(dir, { of, moment = null, via = 'direct' } = {}, { now } = {}) {
+  const target = find(rows(dir, FILE), of)
+  if (!target || !['claim', 'question', 'revise', 'carry', 'respond', 'withdraw'].includes(target.t)) return { ok: false, error: 'No such line: ' + of + '（没有这一行）' }
+  const row = append(dir, FILE, { t: 'disown', id: newId('sx'), ...stamp(now, moment, via), of })
+  return { ok: true, ...row }
+}
+
+/**
  * 随身：她决定把一句关于自己的话带在身上——之后每一拍它都以她自己的原句出现在她面前（不带任何统计）。
  * 不随身的话仍然是她的，只是要她自己去翻才看得到。带不带、带哪句，只有她能定。
  */
@@ -85,18 +96,20 @@ export function carry(dir, { of, on = true, moment = null, via = 'direct' } = {}
  */
 export function current(dir, { asOf = null } = {}) {
   const list = until(rows(dir, FILE), asOf)
-  const gone = new Set(list.filter((r) => r.t === 'withdraw').map((r) => r.of))
+  const disowned = new Set(list.filter((r) => r.t === 'disown').map((r) => r.of))
+  const live = list.filter((r) => !disowned.has(r.id))
+  const gone = new Set([...live.filter((r) => r.t === 'withdraw').map((r) => r.of), ...disowned])
   const carried = new Set()
-  for (const r of list) { if (r.t === 'carry') carried.add(r.of); else if (r.t === 'uncarry') carried.delete(r.of) }
+  for (const r of live) { if (r.t === 'carry') carried.add(r.of); else if (r.t === 'uncarry') carried.delete(r.of) }
   const claims = []
   for (const c of list.filter((r) => r.t === 'claim' && !gone.has(r.id))) {
-    const edits = list.filter((r) => r.t === 'revise' && r.of === c.id)
+    const edits = live.filter((r) => r.t === 'revise' && r.of === c.id)
     const latest = edits.length ? edits[edits.length - 1] : c
     claims.push({ id: c.id, text: latest.text, hold: latest.hold || c.hold, since: c.at, saidAt: latest.at, versions: edits.length + 1, carried: carried.has(c.id), ...(c.from ? { from: c.from } : {}), ...(c.basis ? { basis: c.basis } : {}), via: c.via })
   }
   const questions = list.filter((r) => r.t === 'question' && !gone.has(r.id)).map((q) => ({ id: q.id, text: q.text, since: q.at }))
   const stances = new Map()
-  for (const r of list) if (r.t === 'respond') stances.set(r.of, r.stance)
+  for (const r of live) if (r.t === 'respond') stances.set(r.of, r.stance)
   const toldList = list.filter((r) => r.t === 'told').map((t) => ({ id: t.id, by: t.by, text: t.text, at: t.at, stance: stances.get(t.id) || null }))
   return { claims, questions, told: toldList }
 }

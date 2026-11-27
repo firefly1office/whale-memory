@@ -16,6 +16,9 @@ import { touch } from './care.js'
 
 export const FILE = 'attention.jsonl'
 export const CAPACITY = 3
+// 点火：眼前至少有一样东西的显著度到了这个数，这一拍才会发生。到不了的小东西（回执之类）不会单独把她叫起来，
+// 只在有拍的时候占剩下的位置。这是「安静就是安静」的另一半：不是什么风吹草动都算一拍。
+export const IGNITION = 1.5
 
 export const WEIGHTS = Object.freeze({
   override: 9,      // 有人越过了她的开关：必须让她看到
@@ -35,7 +38,7 @@ export const WEIGHTS = Object.freeze({
   claim: 1,         // 架上：她关于自己的话（没带在身上的）
   held: 1,          // 架上：被她的膜先搁下的话
   grown: 0.8,       // 自传在两拍之间长了几行
-  done: 0.3,        // 上一拍做成了的事的回执（照她想的发生了，不该占着眼前）
+  delivered: 0.3,   // 她说出去的一句话送到了（照她想的发生了：不单独叫她起来，有拍的时候顺带告诉她）
   recalled: 0.8,    // 架上：由眼前的事想起的旧经历
   residue: 0.8,     // 架上：睡着时挨在一起的两件事
   habituation: -1.2 // 每连着出现一拍扣一次：同一样东西不会永远占着位置
@@ -144,7 +147,7 @@ export function compete(candidates, { capacity = CAPACITY, threshold = 0, recent
     if (WEIGHTS[c.kind] !== undefined && !['care', 'fresh', 'attend', 'habituation'].includes(c.kind)) parts[c.kind] = WEIGHTS[c.kind]
     const touched = touch(cares, c.text)
     if (touched.weight) parts.care = WEIGHTS.care * touched.weight
-    if (!seenRecently.has(c.key) && c.kind !== 'done') parts.fresh = WEIGHTS.fresh
+    if (!seenRecently.has(c.key) && c.kind !== 'delivered') parts.fresh = WEIGHTS.fresh
     const heldFor = streak(c.key)
     if (heldFor && !must) parts.habituation = WEIGHTS.habituation * heldFor
     if (c.waited && !must) parts.waited = -0.5 * c.waited   // 在门外每多等一拍，降一点
@@ -173,6 +176,7 @@ export function schema(moment) {
     of: moment.seq,
     held: moment.workspace.map((w) => ({ key: w.key, kind: w.kind, source: w.source, why: w.why || [] })),
     crowdedOut: moment.crowded ? moment.crowded.total : 0,
+    did: (moment.acts || []).map((x) => x.type + (x.ok ? (x.ref ? '（' + x.ref + '）' : '') : '（没做成）')),
     empty: moment.workspace.length === 0
   }
 }

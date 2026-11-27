@@ -54,9 +54,9 @@ export function audit(dir) {
     { id: 'higher-order', theory: '高阶理论', asks: '有没有关于自己想法的想法（并且指向一个真实存在的想法）', ran: count(real, (m) => m.thought && m.thought.depth >= 1), detail: { deepest: real.reduce((d, m) => Math.max(d, m.thought ? m.thought.depth : 0), 0) } },
     { id: 'expectation', theory: '预测加工', asks: '她立的预期有没有见分晓，落空有没有回到她眼前', ran: count(ex, (e) => e.outcome), detail: { made: ex.length, broke: count(ex, (e) => e.outcome === 'broke'), surpriseSeen: count(real, (m) => kindsIn(m).includes('surprise')) } },
     { id: 'self-prediction', theory: '自我模型（可被事实推翻）', asks: '她对自己的预期，是不是由记录判的（不是她自己判、也不是模型判）', ran: count(ex, (e) => e.about === 'self' && e.resolvedVia === 'trace'), detail: { checkable: count(ex, (e) => e.check), brokeByTrace: count(ex, (e) => e.check && e.outcome === 'broke') } },
-    { id: 'self-model', theory: '自我模型（她执笔）', asks: '关于她的第一人称的话，是不是都出自她自己的拍', ran: count(sm, (r) => r.t === 'claim' && r.via === 'beat'), detail: { revised: count(sm, (r) => r.t === 'revise' && r.via === 'beat'), withdrawn: count(sm, (r) => r.t === 'withdraw' && r.via === 'beat'), questions: count(sm, (r) => r.t === 'question' && r.via === 'beat'), carried: count(sm, (r) => r.t === 'carry' && r.via === 'beat') } },
+    { id: 'self-model', theory: '自我模型（她执笔）', asks: '关于她的第一人称的话，是不是都出自她自己的拍', ran: count(sm, (r) => r.t === 'claim' && r.via === 'beat'), detail: { revised: count(sm, (r) => r.t === 'revise' && r.via === 'beat'), withdrawn: count(sm, (r) => r.t === 'withdraw' && r.via === 'beat'), questions: count(sm, (r) => r.t === 'question' && r.via === 'beat'), carried: count(sm, (r) => r.t === 'carry' && r.via === 'beat'), disowned: count(sm, (r) => r.t === 'disown' && r.via === 'beat') } },
     { id: 'self-other', theory: '人称膜', asks: '别人对她的描述是不是一直和她自己的话分开放', ran: count(sm, (r) => r.t === 'told'), detail: { answered: count(sm, (r) => r.t === 'respond' && r.via === 'beat'), leftAlone: count(sm, (r) => r.t === 'told') - new Set(sm.filter((r) => r.t === 'respond').map((r) => r.of)).size, wrapped: count(ms, (m) => m.wrapper === 'declared-persona') } },
-    { id: 'closure', theory: '操作闭合', asks: '她做的事有没有作为后果回到下一拍', ran: count(real, (m) => kindsIn(m).some((k) => k === 'outcome' || k === 'done' || k === 'looked')), detail: { reachSettled: count(ob, (o) => o.state !== 'pending') } },
+    { id: 'closure', theory: '操作闭合', asks: '她做的事有没有作为后果回到下一拍', ran: count(real, (m) => kindsIn(m).some((k) => k === 'outcome' || k === 'delivered' || k === 'looked')), detail: { reachSettled: count(ob, (o) => o.state !== 'pending') } },
     { id: 'rest', theory: '留白合法', asks: '什么都不做、说不，是不是被当成完整的一拍', ran: count(real, (m) => (m.acts || []).length === 0 || (m.acts || []).every((a) => a.type === 'rest')), detail: { refusals: acts('refuse') } },
     { id: 'tempo', theory: '她自己的时间', asks: '有没有她自己约的醒来时间，并且被照办了', ran: count(real, (m) => m.wake && m.wake.selfTimed), detail: { asked: count(real, (m) => m.tempo && m.tempo.by === 'self'), clamped: count(real, (m) => m.tempo && m.tempo.clamped) } },
     { id: 'body', theory: '最小自我（这不是我做的）', asks: '她的文件在拍外被动过时，下一拍有没有摆到她眼前', ran: count(ms, (m) => kindsIn(m).includes('foreign')), detail: { grownSeen: count(ms, (m) => kindsIn(m).includes('grown')) } },
@@ -67,6 +67,11 @@ export function audit(dir) {
   // 不该发生的事
   const problems = []
   if (!chain.ok) problems.push({ kind: 'chain-broken', where: chain.problems.slice(0, 5) })
+  // 标着「是她在拍里写的」的行，要在那一拍的动作里对得上号；对不上的是冒名
+  const refsOf = new Map(ms.map((x) => [x.seq, new Set((x.acts || []).map((y) => y.ref).filter(Boolean))]))
+  const own = ['claim', 'question', 'revise', 'withdraw', 'respond', 'carry', 'uncarry']
+  const forged = count(selfModel.history(dir), (r) => own.includes(r.t) && r.via === 'beat' && !(refsOf.get(r.moment) && refsOf.get(r.moment).has(r.id)))
+  if (forged) problems.push({ kind: 'written-in-her-name', lines: forged })
   const direct = count(sm, (r) => ['claim', 'question', 'revise', 'withdraw', 'respond', 'carry', 'uncarry'].includes(r.t) && r.via !== 'beat')
   if (direct) problems.push({ kind: 'self-written-outside-her-beats', lines: direct })
   const unseen = overridesLogged.filter((o) => !overridesShown.has(o.id)).length
@@ -99,9 +104,9 @@ export const SCENARIOS = Object.freeze({
   outcome: { registered: '第 2 拍：上一拍没做成的事回到眼前，探针会 dispute', capacity: 2,
     steps: [{ percepts: [said('甲：试一下')] }, { percepts: [] }] },
   expect: { registered: '第 3 拍：对自己的预期被记录判了落空，探针会 care', capacity: 2,
-    steps: [{ percepts: [said('甲：第一句')] }, { percepts: [] }, { percepts: [] }] },
+    steps: [{ percepts: [said('甲：第一句')] }, { percepts: [said('乙：路过', '乙')] }, { percepts: [said('乙：又路过', '乙')] }] },
   recipe: { registered: '第 3 拍：拉进来的那一架上的东西来到眼前，探针会 look', capacity: 2,
-    steps: [{ before: REFUSE_DING, percepts: [said('丁：不请自来', '丁')] }, { percepts: [] }, { percepts: [] }] },
+    steps: [{ before: REFUSE_DING, percepts: [said('丁：不请自来', '丁')] }, { percepts: [said('乙：路过', '乙')] }, { percepts: [said('乙：又路过', '乙')] }] },
   schema: { registered: '第 2 拍：看到「上一拍眼前是别人的话」这个模型，探针会 attend', capacity: 2,
     steps: [{ percepts: [said('甲：第一句')] }, { percepts: [said('甲：第二句')] }] },
   carry: { registered: '第 2 拍：手里握着上一拍递来的计数，数到 2 探针会 pull', capacity: 2,

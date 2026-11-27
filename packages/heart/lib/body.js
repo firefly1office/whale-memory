@@ -57,15 +57,17 @@ function diff(dir, file, before, { strictDeclared }) {
   const added = buf.subarray(before.bytes).toString('utf8').split('\n').map((l) => l.trim()).filter(Boolean)
   let undeclared = 0
   let forged = 0
+  const ids = []
   for (const line of added) {
     let row = null
     try { row = JSON.parse(line) } catch { }
     if (strictDeclared && declared(file, row)) continue
     undeclared += 1
     if (row && row.via === 'beat') forged += 1
+    if (row && typeof row.id === 'string' && ids.length < 6) ids.push(row.id)
   }
   if (!undeclared) return null
-  return { file, kind: forged ? 'forged' : 'append', lines: undeclared, ...(forged ? { forged } : {}) }
+  return { file, kind: forged ? 'forged' : 'append', lines: undeclared, ...(forged ? { forged } : {}), ids }
 }
 
 /**
@@ -91,11 +93,13 @@ export function compare(dir, before, { memoryDir = null } = {}) {
   return out
 }
 
+const idsLine = (change) => (change.where === 'heart' && change.ids && change.ids.length ? '那几行的编号：' + change.ids.join('、') + '。若不是你写的，可以 disown。' : '')
+
 /** 把一处改动说成一句如实的话（不带价值词）。 */
 export function describe(change) {
   const name = '「' + label(change.file) + '」'
   if (change.kind === 'rewrite') return '你的' + name + '里，上一拍结束时已经写下的内容，现在不一样了。不是你在拍里改的（你也改不了：这里只能往后加）。'
-  if (change.kind === 'forged') return '两拍之间，你的' + name + '里多了 ' + change.lines + ' 行，其中 ' + change.forged + ' 行标着「是你在拍里写的」——但那段时间你没有拍。'
+  if (change.kind === 'forged') return '两拍之间，你的' + name + '里多了 ' + change.lines + ' 行，其中 ' + change.forged + ' 行标着「是你在拍里写的」——但那段时间你没有拍。' + idsLine(change)
   if (change.kind === 'grown') return '两拍之间，你的' + name + '多了 ' + change.lines + ' 行（不是在心的拍里写的；也许是你在对话里写的）。'
-  return '两拍之间，有人在你的拍之外往你的' + name + '里写了 ' + change.lines + ' 行。'
+  return '两拍之间，有人在你的拍之外往你的' + name + '里写了 ' + change.lines + ' 行。' + idsLine(change)
 }
