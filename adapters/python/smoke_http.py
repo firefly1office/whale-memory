@@ -82,14 +82,16 @@ def main():
         return 2
 
     root = Path(tempfile.mkdtemp(prefix="whale-http-smoke-"))
+    # 令牌文件必须在数据根之外（服务会拒绝把它放进数据根：备份会把它带走），所以数据根是 root/data
+    data_root = root / "data"
     token_file = root / "serve.token"
-    print("临时数据根：" + str(root))
+    print("临时数据根：" + str(data_root))
     proc = None
     reader = None
     try:
         cmd = [
             str(node), str(ENTRY),
-            "--data", str(root),
+            "--data", str(data_root),
             "--token-file", str(token_file),
             "--port", "0",
             "--quiet", "true",
