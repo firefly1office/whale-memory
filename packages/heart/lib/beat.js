@@ -83,7 +83,8 @@ export const TEMPO = Object.freeze({ minMs: 60 * 1000, maxMs: 24 * 60 * 60 * 100
 export const OUTCOME_FILE = 'outcomes.jsonl'
 // 自传里两拍之间从别处写进来的行，记号最多记这么多个（数照实说，记号只留这些；超出的以后想起时不带来路）
 export const OUTSIDE_KEPT = 200
-const outsideKept = (m) => (m.outside || []).filter(Boolean).slice(0, OUTSIDE_KEPT)
+// 这些记号要记进此刻链：只留长得像记号的（自传的行是别处写的，它的 id 可以是任何字）
+const outsideKept = (m) => (m.outside || []).filter((id) => typeof id === 'string' && /^[A-Za-z0-9_@:.-]{1,80}$/.test(id)).slice(0, OUTSIDE_KEPT)
 const BEAT_LOCK = '.beat.lock'
 const STALE_LOCK_MS = 15 * 60 * 1000
 
@@ -164,9 +165,9 @@ function changesSince(dir, last, memory, plugins) {
     if (fresh.length) out.noticed[file] = fresh.map((x) => x.key).slice(0, 500)
     // 二、外面经接口写的行里，新来的
     const mine = listed.get(file)
-    const declared = s.counted.filter((r) => r.id && !(mine && mine.has(r.id)) && !known('heard:' + file, r.id))
+    const declared = s.counted.filter((r) => r.id && !(mine && mine.has(r.id)) && !known('heard:' + file, provenance.heardKey(r)))
     if (!declared.length) continue
-    out.heard[file] = declared.map((r) => r.id)
+    out.heard[file] = declared.map(provenance.heardKey)
     if (file === switches.FILE) { for (const r of declared) { if (r.t === 'override') out.overrides.push(r); else if (r.t === 'knock') out.knocks += Number(r.n) || 1 } }
     else if (file === outbox.FILE) out.reports.push(...declared.filter((r) => r.t === 'report'))
     else if (file === deeds.FILE) out.deedReports.push(...declared.filter((r) => r.t === 'report'))
