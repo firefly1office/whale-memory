@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const SRC_LIB = path.join(root, 'packages', 'core', 'lib')
 const DST_LIB = path.join(root, 'examples', 'dsh-plugin', 'dsh-whale-memory', 'skills', 'whale-memory', 'scripts', 'core', 'lib')
-const SRC_CLI = path.join(root, 'adapters', 'cli', 'memory-cli.mjs')
+// 记忆 CLI 的实现在 npm 包里（adapters/cli/memory-cli.mjs 只是薄包装）；示例副本照旧从实现生成
+const SRC_CLI = path.join(root, 'packages', 'core', 'bin', 'memory-cli.mjs')
 const DST_CLI = path.join(root, 'examples', 'dsh-plugin', 'dsh-whale-memory', 'skills', 'whale-memory', 'scripts', 'memory-cli.mjs')
 
 const check = process.argv.includes('--check')
@@ -21,6 +22,7 @@ let synced = 0
 
 fs.mkdirSync(DST_LIB, { recursive: true })
 
+// 只镜像 lib 顶层（不递归）：lib/ops/ 之类的子目录是包里的运维工具，DSH 示例用不到，不带过去
 for (const name of fs.readdirSync(SRC_LIB).filter((f) => f.endsWith('.js') || f.endsWith('.d.ts'))) {
   const srcFile = path.join(SRC_LIB, name)
   const dstFile = path.join(DST_LIB, name)
@@ -32,7 +34,8 @@ for (const name of fs.readdirSync(SRC_LIB).filter((f) => f.endsWith('.js') || f.
   }
 }
 
-const srcCli = fs.readFileSync(SRC_CLI, 'utf8').replace(/'\.\.\/\.\.\/packages\/core\/lib\//g, "'./core/lib/")
+// 包里的 CLI 从 bin/ 引 '../lib/...'；示例里 lib 在 scripts/core/lib/，所以换成 './core/lib/...'
+const srcCli = fs.readFileSync(SRC_CLI, 'utf8').replace(/'\.\.\/lib\//g, "'./core/lib/")
 const dstCli = fs.existsSync(DST_CLI) ? fs.readFileSync(DST_CLI, 'utf8') : null
 if (dstCli !== srcCli) {
   drift.push('memory-cli.mjs')
