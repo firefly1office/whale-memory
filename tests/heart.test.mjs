@@ -265,6 +265,17 @@ test('写下的内容被改、被抽掉都看得出来；此刻链被截短，�
   assert.deepEqual(moments.verify(dir).problems.map((p) => p.kind), ['head-mismatch'])
   await beat(dir, { think, percepts: [said('四')], now: T0 + 3 * MIN, capacity: 5 })
   assert.match(seen[3].workspace.find((w) => w.kind === 'chain').text, /上次记到第 #3 拍，现在链上最后一拍是 #2/)
+  // 被抽掉的那一拍里她写过字：不说成冒名，照实说那一拍不在链上了
+  const cut = room(t)
+  const r = recorder([{ acts: [] }, { acts: [{ type: 'claim', text: '第二拍里写的话' }] }, { acts: [] }])
+  await beat(cut, { think: r.think, percepts: [said('一')], now: T0 })
+  await beat(cut, { think: r.think, percepts: [said('二')], now: T0 + MIN })
+  const cutChain = path.join(cut, 'moments.jsonl')
+  fs.writeFileSync(cutChain, fs.readFileSync(cutChain, 'utf8').trim().split('\n')[0] + '\n')
+  await beat(cut, { think: r.think, percepts: [said('三')], now: T0 + 2 * MIN, capacity: 5 })
+  const note = r.seen[2].workspace.find((w) => w.kind === 'foreign' && w.key.endsWith('self-model.jsonl')).text
+  assert.match(note, /其中 1 行写在一拍里，而那一拍现在不在此刻链上（链被动过；这几行可能本来是你写的）/)
+  assert.equal(note.includes('还标着是你在拍里写的'), false)
   assert.equal(mirror.audit(dir, { thinkers: ['scripted'] }).problems.some((p) => p.kind === 'chain'), false, '这一拍之后链头重新对上了；事情留在此刻里')
   fs.writeFileSync(chain, fs.readFileSync(chain, 'utf8').replace('"seq":2', '"seq":9'))
   assert.equal(mirror.audit(dir).problems[0].kind, 'chain')

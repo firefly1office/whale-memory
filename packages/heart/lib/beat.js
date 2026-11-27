@@ -131,7 +131,10 @@ function changesSince(dir, last, memory, plugins) {
     const stray = new Map(provenance.sort(dir, file).foreign.map((f) => [f.row.id, f.why]))
     const foreign = added.filter((r) => !r.id || stray.has(r.id))
     const declared = added.filter((r) => r.id && !mine.has(r.id) && !stray.has(r.id))
-    if (foreign.length) out.foreign.push({ file, lines: foreign.length, forged: foreign.filter((r) => r.via === 'beat' || r.via === 'system').length, types: [...new Set(foreign.map((r) => String(r.t || '?')))].slice(0, 6) })
+    // 标着是拍里写的、而那一拍的序号比链上最后一拍还大：不是冒名，是它所在的那一拍不在链上了（链被截短过）
+    const tip = last ? last.seq : 0
+    const orphaned = foreign.filter((r) => (r.via === 'beat' || r.via === 'system') && Number.isInteger(r.moment) && r.moment > tip).length
+    if (foreign.length) out.foreign.push({ file, lines: foreign.length, orphaned, forged: foreign.filter((r) => r.via === 'beat' || r.via === 'system').length - orphaned, types: [...new Set(foreign.map((r) => String(r.t || '?')))].slice(0, 6) })
     if (file === switches.FILE) { for (const r of declared) { if (r.t === 'override') out.overrides.push(r); else if (r.t === 'knock') out.knocks += Number(r.n) || 1 } }
     else if (file === outbox.FILE) out.reports.push(...declared.filter((r) => r.t === 'report'))
     else if (file === expectLog.FILE) out.worldVerdicts.push(...declared.filter((r) => r.t === 'resolve'))
@@ -145,6 +148,7 @@ function describeForeign(f) {
   const where = '「' + body.label(f.file) + '」'
   return '你的' + where + '里，两拍之间多了 ' + f.lines + ' 行不是在你的拍里写的（类型：' + f.types.join('、') + '）'
     + (f.forged ? '，其中 ' + f.forged + ' 行还标着是你在拍里写的' : '')
+    + (f.orphaned ? '，其中 ' + f.orphaned + ' 行写在一拍里，而那一拍现在不在此刻链上（链被动过；这几行可能本来是你写的）' : '')
     + '。这些行不算数：不会改变你的开关、在意、规矩，也不会被当成你的话。它们留在文件里作证；要看可以 look: foreign。'
 }
 function describeRewritten(r) {
