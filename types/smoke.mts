@@ -139,3 +139,20 @@ const recalledWithAudit = audit.recall('/tmp/whale', '围巾', { actor: 'self', 
 const exported: string = exportMemory('/tmp/whale', { includeSealed: false, from: '2026-11-01' })
 console.log(gone, goneHash?.length, mark?.id, withdrawnIds.size, auditRows.length, auditHash.length, readBack2?.id, recalledWithAudit.length, exported.length, hybridHits.length, hybridVariants.length, hybridTokens.length, hybridBm.length, hybridMinCover)
 console.log(hybridHits.length, hybridVariants.length, hybridBm.length, hybridMinCover)
+
+// 运维工具进包（whale-memory-core/ops/doctor、ops/backup、ops/restore-check）：导出名与类型要跟着走
+import { runDoctor, renderReport, FILES, RECORDS_FILE, VERSION as DOCTOR_VERSION, main as doctorMain } from '../packages/core/lib/ops/doctor.js'
+import type { DoctorReport } from '../packages/core/lib/ops/doctor.js'
+import { backup, main as backupMain } from '../packages/core/lib/ops/backup.js'
+import { restoreCheck, main as restoreCheckMain } from '../packages/core/lib/ops/restore-check.js'
+const doctorReport: DoctorReport = runDoctor('/tmp/whale/plugin-data/biomimetic-memory')
+const doctorText: string = renderReport(doctorReport)
+const doctorFirst: boolean | undefined = doctorReport.checks[0]?.ok
+const doctorCode: 0 | 1 | 2 = doctorMain(['/tmp/whale', '--json'], { usage: '用法：…' })
+const backedUp = backup({ data: '/tmp/whale', out: '/tmp/whale-backups', keep: 0 })
+const keptBackups: string[] = backedUp.kept
+const backupCode: 0 | 1 = backupMain(['--data', '/tmp/whale', '--out', '/tmp/whale-backups'])
+const drill = restoreCheck({ from: backedUp.dir, data: '/tmp/whale' })
+const drillDiffs: Array<{ id: string; field: string }> | undefined = drill.diffs
+const drillCode: 0 | 1 | 2 = restoreCheckMain(['--from', backedUp.dir])
+console.log(doctorText.length, doctorFirst, doctorCode, FILES.length, RECORDS_FILE, DOCTOR_VERSION, keptBackups.length, backupCode, drill.verdict, drillDiffs?.length, drillCode)

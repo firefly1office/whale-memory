@@ -1,0 +1,31 @@
+/** 体检报告格式版本 */
+export const VERSION: 1
+/** 经历主文件名 */
+export const RECORDS_FILE: 'self-experience.jsonl'
+/** 体检要看的 7 个文件：经历主文件 + 六类事件 */
+export const FILES: readonly string[]
+
+export interface DoctorCheck {
+  name: string
+  ok: boolean
+  /** 只有文件名、行数、id 和错误码，不带任何正文 */
+  detail: string
+}
+
+export interface DoctorReport {
+  version: 1
+  dir: string
+  at: string
+  ok: boolean
+  checks: DoctorCheck[]
+}
+
+/** 对一个记忆目录（self-experience.jsonl 所在那一层）跑一遍六项体检。纯读，不写盘。 */
+export function runDoctor(dir: string): DoctorReport
+/** 人读版本：一行一项，带 ✓ / ✗ 和中文说明 */
+export function renderReport(report: DoctorReport): string
+/**
+ * 命令行入口：解析参数、打印、设置 process.exitCode 并返回它。
+ * 0 全部通过 / 1 有一项没过 / 2 用法错误。opts.usage 只换用法说明。
+ */
+export function main(argv: string[], opts?: { usage?: string }): 0 | 1 | 2
