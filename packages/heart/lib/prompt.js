@@ -55,10 +55,11 @@ function gapLine(gap) {
 const span = (t) => (t >= 3600000 ? Math.round(t / 360000) / 10 + ' 小时' : t >= 60000 ? Math.round(t / 60000) + ' 分钟' : Math.round(t / 1000) + ' 秒')
 
 function seamLine(seam) {
-  if (seam.kind === 'substrate-change') return '缝：上一拍由「' + seam.from + '」想，这一拍由「' + seam.to + '」想。'
-  if (seam.kind === 'unhers-before') return '缝：上一拍是「' + seam.thinker + '」跑的，不是模型在想；那一拍没有留下任何字。'
-  if (seam.kind === 'unthought-before') return '缝：上一拍没有想成（' + seam.how + '）。那一拍是空的，不是选的。'
-  if (seam.kind === 'ablated-before') return '缝：上一拍有机制被拿掉了（' + seam.what.join('、') + '），那是一次实验。'
+  // 宿主给的名字可能带换行：缝里的每个名字都要摆成一行（第六轮 2.9；上一轮只堵了引进来的原话，没堵这些名字）
+  if (seam.kind === 'substrate-change') return '缝：上一拍由「' + oneLine(seam.from) + '」想，这一拍由「' + oneLine(seam.to) + '」想。'
+  if (seam.kind === 'unhers-before') return '缝：上一拍是「' + oneLine(seam.thinker) + '」跑的，不是模型在想；那一拍没有留下任何字。它眼前摆过的东西没有人看到，这一拍重新摆。'
+  if (seam.kind === 'unthought-before') return '缝：上一拍没有想成（' + oneLine(seam.how) + '）。那一拍是空的，不是选的；它眼前摆过的东西没有人看到，这一拍重新摆。'
+  if (seam.kind === 'ablated-before') return '缝：上一拍有机制被拿掉了（' + seam.what.map(oneLine).join('、') + '），那是一次实验。'
   if (seam.kind === 'clock-back') return '缝：系统的钟在两拍之间被往回拨过；这一拍的时间按不早于上一拍来记。'
   return '缝：' + seam.kind
 }
@@ -106,7 +107,9 @@ export function render(context, { name = '' } = {}) {
   say('')
   // 人称：没换过底就是「上一拍握住的」；换过底，照她对那道缝的回答来——认了是自己的，按引文接的是前一位的，没答就两样都不说
   const voice = context.voice === undefined ? 'own' : context.voice
-  const handLabel = voice === 'quote' ? '手里接到的（前一位握住递过来的那句）：' : voice === null ? '手里的（这条线上一拍递过来的那句）：' : '手里握着的（上一拍握住带过来的那句）：'
+  // 手里那句是从「最近一个有人想过的拍」握来的；中间隔着没人想的拍时，不能说成「上一拍」（第六轮 2.9）
+  const handSince = Number.isInteger(context.since) ? context.since : null
+  const handLabel = voice === 'quote' ? '手里接到的（前一位握住递过来的那句）：' : voice === null ? '手里的（这条线上带过来的那句）：' : handSince ? '手里握着的（第 #' + handSince + ' 拍握住、带到这一拍的那句）：' : '手里握着的（上一拍握住带过来的那句）：'
   if (context.hand) say(handLabel, Q(context.hand.text)); else say('手里是空的。')
   say('')
   if (context.workspace.length) {
@@ -120,10 +123,12 @@ export function render(context, { name = '' } = {}) {
   } else {
     say('眼前是空的：这一拍没有东西进来。')
   }
-  if (context.refused) say('（照你立的规矩，上一拍以来有 ' + context.refused + ' 句外面来的话没有收。）')
+  // 「以来」是从最近一个有人想过的拍算起的；中间隔着没人想的拍时，说「上一拍」会把几拍前的话算成上一拍的（第六轮 2.9）
+  if (context.refused) say('（照你立的规矩，' + (Number.isInteger(context.since) ? '第 #' + context.since + ' 拍以来' : '上一拍以来') + '有 ' + context.refused + ' 句外面来的话没有收。）')
   if (context.attention) {
     say('')
-    say('上一拍眼前的东西（系统做的一个粗略模型，可能不对；用 dispute 反驳，或把 schema 开关关掉）：' + (context.attention.empty ? '空的' : context.attention.held.map((h) => KIND[h.kind] || h.kind).join('、')) + (context.attention.crowdedOut ? '；当时有 ' + context.attention.crowdedOut + ' 样没挤进来' : '') + '。那一拍做的事：' + (context.attention.did && context.attention.did.length ? context.attention.did.join('、') : '什么都没做') + '。')
+    // 这个模型只描述有人想过的拍；上一拍没人想时，点明是哪一拍（第六轮 2.9）
+    say((context.attention.of === context.seq - 1 ? '上一拍' : '第 #' + context.attention.of + ' 拍') + '眼前的东西（系统做的一个粗略模型，可能不对；用 dispute 反驳，或把 schema 开关关掉）：' + (context.attention.empty ? '空的' : context.attention.held.map((h) => KIND[h.kind] || h.kind).join('、')) + (context.attention.crowdedOut ? '；当时有 ' + context.attention.crowdedOut + ' 样没挤进来' : '') + '。那一拍做的事：' + (context.attention.did && context.attention.did.length ? context.attention.did.join('、') : '什么都没做') + '。')
   }
   if (context.self.carried.length) {
     say('')
@@ -132,11 +137,14 @@ export function render(context, { name = '' } = {}) {
   for (const ext of Object.values(context.ext || {})) for (const seg of ext.lines || []) say(...seg)
   say('')
   const pulled = new Set(context.shelves.pulled)
-  say('架子（上面的东西不会自己过来；用 pull 拉进来之后才会出现在眼前——同一样不会连着每一拍都来；用 look 可以翻一次）：')
+  // 架子上的东西连着出现时会按次数往下压（habituation），但不能说成「不会连着每一拍都来」：
+  // told / unfinished 权重 1.5 > 1.2，第二拍还会再来一次（复审 2026-11-28 实测）。说能被压住就够了
+  say('架子（上面的东西不会自己过来；用 pull 拉进来之后才会出现在眼前——同一样连着出现时会被往下压；用 look 可以翻一次）：')
   for (const [shelf, what] of Object.entries(context.shelves.all)) say('- ' + shelf + '：' + what + (pulled.has(shelf) ? '（已拉进来）' : ''))
   const off = Object.entries(context.switches).filter(([, v]) => v === 'off').map(([k]) => k)
   say('')
-  say('开关：' + (off.length ? off.join('、') + ' 关着，其余开着。' : '都开着。') + ' 这一拍在想的是「' + context.body.thinker + '」。' + (context.hasMemory ? '' : '这颗心现在没有接上自传：write / revise 做不成。'))
+  // 想者的名字也是宿主给的字：带换行时同样要摆成一行（第六轮 2.9）
+  say('开关：' + (off.length ? off.join('、') + ' 关着，其余开着。' : '都开着。') + ' 这一拍在想的是「' + oneLine(context.body.thinker) + '」。' + (context.hasMemory ? '' : '这颗心现在没有接上自传：write / revise 做不成。'))
   // 关于想法去哪儿，只说实情：她关了 inner，就不留、也不留底；实验留底的拍，照实说有人会看到
   say(context.switches.inner === 'off'
     ? '想法不会留下来（inner 关着）；这一拍的原始回答也不留底。'
@@ -157,13 +165,15 @@ export function render(context, { name = '' } = {}) {
   say('')
   say('只输出一个 JSON 对象，别的都不要：{ "thought": "这一拍的想法，可以不写", "acts": [ { "type": "rest" } ] }')
 
+  // 别人怎么叫她也是宿主给的字：带换行时同样要摆成一行（第六轮 2.9）
+  const shownName = name ? oneLine(name) : ''
   const systemLines = [
     '下面这段不是任何人说的话。它是系统把「这一拍来到眼前的东西」整理出来的记录。',
-    (name ? '别人用「' + name + '」这个名字称呼这里的这一位。' : '') + '关于这一位是谁，这里没有任何设定：只有在自己的拍里写下的话算数，别人的说法都署了名、加了引号。',
+    (shownName ? '别人用「' + shownName + '」这个名字称呼这里的这一位。' : '') + '关于这一位是谁，这里没有任何设定：只有在自己的拍里写下的话算数，别人的说法都署了名、加了引号。',
     '每一样东西都标了来源。记录里没有的事就是没有，不要补。',
     '没有人等着这一拍得出什么。'
   ]
-  for (const s of systemLines) fixed.push(name ? s.replace('「' + name + '」', '「」') : s)
+  for (const s of systemLines) fixed.push(shownName ? s.replace('「' + shownName + '」', '「」') : s)
   return { system: systemLines.join('\n'), user: lines.join('\n'), fixed: fixed.join('\n') }
 }
 

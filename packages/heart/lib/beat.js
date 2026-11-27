@@ -854,6 +854,10 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const me = selfModel.current(dir)
       const refusedTotal = attention.turnedAwaySince(dir, changes.heldOffset, stand.rules)
       const showSchema = sw.schema === 'on' && !stand.schemaQuiet && !off.has('schema')
+      // 注意模型只描述有人想过的拍：上一拍没人想（或只是半截拍、实验里被拿掉机制）时，
+      // 回到最近一个真的有人想过的。提示里点明是第几拍（第六轮 2.9；第六轮 life6b 把没人想的一拍说成了她的上一拍）
+      let attentionBeat = null
+      if (showSchema) for (let i = all.length - 1; i >= 0; i -= 1) if (moments.thought(all[i])) { attentionBeat = all[i]; break }
       const view = winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, ...(w.from ? { from: w.from } : {}), ...(w.ref ? { ref: w.ref } : {}), ...(w.re ? { re: w.re } : {}), text: w.text, ...(w.quote !== undefined ? { quote: w.quote, lead: w.lead || '' } : {}), why: w.why }))
       const context = {
         seq: arrival.seq, now: arrival.at, ground: grounded,
@@ -863,7 +867,8 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         hand,
         workspace: view,
         crowdedOut: lost.total, refused: refusedTotal,
-        attention: showSchema ? attention.schema(last) : null,
+        attention: attention.schema(attentionBeat),
+        since: base && base !== last ? base.seq : null,
         self: { carried: me.claims.filter((c) => c.carried).map((c) => ({ id: c.id, text: c.text, hold: c.hold })) },
         shelves: { all: attention.SHELVES, pulled: [...stand.recipe] },
         body: { thinker: substrate, kind, observed: think.observed === true },
