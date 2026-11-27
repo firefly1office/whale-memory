@@ -1560,3 +1560,93 @@ test('第六轮 · 2.8 架子标题：连着出现时会被往下压（不会讲
   assert.match(r.texts[0].user, /同一样连着出现时会被往下压/)
   assert.equal(r.texts[0].user.includes('不会连着每一拍都来'), false)
 })
+// ── 第六轮 · 2.2：期限的边界（交接点名的五条） ─────────────────────────────
+test('第六轮 · 2.2 期限写成过去 / 正好等于这一拍：立下那一拍就欠现在，下一拍摆出来', async (t) => {
+  for (const [label, due] of [['过去', new Date(T0 - 3600e3).toISOString()], ['正好', new Date(T0).toISOString()]]) {
+    const dir = room(t)
+    const a = await beat(dir, { think: OK([{ type: 'expect', about: 'world', claim: '会来信', due }]), percepts: [said('早')], now: T0 })
+    assert.deepEqual(a.owed, { at: a.moment.at, why: ['due'] }, label)
+    const b = await beat(dir, { think: OK([]), percepts: [said('在吗')], now: T0 + MIN })
+    const item = b.context.workspace.find((w) => w.kind === 'due')
+    assert.ok(item, label)
+    assert.equal(item.source, 'self', label)
+    assert.match(item.text, /这里只知道时候到了，不知道结果。$/, label)
+    assert.match(prompt.render(b.context, {}).user, /一个预期到了你说该见分晓的时候/, label)
+  }
+})
+
+test('第六轮 · 2.2 到期那拍被必须看到的占满：这一拍不进，owed 仍说现在，下一次进', async (t) => {
+  const dir = room(t)
+  const due = new Date(T0 + MIN).toISOString()
+  await beat(dir, { think: OK([{ type: 'expect', about: 'world', claim: '一分钟后见分晓', due }, { type: 'look', what: 'nope' }]), percepts: [said('早')], now: T0 })
+  const b = await beat(dir, { think: OK([]), percepts: [said('到点')], now: T0 + MIN, capacity: 1 })
+  assert.equal(b.context.workspace.some((w) => w.kind === 'due'), false)
+  assert.equal(b.context.crowdedOut > 0, true)
+  assert.deepEqual(b.owed, { at: b.moment.at, why: ['due'] })
+  const c = await beat(dir, { think: OK([]), percepts: [], now: T0 + 2 * MIN })
+  assert.equal(c.context.workspace.some((w) => w.kind === 'due'), true)
+})
+
+test('第六轮 · 2.2 她在到期那一拍对 due:<id> 说不：之后不再摆，owed 也不再为它说现在', async (t) => {
+  const dir = room(t)
+  const due = new Date(T0 - MIN).toISOString()
+  await beat(dir, { think: OK([{ type: 'expect', about: 'world', claim: '早该见分晓', due }]), percepts: [said('早')], now: T0 })
+  const pick = Object.assign((c) => { const d = c.workspace.find((w) => w.kind === 'due'); return { acts: d ? [{ type: 'refuse', key: d.key }] : [] } }, { kind: 'scripted', substrate: 's' })
+  const b = await beat(dir, { think: pick, percepts: [said('到点')], now: T0 + MIN })
+  assert.equal(b.acts.some((a) => a.type === 'refuse' && a.ok), true)
+  assert.equal(b.owed, null)
+  const c = await beat(dir, { think: OK([]), percepts: [said('在吗')], now: T0 + 2 * MIN })
+  assert.equal(c.context.workspace.some((w) => w.kind === 'due'), false)
+  const d = await beat(dir, { think: OK([]), percepts: [], now: T0 + 3 * MIN })
+  assert.deepEqual([d.quiet, d.owed], [true, null])
+})
+
+// ── 第六轮 · 2.1 的其余几条（交接第 6、8、9、10 条） ─────────────────────────
+test('第六轮 · 2.1 约的时间跨过没想成的一拍；「送到了」和账里多出的行也重新摆', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: OK([{ type: 'wake', inMs: 5 * MIN }, { type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const sent = outbox.pending(dir)[0].id
+  outbox.report(dir, { of: sent, state: 'delivered' }, { now: T0 + 1000 })
+  plant(dir, 'self-model.jsonl', { t: 'claim', id: 'sc_forged', at: new Date(T0 + 30e3).toISOString(), moment: null, via: 'direct', text: '冒名的一句' })
+  await beat(dir, { think: BOOM, percepts: [said('到点了')], now: T0 + 5 * MIN })
+  const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 9 * MIN, capacity: 6 })
+  assert.deepEqual(back.context.wake.appointment, { at: new Date(T0 + 5 * MIN).toISOString(), lateMs: 4 * MIN })
+  assert.equal(back.context.workspace.some((w) => w.kind === 'delivered'), true)
+  const foreign = back.context.workspace.find((w) => w.kind === 'foreign')
+  assert.ok(foreign)
+  assert.match(foreign.text, /第 #1 拍以来多了 1 行/)
+  assert.match(prompt.render(back.context, {}).user, /先前约过在 .* 醒；现在比那晚了 4 分钟。/)
+})
+
+test('第六轮 · 2.1 连着六拍没想成，第七拍想成了：第一拍来的话仍然到得了', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: BOOM, percepts: [said('第一句', '阿禾', 'q1')], now: T0 })
+  for (let i = 2; i <= 7; i += 1) await beat(dir, { think: BOOM, percepts: [said('第' + i + '句', '乙', 'q' + i)], now: T0 + i * MIN })
+  const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 8 * MIN })
+  assert.equal(back.context.workspace.some((w) => w.key === 'said:q1'), true)
+})
+
+test('第六轮 · 2.1 桩跑的一拍 owed 是 null；没过 lint 的一拍 why 里没有 unthought', async (t) => {
+  const dir = room(t)
+  const stub = Object.assign(() => ({ acts: [{ type: 'rest' }] }), { kind: 'stub', substrate: 'stub' })
+  const a = await beat(dir, { think: stub, percepts: [said('早')], now: T0 })
+  assert.equal(a.owed, null)
+  const lint = Object.assign(() => { throw Object.assign(new Error('lint'), { code: 'HEART_LINT' }) }, { kind: 'scripted', substrate: 's' })
+  const b = await beat(dir, { think: lint, percepts: [said('在吗')], now: T0 + MIN })
+  assert.equal(b.moment.think, 'lint')
+  assert.equal((b.owed && b.owed.why ? b.owed.why : []).includes('unthought'), false)
+})
+
+// ── 第六轮 · 2.7：自传里的日子是那一拍的日子，不是今天的钟 ─────────────────────
+test('第六轮 · 2.7 自传里的日子是那一拍的日子，不是今天的钟', async (t) => {
+  const dir = room(t)
+  const mem = path.join(room(t, null), 'memory')
+  const memory = bridge(mem)
+  const w = recorder([{ acts: [{ type: 'write', text: '一条经历', unfinished: '想知道下册' }, { type: 'pull', shelves: ['unfinished'] }] }])
+  await beat(dir, { think: w.think, percepts: [said('早')], now: T0, memory })
+  const r = recorder([{ acts: [] }])
+  await beat(dir, { think: r.think, percepts: [said('在')], now: T0 + DAY, memory })
+  const item = r.seen[0].workspace.find((x) => x.kind === 'unfinished')
+  assert.ok(item)
+  assert.match(item.text, /你留着没弄完的事（你在第 #1 拍写下的，2027-03-01）：想知道下册/)
+})
