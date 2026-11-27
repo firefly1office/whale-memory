@@ -16,10 +16,10 @@ import path from 'node:path'
 import { sha } from './log.js'
 
 // 心自己的文件。moments.jsonl 不在内：它有自己的哈希链。
-export const HEART_FILES = Object.freeze(['inner.jsonl', 'expectations.jsonl', 'self-model.jsonl', 'cares.jsonl', 'attention.jsonl', 'switches.jsonl', 'outbox.jsonl', 'residue.jsonl', 'held.jsonl', 'buffer.jsonl'])
+export const HEART_FILES = Object.freeze(['inner.jsonl', 'expectations.jsonl', 'self-model.jsonl', 'cares.jsonl', 'attention.jsonl', 'switches.jsonl', 'outbox.jsonl', 'residue.jsonl', 'held.jsonl', 'buffer.jsonl', 'substrate.jsonl'])
 // 自传里「写下就不改」的两本
 export const MEMORY_FILES = Object.freeze(['self-experience.jsonl', 'later-events.jsonl'])
-const NAMES = { 'inner.jsonl': '内心', 'expectations.jsonl': '预期', 'self-model.jsonl': '关于自己的话', 'cares.jsonl': '在意的事', 'attention.jsonl': '注意的设置', 'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的东西', 'self-experience.jsonl': '自传（经历）', 'later-events.jsonl': '自传（后来的想法）' }
+const NAMES = { 'inner.jsonl': '内心', 'expectations.jsonl': '预期', 'self-model.jsonl': '关于自己的话', 'cares.jsonl': '在意的事', 'attention.jsonl': '注意的设置', 'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的东西', 'substrate.jsonl': '换底的记录', 'self-experience.jsonl': '自传（经历）', 'later-events.jsonl': '自传（后来的想法）' }
 export const label = (file) => NAMES[file] || file
 
 function stat(dir, file) {
@@ -43,6 +43,7 @@ function declared(file, row) {
   if (!row || typeof row !== 'object') return false
   if (file === 'outbox.jsonl') return row.t === 'report'
   if (file === 'residue.jsonl') return row.t === 'pair'
+  if (file === 'substrate.jsonl') return row.t === 'announce'
   if (file === 'held.jsonl') return row.t === 'held'   // 照她立的规矩搁下的（可能发生在一个没成形的安静拍里）
   if (file === 'switches.jsonl') return row.t === 'override'
   if (file === 'expectations.jsonl') return row.t === 'resolve' && (row.via === 'world' || row.via === 'trace')

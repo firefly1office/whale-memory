@@ -24,6 +24,7 @@ export const WEIGHTS = Object.freeze({
   override: 9,      // 有人越过了她的开关：必须让她看到
   foreign: 9,       // 她的文件在她的拍之外被动过：必须让她看到
   addressed: 3,     // 有人在对她说话
+  ahead: 3,         // 宿主事先说：底下要换了
   surprise: 3,      // 一个预期落空了
   looked: 2.5,      // 她自己上一拍要看的东西拿来了
   attend: 2.5,      // 她自己说过要多留意的

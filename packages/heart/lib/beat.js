@@ -26,6 +26,7 @@ import * as attention from './attention.js'
 import * as outbox from './outbox.js'
 import * as dreamLog from './dream.js'
 import * as body from './body.js'
+import * as handover from './handover.js'
 
 export const ACTS = Object.freeze({
   rest: '什么都不做。这是完整的一拍，不是缺席。',
@@ -54,7 +55,9 @@ export const ACTS = Object.freeze({
   retract: '收回一句还没送出去的话（of）。',
   switch: '拨自己的开关（name: beat / inner / expect / dream / reach；state: on / off）。',
   look: '翻一份自己的原始记录（what: self / self-history / expectations / cares / told / attention / moments / outbox / inner / crowded 门外没挤进来的）。下一拍拿给你，只有记录，没有结论。',
-  sleep: '想睡了。宿主可以趁这段时间做一次整理（dream）。'
+  sleep: '想睡了。宿主可以趁这段时间做一次整理（dream）。',
+  letter: '给接下来在这条线上想事情的那一位留一段话（text）。底下要换的时候用。',
+  takeup: '这条线换过底之后，说一次：先前的东西当作 own（我自己的过去）还是 quote（前一位留下的记录）（stance）。不答也可以。'
 })
 export const MAX_ACTS = 4
 export const LOOKS = Object.freeze(['self', 'self-history', 'expectations', 'cares', 'told', 'attention', 'moments', 'outbox', 'inner', 'crowded'])
@@ -98,6 +101,8 @@ function gather(dir, { percepts, memory, sw, lastMoment, overrideRow, stand, jus
       else push({ key: 'foreign:' + lastMoment.seq + ':' + change.file + ':' + change.kind, kind: 'foreign', source: 'system', text: body.describe(change) })
     }
   }
+
+  for (const n of handover.announcedSince(dir, since)) push({ key: 'ahead:' + n.id, kind: 'ahead', source: 'system', text: n.by + ' 说：底下在想的要从「' + n.from + '」换成「' + n.to + '」。' + (n.note ? '（' + n.note + '）' : '') })
 
   // 二、外面来的话：先过她自己的膜
   percepts.forEach((p, i) => {
@@ -201,7 +206,7 @@ function looked(dir, what) {
 }
 
 // ── 做：照她选的做，一样不多、一样不少；做成没做成都记下来 ──
-function act(dir, a, { seq, memory, sw, now }) {
+function act(dir, a, { seq, memory, sw, now, substrate, seamSeq }) {
   const stamp = { moment: seq, via: 'beat' }
   const opt = { now }
   const done = (ref, extra = {}) => ({ type: a.type, ok: true, ...(ref ? { ref } : {}), ...extra })
@@ -209,6 +214,8 @@ function act(dir, a, { seq, memory, sw, now }) {
   const fromResult = (r) => (r && r.ok === false ? failed(r.error) : done(r && r.id))
   switch (a.type) {
     case 'rest': case 'sleep': return done()
+    case 'letter': return done(handover.letter(dir, { text: a.text, substrate, ...stamp }, opt).id)
+    case 'takeup': return fromResult(handover.takeup(dir, { stance: a.stance, seam: seamSeq, ...stamp }, opt))
     case 'refuse': { if (typeof a.key === 'string' && a.key.trim()) attention.decline(dir, { key: a.key, ...stamp }, opt); return done() }
     case 'undo-refuse': return done(attention.undecline(dir, { key: a.key, ...stamp }, opt).id)
     case 'write': { if (!memory) return failed('这颗心没有接上自传'); return done(memory.write(a).id) }
@@ -266,7 +273,7 @@ export function shape(raw) {
  *   ablate：只给实验用（目录里要有 .lab 标记）：拿掉某个机制，看后续计算变不变
  * 返回 { ok, skipped? | quiet? | moment, context, acts, next }。
  */
-export async function beat(dir, { think, percepts = [], memory = null, now = null, override = null, capacity = attention.CAPACITY, tempo = {}, ablate = [] } = {}) {
+export async function beat(dir, { think, percepts = [], memory = null, now = null, override = null, capacity = attention.CAPACITY, tempo = {}, ablate = [], beside = null, force = false } = {}) {
   if (typeof think !== 'function') throw new Error('beat needs think(context)（要给一个 think 函数：这颗心自己不会替她想）')
   const off = new Set(Array.isArray(ablate) ? ablate : [])
   if (off.size) {
@@ -316,10 +323,17 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
     // 安静就是安静：没有够分量的东西进来、也不是她约的时间——这一拍不发生，什么都不写。
     // （手里握着的那句不会自己把她叫起来：它是下一拍来的时候手里有的东西，不是闹钟。）
     const ignited = winners.some((w) => w.salience >= attention.IGNITION || attention.MUST_SEE.includes(w.kind))
-    if (lastMoment && !ignited && !selfTimed && !overrideRow) return { ok: true, quiet: true, refused }
+    if (lastMoment && !ignited && !selfTimed && !overrideRow && !force) return { ok: true, quiet: true, refused }
 
     const seams = []
-    if (lastMoment && lastMoment.substrate && lastMoment.substrate !== substrate) seams.push({ kind: 'substrate-change', from: lastMoment.substrate, to: substrate })
+    const changed = Boolean(lastMoment && lastMoment.substrate && lastMoment.substrate !== substrate)
+    if (beside) seams.push({ kind: 'overlap', with: beside.substrate })
+    else if (changed) seams.push({ kind: 'substrate-change', from: lastMoment.substrate, to: substrate })
+    // 最近一道换底的缝在哪一拍（含这一拍）；人称跟着她对那道缝的回答走
+    const seamBefore = [...all].reverse().find((m) => (m.seams || []).includes('substrate-change'))
+    const seamSeq = !beside && changed ? arrival.seq : seamBefore ? seamBefore.seq : null
+    const letters = !beside && changed ? handover.lettersFrom(dir, lastMoment.substrate, seamBefore ? seamBefore.seq : 0) : []
+    if (letters.length) handover.markRead(dir, letters.map((l) => l.id), { moment: arrival.seq }, { now: clock() })
     if (lastMoment && lastMoment.stub) seams.push({ kind: 'stub-before' })
     if (lastMoment && lastMoment.think && lastMoment.think !== 'ok') seams.push({ kind: 'unthought-before', how: lastMoment.think })
 
@@ -341,6 +355,9 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       gap: { ms: arrival.gapMs, kind: arrival.gap },
       wake: { first: !lastMoment, selfTimed, percepts: admitted, override: Boolean(overrideRow) },
       seams,
+      beside: beside ? { substrate: String(beside.substrate || 'undeclared'), carry: String(beside.carry || ''), saw: Array.isArray(beside.saw) ? beside.saw.slice(0, 6).map((x) => short(x, 200)) : [] } : null,
+      handover: !beside && changed ? { from: lastMoment.substrate, letters: letters.map((l) => l.text) } : null,
+      voice: handover.voice(dir, seamSeq),
       justNow,
       lastThought: lastMoment && lastMoment.thought && lastMoment.thought.id ? { id: lastMoment.thought.id } : null,
       workspace: winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, ...(w.from ? { from: w.from } : {}), ...(w.ref ? { ref: w.ref } : {}), text: w.text, why: w.why })),
@@ -366,7 +383,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
 
     const results = []
     for (const a of shaped.acts) {
-      try { results.push(act(dir, a, { seq: arrival.seq, memory, sw: switches.state(dir), now: at })) } catch (error) { results.push({ type: a.type, ok: false, error: short(error && error.message ? error.message : error, 160) }) }
+      try { results.push(act(dir, a, { seq: arrival.seq, memory, sw: switches.state(dir), now: at, substrate, seamSeq })) } catch (error) { results.push({ type: a.type, ok: false, error: short(error && error.message ? error.message : error, 160) }) }
     }
 
     const limits = { ...DEFAULT_TEMPO, ...tempo }
@@ -384,11 +401,14 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       think: thinkState,
       tempo: { by: asked === null ? 'host' : 'self', asked, granted, clamped: asked !== null && asked !== granted },
       ...(overrideRow ? { override: { id: overrideRow.id, by: overrideRow.by } } : {}),
+      ...(beside ? { overlap: { with: String(beside.substrate || 'undeclared') } } : {}),
+      ...(force ? { forced: true } : {}),
+      voice: context.voice,
       ...(off.size ? { ablate: [...off].sort() } : {}),
       body: body.snapshot(dir, { memoryDir: memory ? memory.dir : null })
     }, { now: at })
 
-    return { ok: true, moment, context, acts: results, next: { inMs: granted, by: moment.tempo.by }, wantsSleep: results.some((r) => r.type === 'sleep' && r.ok) }
+    return { ok: true, moment, context, acts: results, carried: carryRow ? carryRow.text : '', next: { inMs: granted, by: moment.tempo.by }, wantsSleep: results.some((r) => r.type === 'sleep' && r.ok) }
   } finally {
     beating.delete(key)
   }

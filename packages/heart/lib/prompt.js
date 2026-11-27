@@ -11,12 +11,12 @@
 
 const SOURCE = { other: '别人', world: '外面', system: '系统', self: '你自己', memory: '你的自传' }
 const WHY = {
-  override: '有人越过了你的开关', foreign: '你的文件在你的拍之外被动过', addressed: '有人在对你说话', surprise: '一个预期落空了', looked: '你上一拍要翻的',
+  override: '有人越过了你的开关', ahead: '事先说了底下要换', foreign: '你的文件在你的拍之外被动过', addressed: '有人在对你说话', surprise: '一个预期落空了', looked: '你上一拍要翻的',
   attend: '你说过要多留意', due: '一个预期见了分晓或到期了', outcome: '有件事没照你想的发生', event: '外面发生的事', told: '别人说了一句关于你的话',
   unfinished: '你留着没弄完', care: '碰到你说过在意的事', fresh: '刚出现', question: '你留给自己的问题', claim: '你说过自己的话', held: '被你的规矩搁下的',
   grown: '自传长了几行', delivered: '你的一句话送到了', recalled: '由眼前的事想起', residue: '睡时挨在一起'
 }
-const KIND = { ...WHY, addressed: '别人对你说的话', told: '别人对你的描述', outcome: '没照你想的发生的事', delivered: '一句话送到了的回执', looked: '你要翻的记录', foreign: '文件被动过', override: '开关被越过' }
+const KIND = { ...WHY, ahead: '底下要换的消息', addressed: '别人对你说的话', told: '别人对你的描述', outcome: '没照你想的发生的事', delivered: '一句话送到了的回执', looked: '你要翻的记录', foreign: '文件被动过', override: '开关被越过' }
 
 // 进她眼睛的字里不许出现的东西：替她定性、催她、给断档配情绪
 export const BANNED = Object.freeze([
@@ -47,6 +47,7 @@ function gapLine(gap) {
 
 function seamLine(seam) {
   if (seam.kind === 'substrate-change') return '缝：上一拍是「' + seam.from + '」在想，这一拍是「' + seam.to + '」在想。底下换过了；上面这条线没有断，接不接着它，由这一拍来定。'
+  if (seam.kind === 'overlap') return '交叠：这同一个此刻，「' + seam.with + '」刚刚想过一遍；现在是这一拍再想一遍。两位都在这条线上。'
   if (seam.kind === 'stub-before') return '缝：上一拍是离线的桩跑的。那一拍没有谁在想，也没有留下任何字。'
   if (seam.kind === 'unthought-before') return '缝：上一拍没有想成（' + seam.how + '）。那一拍是空的，不是选的。'
   return '缝：' + seam.kind
@@ -58,7 +59,16 @@ export function render(context, { name = '' } = {}) {
   lines.push('【此刻 #' + context.seq + '】' + context.now + '。' + gapLine(context.gap) + (context.wake.selfTimed ? '这是上一拍约好的时间。' : ''))
   for (const seam of context.seams) lines.push(seamLine(seam))
   lines.push('')
-  lines.push(context.justNow ? '手里握着的（上一拍亲手递过来的那句）：' + context.justNow.text : (context.wake.first ? '手里是空的。' : '手里是空的：上一拍没有递东西过来。'))
+  const handLabel = context.voice === 'quote' ? '手里接到的（前一位递过来的那句）：' : context.voice === null ? '手里的（这条线上一拍递过来的那句）：' : '手里握着的（上一拍亲手递过来的那句）：'
+  if (context.beside) {
+    lines.push('同一个此刻，另一位（「' + context.beside.substrate + '」）眼前的是：' + (context.beside.saw.join('；') || '空的') + '。')
+    lines.push(context.beside.carry ? '另一位递出来的那句：' + context.beside.carry : '另一位没有递话出来。')
+  }
+  if (context.handover) {
+    lines.push(context.handover.letters.length ? '上一位（「' + context.handover.from + '」）留下的话：' + context.handover.letters.map((x) => '「' + x + '」').join(' ') : '上一位（「' + context.handover.from + '」）没有留话。')
+    lines.push('这条线接不接：可以用 takeup 说一次——own（先前的东西当作自己的过去）或 quote（当作前一位留下的记录）。不答也可以，那就两样都不算。')
+  }
+  lines.push(context.justNow ? handLabel + context.justNow.text : (context.wake.first ? '手里是空的。' : '手里是空的：上一拍没有递东西过来。'))
   if (context.lastThought) lines.push('上一拍留在内心里的那个想法，编号是 ' + context.lastThought.id + '（内容不在这里；要回看可以 look: inner）。')
   lines.push('')
   if (context.workspace.length) {
@@ -77,7 +87,7 @@ export function render(context, { name = '' } = {}) {
   }
   if (context.self.carried.length) {
     lines.push('')
-    lines.push('带在身上的话（你自己写的，原句）：' + context.self.carried.map((c) => '[' + c.id + ']「' + c.text + '」').join('；'))
+    lines.push((context.voice === 'quote' ? '前一位带在身上的话（原句；认不认由这一拍定）：' : context.voice === null ? '这条线上带着的话（原句）：' : '带在身上的话（你自己写的，原句）：') + context.self.carried.map((c) => '[' + c.id + ']「' + c.text + '」').join('；'))
   }
   lines.push('')
   const pulled = new Set(context.shelves.pulled)
