@@ -5,6 +5,7 @@
 import * as exp from '../../core/lib/self-experience.js'
 import { rowSha } from './log.js'
 
+const listOrText = (v, fallback) => (Array.isArray(v) || typeof v === 'string' ? v : fallback)
 const openUnfinished = (r) => Boolean(r.then && r.then.unfinished) && !(r.unfinishedState && (r.unfinishedState.choice === 'done' || r.unfinishedState.choice === 'shelved'))
 
 /** bridge(记忆目录) → 心用得到的那几个动作。封存的一律不出现在任何一个返回里。 */
@@ -13,12 +14,14 @@ export function bridge(memDir) {
   return {
     dir: memDir,
     write({ text, thought = '', feeling = [], unfinished = '', kind = '想事', refs = [] } = {}) {
-      const row = exp.addExperience(memDir, { text, thought, feeling: Array.isArray(feeling) ? feeling : [], unfinished, kind, weight: 'normal', refs: Array.isArray(refs) ? refs.join(',') : '' })
+      // feeling / refs 写成一句话还是写成列表，记忆内核都认；这里原样递过去——不合格由内核照实报错，不在半路无声丢掉
+      // （第四次虚构实验里，她把当时的感觉写成了一句话，被这里当成「不是列表」丢了。）
+      const row = exp.addExperience(memDir, { text, thought, feeling: listOrText(feeling, []), unfinished, kind, weight: 'normal', refs: Array.isArray(refs) ? refs.join(',') : typeof refs === 'string' ? refs : '' })
       // sha：这一行写进自传时的指纹。心把它记进这一拍的清单，下一拍对得出这一行还在不在、被没被改
       return { id: row.id, day: row.day, sha: rowSha(row) }
     },
     revise({ id, thought, feeling = [] } = {}) {
-      return exp.reviseExperience(memDir, { id, thought, feeling: Array.isArray(feeling) ? feeling.join(',') : '' })
+      return exp.reviseExperience(memDir, { id, thought, feeling: Array.isArray(feeling) ? feeling.join(',') : typeof feeling === 'string' ? feeling : '' })
     },
     recall(query, limit = 2) {
       const q = String(query || '').trim()

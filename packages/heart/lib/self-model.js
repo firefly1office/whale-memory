@@ -42,7 +42,8 @@ export function told(dir, { by, text: body, id = null } = {}, { now } = {}) {
 export function respond(dir, { of, stance, note } = {}, { now } = {}) {
   if (!STANCES.includes(stance)) throw new Error('stance must be adopt / reject / set-aside（stance 只能是这三个）')
   const target = find(mine(dir), of)
-  if (!target || target.t !== 'told') return { ok: false, error: 'No such told entry: ' + of + '（没有这条别人的说法）' }
+  // 这句话只说「of 指着的不是一条别人对她的描述」，不说「没有这条」——她写的可能是一样确实存在的别的东西
+  if (!target || target.t !== 'told') return { ok: false, error: 'respond 的 of 要写一条「别人对你的描述」的 id（st_ 开头的那种）；「' + String(of ?? '').slice(0, 60) + '」不是' }
   return { ok: true, ...append(dir, FILE, { t: 'respond', id: newId('sr'), at: iso(now), ...stampOf(), of, stance, ...(optional(note, 'note', 300) ? { note: optional(note, 'note', 300) } : {}) }) }
 }
 
