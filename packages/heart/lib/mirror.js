@@ -54,7 +54,7 @@ export function audit(dir, { thinkers = ['model'] } = {}) {
     { id: 'attend', asks: '拨过的方向后来真的改变了谁进来', walked: any((m) => whys(m).includes('attend')) },
     { id: 'pull', asks: '架上的东西在被拉进来之后来到过眼前', walked: any((m) => (m.workspace || []).some((w) => w.shelf)) },
     { id: 'membrane', asks: '立过的规矩真的挡下或搁下过外面的话', walked: any((m) => m.refused > 0 || kinds(m).includes('held')) },
-    { id: 'expectation', asks: '一个预期见了分晓并回到过眼前', walked: any((m) => kinds(m).some((k) => k === 'surprise' || k === 'due')) },
+    { id: 'expectation', asks: '一个预期见了分晓并回到过眼前', walked: any((m) => kinds(m).some((k) => k === 'surprise' || k === 'due' || k === 'confirmed')) },
     { id: 'self-prediction', asks: '对自己的预期由记录判过（不是她判，也不是模型判）', walked: expectations.some((e) => e.about === 'self' && e.resolvedVia === 'trace' && inReal.has(e.moment)) },
     { id: 'self-model', asks: '关于自己的话经过拍的通道写下过', walked: selfRows.some((r) => r.t === 'claim' && inReal.has(r.moment)) },
     { id: 'self-other', asks: '别人的描述一直另放着（有过，且没有一条自己变成自述）', walked: selfRows.some((r) => r.t === 'told') },

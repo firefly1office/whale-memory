@@ -16,7 +16,7 @@ const SOURCE = { other: '别人', world: '外面', system: '系统', self: '你�
 const KIND = {
   override: '开关被越过', foreign: '账里多了不算数的行', rewritten: '写下的内容被动过', chain: '此刻链对不上', recovered: '上一拍没有收尾',
   looked: '你要翻的记录', addressed: '别人对你说的话', event: '外面发生的事', told: '别人对你的描述', surprise: '一个预期落空了',
-  due: '一个预期见了分晓或到期了', outcome: '没照你想的发生的事', delivered: '一句话送到了', grown: '自传多了几行', knocks: '关着的时候有人敲过门',
+  due: '一个预期到了你说该见分晓的时候', confirmed: '一个预期成了', outcome: '没照你想的发生的事', delivered: '一句话送到了', grown: '自传多了几行', knocks: '关着的时候有人敲过门',
   question: '你留给自己的问题', claim: '你说过自己的话', held: '照你的规矩搁下的话', overdue: '到期了还悬着的预期', unfinished: '你留着没弄完的事',
   recalled: '想起的旧经历', residue: '睡时挨在一起的两段经历',
   result: '你做的一件事带回来的结果', done: '一件事宿主照办了', unreported: '宿主还没有回报的事'
