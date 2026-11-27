@@ -61,6 +61,7 @@ The corpus is 200 fictional experiences / 452 cases (plus a 33-case quick regres
 | --- | --- |
 | Let DSH read and write experiences via commands | [A self-contained DSH skill](examples/dsh-plugin/dsh-whale-memory/README.md) |
 | Connect to Claude Desktop / Claude Code / Cursor | [MCP adapter](adapters/mcp/README.md): `npx -y -p whale-memory-core whale-memory-mcp --data <dir>` |
+| Give a long-running (non-Node) host a local endpoint it can probe and retry | [Local service](docs/en/service.md): `npx -y -p whale-memory-core whale-memory-serve --data <dir> --token-file <file>` — loopback only, bearer token required, same tool table as MCP |
 | Run a working host first | [80-line reference host](examples/reference-host/host.mjs): `node examples/reference-host/host.mjs --data ./xiaozhou` |
 | Read and write it from JavaScript | `npm install whale-memory-core`. Note the `-core`: the `whale-memory` package on npm is somebody else's and has nothing to do with this project |
 

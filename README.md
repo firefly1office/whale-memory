@@ -44,7 +44,7 @@ node adapters/cli/memory-cli.mjs read --id <id> --as-of 2026-11-14
 | 编造率 | **0** —— 问不存在的细节，答"没有记录"；开发集与留出集都是 0 |
 | 召回（strict 首位） | 字面 71.1% · 混合 77.6%（452 条用例）；留出集 70.7% · 77.8% |
 | 封存与外露 | 1290 处检查（由 `whale-eval` 按当前语料与出口现算），外露 **0** 次 |
-| 测试 | 946 个，CI 跑 ubuntu / windows × node 20 / 22 |
+| 测试 | 994 个，CI 跑 ubuntu / windows × node 20 / 22 |
 
 评测语料是 200 条虚构经历 / 452 条用例（另有一条 33 条的快速回归集）——[它测不出的东西](docs/eval.md)也写在文档里，别把这张表当成通用准确率。
 
@@ -60,6 +60,8 @@ node adapters/cli/memory-cli.mjs read --id <id> --as-of 2026-11-14
 | --- | --- |
 | 让 DSH 通过命令读写经历 | [可独立复制的 DSH skill 和安装说明](examples/dsh-plugin/dsh-whale-memory/README.md) |
 | 接到 Claude Desktop / Claude Code / Cursor | [MCP 适配器](adapters/mcp/README.md)：`npx -y -p whale-memory-core whale-memory-mcp --data <目录>` |
+| 常驻的宿主（尤其不是 Node 写的）要一个能探活、敢重试的入口 | [本机服务](adapters/http/README.md)：`npx -y -p whale-memory-core whale-memory-serve --data <目录> --token-file <文件>`——只听回环、必须带令牌、工具表与 MCP 同一张；Python 有零依赖的 [HTTP 客户端](adapters/python/whale_memory_http.py) |
+| 装了包就能运维，不用克隆仓库 | `npx -y -p whale-memory-core whale-memory doctor <记忆目录>` / `backup` / `restore-check` / `selftest`，以及全部记忆命令（`whale-memory write …`）；`whale-memory --help` 看全表 |
 | 先跑一个能用的宿主 | [80 行参考宿主](examples/reference-host/host.mjs)：`node examples/reference-host/host.mjs --data ./xiaozhou` |
 | 在 JavaScript 里直接读写 | `npm install whale-memory-core`。注意包名带 `-core`：npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关 |
 | 让她自己写的那一页能改、能读回、能翻回过去 | [作品稿本](packages/drafts/README.md)（`whale-drafts`）：一行一版、旧基线拒写、幂等重试；设计记录见 [docs/drafts-zh.md](docs/drafts-zh.md) |

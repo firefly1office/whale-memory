@@ -47,7 +47,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
 
 服务：
   mcp --data <数据根> [--owner true] [--readonly true]   MCP stdio 服务（同 whale-memory-mcp）
-  serve …                                              HTTP 服务（需要 bin/whale-memory-serve.mjs）
+  serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 whale-memory-serve；--help 看参数）
 
 其它：
   cli <参数…>       原样交给记忆 CLI，不做任何判断（whale-memory cli doctor 与 selftest 相同）
