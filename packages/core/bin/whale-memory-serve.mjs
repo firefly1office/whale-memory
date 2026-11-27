@@ -356,6 +356,11 @@ function scrubReport(report, cfg) {
  */
 export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now = () => performance.now(), logError = defaultLogError } = {}) {
   if (!cfg || typeof cfg.token !== 'string' || cfg.token.length < MIN_TOKEN_LENGTH) throw new Error('createApp needs cfg.token (at least ' + MIN_TOKEN_LENGTH + ' characters)（createApp 需要 cfg.token）')
+  // 嵌入时常常只给数据根：记忆目录照 CLI / MCP 的口径补上。两个都没给，早点说清楚，别等工具跑到一半才报一个看不懂的错。
+  if (typeof cfg.mem !== 'string' || !cfg.mem) {
+    if (typeof cfg.data !== 'string' || !cfg.data) throw new Error('createApp needs cfg.data (the data root) or cfg.mem (the memory directory)（createApp 需要 cfg.data（数据根）或 cfg.mem（记忆目录））')
+    cfg = { ...cfg, mem: path.join(cfg.data, 'plugin-data', 'biomimetic-memory') }
+  }
   const tools = toolsOverride || buildTools(cfg)
   const byName = new Map(tools.map((t) => [t.name, t]))
   const schemas = new Map(tools.map((t) => [t.name, httpSchema(t.name, t.inputSchema)]))
@@ -592,10 +597,10 @@ export function listen(cfg, deps = {}) {
     let size = 0
     req.on('data', (chunk) => {
       size += chunk.length
-      // 超限：马上回 413 并让这条连接用完就关；剩下的字节读掉不留（直接掐断，对方多半收不到这句 413）。
-      // 但也不无限奉陪：超出 8 倍还在发，就断。
+      // 超限：马上回 413，这条连接用完就关。和提前回复同一种关法（先让对方读到这句，再断开）；
+      // 也不无限奉陪：超出 8 倍还在发，就直接断。
       if (done) { if (size > MAX_BODY_BYTES * 8) req.destroy(); return }
-      if (size > MAX_BODY_BYTES) { chunks.length = 0; return send(tooLarge(), step.route, { close: true }) }
+      if (size > MAX_BODY_BYTES) { chunks.length = 0; closeAfterReply(req, res); return send(tooLarge(), step.route, { close: true }) }
       chunks.push(chunk)
     })
     req.on('end', () => {

@@ -92,7 +92,7 @@ TOKEN=$(cat /path/to/serve.token)
 curl -sS http://127.0.0.1:7411/v1/tools/memory_write \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"text":"Today I fixed the old boat.","asOf":"2026-01-02T10:00:00Z"}'
+  -d '{"text":"Today I fixed the old boat.","thought":"I thought it was only about going to sea."}'
 
 # recall
 curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
@@ -104,8 +104,16 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
 curl -sS http://127.0.0.1:7411/v1/tools/memory_revise \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<id returned above>","text":"Later I thought fixing it was not only about going to sea.","asOf":"2026-01-03T09:00:00Z"}'
+  -d '{"id":"<id returned above>","thought":"Later I thought fixing it was not only about going to sea."}'
+
+# Turn back to that day: only what had been written and thought by then
+curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"<id returned above>","asOf":"2026-01-02"}'
 ```
+
+These four calls are executed in the test suite (`tests/serve.test.mjs` sends every example in this document to a real service).
 
 ## Response envelope
 

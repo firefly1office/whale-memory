@@ -949,3 +949,26 @@ test('复审 4.16：--host localhost 实际按 127.0.0.1 监听；listen 只接�
   for (const a of ['127.0.0.1', '127.255.0.9', '::1', '::ffff:127.0.0.1']) assert.equal(isLoopbackAddress(a), true, a)
   for (const a of ['0.0.0.0', '::', '192.168.1.5', '::ffff:10.0.0.1', '', '1270.0.0.1', '127.0.0.1.5', 'localhost']) assert.equal(isLoopbackAddress(a), false, a)
 })
+
+// ── 文档里的例子 ────────────────────────────────────────────────────────
+// 上一版文档里的 curl 例子有两条会 400（memory_write 带了它没有的 asOf；memory_revise 用了 text 而不是 thought），
+// 嵌入例子没给记忆目录会 500。文档只对了参数名和路由，没人真跑过例子——现在跑。
+test('文档里的例子真能跑通：中英两份的每一条 curl 都发给服务，全部 200 且 ok；嵌入例子只给数据根也能用', (t) => {
+  for (const file of ['adapters/http/README.md', 'docs/en/service.md']) {
+    const dir = tmp(t)
+    const c = client(createApp({ data: dir, owner: false, readonly: false, token: TOKEN }))
+    const doc = fs.readFileSync(path.join(root, file), 'utf8')
+    const calls = [...doc.matchAll(/\/v1\/tools\/(memory_[a-z_]+)[^\n]*\n(?:[^\n]*\n){0,3}?\s*-d '(\{.*\})'/g)].map((m) => [m[1], m[2]])
+    assert.ok(calls.length >= 4, file + ' 里应当至少有四条例子')
+    let lastId = ''
+    for (const [tool, raw] of calls) {
+      const body = JSON.parse(raw.replace(/<[^>]*>/g, lastId))
+      if (body.asOf) body.asOf = new Date(Date.now() + 86400000).toISOString().slice(0, 10)   // 例子里的日期是示意；换成「明天」，那条才看得到
+      const res = c.call(tool, body)
+      assert.deepEqual([tool, res.status, res.body.ok], [tool, 200, true], file + '：' + raw)
+      if (tool === 'memory_write') lastId = res.body.result.id
+      if (tool === 'memory_read') assert.equal(res.body.result.items.length, 1)
+    }
+  }
+  assert.throws(() => createApp({ token: TOKEN }), /cfg\.data .* or cfg\.mem/)
+})

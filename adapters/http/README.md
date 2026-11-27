@@ -92,7 +92,7 @@ TOKEN=$(cat /path/to/serve.token)
 curl -sS http://127.0.0.1:7411/v1/tools/memory_write \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"text":"今天把旧船修好了。","asOf":"2026-01-02T10:00:00Z"}'
+  -d '{"text":"今天把旧船修好了。","thought":"我以为修它只是为了出海。"}'
 
 # 想起
 curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
@@ -104,8 +104,16 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
 curl -sS http://127.0.0.1:7411/v1/tools/memory_revise \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<上一步返回的 id>","text":"后来我又觉得，修好它不只是为了出海。","asOf":"2026-01-03T09:00:00Z"}'
+  -d '{"id":"<上一步返回的 id>","thought":"后来我又觉得，修好它不只是为了出海。"}'
+
+# 翻回那天的自己：只看那天及以前写下的、想过的
+curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"id":"<上一步返回的 id>","asOf":"2026-01-02"}'
 ```
+
+这四条在测试里真的跑过（`tests/serve.test.mjs` 会把文档里的例子逐条发给服务）。
 
 ## 返回的信封
 
@@ -225,7 +233,7 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_revise \
 import { createApp } from 'whale-memory-core/serve'
 
 const token = process.env.WHALE_SERVE_TOKEN
-const app = createApp({ data: '/path/to/data', owner: false, readonly: false, token })
+const app = createApp({ data: '/path/to/data', owner: false, readonly: false, token })   // 记忆目录按 <data>/plugin-data/biomimetic-memory 补上；也可以直接给 mem
 const res = app.handle({
   method: 'GET', url: '/v1/info',
   headers: { host: '127.0.0.1:7411', authorization: `Bearer ${token}` }
