@@ -86,7 +86,8 @@ export function withFileLock(lockPath, fn, { timeoutMs = DEFAULT_TIMEOUT_MS, sta
     if (acquire(lockPath, owner)) break
     // 过时锁只在持有者已退出（或跨机心跳过期）时回收；活着就继续等。
     tryReclaimIfStale(lockPath, staleAfter)
-    if (Date.now() - start >= waitMs) throw new Error(LOCKED_MESSAGE)
+    // code 是给上层分辨「稍后重试」用的（本机服务据此回 503）；消息原文不变，按消息判断的旧代码照常工作
+    if (Date.now() - start >= waitMs) throw Object.assign(new Error(LOCKED_MESSAGE), { code: 'LOCK_TIMEOUT' })
     sleep(interval)
   }
   try { return fn() } finally { release(lockPath, token) }
