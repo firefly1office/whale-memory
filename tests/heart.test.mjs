@@ -637,10 +637,11 @@ test('同一颗心一次只跳一拍（续）：一把刚建好、还没写上�
   assert.equal(JSON.parse(fs.readFileSync(path.join(lock, 'owner.json'), 'utf8')).token, '别人的')
 })
 
-test('同一颗心一次只跳一拍（续）：两个进程抢着跳，没有哪两拍是叠着想的；链上没有被误认成「没有收尾」的拍，同一份回报没有被收两次', async (t) => {
+test('同一颗心一次只跳一拍（续）：几个进程抢着跳，没有哪两拍是叠着想的；链上没有被误认成「没有收尾」的拍，同一份回报没有被收两次', async (t) => {
   const dir = room(t)
   const { execFile } = await import('node:child_process')
-  // 每个进程：抢着跳 rounds 次。想的时候先独占地建一个记号文件、想完删掉——建不成，就是有另一拍正叠着想
+  // 每个进程：抢着跳 rounds 次。想的时候先独占地建一个记号文件、想完删掉——建不成，就是有另一拍正叠着想。
+  // 三个进程都装好了才一起开始（各自报到，等发令）：不然机器慢的时候它们一个跑完另一个才起来，根本没抢，这条就白测了
   const code = (who, rounds) => `
     import fs from 'node:fs'
     import path from 'node:path'
@@ -649,6 +650,8 @@ test('同一颗心一次只跳一拍（续）：两个进程抢着跳，没有�
     const flag = path.join(dir, 'thinking.flag')
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
     const seen = { beats: 0, skipped: 0, overlaps: 0, errors: [] }
+    fs.writeFileSync(path.join(dir, 'ready-' + process.pid + '.flag'), '')
+    while (!fs.existsSync(path.join(dir, 'go.flag'))) await sleep(2)
     const think = Object.assign(async () => {
       let mine = false
       try { fs.closeSync(fs.openSync(flag, 'wx')); mine = true } catch { seen.overlaps += 1 }
@@ -666,7 +669,11 @@ test('同一颗心一次只跳一拍（续）：两个进程抢着跳，没有�
     }
     console.log(JSON.stringify(seen))`
   const run = (who, rounds) => new Promise((resolve) => execFile(process.execPath, ['--input-type=module', '-e', code(who, rounds)], { encoding: 'utf8', timeout: 120000 }, (error, stdout, stderr) => resolve({ error, stdout, stderr })))
-  const results = await Promise.all([run('甲', 70), run('乙', 70), run('丙', 70)])
+  const running = Promise.all([run('甲', 70), run('乙', 70), run('丙', 70)])
+  const deadline = Date.now() + 60000
+  while (fs.readdirSync(dir).filter((f) => f.startsWith('ready-')).length < 3 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10))
+  fs.writeFileSync(path.join(dir, 'go.flag'), '')
+  const results = await running
   const seen = results.map((r) => { assert.equal(r.error, null, r.stderr); return JSON.parse(r.stdout.trim().split('\n').pop()) })
   assert.deepEqual(seen.map((s) => s.errors), [[], [], []])
   assert.deepEqual(seen.map((s) => s.overlaps), [0, 0, 0], '没有哪两拍是叠着想的')
@@ -677,7 +684,8 @@ test('同一颗心一次只跳一拍（续）：两个进程抢着跳，没有�
   const heard = chain.flatMap((m) => Object.values(m.heard || {}).flat())
   assert.equal(new Set(heard).size, heard.length, '同一份回报没有被收两次')
   assert.deepEqual(provenance.strays(dir), [])
-  assert.ok(seen.every((s) => s.beats > 0) && seen.some((s) => s.skipped > 0), '三个进程都跳成过，也确实互相挡过：' + JSON.stringify(seen))
+  // 这一条有没有真的测到东西：确实有人被挡过（抢过）。谁跳成了几拍不作要求——抢不过是会发生的，不是错
+  assert.ok(chain.length > 0 && seen.some((s) => s.skipped > 0), '确实互相挡过：' + JSON.stringify(seen))
 })
 
 test('读出来的行是冻结的：谁也不能就地改一行读到的记录；同样长度的就地改写照样看得出来（缓存只认一行字的内容，不认文件大小和时间）', async (t) => {
