@@ -608,6 +608,78 @@ test('日志末尾的半行不让整颗心停摆（挪到 .torn 留证）；中�
   assert.ok(provenance.UNTRACKED.includes('moments.jsonl'))
 })
 
+// 第五轮的并发探针（三个进程同时碰一颗心）抓到的：抢拍锁是「先建目录、再写上持有者」两步，别的进程正好在这两步之间来看，
+// 见到一把没有名字的锁，就当它是死进程留下的收走了——两拍同时跳了进去。后果：同一份结果被两拍各收一次、各摆到她眼前一次；
+// 还有一拍被误认成「上一拍开了头，没有收尾」记进了链。
+test('同一颗心一次只跳一拍（续）：一把刚建好、还没写上持有者的拍锁不许当成过时的收走；放得够久的才收；放锁只放自己的那一把', async (t) => {
+  const dir = room(t)
+  const { think } = recorder([{ acts: [] }, { acts: [] }, { acts: [] }, { acts: [] }])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  const lock = path.join(dir, '.beat.lock')
+  // 别的进程刚建好锁目录，名字还没来得及写
+  fs.mkdirSync(lock)
+  assert.deepEqual(await beat(dir, { think, percepts: [said('正好在这一瞬来的')], now: T0 + MIN }), { ok: false, skipped: 'already-beating' })
+  assert.equal(fs.existsSync(lock), true, '那把锁还在：没有被收走')
+  assert.equal(moments.all(dir).length, 1)
+  // 没有名字、而且放了很久：建锁的进程是在那两步之间死的——收走
+  const old = new Date(Date.now() - 60 * 1000)
+  fs.utimesSync(lock, old, old)
+  assert.equal((await beat(dir, { think, percepts: [said('过了很久')], now: T0 + 2 * MIN })).ok, true)
+  assert.equal(fs.existsSync(lock), false)
+  // 名字写坏了（半个 JSON）：同样先当成有人拿着
+  fs.mkdirSync(lock)
+  fs.writeFileSync(path.join(lock, 'owner.json'), '{"pid":')
+  assert.deepEqual(await beat(dir, { think, percepts: [said('名字写了一半')], now: T0 + 3 * MIN }), { ok: false, skipped: 'already-beating' })
+  fs.rmSync(lock, { recursive: true, force: true })
+  // 这一拍想到一半，锁被换成了别人的：收尾时不许把别人的锁删掉
+  const slow = Object.assign(async () => { fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, at: Date.now(), token: '别人的' })); return { acts: [] } }, { kind: 'scripted', substrate: 'scripted' })
+  assert.equal((await beat(dir, { think: slow, percepts: [said('想到一半')], now: T0 + 4 * MIN })).ok, true)
+  assert.equal(JSON.parse(fs.readFileSync(path.join(lock, 'owner.json'), 'utf8')).token, '别人的')
+})
+
+test('同一颗心一次只跳一拍（续）：两个进程抢着跳，没有哪两拍是叠着想的；链上没有被误认成「没有收尾」的拍，同一份回报没有被收两次', async (t) => {
+  const dir = room(t)
+  const { execFile } = await import('node:child_process')
+  // 每个进程：抢着跳 rounds 次。想的时候先独占地建一个记号文件、想完删掉——建不成，就是有另一拍正叠着想
+  const code = (who, rounds) => `
+    import fs from 'node:fs'
+    import path from 'node:path'
+    const { beat, outbox } = await import(${JSON.stringify(HEART)})
+    const dir = ${JSON.stringify(dir)}
+    const flag = path.join(dir, 'thinking.flag')
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+    const seen = { beats: 0, skipped: 0, overlaps: 0, errors: [] }
+    const think = Object.assign(async () => {
+      let mine = false
+      try { fs.closeSync(fs.openSync(flag, 'wx')); mine = true } catch { seen.overlaps += 1 }
+      await sleep(4)
+      if (mine) fs.rmSync(flag, { force: true })
+      return { acts: [{ type: 'reach', to: '阿禾', text: ${JSON.stringify(who)} + ' 的一句' }] }
+    }, { kind: 'scripted', substrate: ${JSON.stringify(who)} })
+    for (let i = 0; i < ${rounds}; i += 1) {
+      try {
+        const out = await beat(dir, { think, percepts: [{ from: ${JSON.stringify(who)}, text: '第 ' + i + ' 句' }], now: Date.now() })
+        if (out.skipped) seen.skipped += 1; else seen.beats += 1
+        for (const m of outbox.pending(dir)) outbox.report(dir, { of: m.id, state: 'delivered' })
+      } catch (error) { seen.errors.push(String(error && error.message || error).slice(0, 160)) }
+      await sleep(1 + (i % 3))
+    }
+    console.log(JSON.stringify(seen))`
+  const run = (who, rounds) => new Promise((resolve) => execFile(process.execPath, ['--input-type=module', '-e', code(who, rounds)], { encoding: 'utf8', timeout: 120000 }, (error, stdout, stderr) => resolve({ error, stdout, stderr })))
+  const results = await Promise.all([run('甲', 70), run('乙', 70), run('丙', 70)])
+  const seen = results.map((r) => { assert.equal(r.error, null, r.stderr); return JSON.parse(r.stdout.trim().split('\n').pop()) })
+  assert.deepEqual(seen.map((s) => s.errors), [[], [], []])
+  assert.deepEqual(seen.map((s) => s.overlaps), [0, 0, 0], '没有哪两拍是叠着想的')
+  const chain = moments.all(dir)
+  assert.equal(moments.verify(dir).ok, true)
+  assert.equal(chain.length, seen.reduce((n, s) => n + s.beats, 0), '链上的拍数就是三个进程各自跳成的拍数之和')
+  assert.equal(chain.filter((m) => m.recovered).length, 0, '没有哪一拍被误认成「上一拍开了头，没有收尾」')
+  const heard = chain.flatMap((m) => Object.values(m.heard || {}).flat())
+  assert.equal(new Set(heard).size, heard.length, '同一份回报没有被收两次')
+  assert.deepEqual(provenance.strays(dir), [])
+  assert.ok(seen.every((s) => s.beats > 0) && seen.some((s) => s.skipped > 0), '三个进程都跳成过，也确实互相挡过：' + JSON.stringify(seen))
+})
+
 test('读出来的行是冻结的：谁也不能就地改一行读到的记录；同样长度的就地改写照样看得出来（缓存只认一行字的内容，不认文件大小和时间）', async (t) => {
   const dir = room(t)
   const { think, seen } = recorder([{ acts: [{ type: 'claim', text: '我读得慢' }] }, { acts: [{ type: 'question', text: '留一个问题' }] }, { acts: [] }])

@@ -21,7 +21,9 @@
 // 默认是关着的：目录里没有 .lab / .fictional 标记、调用方也没给 consent（她同意过的凭据），就不跳。
 import fs from 'node:fs'
 import path from 'node:path'
-import { append, iso, newId, inBeat, outsideBeat, noteWrote } from './log.js'
+import crypto from 'node:crypto'
+import { withFileLock } from '../../core/lib/file-lock.js'
+import { append, iso, newId, inBeat, outsideBeat, noteWrote, LOCK } from './log.js'
 import * as moments from './moments.js'
 import * as provenance from './provenance.js'
 import * as switches from './switches.js'
@@ -87,6 +89,7 @@ export const OUTSIDE_KEPT = 200
 const outsideKept = (m) => (m.outside || []).filter((id) => typeof id === 'string' && /^[A-Za-z0-9_@:.-]{1,80}$/.test(id)).slice(0, OUTSIDE_KEPT)
 const BEAT_LOCK = '.beat.lock'
 const STALE_LOCK_MS = 15 * 60 * 1000
+const UNSIGNED_LOCK_GRACE_MS = 10 * 1000   // 一把没有条子（或条子写坏了）的拍锁，放了不到这么久：当成有人正拿着
 
 const short = (s, n = 400) => { const t = String(s ?? ''); return t.length > n ? t.slice(0, n) + '…' : t }
 const clean = (s, n) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
@@ -105,21 +108,37 @@ function standOn(dir, consent) {
 }
 
 // ── 跨进程的拍锁：同一颗心一次只跳一拍 ──
+// 拍锁要握过整段「想」（一次模型调用，可能几分钟），所以它是一个目录加一张写着持有者的条子，不是一把等得到的锁：
+// 有人拿着，这一次就不跳（already-beating）。
+// 「看一眼这把锁是谁的、过时就收走、再建自己的」这几步不是一步，所以整段放进心的那把短锁（.heart.lock，写账用的同一把）里做：
+// 抢锁的进程一个一个来，谁也看不到另一个人建到一半的锁。
+// （第五轮的并发探针抓到过：以前是先建目录、再写条子，别的进程正好在这两步之间来看，见到一把没有条子的锁，就当它是死进程留下的收走了——
+//   两拍同时跳了进去，同一份结果各收一次、各摆到她眼前一次，还有一拍被误认成「上一拍开了头，没有收尾」。）
+// 不走这段规矩的东西（旧版本、别的工具）留下的没有条子、或条子写坏了的锁：放得不够久就当成有人拿着，够久了才收。
 function alive(pid) { try { process.kill(pid, 0); return true } catch (error) { return error.code === 'EPERM' } }
 function takeBeatLock(dir) {
   const lock = path.join(dir, BEAT_LOCK)
+  const slip = path.join(lock, 'owner.json')
+  const token = crypto.randomUUID()
+  const owner = () => { try { const row = JSON.parse(fs.readFileSync(slip, 'utf8')); return row && typeof row === 'object' ? row : null } catch { return null } }
   fs.mkdirSync(dir, { recursive: true })
-  const grab = () => { try { fs.mkdirSync(lock); return true } catch (error) { if (error.code === 'EEXIST') return false; throw error } }
-  if (!grab()) {
-    let owner = null
-    try { owner = JSON.parse(fs.readFileSync(path.join(lock, 'owner.json'), 'utf8')) } catch { }
-    const held = owner && Number.isInteger(owner.pid) && alive(owner.pid) && Date.now() - Number(owner.at) < STALE_LOCK_MS
-    if (held) return null
-    try { fs.rmSync(lock, { recursive: true, force: true }) } catch { return null }
-    if (!grab()) return null
-  }
-  fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, at: Date.now() }))
-  return () => { try { fs.rmSync(lock, { recursive: true, force: true }) } catch { } }
+  const mine = withFileLock(path.join(dir, LOCK), () => {
+    if (fs.existsSync(lock)) {
+      const who = owner()
+      let held
+      if (who) held = Number.isInteger(who.pid) && alive(who.pid) && Date.now() - Number(who.at) < STALE_LOCK_MS
+      else { let age = Infinity; try { age = Date.now() - fs.statSync(lock).mtimeMs } catch { } held = age < UNSIGNED_LOCK_GRACE_MS }
+      if (held) return false
+      fs.rmSync(lock, { recursive: true, force: true })
+    }
+    fs.mkdirSync(lock)
+    fs.writeFileSync(slip, JSON.stringify({ pid: process.pid, at: Date.now(), token }))
+    return true
+  })
+  if (!mine) return null
+  // 放锁只放自己的那一把：条子上不是自己的记号（被当成过时收走又让别人建了新的），就不碰
+  const letGo = () => { const who = owner(); if (who && who.token === token) fs.rmSync(lock, { recursive: true, force: true }) }
+  return () => { try { withFileLock(path.join(dir, LOCK), letGo) } catch { try { letGo() } catch { } } }
 }
 
 // ── 门外 ──
