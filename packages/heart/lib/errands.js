@@ -1,7 +1,7 @@
 // 托宿主办的事——说出去的话（outbox.js）、在外面做的事（deeds.js）——共用的那一小段账。
 //
 // 两本账是同一个形状：她在拍里交出去一件（put 行），之后只可能有一个结局——她自己在离手之前收回（retract），
-// 或者宿主回报（report：办成了 / 被谁拦了 / 没办成）。先到的那个算数。
+// 或者宿主回报（report：照办了 / 被谁拦了 / 没办成）。先到的那个算数。
 // 「先看状态、再追加」放在同一把锁里：她撤回成功的那一刻，不会正好被另一个进程报成已经办了。
 import { appendWith, iso, optional, newId, stampOf } from './log.js'
 import { sort } from './provenance.js'

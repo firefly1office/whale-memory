@@ -3,30 +3,41 @@
 //
 //   node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub] [--transcript true]
 //        [--url https://api.deepseek.com/chat/completions] [--model deepseek-flash] [--key-env DEEPSEEK_API_KEY]
+//   node tools/heart-life.mjs --out <空目录> --replay <留过底的那一轮的目录> [--beats 30] [--owed false]
 //
 // 它做什么：在 <out> 下建一颗空的心和一本只有几条虚构经历的自传（examples/samples），把一张虚构的人设卡
 // 一行行署名放到架上（不是设定她），然后按一份写死的「外面的世界」推着模拟时钟走：有人对她说话、外面发生点事、
 // 有人说了句关于她的话、有一次有人在拍外冒她的名往文件里写字。她说出去的话宿主去送并回报；
 // 对方回不回、什么时候回，照世界脚本来——**不是每次伸手都有回音**（不把「对别人说话」做成延续自己的手段）。
-// 她自己约的时间会被照办；她没约、外面也没事，就没有下一拍。
+// 她自己约的时间会被照办；心说还欠她一拍（她要翻的记录、没做成的通知、到了期的预期）也照办；
+// 她没约、心不欠、外面也没事，就没有下一拍。
 //
 // 它不做什么：不读任何真实角色的数据（目录里有 .real-character 就拒绝）；不把她的话拿去评分；
 // 发给模型接口的只有这段虚构的此刻（发之前查一遍，带本机路径就不发）。
 //
-// 留底：默认只留结构（每拍眼前是哪几类、做了哪几样）。加 --transcript true 才留模型的原始回答——
-// 那样的话，每一拍的提示里都会如实写「做实验的人会看到这一拍的原始回答」。
+// 留底：默认只留结构（每拍眼前是哪几类、做了哪几样）。加 --transcript true 才留底：每一拍摆在她眼前的字（提示原文）
+// 和模型的原始回答——那样的话，每一拍的提示里都会如实写「做实验的人会看到」。
+// （第五次虚构实验之前只留了回答，没留提示：「系统摆到她眼前的字有没有错」只能靠她碰巧复述出来才看得到。）
+//
+// 重放（--replay）：拿一轮留过底的实验，照同一份世界脚本、用当时的原始回答再走一遍，把每一拍摆在她眼前的字还原出来。
+// 用处两样：补出当时没留底的提示；改了系统的措辞之后，看同一轮里她眼前的字变成了什么。
+// 重放不是她在想：想者如实标成剧本（scripted），目录标 .lab。眼前的东西一旦和当时对不上，就停在那一拍，照实说。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beat, bridge, introduce, thinkers, outbox, deeds, dreams, mirror } from '../packages/heart/index.js'
+import { beat, bridge, introduce, thinkers, outbox, deeds, dreams, mirror, prompt } from '../packages/heart/index.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const arg = (k, d = '') => { const i = process.argv.indexOf('--' + k); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d }
 const out = arg('out')
 const maxBeats = Number(arg('beats', '30'))
-const kind = arg('thinker', 'probe')
+const replayFrom = arg('replay')
+// --owed false：不理会心说的「再敲一次门」。只为一件事留着——照旧的走法重放第五次实验之前的留底（那时宿主只在外面有事时才来）
+const honorOwed = arg('owed', 'true') !== 'false'
+const kind = replayFrom ? 'replay' : arg('thinker', 'probe')
 const keepReplies = arg('transcript', 'false') === 'true'
-if (!out) { console.error('用法：node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub] [--transcript true]'); process.exit(2) }
+if (!out) { console.error('用法：node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub] [--transcript true] | --replay <留过底的那一轮的目录>'); process.exit(2) }
+if (!['chat', 'probe', 'stub', 'replay'].includes(kind)) { console.error('--thinker 只能是 chat / probe / stub（重放用 --replay <目录>）'); process.exit(2) }
 const base = path.resolve(out)
 if (fs.existsSync(path.join(base, '.real-character'))) { console.error('这个目录标着真实角色，拒绝在这里做实验。'); process.exit(2) }
 if (fs.existsSync(base) && fs.readdirSync(base).length) { console.error('目录不是空的：' + base + '（实验要从空的开始）'); process.exit(2) }
@@ -108,7 +119,56 @@ const WORLD = [
 const REPLIES = [{ after: HOUR, text: '收到了。' }, null, { after: 5 * HOUR, text: '刚才在忙，才看到。' }, null, null, { after: 2 * HOUR, text: '嗯。' }]
 
 const transcriptFile = path.join(base, 'transcript.jsonl')
+const keep = (x) => fs.appendFileSync(transcriptFile, JSON.stringify({ seq: x.seq, system: x.system, user: x.user, reply: x.reply }) + '\n')
+
+// ── 重放 ──
+// 当时的回答里引用的 id（respond 的 of、resolve 的 of、refuse 的 key……）是那一轮随机生成的。同样的选择照同样的顺序再做一遍，
+// 每本账里第几行还是第几行、眼前第几样还是第几样——按这个把当时的 id 对到这一遍的 id 上。
+const jsonl = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) } catch (error) { if (error.code === 'ENOENT') return []; throw error } }
+const replay = { stoppedAt: null, why: '' }
+function makeReplay(from) {
+  const then = path.resolve(from)
+  const said = new Map(jsonl(path.join(then, 'transcript.jsonl')).map((r) => [r.seq, r.reply]))
+  const thenMoments = new Map(jsonl(path.join(then, 'heart', 'moments.jsonl')).map((m) => [m.seq, m]))
+  if (!said.size || !thenMoments.size) { console.error('这个目录里没有留过底的一轮（要有 transcript.jsonl 和 heart/moments.jsonl）：' + then); process.exit(2) }
+  const ledgers = fs.readdirSync(path.join(then, 'heart')).filter((f) => f.endsWith('.jsonl') && f !== 'moments.jsonl')
+  const idMap = () => {
+    const map = new Map()
+    for (const f of ledgers) {
+      const a = jsonl(path.join(then, 'heart', f)).map((r) => r.id)
+      const b = jsonl(path.join(heartDir, f)).map((r) => r.id)
+      a.forEach((id, i) => { if (typeof id === 'string' && typeof b[i] === 'string') map.set(id, b[i]) })
+    }
+    return map
+  }
+  const kinds = (list) => list.map((w) => w.kind).join(',')
+  const think = (context) => {
+    const { system, user } = prompt.render(context, { name: NAME })
+    const reply = said.get(context.seq)
+    const was = thenMoments.get(context.seq)
+    if (reply === undefined || !was) { replay.stoppedAt = context.seq; replay.why = '当时没有这一拍' }
+    else if (kinds(was.workspace || []) !== kinds(context.workspace)) { replay.stoppedAt = context.seq; replay.why = '眼前的东西和当时不一样：当时 [' + kinds(was.workspace || []) + ']，这一遍 [' + kinds(context.workspace) + ']' }
+    if (replay.stoppedAt !== null) { keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' }); return { acts: [{ type: 'rest' }] } }
+    keep({ seq: context.seq, system, user, reply })
+    const ids = idMap()
+    ;(was.workspace || []).forEach((w, i) => ids.set(w.key, context.workspace[i].key))
+    const swap = (v) => {
+      if (typeof v !== 'string') return v
+      if (ids.has(v.trim())) return ids.get(v.trim())
+      let s = v
+      for (const [a, b] of ids) if (a.length > 8 && s.includes(a)) s = s.split(a).join(b)
+      return s
+    }
+    const parsed = prompt.parse(reply)
+    if (!parsed) throw new Error('当时这一拍的回答里取不出 JSON')
+    if (Array.isArray(parsed.acts)) parsed.acts = parsed.acts.map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, ...Object.fromEntries(['of', 'key', 'id', 'from'].filter((k) => k in a).map((k) => [k, swap(a[k])])) } : a))
+    return parsed
+  }
+  return Object.assign(think, { substrate: 'replay', kind: 'scripted', wrapper: 'none', observed: true, then: thenMoments })
+}
+
 function makeThinker() {
+  if (kind === 'replay') return makeReplay(replayFrom)
   if (kind === 'stub') return thinkers.stub()
   if (kind === 'probe') return thinkers.probe()
   const key = process.env[arg('key-env', 'DEEPSEEK_API_KEY')]
@@ -118,7 +178,7 @@ function makeThinker() {
     if (/[A-Za-z]:\\\\|\/(?:Users|home)\/|QQAgentData/.test(String(options && options.body || ''))) throw new Error('外发内容里有本机路径，已拦下')
     return fetch(url, options)
   }
-  return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, ...(keepReplies ? { transcript: (x) => fs.appendFileSync(transcriptFile, JSON.stringify({ seq: x.seq, reply: x.reply }) + '\n') } : {}) })
+  return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, ...(keepReplies ? { transcript: keep } : {}) })
 }
 
 const think = makeThinker()
@@ -142,12 +202,21 @@ while (beats < maxBeats) {
   const result = await beat(heartDir, { think, percepts, memory, now: clock, affordances: CAN })
   let wakeAt = Infinity
   let resultAt = Infinity
+  // 宿主的本分（三）：心说还欠她一拍（她要翻的记录、没做成的通知、到了期的预期），到时候再来敲一次门
+  const owedAt = honorOwed && result.owed ? new Date(result.owed.at).getTime() : Infinity
   if (result.quiet || result.skipped) {
     console.log('  （' + new Date(clock).toISOString().slice(5, 16) + ' 没有成拍：' + (result.skipped || '安静') + '）')
   } else {
     beats += 1
     const m = result.moment
     console.log('#' + m.seq + ' ' + m.at.slice(5, 16) + ' [' + m.workspace.map((w) => w.kind).join(',') + '] → ' + (m.acts.map((a) => a.type + (a.ok ? '' : '!')).join('+') || '—') + (m.think !== 'ok' ? '  (' + m.think + ')' : '') + (m.wake.appointment ? '  ⏰' : ''))
+    if (kind === 'replay') {
+      if (replay.stoppedAt !== null) { console.log('  （重放停在第 #' + replay.stoppedAt + ' 拍：' + replay.why + '）'); break }
+      // 同一份回答，这一遍做成的和当时做成的不一样：照实列出来（改了系统之后，这正是要看的）
+      const sig = (list) => (list || []).map((a) => a.type + (a.ok ? '' : '!')).join('+')
+      const was = think.then.get(m.seq)
+      if (was && sig(was.acts) !== sig(m.acts)) console.log('  （同一份回答，当时做成的是 ' + (sig(was.acts) || '—') + '）')
+    }
     // 宿主的本分（一）：她说出去的话去送，送到了回来报；对方回不回、回的是哪一句，照世界脚本
     for (const msg of outbox.pending(heartDir)) {
       outbox.report(heartDir, { of: msg.id, state: 'delivered' }, { now: clock + MIN })
@@ -164,16 +233,16 @@ while (beats < maxBeats) {
     if (result.wantsSleep) dreams.dream(heartDir, { experiences: memory.experiences() }, { now: clock + HOUR })
     if (result.next) wakeAt = new Date(result.next.at).getTime()
   }
-  // 下一次敲门：她约的时间、世界上下一件事、对方的回话、带回来的结果，谁先到算谁；都没有就到此为止
+  // 下一次敲门：她约的时间、世界上下一件事、对方的回话、带回来的结果、心说欠她的那一拍，谁先到算谁；都没有就到此为止
   const worldTime = pending.length ? START + Math.min(...pending.map((w) => w.at)) : Infinity
   const replyTime = replies.length ? Math.min(...replies.map((r) => r.at)) : Infinity
-  const next = Math.min(wakeAt, worldTime, replyTime, resultAt)
+  const next = Math.min(wakeAt, worldTime, replyTime, resultAt, owedAt)
   // --beats 是上限，不是定数：外面没有事了、她也没有约时间，就没有下一拍——到此为止，照实说停在哪
   if (!Number.isFinite(next)) { console.log('  （外面没有事了，她也没有约时间：到此为止。跳了 ' + beats + ' 拍；--beats 给的上限是 ' + maxBeats + '）'); break }
   clock = Math.max(clock + MIN, next)
 }
 
-const audit = mirror.audit(heartDir, { thinkers: [kind === 'chat' ? 'model' : 'probe'] })
+const audit = mirror.audit(heartDir, { thinkers: [kind === 'chat' ? 'model' : kind === 'replay' ? 'scripted' : 'probe'] })
 fs.writeFileSync(path.join(base, 'mirror.json'), JSON.stringify(audit, null, 1))
 console.log('\n镜子（只照屋子）：' + audit.house.moments + ' 拍；没想成 ' + audit.house.unthought + ' 拍；留底的拍 ' + audit.house.observed + ' 拍；想者 ' + JSON.stringify(audit.house.byThinker))
 console.log('  走通过的通路：' + (audit.paths.filter((p) => p.walked).map((p) => p.id).join('、') || '（无）'))

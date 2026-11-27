@@ -5,8 +5,9 @@
 //   - 能做哪几种，由宿主每一拍如实声明（beat 的 affordances：这个世界里此刻真的办得到的事）。
 //     没声明，「能做的事」里就没有 do——不摆一个按下去什么都不会发生的按钮；
 //   - 每一件都出自她自己某一拍的选择（拍外塞进来的不算数），宿主拿去办；
-//   - 办成了（连同带回来的结果）、没办成、被谁拦了，都要 report 回来。带着结果回来的，是她自己的动作换来的知觉：
-//     它会引出一拍，并且标明是哪一拍做的哪件事换来的；
+//   - 照办了（连同带回来的结果）、没办成、被谁拦了，都要 report 回来。带着结果回来的，是她自己的动作换来的知觉：
+//     它会引出一拍，并且标明是哪一拍做的哪件事换来的。宿主回报的是「照办了」，不是「成了」——
+//     去了一趟、摊子没开，宿主也是照办了；这件事算不算成，由她对着带回来的结果判；
 //   - 一直压着不回报：过几拍如实告诉她一次，镜子也把它列成宿主的问题；
 //   - 宿主回报之前她可以收回（retract），不必给理由。
 //
@@ -60,10 +61,10 @@ export function put(dir, { what, note, ...rest } = {}, { now, can = [] } = {}) {
 /** 她在宿主回报之前收回。 */
 export const retract = (dir, { of } = {}, opts = {}) => book.retract(dir, { of }, opts)
 
-/** 宿主回报：done 办成了（result：带回来的结果，可没有）/ refused 被拦了（要写清谁拦的）/ failed 没办成。 */
+/** 宿主回报：done 照办了（result：带回来的结果，可没有）/ refused 被拦了（要写清谁拦的）/ failed 没办成。 */
 export function report(dir, { of, state, by, reason, result } = {}, opts = {}) {
   const found = optional(typeof result === 'string' ? result.trim().slice(0, 600) : result, 'result', 600)
-  if (found && state !== 'done') throw new Error('only a deed that was done can carry a result（只有办成了的事才带结果；没办成的原因写在 reason 里）')
+  if (found && state !== 'done') throw new Error('only a deed that was done can carry a result（只有照办了的事才带结果；没办成的原因写在 reason 里）')
   return book.report(dir, { of, state, by, reason }, opts, found ? { result: found } : {})
 }
 

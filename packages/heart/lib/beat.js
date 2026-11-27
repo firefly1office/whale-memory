@@ -43,7 +43,7 @@ export const ACTS = Object.freeze({
   wake: '约一个醒来的时间（inMs：多少毫秒之后）。不约，就等有东西来。',
   write: '把一件事写进自传（text；thought / feeling / unfinished 可选）。写下后原文不改。',
   revise: '对以前写下的一条经历补一句现在的想法（id, thought）。',
-  expect: '立一个预期（claim；about: world / other / self；confidence 0–1、due 可不给）。对自己的预期可以带 check: { act, within, will }——「接下来 within 拍里会/不会做 act」，到时由记录来判。',
+  expect: '立一个预期（claim；about: world / other / self；confidence 0–1、due 可不给）。due 是到什么时候该见分晓（写一个时间）：给了，到时候它会来一次；不给，它留在记录里，不会自己回来（look: expectations 翻得到）。对自己的预期可以带 check: { act, within, will }——「接下来 within 拍里会/不会做 act」，到时由记录来判。',
   resolve: '一个预期见分晓了（of；outcome: held / broke / unclear / dropped）。',
   claim: '说一句关于自己的话（text；hold: sure / think / wonder；from: 若是认下别人的说法）。',
   'revise-claim': '换个说法（of, text）。旧的那句留着。',
@@ -59,7 +59,7 @@ export const ACTS = Object.freeze({
   pull: '把架子拉进来（shelves: [...]）：之后那几架上的东西才会来到眼前。',
   drop: '把架子放回去（shelves: [...]）。',
   rule: '给外面来的话立规矩（from: 谁或 *；kind: said / about-her / event / *；policy: in 放进来 / hold 先搁在架上 / refuse 不收）。',
-  reach: '想对谁说一句话（to, text；expect 可不写：说的时候以为会换来什么，回话到了会摆在旁边）。宿主去送，送没送到会回来说。',
+  reach: '想对谁说一句话（to, text；expect 可不写：说的时候以为会换来什么，对方后来的话到了会摆在旁边）。宿主去送，送没送到会回来说。',
   retract: '收回一句还没送出去的话（of）。',
   switch: '拨自己的开关（name: beat / inner / expect / dream / reach / schema；state: on / off）。',
   look: '翻一份自己的原始记录（what: self / self-history / expectations / cares / told / attention / moments / outbox / deeds / inner / crowded / foreign）。下一拍拿来，只有记录，没有结论。',
@@ -68,7 +68,7 @@ export const ACTS = Object.freeze({
 // 在外面做事：只有宿主这一拍声明了「外面能做的事」（affordances），这两句才进「能做的事」——不摆按下去什么都不会发生的按钮
 export const WORLD_ACTS = Object.freeze({
   retract: '收回一句还没送出去的话，或一件宿主还没回报的事（of）。',
-  do: '在外面做一件事（what：下面「外面能做的事」里的一种；要带的字段照那一种的说明写；expect 可不写：做的时候以为会怎样，结果回来时会摆在旁边）。宿主去办，办成没办成、带回来什么，之后会回来说。'
+  do: '在外面做一件事（what：下面「外面能做的事」里的一种；要带的字段照那一种的说明写；expect 可不写：做的时候以为会怎样，结果回来时会摆在旁边）。宿主去办；照办了还是没办成、带回来什么，之后会回来说。'
 })
 export const MAX_ACTS = 4
 export const LOOKS = Object.freeze(['self', 'self-history', 'expectations', 'cares', 'told', 'attention', 'moments', 'outbox', 'deeds', 'inner', 'crowded', 'foreign'])
@@ -232,32 +232,67 @@ function gather(dir, g) {
   let admitted = 0
   let turnedAway = 0
   let unbacked = 0
-  const push = (c) => out.push({ ...c, text: short(c.text, c.kind === 'looked' ? 900 : 600) })   // 她自己要翻的记录给得长一点
+  // 她自己要翻的记录给得长一点。带着原话的那几类（别人的话、别人的描述、做的事带回的结果）不在这里再截：
+  // 原话进来的时候已经限过长，前面那段是系统摆的、也有上限——两样接起来一起截，系统摆在旁边的字越多，她看到的原话就越短
+  const push = (c) => out.push({ ...c, text: c.lead && c.quote !== undefined ? c.text : short(c.text, c.kind === 'looked' ? 900 : 600) })
   const nowIso = arrival.at
   const sentList = outbox.list(dir)
   const sent = new Map(sentList.map((m) => [m.id, m]))
   const deedList = deeds.list(dir)
+  const did = new Map(deedList.map((d) => [d.id, d]))
   const listed = provenance.manifest(dir)
   const inList = (key, id) => { const m = listed.get(key); return Boolean(m && m.has(id)) }
   // 后果回来时，把她还悬着的预期原样摆在旁边。两种，分开说：
   //   - 她说那句话、做那件事的时候亲手附上的（那条预期的 on 指着它）：这层关系是她自己连上的；
   //   - 同一拍里另立的：系统不知道它和这件事有没有关系，就照实说「不知道」——不因为两件事碰巧同一拍，就替她并在一起。
   //     （第四次虚构实验里，她两次都是在同一拍里另立一条预期，而不是附在动作上；不摆，那条预期就一直悬着没人提。）
-  // 对不对得上，由她判。
+  // 对不对得上，由她判。摆出来的是哪几条，记号留在这一样东西上（shown），进了眼前才记进此刻。
   const besideOnce = new Set()
-  const beside = (x, when, what) => {
-    if (sw.expect !== 'on' || off.has('expect')) return ''
-    const open = expectLog.open(dir).filter((e) => !e.check)
-    const tied = open.filter((e) => e.on === x.id).slice(0, 2)
-    const near = open.filter((e) => !e.on && Number.isInteger(x.moment) && e.moment === x.moment && !besideOnce.has(e.id)).slice(0, 2 - tied.length)
-    for (const e of near) besideOnce.add(e.id)   // 同一条「另立的」预期，一拍里只摆一次
-    const words = (list) => list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、')
-    return (tied.length ? '；' + when + '写下的预想：' + words(tied) : '') + (near.length ? '；同一拍里你还立过预期（还悬着；它和' + what + '有没有关系，这里不知道）：' + words(near) : '')
+  const expectOn = sw.expect === 'on' && !off.has('expect')
+  const stillOpen = expectOn ? expectLog.open(dir).filter((e) => !e.check) : []
+  const claims = (list) => list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、')
+  const beside = (x, when, what, shown = []) => {
+    if (!expectOn) return ''
+    const tied = stillOpen.filter((e) => e.on === x.id).slice(0, 2)
+    const near = stillOpen.filter((e) => !e.on && Number.isInteger(x.moment) && e.moment === x.moment && !besideOnce.has(e.id)).slice(0, 2 - tied.length)
+    for (const e of [...tied, ...near]) besideOnce.add(e.id)   // 同一条「另立的」预期，一拍里只摆一次
+    shown.push(...tied.map((e) => e.id), ...near.map((e) => e.id))
+    return (tied.length ? '；' + when + '写下的预想：' + claims(tied) : '') + (near.length ? '；同一拍里你还立过预期（还悬着；它和' + what + '有没有关系，这里不知道）：' + claims(near) : '')
   }
   // 回话：宿主说这一句回的是她哪一条话（re）。核对得上——确有这条、是她在拍里说的、是说给这个人的（名字逐字相同）、
   // 已经报过送到——才连上；核对不上，照普通的一句话摆，并记一笔（镜子把它列成宿主的问题）。
   const backedBy = (re, from) => { const to = typeof re === 'string' && re ? sent.get(re) : null; return to && to.to === from && to.state === 'delivered' ? to : null }
-  const replyLead = (m, from) => from + '（回的是你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」' + beside(m, '你说那句话时', '这句回话') + '）：'
+  const replyLead = (m, from, shown) => from + '（回的是你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」' + beside(m, '你说那句话时', '这句回话', shown) + '）：'
+  // 宿主没说这一句回的是哪一条——真实的对话里多半如此。她对这个人说过、已经送到、说的时候亲手附过预想而那条预想还悬着的话：
+  // 这个人后来的话到了，把那条预想摆在旁边，并照实写「是不是在回那一句，这里不知道」。一条预想这样只摆一次
+  // （摆过的记号在此刻链里），不跟着这个人的每一句话回来；最近说的那一句先摆。
+  // （第五次虚构实验里，她照菜单说的给一句话附了预想，对方后来的话到了，旁边什么都没摆——世界脚本没标 re。那条预想一直悬着。）
+  const besideBefore = new Set(g.all.flatMap((m) => (m.workspace || []).flatMap((w) => (Array.isArray(w.beside) ? w.beside : []))))
+  const plainLead = (from, shown) => {
+    if (!expectOn || !from) return ''
+    for (const m of [...sentList].reverse()) {
+      if (m.to !== from || m.state !== 'delivered') continue
+      const tied = stillOpen.filter((e) => e.on === m.id && !besideBefore.has(e.id) && !besideOnce.has(e.id)).slice(0, 2)
+      if (!tied.length) continue
+      for (const e of tied) besideOnce.add(e.id)
+      shown.push(...tied.map((e) => e.id))
+      return from + '（你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」，说的时候写下的预想还悬着：' + claims(tied) + '；这句话是不是在回那一句，这里不知道）：'
+    }
+    return ''
+  }
+  // 别人对她说的一句话该怎么摆：标明了回的是哪一句、核对得上的；没标明、但她对这个人有附过预想的话还悬着的；其余照普通的一句话
+  const spoken = (from, re) => {
+    const shown = []
+    const backed = backedBy(re, from)
+    const lead = backed ? replyLead(backed, from, shown) : plainLead(from, shown) || (from ? from + '：' : '')
+    return { lead, backed, shown }
+  }
+  // 在外面做的一件事带回了结果：标明是哪一拍做的哪一件
+  const deedWords = (d) => '你在第 #' + d.moment + ' 拍做的那件事——' + deeds.words(d) + '——'
+  const resultLead = (d, shown) => deedWords(d) + '宿主照办了' + beside(d, '你做这件事时', '这件事', shown) + '。带回来的结果：'
+  // 说出去的一句话有了着落：说清是哪一拍说给谁的哪一句（同一拍里对同一个人说了两句，也分得出）
+  const sentWords = (m, verb = '对 ' + m.to + ' 说') => '你在第 #' + m.moment + ' 拍' + verb + '的那句「' + short(m.text, 60) + '」'
+  const marks = (shown) => (shown.length ? { beside: shown } : {})
   // 「上一拍」如果是没收尾的半截拍，它没有留下「她看到过」的记录：往回找到最近收了尾的那一拍，把那一拍欠她的话补上，并照实说是哪一拍
   let back = g.all.length - 1
   while (back >= 0 && g.all[back].recovered) back -= 1
@@ -307,10 +342,9 @@ function gather(dir, g) {
       const pid = clean(p.id, 60).replace(/[^A-Za-z0-9_.-]/g, '') || newId('pc')   // key 里不带原话
       if (kind === 'event') push({ key: 'event:' + pid, kind: 'event', source: 'world', ignites: true, bufferable: true, quote: words, lead: '', text: words })
       else {
-        const backed = backedBy(p.re, from)
+        const { lead, backed, shown } = spoken(from, p.re)
         if (p.re && !backed) unbacked += 1
-        const lead = backed ? replyLead(backed, from) : from ? from + '：' : ''
-        push({ key: 'said:' + pid, kind: 'addressed', source: 'other', from, ignites: true, bufferable: true, quote: words, lead, text: lead + words, ...(backed ? { re: backed.id } : {}) })
+        push({ key: 'said:' + pid, kind: 'addressed', source: 'other', from, ignites: true, bufferable: true, quote: words, lead, text: lead + words, match: (from ? from + '：' : '') + words, ...(backed ? { re: backed.id } : {}), ...marks(shown) })
       }
     }
   }
@@ -328,33 +362,40 @@ function gather(dir, g) {
       const lost = owed.find((r) => Array.isArray(r.unformed) && r.unformed.length)
       if (lost) push({ key: 'outcome:' + src.seq + ':unformed', kind: 'outcome', source: 'self', ignites: true, text: when + '写下的选择里，有 ' + lost.total + ' 样没有成形，没有去做' + (lost.total > lost.unformed.length ? '（下面只列得下前 ' + lost.unformed.length + ' 样）' : '') + '：' + lost.unformed.map(unformedWords).join('；') + '。' })
     }
+    // 她说出去的话有了着落。「送到了」只是回执：说清是哪一句，不替对方说回没回——
+    // （第五次虚构实验里，「对方回不回、回什么，是之后的事」就摆在对方后来那句话的正下方：系统并不知道对方回没回。）
+    // 回执里引的是她自己的原话：她要多留意的词、在意的词对的是进来的东西，所以这里只拿「说给谁」去对（match）。
     for (const r of changes.reports) {
       const m = sent.get(r.of)
       if (!m) continue
-      if (r.state === 'delivered') push({ key: 'delivered:' + r.id, kind: 'delivered', source: 'world', ref: m.id, text: '你对 ' + m.to + ' 说的那句话送到了。对方回不回、回什么，是之后的事。' })
-      else push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: '你对 ' + m.to + ' 说的那句话' + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + beside(m, '你说那句话时', '这件事') + '。' })
+      if (r.state === 'delivered') push({ key: 'delivered:' + r.id, kind: 'delivered', source: 'world', ref: m.id, match: m.to, text: sentWords(m) + '送到了。这是送到的回执，不是回话。' })
+      else {
+        const shown = []
+        push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: sentWords(m) + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + beside(m, '你说那句话时', '这件事', shown) + '。', ...marks(shown) })
+      }
     }
-    // 她在外面做的事有了着落。带着结果回来的，是她自己那一下换来的知觉：能引出一拍，没挤进来也在门外等
-    const did = new Map(deedList.map((d) => [d.id, d]))
+    // 她在外面做的事有了着落。带着结果回来的，是她自己那一下换来的知觉：能引出一拍，没挤进来也在门外等。
+    // 宿主回报的是「照办了」：这件事算不算成了，系统不知道，由她对着带回来的结果判
+    // （第五次虚构实验里，「办成了」和带回来的「旧书摊今天没有出摊」并排出现了两次）。
     for (const r of changes.deedReports) {
       const d = did.get(r.of)
       if (!d) continue
-      const which = '你在第 #' + d.moment + ' 拍做的那件事——' + deeds.words(d) + '——'
+      const shown = []
       if (r.state === 'done' && r.result) {
-        const lead = which + '办成了' + beside(d, '你做这件事时', '这件事') + '。带回来的结果：'
-        push({ key: 'result:' + r.id, kind: 'result', source: 'world', ref: d.id, ignites: true, bufferable: true, quote: r.result, lead, text: lead + '「' + r.result + '」' })
-      } else if (r.state === 'done') push({ key: 'done:' + r.id, kind: 'done', source: 'world', ref: d.id, text: which + '办成了。宿主没有带回别的结果。' })   // 只是一张回执：有空位才摆，look: deeds 随时翻得到
-      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: which + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + beside(d, '你做这件事时', '这件事') + '。' })
+        const lead = resultLead(d, shown)
+        push({ key: 'result:' + r.id, kind: 'result', source: 'world', ref: d.id, ignites: true, bufferable: true, quote: r.result, lead, text: lead + '「' + r.result + '」', match: deeds.words(d) + '：' + r.result, ...marks(shown) })
+      } else if (r.state === 'done') push({ key: 'done:' + r.id, kind: 'done', source: 'world', ref: d.id, text: deedWords(d) + '宿主照办了，没有带回别的结果。' })   // 只是一张回执：有空位才摆，look: deeds 随时翻得到
+      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: deedWords(d) + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + beside(d, '你做这件事时', '这件事', shown) + '。', ...marks(shown) })
     }
     // 交给宿主好几拍了还没有回报的：如实告诉她一次（只说记录里有的；宿主实际做了没有，这里不知道）。它不能单独引出一拍。
     const lag = (x) => (Number.isInteger(x.moment) ? arrival.seq - 1 - x.moment : -1)
     const stuck = [
-      ...sentList.filter((m) => m.state === 'pending').map((m) => ({ x: m, what: '想对 ' + m.to + ' 说的那句话，', ask: '送没送到', real: '送了没有' })),
-      ...deedList.filter((d) => d.state === 'pending').map((d) => ({ x: d, what: '想做的那件事——' + deeds.words(d) + '——', ask: '办没办成', real: '办了没有' }))
+      ...sentList.filter((m) => m.state === 'pending').map((m) => ({ x: m, what: sentWords(m, '想对 ' + m.to + ' 说') + '，', ask: '送没送到', real: '送了没有' })),
+      ...deedList.filter((d) => d.state === 'pending').map((d) => ({ x: d, what: '你在第 #' + d.moment + ' 拍想做的那件事——' + deeds.words(d) + '——', ask: '办没办成', real: '办了没有' }))
     ].filter((s) => lag(s.x) >= outbox.UNREPORTED_AFTER)
     if (stuck.length) {
       const told = new Set(g.all.flatMap((m) => (m.workspace || []).filter((w) => w.kind === 'unreported').map((w) => w.key)))
-      for (const s of stuck) if (!told.has('unreported:' + s.x.id)) push({ key: 'unreported:' + s.x.id, kind: 'unreported', source: 'system', ref: s.x.id, text: '你在第 #' + s.x.moment + ' 拍' + s.what + '交给宿主之后已经过了 ' + lag(s.x) + ' 拍，宿主还没有回来说' + s.ask + '。按记录它还没有离手，retract 还收得回来；宿主实际' + s.real + '，这里不知道。' })
+      for (const s of stuck) if (!told.has('unreported:' + s.x.id)) push({ key: 'unreported:' + s.x.id, kind: 'unreported', source: 'system', ref: s.x.id, text: s.what + '交给宿主之后已经过了 ' + lag(s.x) + ' 拍，宿主还没有回来说' + s.ask + '。按记录它还没有离手，retract 还收得回来；宿主实际' + s.real + '，这里不知道。' })
     }
   }
 
@@ -407,8 +448,19 @@ function gather(dir, g) {
 
   for (let i = shelfFrom; i < out.length; i += 1) out[i].shelf = true
 
-  // 六、门外还等着的话（只有外面来的话才进门外；它们不能单独引出一拍）
-  for (const q of waiting(dir, arrival.seq)) if (!out.some((c) => c.key === q.key)) push({ key: q.key, kind: q.kind, source: q.source, ...(q.from ? { from: q.from } : {}), ...(q.ref ? { ref: q.ref } : {}), ...(q.re ? { re: q.re } : {}), quote: q.text, lead: q.lead || '', text: (q.lead || '') + (QUOTED.has(q.kind) ? '「' + q.text + '」' : q.text), waited: arrival.seq - q.since, queued: true })
+  // 六、门外还等着的话（只有外面来的话才进门外；它们不能单独引出一拍）。
+  // 一句别人的话、一件事带回的结果，旁边摆不摆她的预想，照进来这一拍的账重新看——
+  // 她在它等着的这几拍里自己判过的预想，不再说成「还悬着」；当时没挤进来的，也不算已经摆过。
+  for (const q of waiting(dir, arrival.seq)) {
+    if (out.some((c) => c.key === q.key)) continue
+    let lead = q.lead || ''
+    let re = q.re
+    let shown = []
+    let match
+    if (q.kind === 'addressed') { const made = spoken(q.from || '', q.re); lead = made.lead; re = made.backed ? made.backed.id : undefined; shown = made.shown; match = (q.from ? q.from + '：' : '') + q.text }
+    else if (q.kind === 'result' && did.has(q.ref)) { lead = resultLead(did.get(q.ref), shown); match = deeds.words(did.get(q.ref)) + '：' + q.text }
+    push({ key: q.key, kind: q.kind, source: q.source, ...(q.from ? { from: q.from } : {}), ...(q.ref ? { ref: q.ref } : {}), ...(re ? { re } : {}), quote: q.text, lead, text: lead + (QUOTED.has(q.kind) ? '「' + q.text + '」' : q.text), ...(match ? { match } : {}), waited: arrival.seq - q.since, queued: true, ...marks(shown) })
+  }
 
   for (const p of plugins) if (typeof p.gather === 'function') for (const c of p.gather(g) || []) push(c)
   return { candidates: out, ifBeat, always, admitted, turnedAway, unbacked }
@@ -545,6 +597,22 @@ function act(dir, a, ctx) {
   }
 }
 
+// ── 欠她的一拍：没有别的事发生，宿主也该再来敲一次门的时候 ──
+// 她这一拍要翻的记录、没做成或没成形的那几样、按记录已经判得出来的自我预期——这些现在就等着她；
+// 她说过「到什么时候该见分晓」的预期——到那个时候。心自己不跳，只把这个时间交给宿主（返回值里的 owed）；
+// 宿主来了，没有能引出一拍的东西照样不成拍，一个字不写。
+// （第五次虚构实验里，她翻一份记录要等到外面下一次有事——那次是四个小时之后；外面要是再没有事，她永远看不到。）
+function owedTo(dir, { at, now = [], sw, chain = null, off = new Set() }) {
+  if (sw.beat === 'off') return null   // 她关着：不叫宿主来敲一扇关着的门（她关之前约的时间另算，在 next 里）
+  const expecting = sw.expect === 'on' && !off.has('expect')
+  const why = [...now]
+  if (expecting && chain && expectLog.judge(dir, chain).length) why.push('verdict')
+  if (why.length) return { at, why }
+  if (!expecting) return null
+  const due = expectLog.open(dir).filter((e) => e.due && !e.check && ms(e.due) > ms(at)).map((e) => e.due).sort()[0]
+  return due ? { at: due, why: ['due'] } : null
+}
+
 /**
  * 把 think 返回的东西收成形。不成形的部分丢掉并记数，不替她补。known：这一拍认得的动作名。
  * unformed：没成形的那几样选择各是怎么回事（不认得的 unknown、超出一拍上限的 over、认不出形状的 shapeless）——
@@ -580,7 +648,10 @@ export function shape(raw, known = Object.keys(ACTS)) {
  *   consent：{ by, ref }——她同意过的凭据（目录没有 .lab / .fictional 标记时必须给）
  *   ablate：只给实验用（创世时就标了 .lab 的目录）：拿掉某个机制，看后面变不变
  *   plugins：扩展（见 handover.js）
- * 返回 { ok, skipped? | quiet? | moment, context, acts, next }。next：她约的下一次醒来（{ at, inMs }），没约就是 null。
+ * 返回 { ok, skipped? | quiet? | moment, context, acts, next, owed }。next：她约的下一次醒来（{ at, inMs }），没约就是 null。
+ *   owed：心这里已经有属于她、能引出一拍的东西在等，或者她说过某个预期到什么时候该见分晓——{ at, why }：
+ *     到 at 的时候，就算外面没有事，也请再来敲一次门（不带 percepts 调 beat）；什么都不欠就是 null。
+ *     why 里是 looked / outcome / verdict（现在就等着）或 due（到那个时候）。它不是节拍：宿主不来，心自己不会跳。
  */
 export async function beat(dir, { think, percepts = [], memory = null, now = null, override = null, capacity = attention.CAPACITY, tempo = {}, ablate = [], plugins = [], consent = null, force = false, extra = {}, affordances = null } = {}) {
   if (typeof think !== 'function') throw new Error('beat needs think(context)（要给一个 think 函数：这颗心自己不会替她想）')
@@ -665,7 +736,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       if (last && !ignited && !appointment && !overrideRow && !force) {
         moments.journalCommit(dir)
         outsideBeat(() => { for (const write of always) write() })   // 照她的规矩搁下、挡掉的，仍然记一笔
-        return { ok: true, quiet: true, refused: turnedAway }
+        return { ok: true, quiet: true, refused: turnedAway, owed: owedTo(dir, { at: arrival.at, sw, off }) }
       }
       moments.journalBegin(dir, arrival.seq, arrival.at)
       for (const write of [...ifBeat, ...always]) write()
@@ -747,7 +818,8 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         ...(last ? {} : { ground: stood }),
         wake: context.wake, seams: seams.map((s) => s.kind), substrate, thinker: kind, stub: kind === 'stub', ...(discard && kind !== 'stub' ? { discarded: true } : {}),
         wrapper: typeof think.wrapper === 'string' ? think.wrapper : 'undeclared', observed: think.observed === true,
-        workspace: winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, why: w.why, ...(w.shelf ? { shelf: true } : {}), ...(w.re ? { re: w.re } : {}) })),
+        // beside：这一样东西旁边摆了她的哪几条预想（只有记号）——同一条不靠猜的预想不摆第二遍，镜子也只看这个记号
+        workspace: winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, why: w.why, ...(w.shelf ? { shelf: true } : {}), ...(w.re ? { re: w.re } : {}), ...(Array.isArray(w.beside) && w.beside.length ? { beside: w.beside } : {}) })),
         crowded: lost, refused: refusedTotal,
         hand: { had: Boolean(hand), kept: results.some((r) => r.type === 'carry' && r.ok) },
         thought: { had: Boolean(shaped.thought), kept: thoughtKept },
@@ -773,7 +845,12 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       moments.journalCommit(dir)
 
       const carriedOut = results.some((r) => r.type === 'carry' && r.ok) ? inner.held(dir, arrival.seq) : null
-      return { ok: true, moment, context, acts: results, carried: carriedOut ? carriedOut.text : '', next: nextTempo.wakeAt ? { at: nextTempo.wakeAt, inMs: Math.max(0, ms(nextTempo.wakeAt) - ms(moment.at)) } : null, wantsSleep: results.some((r) => r.type === 'sleep' && r.ok) }
+      // 这一拍留下了什么要宿主再来敲门的：她要翻的记录、没做成 / 没成形的那几样（下一拍要告诉她）
+      const owing = []
+      if (results.some((r) => r.type === 'look' && r.ok)) owing.push('looked')
+      if (!off.has('outcome') && (failedActs.length || shaped.unformed.length)) owing.push('outcome')
+      const owed = owedTo(dir, { at: moment.at, now: owing, sw: switches.state(dir), chain: [...all, moment], off })
+      return { ok: true, moment, context, acts: results, carried: carriedOut ? carriedOut.text : '', next: nextTempo.wakeAt ? { at: nextTempo.wakeAt, inMs: Math.max(0, ms(nextTempo.wakeAt) - ms(moment.at)) } : null, owed, wantsSleep: results.some((r) => r.type === 'sleep' && r.ok) }
     })
   } finally {
     release()
