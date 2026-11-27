@@ -24,9 +24,11 @@ export const DISPUTE_QUIET_BEATS = 3
 export const WEIGHTS = Object.freeze({
   addressed: 3,     // 有人在对她说话
   surprise: 3,      // 一个预期落空了（世界判的，或记录判的）
+  result: 3,        // 她在外面做的一件事带回了结果（她自己那一下换来的知觉）
   attend: 2.5,      // 她自己说过要多留意的
   due: 2,           // 一个预期见了分晓，或到了她说该见分晓的时候
   outcome: 2,       // 有件事没照她想的发生（没做成、被改了时间、说出去的话被拦了）
+  unreported: 2,    // 交给宿主的话或事，过了几拍宿主还没有回报（只来一次）
   event: 1.5,       // 外面发生了一件事（不是对她说的）
   told: 1.5,        // 别人说了一句关于她的话
   unfinished: 1.5,  // 架上：她自己留着没弄完的事
@@ -41,6 +43,7 @@ export const WEIGHTS = Object.freeze({
   grown: 0.5,       // 自传在两拍之间长了几行
   knocks: 0.5,      // 她关着的时候外面敲过门
   delivered: 0.3,   // 她说出去的一句话送到了
+  done: 0.3,        // 她在外面做的一件事办成了，宿主没有带回别的结果
   habituation: -1.2,// 架上的同一样东西每连着出现一拍扣一次：不会永远占着位置
   waited: -0.5      // 在门外每多等一拍降一点
 })
@@ -182,7 +185,7 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
     if (WEIGHTS[c.kind] !== undefined && !['care', 'fresh', 'attend', 'habituation', 'waited'].includes(c.kind)) parts[c.kind] = WEIGHTS[c.kind]
     const touched = touch(cares, c.text)
     if (touched.weight) parts.care = WEIGHTS.care * touched.weight
-    if (!seenRecently.has(c.key) && !['delivered', 'grown', 'knocks'].includes(c.kind)) parts.fresh = WEIGHTS.fresh
+    if (!seenRecently.has(c.key) && !['delivered', 'done', 'grown', 'knocks'].includes(c.kind)) parts.fresh = WEIGHTS.fresh
     const heldFor = streak(c.key)
     if (heldFor && !must) parts.habituation = WEIGHTS.habituation * heldFor
     if (c.waited && !must) parts.waited = WEIGHTS.waited * c.waited

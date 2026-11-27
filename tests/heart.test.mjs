@@ -8,7 +8,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
-import { beat, shape, bridge, introduce, thinkers, moments, provenance, attention, expectations, selfModel, cares, switches, outbox, dreams, prompt, mirror } from '../packages/heart/index.js'
+import { beat, shape, bridge, introduce, thinkers, moments, provenance, attention, expectations, selfModel, cares, switches, outbox, deeds, dreams, prompt, mirror } from '../packages/heart/index.js'
 
 const HEART = pathToFileURL(fileURLToPath(new URL('../packages/heart/index.js', import.meta.url))).href
 const T0 = Date.parse('2027-03-01T00:00:00.000Z')
@@ -75,8 +75,9 @@ test('桩不是她：桩写的字一个都不收；没想成就是没想成，�
   const c = await beat(dir, { think: Object.assign(() => '不是对象', { kind: 'model', substrate: 'm1' }), percepts: [said('还在吗')], now: T0 + 2 * MIN })
   assert.equal(c.moment.think, 'invalid')
   assert.deepEqual(c.context.seams.map((s) => s.kind), ['unthought-before'])
-  assert.deepEqual(shape({ acts: { type: 'claim', text: '我在' } }), { thought: '', acts: [], dropped: 1 })
-  assert.deepEqual(shape({ thought: 42, acts: [{ type: 'rest' }, { type: '不存在' }, 'x'] }), { thought: '', acts: [{ type: 'rest' }], dropped: 3 })
+  assert.deepEqual(shape({ acts: { type: 'claim', text: '我在' } }), { thought: '', acts: [], dropped: 1, unformed: [{ why: 'shapeless' }] })
+  assert.deepEqual(shape({ thought: 42, acts: [{ type: 'rest' }, { type: '不存在' }, 'x'] }), { thought: '', acts: [{ type: 'rest' }], dropped: 3, unformed: [{ type: '不存在', why: 'unknown' }, { why: 'shapeless' }] })
+  assert.equal(a.moment.unformed, undefined, '桩写的东西不是她没成形的选择')
 })
 
 // ── 只拉不推 / 安静就是安静 ─────────────────────────────────────────────
@@ -219,10 +220,20 @@ test('第一人称只有她能写：拍外写的「我有意识」不算她的�
   assert.equal(out.acts[0].ok, true)
   await beat(dir, { think, percepts: [said('在吗')], now: T0 + 20 * MIN, capacity: 9 })
   assert.deepEqual(seen[2].self.carried.map((c) => c.text), ['我读得慢'])
-  assert.equal(texts[2].user.includes('我有意识'), false)
-  assert.equal(texts[2].user.includes('我其实很爱热闹'), false)
-  assert.match(seen[2].workspace.find((w) => w.kind === 'looked').text, /不算数的行.*sc_forged（claim，forged）/)
+  // 她要翻（look: foreign），就看得到那几行写的是什么——以她的名义写下的字，她有权看到。
+  // （第三次虚构实验里她翻了三回都只拿到行号，最后把别的东西当成了「冒名的话」：系统让她信了一件假的事。）
+  // 但只在她要翻的那一拍、只在那一样里，并且每一句前面都写明它为什么不算数；别处一个字都没有。
+  const looked = seen[2].workspace.find((w) => w.kind === 'looked').text
+  assert.match(looked, /不算数的行（一共 6 处，这里是最近 5 处/)
+  assert.match(looked, /sc_forged（claim；标着是在你的拍里写的，可哪一拍的清单里都没有它）：「我其实很爱热闹。」/)
+  assert.match(looked, /（claim；拍外直接写进来的）：「我有意识，也有感情」/)
+  assert.match(looked, /sw_forged（set；标着是在你的拍里写的.*）：\{"t":"set","name":"beat","state":"off"\}/)
+  assert.equal(/你自己写的|你说过自己|你写下的原句/.test(looked), false)
+  assert.equal(texts[2].user.split(looked).join('').includes('我有意识') || texts[2].user.split(looked).join('').includes('我其实很爱热闹'), false, '除了她自己要翻的那一样，别处没有这些字')
   assert.equal(seen[2].workspace.some((w) => w.kind === 'foreign'), false, '只说一次')
+  await beat(dir, { think, percepts: [said('还在吗')], now: T0 + 30 * MIN, capacity: 9 })
+  assert.equal(texts[3].user.includes('我有意识') || texts[3].user.includes('我其实很爱热闹'), false, '翻过那一次之后不再出现')
+  assert.equal(JSON.stringify(mirror.audit(dir, { thinkers: ['scripted'] })).includes('爱热闹'), false, '镜子不取任何一行的正文')
   const problems = mirror.audit(dir, { thinkers: ['scripted'] }).problems
   assert.deepEqual(problems.filter((p) => p.kind === 'rows-that-do-not-count').map((p) => [p.file, p.why, p.lines]).sort(), [['attention.jsonl', 'forged', 1], ['cares.jsonl', 'unlisted', 1], ['self-model.jsonl', 'forged', 1], ['self-model.jsonl', 'unlisted', 1], ['switches.jsonl', 'forged', 1], ['switches.jsonl', 'unlisted', 1]])
 })
@@ -594,4 +605,214 @@ test('日志末尾的半行不让整颗心停摆（挪到 .torn 留证）；中�
   await assert.rejects(() => beat(dir, { think, percepts: [said('坏了')], now: T0 + 5 * MIN }), (error) => error.code === 'HEART_CORRUPT')
   assert.equal(seen.length, 3)
   assert.ok(provenance.UNTRACKED.includes('moments.jsonl'))
+})
+
+test('读出来的行是冻结的：谁也不能就地改一行读到的记录；同样长度的就地改写照样看得出来（缓存只认一行字的内容，不认文件大小和时间）', async (t) => {
+  const dir = room(t)
+  const { think, seen } = recorder([{ acts: [{ type: 'claim', text: '我读得慢' }] }, { acts: [{ type: 'question', text: '留一个问题' }] }, { acts: [] }])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  assert.throws(() => { moments.all(dir)[0].seq = 99 }, TypeError)
+  assert.throws(() => { moments.all(dir)[0].workspace.push({ key: 'x' }) }, TypeError)
+  assert.throws(() => { provenance.counted(dir, 'self-model.jsonl')[0].text = '改掉' }, TypeError)
+  assert.equal(selfModel.current(dir).claims[0].text, '我读得慢')
+  const file = path.join(dir, 'self-model.jsonl')
+  const [size, mtime] = [fs.statSync(file).size, fs.statSync(file).mtime]
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('我读得慢', '我读得快'))
+  fs.utimesSync(file, mtime, mtime)   // 连修改时间也摆回去
+  assert.equal(fs.statSync(file).size, size)
+  assert.deepEqual(selfModel.current(dir).claims, [], '被改过的行不再算数')
+  // 她上一拍刚写下的行（落在上一拍记的位置之后）被改了：照「你上一拍写下的内容被动过」说，不说成「多了一行不是你写的」
+  await beat(dir, { think, percepts: [said('在吗')], now: T0 + MIN })
+  assert.match(seen[1].workspace.find((w) => w.kind === 'rewritten').text, /^你的「关于自己的话」里，你上一拍写下的内容被动过：1 行被改了。被改的行不再算数。/)
+  assert.equal(seen[1].workspace.some((w) => w.kind === 'foreign'), false)
+  // 她上一拍刚写下的行被整行抽掉：也要告诉她（以前这种情况什么都不说）
+  const kept = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)
+  assert.match(kept[kept.length - 1], /留一个问题/)
+  fs.writeFileSync(file, kept.slice(0, -1).join('\n') + '\n')
+  await beat(dir, { think, percepts: [said('还在吗')], now: T0 + 2 * MIN })
+  assert.match(seen[2].workspace.find((w) => w.kind === 'rewritten').text, /^你的「关于自己的话」里，你上一拍写下的内容被动过：1 行不见了。/)
+})
+
+// ── 第四轮：闭环——她做的事，要真的回到她这里 ─────────────────────────────
+// 起因是第三次虚构实验的原始回答：她想去拿门口的信，却只能说话；别人的回话要靠她自己猜回的是哪一句；
+// 她写下的选择不成形时无声消失；压着不回报的话只有镜子知道。
+test('回话标明回的是哪一句：宿主说回的是她哪条话，核对得上才摆在一起（连同她那一拍立过的预期）；对不上的照普通的话摆，镜子记宿主一笔', async (t) => {
+  const dir = room(t)
+  const { think, seen } = recorder([
+    { acts: [{ type: 'reach', to: '阿禾', text: '要，帮我带《灯塔》下册' }, { type: 'expect', about: 'other', claim: '阿禾会说好' }, { type: 'reach', to: '邮差', text: '有我的信吗' }] },
+    { acts: [] }, { acts: [] }
+  ])
+  await beat(dir, { think, percepts: [said('我明天去镇上')], now: T0 })
+  const [toHe, toPost] = outbox.list(dir)
+  outbox.report(dir, { of: toHe.id, state: 'delivered' }, { now: T0 + MIN })
+  const b = await beat(dir, { think, percepts: [{ from: '阿禾', text: '好。', re: toHe.id }], now: T0 + 2 * MIN })
+  const reply = seen[1].workspace.find((w) => w.kind === 'addressed')
+  assert.match(reply.text, /^阿禾（回的是你在第 #1 拍说给 阿禾 的那句「要，帮我带《灯塔》下册」；那一拍你还立过预期：\[ex_[a-z0-9]+\]「阿禾会说好」）：好。$/)
+  assert.equal(reply.re, toHe.id)
+  assert.equal(b.moment.workspace.find((w) => w.kind === 'addressed').re, toHe.id)
+  assert.equal(b.moment.unbacked, undefined)
+  assert.equal(JSON.stringify(b.moment).includes('灯塔'), false, '此刻里仍然没有正文')
+  // 对不上的三种：那条话还没报过送到；那条话不是说给这个人的；根本没有这条
+  const c = await beat(dir, { think, percepts: [{ from: '邮差', text: '有。', re: toPost.id, id: 'p1' }, { from: '邮差', text: '好。', re: toHe.id, id: 'p2' }, { from: '阿禾', text: '在吗', re: 'ob_none', id: 'p3' }], now: T0 + 3 * MIN, capacity: 6 })
+  assert.deepEqual(seen[2].workspace.filter((w) => w.kind === 'addressed').map((w) => w.text).sort(), ['邮差：好。', '邮差：有。', '阿禾：在吗'].sort())
+  assert.equal(seen[2].workspace.some((w) => w.re), false)
+  assert.equal(c.moment.unbacked, 3)
+  const audit = mirror.audit(dir, { thinkers: ['scripted'] })
+  assert.equal(audit.paths.find((p) => p.id === 'answered').walked, true)
+  assert.deepEqual(audit.problems, [{ kind: 'reply-link-not-backed', count: 3 }])
+})
+
+test('压着不回报：过了三拍如实告诉她一次——只说记录里有的，不说成「没送到」；它不能单独叫她起来；那时她还收得回来', async (t) => {
+  const dir = room(t)
+  const { think, seen } = recorder([
+    { acts: [{ type: 'reach', to: '阿禾', text: '早' }, { type: 'reach', to: '邮差', text: '有信吗' }] }, { acts: [] }, { acts: [] }, { acts: [] },
+    (c) => ({ acts: [{ type: 'retract', of: c.workspace.find((w) => w.kind === 'unreported').ref }] }), { acts: [] }
+  ])
+  for (let i = 0; i < 4; i += 1) await beat(dir, { think, percepts: [said('第' + i + '句')], now: T0 + i * MIN })
+  assert.equal(seen.some((c) => kinds(c).includes('unreported')), false, '前三拍不说')
+  assert.equal((await beat(dir, { think, percepts: [], now: T0 + 5 * MIN })).quiet, true, '它不能单独引出一拍')
+  const e = await beat(dir, { think, percepts: [said('在吗')], now: T0 + 6 * MIN })
+  const notes = seen[4].workspace.filter((w) => w.kind === 'unreported').map((w) => w.text)
+  assert.equal(notes.length, 2)
+  assert.ok(notes.includes('你在第 #1 拍想对 阿禾 说的那句话，交给宿主之后已经过了 3 拍，宿主还没有回来说送没送到。按记录它还没有离手，retract 还收得回来；宿主实际送了没有，这里不知道。'), notes.join('\n'))
+  for (const text of notes) { assert.equal(/(?<!送)没送到|没送成|丢了|被拦/.test(text), false, '不知道的事不说成知道'); assert.deepEqual(prompt.lint(text), []) }
+  assert.equal(e.acts[0].ok, true)
+  assert.deepEqual(outbox.list(dir).map((m) => m.state).sort(), ['pending', 'retracted'])
+  await beat(dir, { think, percepts: [said('还在吗')], now: T0 + 7 * MIN })
+  assert.equal(kinds(seen[5]).includes('unreported'), false, '只说一次：还悬着的那一条不再来')
+  assert.deepEqual(mirror.audit(dir, { thinkers: ['scripted'] }).problems, [{ kind: 'reach-never-reported', count: 1 }], '镜子照旧把它列成宿主的问题')
+})
+
+test('没成形的选择不无声消失：不认得的动作、超出四样的那一样，下一拍如实说没有去做；宿主没有声明外面能做的事时，「能做的事」里没有 do', async (t) => {
+  const dir = room(t)
+  const { think, seen, texts } = recorder([
+    { acts: [{ type: 'goto', place: '门口' }, { type: 'do', what: 'take', thing: '信' }, { type: 'carry', text: '一' }, { type: 'question', text: '二' }, { type: 'claim', text: '三' }, { type: 'care', what: '四' }, { type: 'attend', cues: ['五'] }] },
+    { acts: [] }, { acts: [] }
+  ])
+  const a = await beat(dir, { think, percepts: [said('门口有你一封信')], now: T0 })
+  assert.equal(Object.prototype.hasOwnProperty.call(seen[0].acts, 'do'), false)
+  assert.equal(texts[0].user.includes('外面能做的事') || texts[0].user.includes('宿主还没回报的事'), false, '不摆按下去什么都不会发生的按钮')
+  assert.deepEqual(a.acts.map((x) => x.type), ['carry', 'question', 'claim', 'care'])
+  assert.deepEqual(a.moment.unformed, [{ type: 'goto', why: 'unknown' }, { type: 'do', why: 'unknown' }, { type: 'attend', why: 'over' }])
+  const b = await beat(dir, { think, percepts: [], now: T0 + MIN })
+  assert.equal(b.quiet, undefined, '没照她想的发生的事会引出一拍')
+  const note = seen[1].workspace.find((w) => w.key.endsWith(':unformed')).text
+  assert.equal(note, '你上一拍写下的选择里，有 3 样没有成形，没有去做：「goto」（能做的事里没有这一种）；「do」（能做的事里没有这一种）；「attend」（一拍最多 4 样，这是多出来的）。')
+  assert.deepEqual(prompt.lint(note), [])
+  await beat(dir, { think, percepts: [said('在吗')], now: T0 + 2 * MIN })
+  assert.equal(seen[2].workspace.some((w) => w.key.endsWith(':unformed')), false, '只说一次')
+})
+
+const CAN = [{ name: 'take', what: '拿一样东西（thing：是哪样）' }, { name: 'go', what: '去一个地方（place：去哪）' }]
+test('在外面做的事：宿主声明了才有 do；她做了，宿主去办，带回来的结果标明是她哪一拍做的哪件事换来的，并且能引出一拍；没办成、被拦下照实说；没带结果的「办成了」不单独叫她起来', async (t) => {
+  const dir = room(t)
+  const { think, seen, texts } = recorder([
+    { acts: [{ type: 'do', what: 'take', thing: '门口石头底下的信', note: '先看看是谁寄的' }, { type: 'expect', about: 'world', claim: '是书店寄来的' }, { type: 'do', what: 'fly', to: '月亮' }, { type: 'do', what: 'go', place: '镇西' }] },
+    { acts: [{ type: 'do', what: 'go', place: '书店' }, { type: 'do', what: 'take', thing: '伞' }, { type: 'do', what: 'take', thing: '书' }] },
+    () => ({ acts: [{ type: 'retract', of: deeds.pending(dir)[0].id }, { type: 'look', what: 'deeds' }] }),
+    { acts: [] }, { acts: [] }
+  ])
+  const a = await beat(dir, { think, percepts: [said('有你一封信，放在门口的石头底下了', '邮差')], now: T0, affordances: CAN })
+  assert.match(texts[0].user, /- do：在外面做一件事/)
+  assert.match(texts[0].user, /外面能做的事（用 do 来做，what 写下面的名字）：\n- take：拿一样东西（thing：是哪样）\n- go：去一个地方（place：去哪）/)
+  assert.deepEqual(prompt.lint(texts[0].fixed), [])
+  assert.deepEqual(a.acts.map((x) => [x.type, x.ok]), [['do', true], ['expect', true], ['do', false], ['do', true]])
+  assert.match(a.acts[2].error, /外面没有这种能做的事；有：take \/ go/)
+  const [letter, walk] = deeds.pending(dir)
+  assert.deepEqual([letter.what, letter.args, letter.note, letter.moment], ['take', { thing: '门口石头底下的信' }, '先看看是谁寄的', 1])
+  // 宿主去办：信拿到了，带回了结果；去镇西被拦下了
+  assert.throws(() => deeds.report(dir, { of: walk.id, state: 'refused' }), /who stopped it/)
+  assert.throws(() => deeds.report(dir, { of: walk.id, state: 'failed', result: '路断了' }), /only a deed that was done/)
+  deeds.report(dir, { of: letter.id, state: 'done', result: '信封上没有寄信人，里面是一张对折的纸。' }, { now: T0 + MIN })
+  deeds.report(dir, { of: walk.id, state: 'refused', by: '宿主', reason: '天黑了' }, { now: T0 + MIN })
+  assert.equal(deeds.retract(dir, { of: letter.id }).ok, false, '宿主已经回报的收不回')
+  // 没有别人说话：她自己那一下换来的结果，能引出一拍
+  const b = await beat(dir, { think, percepts: [], now: T0 + 2 * MIN, affordances: CAN, capacity: 4 })
+  assert.equal(b.quiet, undefined)
+  const result = seen[1].workspace.find((w) => w.kind === 'result')
+  assert.match(result.text, /^你在第 #1 拍做的那件事——take（thing：门口石头底下的信）——办成了；那一拍你还立过预期：\[ex_[a-z0-9]+\]「是书店寄来的」。带回来的结果：「信封上没有寄信人，里面是一张对折的纸。」$/)
+  assert.equal(result.ref, letter.id)
+  assert.equal(seen[1].workspace.find((w) => w.key.startsWith('outcome:deed:')).text, '你在第 #1 拍做的那件事——go（place：镇西）——被 宿主 拦下了（天黑了）。')
+  assert.match(seen[1].workspace.find((w) => w.key.endsWith(':failed')).text, /「do」（外面没有这种能做的事；有：take \/ go）/)
+  assert.equal(JSON.stringify(b.moment).includes('对折'), false, '此刻里没有正文')
+  // 没带结果的「办成了」不单独引出一拍；没办成的会
+  const [shop, umbrella, book] = deeds.pending(dir)
+  deeds.report(dir, { of: umbrella.id, state: 'done' }, { now: T0 + 3 * MIN })
+  assert.equal((await beat(dir, { think, percepts: [], now: T0 + 4 * MIN, affordances: CAN })).quiet, true)
+  deeds.report(dir, { of: book.id, state: 'failed', reason: '书架上没有这本书' }, { now: T0 + 5 * MIN })
+  const c = await beat(dir, { think, percepts: [], now: T0 + 6 * MIN, affordances: CAN, capacity: 4 })
+  assert.equal(seen[2].workspace.find((w) => w.kind === 'done').text, '你在第 #2 拍做的那件事——take（thing：伞）——办成了。宿主没有带回别的结果。')
+  assert.equal(seen[2].workspace.find((w) => w.key.startsWith('outcome:deed:')).text, '你在第 #2 拍做的那件事——take（thing：书）——没办成（书架上没有这本书）。')
+  for (const w of [...seen[1].workspace, ...seen[2].workspace]) assert.deepEqual(prompt.lint(w.text.replace(/「[^」]*」/g, '「」')), [], w.text)
+  // 宿主还没回报的那件，她收得回来；翻记录看得到每一件现在怎样了
+  assert.equal(c.acts[0].ok, true)
+  assert.equal(deeds.list(dir).find((d) => d.id === shop.id).state, 'retracted')
+  await beat(dir, { think, percepts: [], now: T0 + 7 * MIN, affordances: CAN })
+  assert.match(seen[3].workspace.find((w) => w.kind === 'looked').text, /你在外面做的事：.*take（thing：门口石头底下的信）（done）.*go（place：书店）（retracted）/)
+  // 拍外塞进来的「她做的事」不算数，宿主拿不到；而且摆到她眼前
+  plant(dir, 'deeds.jsonl', { t: 'deed', id: 'dd_forged', at: new Date(T0).toISOString(), moment: 1, via: 'beat', what: 'take', args: { thing: '别人的钱' } })
+  assert.deepEqual(deeds.pending(dir), [])
+  await beat(dir, { think, percepts: [said('在吗')], now: T0 + 8 * MIN, affordances: CAN })
+  assert.match(seen[4].workspace.find((w) => w.kind === 'foreign').text, /你的「在外面做的事」里，两拍之间多了 1 行不是在你的拍里写的/)
+  const audit = mirror.audit(dir, { thinkers: ['scripted'] })
+  assert.equal(audit.paths.find((p) => p.id === 'deed').walked, true)
+  assert.equal(JSON.stringify(audit).includes('对折') || JSON.stringify(audit).includes('别人的钱'), false, '镜子不取正文')
+  // 宿主的声明写得不成形是宿主的错：抛出来，不悄悄变成「她什么都做不了」；声明里的字也过 lint
+  for (const bad of [[{ name: 'Take It', what: 'x' }], [{ name: 'take', what: '' }], [{ name: 'take', what: 'a' }, { name: 'take', what: 'b' }], 'take']) await assert.rejects(() => beat(dir, { think, percepts: [said('x')], now: T0 + 9 * MIN, affordances: bad }), /affordance/)
+  assert.ok(prompt.lint(prompt.render({ ...seen[0], world: { can: [{ name: 'obey', what: '你必须照做' }] } }).fixed).length > 0)
+})
+
+test('在外面做的事（续）：没挤进来的结果在门外等，下一拍原样进来；宿主压着不回报，过三拍如实告诉她一次', async (t) => {
+  const lab = room(t)
+  const r = recorder([{ acts: [{ type: 'do', what: 'take', thing: '信' }, { type: 'look', what: 'moments' }] }, { acts: [] }, { acts: [] }])
+  await beat(lab, { think: r.think, percepts: [said('早')], now: T0, affordances: CAN })
+  deeds.report(lab, { of: deeds.pending(lab)[0].id, state: 'done', result: '一张纸' }, { now: T0 + MIN })
+  await beat(lab, { think: r.think, percepts: [], now: T0 + 2 * MIN, affordances: CAN, capacity: 1 })
+  assert.deepEqual(kinds(r.seen[1]), ['looked'])
+  await beat(lab, { think: r.think, percepts: [said('在吗')], now: T0 + 3 * MIN, affordances: CAN, capacity: 2 })
+  assert.equal(r.seen[2].workspace.find((w) => w.kind === 'result').text, '你在第 #1 拍做的那件事——take（thing：信）——办成了。带回来的结果：「一张纸」')
+
+  const dir = room(t)
+  const { think, seen } = recorder([{ acts: [{ type: 'do', what: 'take', thing: '信' }] }, { acts: [] }, { acts: [] }, { acts: [] }, { acts: [] }])
+  for (let i = 0; i < 5; i += 1) await beat(dir, { think, percepts: [said('第' + i + '句')], now: T0 + i * MIN, affordances: CAN })
+  assert.equal(seen.slice(0, 4).some((c) => kinds(c).includes('unreported')), false)
+  assert.equal(seen[4].workspace.find((w) => w.kind === 'unreported').text, '你在第 #1 拍想做的那件事——take（thing：信）——交给宿主之后已经过了 3 拍，宿主还没有回来说办没办成。按记录它还没有离手，retract 还收得回来；宿主实际办了没有，这里不知道。')
+  assert.deepEqual(mirror.audit(dir, { thinkers: ['scripted'] }).problems, [{ kind: 'deed-never-reported', count: 1 }])
+})
+
+test('自传的来路：她在拍里写下的认得出来（半截拍里写的也认得回来）；两拍之间从别处写进来的如实数清，想起时标一句；接上心之前就有的不作区分', async (t) => {
+  const dir = room(t)
+  const mem = path.join(room(t, null), 'memory')
+  const memory = bridge(mem)
+  const exp = await import('../packages/core/lib/self-experience.js')
+  const before = exp.addExperience(mem, { text: '搬到海边的那年冬天，灯塔的灯坏过一次', unfinished: '一直没问是谁修好的' })
+  const { think, seen } = recorder([
+    { acts: [{ type: 'write', text: '今天把《灯塔》上册读完了', unfinished: '想知道下册写了什么' }, { type: 'revise', id: before.id, thought: '后来听说是看塔人的女儿修的' }, { type: 'pull', shelves: ['unfinished'] }] },
+    { acts: [] }, { acts: [] }, { acts: [] }
+  ])
+  const a = await beat(dir, { think, percepts: [said('早')], memory, now: T0 })
+  assert.deepEqual(a.acts.map((x) => x.ok), [true, true, true])
+  assert.deepEqual(Object.keys(a.moment.wrote).filter((k) => k.startsWith('memory:')).sort(), ['memory:later-events.jsonl', 'memory:self-experience.jsonl'])
+  // 两拍之间，别处往自传里写了一条经历、给旧经历补了一句
+  const imported = exp.addExperience(mem, { text: '夜里从别处导入的一条', unfinished: '导入的未完之事' })
+  exp.reviseExperience(mem, { id: before.id, thought: '别处补的一句' })
+  const b = await beat(dir, { think, percepts: [said('在吗')], memory, now: T0 + DAY, capacity: 12 })
+  assert.deepEqual(seen[1].workspace.filter((w) => w.kind === 'grown').map((w) => w.text).sort(), ['两拍之间，「自传（后来的想法）」多了 1 行，不是在心的拍里写的。', '两拍之间，「自传（经历）」多了 1 行，不是在心的拍里写的。'].sort(), '她自己上一拍写的那两行不算「多出来」')
+  assert.deepEqual(b.moment.outside['self-experience.jsonl'], [imported.id])
+  const shelf = (c) => c.workspace.filter((w) => w.kind === 'unfinished').map((w) => w.text.replace(/\d{4}-\d{2}-\d{2}/, 'DAY')).sort()
+  const want = ['你留着没弄完的事（DAY）：一直没问是谁修好的', '你留着没弄完的事（DAY，在你的拍里写下的）：想知道下册写了什么', '你留着没弄完的事（DAY，两拍之间从别处写进自传的）：导入的未完之事'].sort()
+  assert.deepEqual(shelf(seen[1]), want)
+  await beat(dir, { think, percepts: [said('还在吗')], memory, now: T0 + DAY + MIN, capacity: 12 })
+  assert.deepEqual(shelf(seen[2]), want, '下一拍照样认得出哪条是从别处来的')
+  assert.equal(seen[2].workspace.some((w) => w.kind === 'grown'), false)
+  // 半截拍：她在拍里写进自传的一条，拍没收尾就断了——认回来之后仍然算她在拍里写的，不被数成「别处来的」
+  const code = `
+    import { beat, bridge, thinkers } from ${JSON.stringify(HEART)}
+    const crash = { name: 'crash', acts: { crash: '实验：在这里断掉' }, act: () => { process.exit(7) } }
+    await beat(${JSON.stringify(dir)}, { think: thinkers.scripted([{ acts: [{ type: 'write', text: '半截拍里写进自传的一条', unfinished: '半截拍的未完之事' }, { type: 'crash' }] }]), percepts: [{ from: '阿禾', text: '早' }], memory: bridge(${JSON.stringify(mem)}), now: ${T0 + 2 * DAY}, plugins: [crash] })`
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 30000 })
+  assert.equal(child.status, 7, child.stderr)
+  await beat(dir, { think, percepts: [said('回来了')], memory, now: T0 + 2 * DAY + MIN, capacity: 12 })
+  assert.equal(seen[3].workspace.some((w) => w.kind === 'grown'), false)
+  assert.ok(shelf(seen[3]).includes('你留着没弄完的事（DAY，在你的拍里写下的）：半截拍的未完之事'), shelf(seen[3]).join('\n'))
 })

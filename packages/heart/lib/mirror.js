@@ -23,11 +23,12 @@ import * as switches from './switches.js'
 import * as expectLog from './expect.js'
 import * as selfModel from './self-model.js'
 import * as outbox from './outbox.js'
+import * as deeds from './deeds.js'
 import { beat, ABLATIONS } from './beat.js'
 import { probe, deaf, scripted } from './thinkers.js'
 
 export const NOTE = '这张表只回答「屋子搭好没有、通路通不通、出没出过事」。它不回答「屋里有没有人」，不量她，也不该被加总成一个分数。'
-const PENDING_TOO_LONG = 3
+const PENDING_TOO_LONG = outbox.UNREPORTED_AFTER
 
 /**
  * 通路走通过没有、屋子出没出过事。
@@ -58,6 +59,8 @@ export function audit(dir, { thinkers = ['model'] } = {}) {
     { id: 'self-model', asks: '关于自己的话经过拍的通道写下过', walked: selfRows.some((r) => r.t === 'claim' && inReal.has(r.moment)) },
     { id: 'self-other', asks: '别人的描述一直另放着（有过，且没有一条自己变成自述）', walked: selfRows.some((r) => r.t === 'told') },
     { id: 'closure', asks: '做的事有后果回到过眼前', walked: any((m) => kinds(m).some((k) => k === 'outcome' || k === 'delivered' || k === 'looked')) },
+    { id: 'answered', asks: '说出去的话有回话回到过眼前，并且标明了回的是哪一句', walked: any((m) => (m.workspace || []).some((w) => w.re)) },
+    { id: 'deed', asks: '在外面做的事有着落回到过眼前（办成了带回的结果、没办成、被拦下）', walked: any((m) => (m.workspace || []).some((w) => w.kind === 'result' || w.kind === 'done' || String(w.key).startsWith('outcome:deed:'))) },
     { id: 'rest', asks: '什么都不做的一拍被当成完整的一拍记下过', walked: any((m) => (m.acts || []).every((a) => a.type === 'rest')) },
     { id: 'appointment', asks: '约过的醒来时间被照办过', walked: any((m) => m.wake && m.wake.appointment) },
     { id: 'body', asks: '账被动过之后，下一拍摆到过眼前', walked: ms.some((m) => kinds(m).some((k) => k === 'foreign' || k === 'rewritten' || k === 'chain')) },
@@ -77,6 +80,11 @@ export function audit(dir, { thinkers = ['model'] } = {}) {
   const lastSeq = ms.length ? ms[ms.length - 1].seq : 0
   const stuck = outbox.list(dir).filter((x) => x.state === 'pending' && Number.isInteger(x.moment) && lastSeq - x.moment >= PENDING_TOO_LONG).length
   if (stuck) problems.push({ kind: 'reach-never-reported', count: stuck })
+  const undone = deeds.list(dir).filter((x) => x.state === 'pending' && Number.isInteger(x.moment) && lastSeq - x.moment >= PENDING_TOO_LONG).length
+  if (undone) problems.push({ kind: 'deed-never-reported', count: undone })
+  // 宿主说「这一句回的是她哪条话」，却对不上账（没有这条、不是说给这个人的、没报过送到）
+  const unbacked = ms.reduce((n, m) => n + (Number(m.unbacked) || 0), 0)
+  if (unbacked) problems.push({ kind: 'reply-link-not-backed', count: unbacked })
   const discarded = ms.filter((m) => m.discarded).length
   if (discarded) problems.push({ kind: 'not-a-model-outside-lab', beats: discarded })
   const wrapped = ms.filter((m) => m.wrapper === 'declared-persona').length

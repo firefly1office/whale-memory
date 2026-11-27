@@ -18,7 +18,8 @@ const KIND = {
   looked: '你要翻的记录', addressed: '别人对你说的话', event: '外面发生的事', told: '别人对你的描述', surprise: '一个预期落空了',
   due: '一个预期见了分晓或到期了', outcome: '没照你想的发生的事', delivered: '一句话送到了', grown: '自传多了几行', knocks: '关着的时候有人敲过门',
   question: '你留给自己的问题', claim: '你说过自己的话', held: '照你的规矩搁下的话', overdue: '到期了还悬着的预期', unfinished: '你留着没弄完的事',
-  recalled: '想起的旧经历', residue: '睡时挨在一起的两段经历'
+  recalled: '想起的旧经历', residue: '睡时挨在一起的两段经历',
+  result: '你做的一件事带回来的结果', done: '一件事办成了', unreported: '宿主还没有回报的事'
 }
 const WHY = { ...KIND, attend: '你说过要多留意', care: '碰到你说过在意的事', fresh: '刚出现' }
 /** 给扩展用：给一种新的类别起名字。 */
@@ -125,8 +126,14 @@ export function render(context, { name = '' } = {}) {
   say('')
   say('能做的事（一拍里最多四样）：')
   for (const [type, what] of Object.entries(context.acts)) say('- ' + type + '：' + what)
+  // 外面能做的事是宿主声明的；它们的说明也是系统摆给她看的字，一样过 lint
+  if (context.world && context.world.can.length) {
+    say('')
+    say('外面能做的事（用 do 来做，what 写下面的名字）：')
+    for (const c of context.world.can) say('- ' + c.name + '：' + c.what)
+  }
   say('')
-  say('下一拍什么时候来：有人说话、外面有事、约好的事到了、有件事没照预想发生——有这些才会有下一拍；想自己定时间，用 wake。架上的东西和手里握着的那句不会引出下一拍。')
+  say('下一拍什么时候来：有人说话、外面有事、约好的事到了、有件事没照预想发生' + (context.world && context.world.can.length ? '、在外面做的事带回了结果' : '') + '——有这些才会有下一拍；想自己定时间，用 wake。架上的东西和手里握着的那句不会引出下一拍。')
   say('')
   say('只输出一个 JSON 对象，别的都不要：{ "thought": "这一拍的想法，可以不写", "acts": [ { "type": "rest" } ] }')
 

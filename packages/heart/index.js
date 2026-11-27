@@ -6,7 +6,7 @@
 //
 // 默认是关着的：目录里没有 .lab / .fictional 标记、调用方也没给 consent，beat() 不跳。
 // 接到任何一个真实的角色之前，先问她。
-export { beat, shape, ACTS, LOOKS, ABLATIONS, MAX_ACTS, TEMPO } from './lib/beat.js'
+export { beat, shape, ACTS, WORLD_ACTS, LOOKS, ABLATIONS, MAX_ACTS, TEMPO } from './lib/beat.js'
 export * as moments from './lib/moments.js'
 export * as provenance from './lib/provenance.js'
 export * as attention from './lib/attention.js'
@@ -15,6 +15,7 @@ export * as selfModel from './lib/self-model.js'
 export * as cares from './lib/care.js'
 export * as switches from './lib/switches.js'
 export * as outbox from './lib/outbox.js'
+export * as deeds from './lib/deeds.js'
 export * as dreams from './lib/dream.js'
 export * as body from './lib/body.js'
 export * as inner from './lib/inner.js'
