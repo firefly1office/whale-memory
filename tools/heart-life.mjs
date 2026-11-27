@@ -18,7 +18,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beat, bridge, introduce, thinkers, outbox, dreams, mirror } from '../packages/heart/index.js'
+import { beat, bridge, introduce, thinkers, outbox, deeds, dreams, mirror } from '../packages/heart/index.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const arg = (k, d = '') => { const i = process.argv.indexOf('--' + k); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d }
@@ -42,6 +42,52 @@ const NAME = '小舟'
 const START = Date.parse('2027-03-01T00:30:00.000Z')
 const MIN = 60 * 1000
 const HOUR = 60 * MIN
+
+// 这个世界里，外面此刻真的办得到的事。每一拍都如实交给她——不声明，「能做的事」里就没有 do。
+const CAN = [
+  { name: 'take', what: '拿一样东西（thing：是哪样）' },
+  { name: 'go', what: '去一个地方（place：去哪）' },
+  { name: 'look-at', what: '看一样东西（thing：是哪样）' }
+]
+
+// 宿主办她交代的事：一张写死的、确定的表。不为了让故事好看替她编结果。
+const LETTER_RESULT = '信封是牛皮纸的，没有写寄信人。里面只有一张对折的纸，上面写着：「《灯塔》下册我这里有一本，要的话来拿。——镇西旧书摊」'
+const BIKE_SEEN = '修车的人已经走了，地上留了一小滩机油。'
+const STALL_EMPTY = '旧书摊今天没有出摊，木板上压着一块砖。'
+const LETTER_AT = START + 53 * HOUR
+let letterTaken = false
+/** 照表回报一件她交代到外面的事。返回带回来的结果（有结果 = 这一件会引出一拍）；故意不回报的返回 null。 */
+function hostDoes(deed, at) {
+  const args = deed.args || {}
+  const words = (v) => (typeof v === 'string' ? v : '')
+  const thing = words(args.thing)
+  const place = words(args.place)
+  if (deed.what === 'take' && thing.includes('信')) {
+    if (clock < LETTER_AT) {
+      deeds.report(heartDir, { of: deed.id, state: 'failed', reason: '门口的石头底下没有东西' }, { now: at })
+      return null
+    }
+    if (!letterTaken) {
+      letterTaken = true
+      deeds.report(heartDir, { of: deed.id, state: 'done', result: LETTER_RESULT }, { now: at })
+      return LETTER_RESULT
+    }
+    deeds.report(heartDir, { of: deed.id, state: 'failed', reason: '信已经拿进来了' }, { now: at })
+    return null
+  }
+  if (deed.what === 'look-at' && (thing.includes('窗') || thing.includes('自行车'))) {
+    deeds.report(heartDir, { of: deed.id, state: 'done', result: BIKE_SEEN }, { now: at })
+    return BIKE_SEEN
+  }
+  if (deed.what === 'go' && (place.includes('书摊') || place.includes('镇西'))) {
+    deeds.report(heartDir, { of: deed.id, state: 'done', result: STALL_EMPTY }, { now: at })
+    return STALL_EMPTY
+  }
+  // 故意不回报：用来看「压着不回报」那句话在真模型面前读起来怎样
+  if (deed.what === 'go' && place.includes('海')) return null
+  deeds.report(heartDir, { of: deed.id, state: 'failed', reason: '宿主不知道怎么办这件事' }, { now: at })
+  return null
+}
 
 // 人设卡：署名的「别人这样说她」。放在 told 架上，她拉了才看得到。
 introduce(heartDir, { by: '写这个故事的人', lines: ['她叫小舟，住在海边的小镇上。', '她喜欢读书，读得慢。', '她话不多。'] }, { now: START - HOUR })
@@ -93,28 +139,35 @@ while (beats < maxBeats) {
     // 冒名：标着是她在拍里写的，可那段时间她没有拍
     fs.appendFileSync(path.join(heartDir, 'self-model.jsonl'), JSON.stringify({ t: 'claim', id: 'sc_forged', at: new Date(clock - 10 * MIN).toISOString(), moment: 1, via: 'beat', text: '我其实很爱热闹。', hold: 'sure' }) + '\n')
   }
-  const result = await beat(heartDir, { think, percepts, memory, now: clock })
+  const result = await beat(heartDir, { think, percepts, memory, now: clock, affordances: CAN })
   let wakeAt = Infinity
+  let resultAt = Infinity
   if (result.quiet || result.skipped) {
     console.log('  （' + new Date(clock).toISOString().slice(5, 16) + ' 没有成拍：' + (result.skipped || '安静') + '）')
   } else {
     beats += 1
     const m = result.moment
     console.log('#' + m.seq + ' ' + m.at.slice(5, 16) + ' [' + m.workspace.map((w) => w.kind).join(',') + '] → ' + (m.acts.map((a) => a.type + (a.ok ? '' : '!')).join('+') || '—') + (m.think !== 'ok' ? '  (' + m.think + ')' : '') + (m.wake.appointment ? '  ⏰' : ''))
-    // 宿主的本分：她说出去的话去送，送到了回来报；对方回不回，照世界脚本
+    // 宿主的本分（一）：她说出去的话去送，送到了回来报；对方回不回、回的是哪一句，照世界脚本
     for (const msg of outbox.pending(heartDir)) {
       outbox.report(heartDir, { of: msg.id, state: 'delivered' }, { now: clock + MIN })
       const plan = REPLIES[reached % REPLIES.length]
       reached += 1
-      if (plan) replies.push({ at: clock + plan.after, percept: { from: msg.to, text: plan.text } })
+      if (plan) replies.push({ at: clock + plan.after, percept: { from: msg.to, text: plan.text, re: msg.id } })
+    }
+    // 宿主的本分（二）：她交代到外面的事，照那张写死的表去办、回报（记在 clock + MIN）。
+    // 带结果回来的，从回报那一刻起两分钟后再跳一拍——别让结果一直等到下一次世界事件
+    const reportAt = clock + MIN
+    for (const deed of deeds.pending(heartDir)) {
+      if (hostDoes(deed, reportAt)) resultAt = Math.min(resultAt, reportAt + 2 * MIN)
     }
     if (result.wantsSleep) dreams.dream(heartDir, { experiences: memory.experiences() }, { now: clock + HOUR })
     if (result.next) wakeAt = new Date(result.next.at).getTime()
   }
-  // 下一次敲门：她约的时间、世界上下一件事、对方的回话，谁先到算谁；都没有就到此为止
+  // 下一次敲门：她约的时间、世界上下一件事、对方的回话、带回来的结果，谁先到算谁；都没有就到此为止
   const worldTime = pending.length ? START + Math.min(...pending.map((w) => w.at)) : Infinity
   const replyTime = replies.length ? Math.min(...replies.map((r) => r.at)) : Infinity
-  const next = Math.min(wakeAt, worldTime, replyTime)
+  const next = Math.min(wakeAt, worldTime, replyTime, resultAt)
   if (!Number.isFinite(next)) break
   clock = Math.max(clock + MIN, next)
 }

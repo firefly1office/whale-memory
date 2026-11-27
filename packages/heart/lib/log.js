@@ -24,8 +24,37 @@ export function canon(value) {
   if (value && typeof value === 'object') return '{' + Object.keys(value).sort().filter((k) => value[k] !== undefined).map((k) => JSON.stringify(k) + ':' + canon(value[k])).join(',') + '}'
   return JSON.stringify(value === undefined ? null : value)
 }
-/** 一行的指纹（内容变了，指纹就变）。 */
-export const rowSha = (row) => sha(canon(row)).slice(0, 16)
+/** 一行的指纹（内容变了，指纹就变）。从文件里读出来的行是冻结的，指纹只算一次。 */
+const shaMemo = new WeakMap()
+export function rowSha(row) {
+  const known = row && typeof row === 'object' ? shaMemo.get(row) : undefined
+  if (known !== undefined) return known
+  const fingerprint = sha(canon(row)).slice(0, 16)
+  if (row && typeof row === 'object' && Object.isFrozen(row)) shaMemo.set(row, fingerprint)
+  return fingerprint
+}
+
+// 行缓存：同一行字永远解析成同一个（冻结的）对象。它只取决于这一行的内容，所以对读的人是透明的——
+// 文件被改了一个字，那一行就是另一行字。有了它，一拍里把一本账读十遍，只有新写的那几行要解析、要算指纹；
+// 而且「前面那些行还是不是原来那些行」可以直接比对象（provenance.js 的清单靠这个增量更新）。
+// 行是冻结的：谁想就地改一行读出来的记录，会当场抛错，而不是悄悄弄脏别人读到的东西。
+const LINE_CACHE_MAX = 200_000
+let lineCache = new Map()
+function freeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const k of Object.keys(value)) freeze(value[k]) }
+  return value
+}
+function parseLine(text) {
+  const hit = lineCache.get(text)
+  if (hit !== undefined) return hit
+  let row = null
+  try { row = JSON.parse(text) } catch { row = null }
+  row = row && typeof row === 'object' && !Array.isArray(row) ? freeze(row) : null
+  if (lineCache.size >= LINE_CACHE_MAX) lineCache = new Map()
+  // 作键的这一行字要另抄一份：split 出来的行是整份文件内容的一个切片，拿它作键会把那一整份文件都留在内存里
+  lineCache.set(Buffer.from(text, 'utf8').toString('utf8'), row)
+  return row
+}
 
 export const newId = (prefix) => prefix + '_' + Date.now().toString(36) + crypto.randomBytes(4).toString('hex')
 export const iso = (now) => new Date(typeof now === 'function' ? now() : now ?? Date.now()).toISOString()
@@ -56,9 +85,8 @@ function parse(raw) {
   lines.forEach((line, i) => {
     const text = line.replace(/\r$/, '')
     if (!text.trim()) return
-    let row = null
-    try { row = JSON.parse(text) } catch { row = null }
-    if (row && typeof row === 'object' && !Array.isArray(row)) { out.push(row); return }
+    const row = parseLine(text)
+    if (row) { out.push(row); return }
     // 末尾没换行的半行：不算坏行
     if (i === lines.length - 1 && !endsClean) { torn = true; return }
     bad += 1
@@ -125,11 +153,22 @@ function appendLine(dir, file, row) {
   const scope = currentBeat()
   if (scope && sameDir(scope.dir, dir) && !scope.untracked.includes(file)) {
     if (typeof row.id !== 'string' || !row.id) throw new Error('a row written inside a beat needs an id（拍里写下的每一行都要有 id）: ' + file)
-    const entry = [row.id, rowSha(row)]
-    ;(scope.wrote[file] ||= []).push(entry)
-    if (scope.onWrite) scope.onWrite(file, entry)
+    noteWrote(dir, file, row.id, rowSha(row))
   }
   return row
+}
+
+/**
+ * 把「这一拍写下了这一行」记进这一拍的清单（并落一笔流水）。不在拍里，或不是这颗心的拍，就什么都不记。
+ * 心自己的账由 append 自动记；写在别处的东西（自传那一侧）由调用方报上来：file 用 'memory:<文件名>'，没有指纹。
+ */
+export function noteWrote(dir, file, id, fingerprint = '') {
+  const scope = currentBeat()
+  if (!scope || !sameDir(scope.dir, dir) || typeof id !== 'string' || !id) return false
+  const entry = [id, fingerprint]
+  ;(scope.wrote[file] ||= []).push(entry)
+  if (scope.onWrite) scope.onWrite(file, entry)
+  return true
 }
 
 /** 追加一行。 */

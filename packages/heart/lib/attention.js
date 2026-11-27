@@ -24,9 +24,11 @@ export const DISPUTE_QUIET_BEATS = 3
 export const WEIGHTS = Object.freeze({
   addressed: 3,     // 有人在对她说话
   surprise: 3,      // 一个预期落空了（世界判的，或记录判的）
+  result: 3,        // 她在外面做的一件事带回了结果（她自己那一下换来的知觉）
   attend: 2.5,      // 她自己说过要多留意的
   due: 2,           // 一个预期见了分晓，或到了她说该见分晓的时候
   outcome: 2,       // 有件事没照她想的发生（没做成、被改了时间、说出去的话被拦了）
+  unreported: 2,    // 交给宿主的话或事，过了几拍宿主还没有回报（只来一次）
   event: 1.5,       // 外面发生了一件事（不是对她说的）
   told: 1.5,        // 别人说了一句关于她的话
   unfinished: 1.5,  // 架上：她自己留着没弄完的事
@@ -41,11 +43,13 @@ export const WEIGHTS = Object.freeze({
   grown: 0.5,       // 自传在两拍之间长了几行
   knocks: 0.5,      // 她关着的时候外面敲过门
   delivered: 0.3,   // 她说出去的一句话送到了
+  done: 0.3,        // 她在外面做的一件事办成了，宿主没有带回别的结果
   habituation: -1.2,// 架上的同一样东西每连着出现一拍扣一次：不会永远占着位置
   waited: -0.5      // 在门外每多等一拍降一点
 })
-// 一定有位置、不参加竞争的类别：她必须知道的，和她自己上一拍要来的
-export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked'])
+// 一定有位置、不参加竞争的类别：她必须知道的、她自己上一拍要来的，以及没照她想的发生的事
+// （没做成的、没成形的、被拦下的——这些只来一次，眼前挤满的时候输掉一次就再也不会来，所以不让它们去争）
+export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome'])
 
 // 架子：她自己的东西放的地方。要哪几架进到竞争里，她说了算。
 export const SHELVES = Object.freeze({
@@ -142,8 +146,9 @@ export function admit(rules, { from = '', kind = 'said' } = {}) {
 // 这两种行可能写在一个没有发生的拍里（安静），所以除了来路，还要对得上她的一条规矩才算数。
 const quietStamp = () => { const s = stampOf('quiet'); return s }
 /** 照她的规矩把一句话先搁下（留原话，等她拉 held 架）。 */
-export function holdBack(dir, { from = '', kind = 'said', text = '', rule: ruleId } = {}, { now } = {}) {
-  return append(dir, HELD_FILE, { t: 'held', id: newId('hd'), at: iso(now), ...quietStamp(), from: String(from).slice(0, 80), kind, text: String(text).slice(0, 600), rule: ruleId })
+export function holdBack(dir, { from = '', kind = 'said', text = '', rule: ruleId, re } = {}, { now } = {}) {
+  // re：宿主说这一句回的是她哪一条话。搁下的时候原样留着，她拉出来的那一拍再核对
+  return append(dir, HELD_FILE, { t: 'held', id: newId('hd'), at: iso(now), ...quietStamp(), from: String(from).slice(0, 80), kind, text: String(text).slice(0, 600), rule: ruleId, ...(typeof re === 'string' && re ? { re: re.slice(0, 80) } : {}) })
 }
 /** 照她的规矩挡掉一句话：只记是哪条规矩挡的，不留原话，也不记是谁。 */
 export function turnAway(dir, { rule: ruleId } = {}, { now } = {}) {
@@ -182,7 +187,7 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
     if (WEIGHTS[c.kind] !== undefined && !['care', 'fresh', 'attend', 'habituation', 'waited'].includes(c.kind)) parts[c.kind] = WEIGHTS[c.kind]
     const touched = touch(cares, c.text)
     if (touched.weight) parts.care = WEIGHTS.care * touched.weight
-    if (!seenRecently.has(c.key) && !['delivered', 'grown', 'knocks'].includes(c.kind)) parts.fresh = WEIGHTS.fresh
+    if (!seenRecently.has(c.key) && !['delivered', 'done', 'grown', 'knocks'].includes(c.kind)) parts.fresh = WEIGHTS.fresh
     const heldFor = streak(c.key)
     if (heldFor && !must) parts.habituation = WEIGHTS.habituation * heldFor
     if (c.waited && !must) parts.waited = WEIGHTS.waited * c.waited

@@ -17,8 +17,11 @@ export const FILE = 'expectations.jsonl'
 export const ABOUT = Object.freeze(['world', 'other', 'self'])
 export const OUTCOMES = Object.freeze(['held', 'broke', 'unclear', 'dropped'])
 
-/** 她立下一个预期。confidence 是她自己给的把握（0–1，可不给）；due 是「到什么时候该见分晓」。 */
-export function expect(dir, { about = 'world', claim, confidence = null, due = null, check = null } = {}, { now, acts = null } = {}) {
+/**
+ * 她立下一个预期。confidence 是她自己给的把握（0–1，可不给）；due 是「到什么时候该见分晓」。
+ * on：这条预期是她在说某一句话、做某一件事的时候亲手附上的（那句话 / 那件事的 id）——后果回来时，心把它原样摆在旁边。
+ */
+export function expect(dir, { about = 'world', claim, confidence = null, due = null, check = null, on = null } = {}, { now, acts = null } = {}) {
   if (!ABOUT.includes(about)) throw new Error('about must be world / other / self（about 只能是 world / other / self）')
   let conf = null
   if (confidence !== null && confidence !== undefined) {
@@ -44,7 +47,7 @@ export function expect(dir, { about = 'world', claim, confidence = null, due = n
     if (stamp.moment === null) throw new Error('a checkable expectation must be made inside a beat（可核对的预期要在一拍里立：它得知道从哪一拍数起）')
     probe = { act, within, will: check.will !== false }
   }
-  return append(dir, FILE, { t: 'expect', id: newId('ex'), at: iso(now), ...stamp, about, claim: text(claim, 'claim', 500), confidence: conf, due: dueIso, ...(probe ? { check: probe } : {}) })
+  return append(dir, FILE, { t: 'expect', id: newId('ex'), at: iso(now), ...stamp, about, claim: text(claim, 'claim', 500), confidence: conf, due: dueIso, ...(probe ? { check: probe } : {}), ...(typeof on === 'string' && on ? { on: on.slice(0, 80) } : {}) })
 }
 
 /**
