@@ -32,8 +32,9 @@ export function errands({ file, put, states, stopped, ids, none }) {
     })
     return row ? { ok: true, ...row } : verdict
   }
-  /** 她在离手之前收回。不必给理由。 */
+  /** 她在离手之前收回。不必给理由。只有在她自己的拍里做才算数——拍外调用不写任何东西，也不说「成了」。 */
   function retract(dir, { of } = {}, { now } = {}) {
+    if (stampOf().moment === null) return { ok: false, error: 'retract only counts inside her own beat（收回只有在她自己的拍里做才算数）' }
     return settle(dir, of, () => ({ t: 'retract', id: newId(ids.retract), at: iso(now), ...stampOf(), of }))
   }
   /** 宿主回报。more：这一种账另外带回来的东西（做的事带回来的结果）。 */

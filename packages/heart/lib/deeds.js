@@ -20,7 +20,7 @@ export const STATES = Object.freeze(['done', 'refused', 'failed'])
 export const MAX_AFFORDANCES = 12
 const NAME = /^[a-z][a-z0-9-]{0,23}$/
 const FIELD = /^[A-Za-z][A-Za-z0-9_]{0,23}$/
-const RESERVED = new Set(['type', 'what', 'note'])
+const RESERVED = new Set(['type', 'what', 'note', 'expect'])   // expect 是她附在这件事上的预想，另立成一条预期，不带给宿主
 const book = errands({ file: FILE, put: 'deed', states: STATES, stopped: 'refused', ids: { retract: 'dr', report: 'dp' }, none: (of) => 'No such deed: ' + of + '（没有这件事）' })
 
 /**
@@ -36,6 +36,8 @@ export function offered(affordances) {
     const what = a && typeof a.what === 'string' ? a.what.trim() : ''
     if (!NAME.test(name) || seen.has(name)) throw new Error('affordance name must be unique and look like "take" or "look-at"（外面能做的事，名字要是不重复的小写短名）: ' + String(name).slice(0, 40))
     if (!what || what.length > 160) throw new Error('affordance "' + name + '" needs a short description（要用一句话说清这是做什么，不超过 160 字）')
+    // 说明只许是一行字：带换行的说明能在提示里造出一段看起来像系统写的话
+    if (/[\u0000-\u001f\u007f\u2028\u2029]/.test(what)) throw new Error('affordance "' + name + '" description must be a single line（说明只能是一行字，不能带换行或控制字符）')
     seen.add(name)
     return Object.freeze({ name, what })
   })

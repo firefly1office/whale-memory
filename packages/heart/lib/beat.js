@@ -5,8 +5,10 @@
 // 条件（闭环）：她这一拍做的事会回来——写下的经历会被想起，立下的预期会见分晓，说出去的话会有着落，
 //   关掉的开关真的关着，被越过的开关、被动过的账一定摆回她面前。
 // 条件（只拉不推）：安静的时候，没有任何属于她的东西被「摆到她面前」。能不请自来、能引出一拍的只有四种：
-//   外面来的话（过了她自己的膜）、没照她想的发生的事、她自己约好的事（预期见分晓、她要翻的记录、她约的时间）、
-//   以及她必须知道的事（越权、账被动过、链对不上）。其余都在架上，她拉才来，而且永远不能单独引出一拍。
+//   外面来的话（过了她自己的膜）、她做的事的后果（没照她想的发生的；她在外面做的事带回的结果）、
+//   她自己约好的事（预期见分晓、她要翻的记录、她约的时间）、以及她必须知道的事（越权、账被动过、链对不上）。
+//   其余都在架上，她拉才来，而且永远不能单独引出一拍。后果回来时会带着她当时说的那句话、她亲手附上的预想——
+//   那是为了说清「这是哪一下换来的」，不是把架上的东西推到她眼前。
 // 条件（安静就是安静）：上面四种一样都没有——这一拍就不发生，此刻链上一个字也不多。
 //   没有「多久没动静了」这种量，也没有东西会因为安静而变大。
 // 条件（一拍是一张清单）：这一拍里写进各本账的每一行，都记在这一拍的此刻里（wrote）。以后哪一行算不算她的，
@@ -57,7 +59,7 @@ export const ACTS = Object.freeze({
   pull: '把架子拉进来（shelves: [...]）：之后那几架上的东西才会来到眼前。',
   drop: '把架子放回去（shelves: [...]）。',
   rule: '给外面来的话立规矩（from: 谁或 *；kind: said / about-her / event / *；policy: in 放进来 / hold 先搁在架上 / refuse 不收）。',
-  reach: '想对谁说一句话（to, text）。宿主去送，送没送到会回来说。',
+  reach: '想对谁说一句话（to, text；expect 可不写：说的时候以为会换来什么，回话到了会摆在旁边）。宿主去送，送没送到会回来说。',
   retract: '收回一句还没送出去的话（of）。',
   switch: '拨自己的开关（name: beat / inner / expect / dream / reach / schema；state: on / off）。',
   look: '翻一份自己的原始记录（what: self / self-history / expectations / cares / told / attention / moments / outbox / deeds / inner / crowded / foreign）。下一拍拿来，只有记录，没有结论。',
@@ -66,7 +68,7 @@ export const ACTS = Object.freeze({
 // 在外面做事：只有宿主这一拍声明了「外面能做的事」（affordances），这两句才进「能做的事」——不摆按下去什么都不会发生的按钮
 export const WORLD_ACTS = Object.freeze({
   retract: '收回一句还没送出去的话，或一件宿主还没回报的事（of）。',
-  do: '在外面做一件事（what：下面「外面能做的事」里的一种；要带的字段照那一种的说明写）。宿主去办，办成没办成、带回来什么，之后会回来说。'
+  do: '在外面做一件事（what：下面「外面能做的事」里的一种；要带的字段照那一种的说明写；expect 可不写：做的时候以为会怎样，结果回来时会摆在旁边）。宿主去办，办成没办成、带回来什么，之后会回来说。'
 })
 export const MAX_ACTS = 4
 export const LOOKS = Object.freeze(['self', 'self-history', 'expectations', 'cares', 'told', 'attention', 'moments', 'outbox', 'deeds', 'inner', 'crowded', 'foreign'])
@@ -77,6 +79,11 @@ export const BUFFER_BEATS = 4
 const BUFFERABLE = new Set(['addressed', 'event', 'told', 'result'])
 const QUOTED = new Set(['told', 'result'])   // 这几类的原话摆出来时带引号
 export const TEMPO = Object.freeze({ minMs: 60 * 1000, maxMs: 24 * 60 * 60 * 1000 })
+// 没做成的原因、没成形的那几样选择：这些是她写的字，不进此刻链，另记一本，下一拍按拍号取回来告诉她
+export const OUTCOME_FILE = 'outcomes.jsonl'
+// 自传里两拍之间从别处写进来的行，记号最多记这么多个（数照实说，记号只留这些；超出的以后想起时不带来路）
+export const OUTSIDE_KEPT = 200
+const outsideKept = (m) => (m.outside || []).filter(Boolean).slice(0, OUTSIDE_KEPT)
 const BEAT_LOCK = '.beat.lock'
 const STALE_LOCK_MS = 15 * 60 * 1000
 
@@ -121,49 +128,65 @@ function waiting(dir, seq) {
   return list.filter((r) => r.t === 'wait' && !gone.has(r.key) && seq - r.since <= BUFFER_BEATS)
 }
 
-// ── 两拍之间发生了什么：照文件位置看，再按来路分 ──
+// ── 两拍之间发生了什么：逐行对着清单看，不靠文件位置猜 ──
+// 每本账现在的每一行，要么算数（在某一拍的清单里，或是外面经接口写的），要么不算数（provenance.sort）。这里只挑「新的」：
+//   - 不算数的行里以前没告诉过她的。被改了的、不见了的，是「写下的内容被动过」——按那一行是哪一拍写的，
+//     说成「你上一拍写下的」或「上一拍之前已经写下的」；其余的是「多了几行不是在你的拍里写的」。
+//   - 外面经接口写的行里以前没收过的（宿主的回报、越权留痕、世界判的预期……）。
+// 告诉过的、收过的，把行的记号记进这一拍的此刻（noticed / heard）。所以同一行不说两遍；一本账既被改又被塞、
+// 整本被删、上一拍是半截拍，都不会把她自己写的话说成冒名，也不会把塞进来的行漏掉。
+// 文件位置只留三个用处：前缀的哈希（「位置之前有东西变了」这个粗信号）、膜挡掉了几句、自传多了几行。
 function changesSince(dir, last, memory, plugins) {
-  const out = { overrides: [], knocks: 0, reports: [], deedReports: [], worldVerdicts: [], foreign: [], rewritten: [], memory: [], heldOffset: 0, outside: {} }
+  const out = { overrides: [], knocks: 0, reports: [], deedReports: [], worldVerdicts: [], foreign: [], rewritten: [], memory: [], memoryRecent: [], heldOffset: 0, outside: {}, noticed: {}, heard: {} }
   const before = last && last.mark ? last.mark : { heart: {} }
   out.heldOffset = before.heart[attention.HELD_FILE] ? before.heart[attention.HELD_FILE].bytes : 0
   const diff = body.since(dir, before, { memoryDir: memory ? memory.dir : null })
   const listed = provenance.manifest(dir)
-  // 自传多出来的行，对着清单分：在心的拍里写的（上一拍自己写的那几行）不算「多出来」，其余的是从别处写进来的
+  const known = (key, id) => { const m = listed.get(key); return Boolean(m && m.has(id)) }
+  const tip = last ? last.seq : 0
+  const tally = (list) => ({ altered: list.filter((x) => x.why === 'altered').length, missing: list.filter((x) => x.why === 'missing').length })
+  for (const file of provenance.ledgerNames(dir)) {
+    const s = provenance.sort(dir, file)
+    const lately = new Map((last && last.wrote && last.wrote[file]) || [])
+    // 一、不算数的行里，新发现的
+    const fresh = [...s.foreign.map((f) => ({ why: f.why, row: f.row })), ...s.missing.map((id) => ({ why: 'missing', row: { id } }))]
+      .map((x) => ({ ...x, key: provenance.strayKey(x.row, x.why) })).filter((x) => !known('noticed:' + file, x.key))
+    const moved = fresh.filter((x) => x.why === 'altered' || x.why === 'missing')
+    const strangers = fresh.filter((x) => x.why !== 'altered' && x.why !== 'missing')
+    const prefix = diff.rewritten.includes(file)
+    if (moved.length || prefix) out.rewritten.push({ file, recent: tally(moved.filter((x) => lately.has(x.row.id))), older: tally(moved.filter((x) => !lately.has(x.row.id))), prefix })
+    if (strangers.length) {
+      // 标着是拍里写的、而那一拍的序号比链上最后一拍还大：不是冒名，是它所在的那一拍不在链上了（链被截短过）
+      const marked = strangers.filter((x) => x.row.via === 'beat' || x.row.via === 'system')
+      const orphaned = marked.filter((x) => Number.isInteger(x.row.moment) && x.row.moment > tip).length
+      out.foreign.push({ file, lines: strangers.length, orphaned, forged: marked.length - orphaned, types: [...new Set(strangers.map((x) => String(x.row.t || '?')))].slice(0, 6) })
+    }
+    if (fresh.length) out.noticed[file] = fresh.map((x) => x.key).slice(0, 500)
+    // 二、外面经接口写的行里，新来的
+    const mine = listed.get(file)
+    const declared = s.counted.filter((r) => r.id && !(mine && mine.has(r.id)) && !known('heard:' + file, r.id))
+    if (!declared.length) continue
+    out.heard[file] = declared.map((r) => r.id)
+    if (file === switches.FILE) { for (const r of declared) { if (r.t === 'override') out.overrides.push(r); else if (r.t === 'knock') out.knocks += Number(r.n) || 1 } }
+    else if (file === outbox.FILE) out.reports.push(...declared.filter((r) => r.t === 'report'))
+    else if (file === deeds.FILE) out.deedReports.push(...declared.filter((r) => r.t === 'report'))
+    else if (file === expectLog.FILE) out.worldVerdicts.push(...declared.filter((r) => r.t === 'resolve'))
+    else out.outside[file] = declared
+  }
+  // 三、自传那一侧。多出来的行对着清单分：她上一拍在拍里写的那几行不算「多出来」，其余的是从别处写进来的。
   out.memory = diff.memory.map((m) => {
     if (m.kind !== 'grown') return m
     const mine = listed.get('memory:' + m.file)
     return { ...m, outside: m.ids.filter((id) => !id || !(mine && mine.has(id))) }
   })
-  for (const file of diff.rewritten) {
-    const s = provenance.sort(dir, file)
-    out.rewritten.push({ file, altered: s.foreign.filter((f) => f.why === 'altered').length, missing: s.missing.length, unlisted: s.foreign.filter((f) => f.why !== 'altered').length })
-  }
-  // 上一拍自己写下的行落在位置之后，前缀的哈希罩不住它们：对着上一拍的清单另查一遍。
-  // 被改了的、不见了的，照「写下的内容被动过」说——不许说成「多了几行不是你写的」，也不许因为整行被抽掉就什么都不说。
-  const recent = (file) => new Map((last && last.wrote && last.wrote[file]) || [])
-  for (const file of Object.keys((last && last.wrote) || {})) {
-    if (file.includes(':') || diff.rewritten.includes(file)) continue   // 'memory:…' 记的是自传那一侧，不是心自己的账
-    const mine = recent(file)
-    const s = provenance.sort(dir, file)
-    const altered = s.foreign.filter((f) => f.why === 'altered' && mine.has(f.row.id)).length
-    const missing = s.missing.filter((id) => mine.has(id)).length
-    if (altered || missing) out.rewritten.push({ file, altered, missing, unlisted: 0, recent: true })
-  }
-  for (const [file, added] of Object.entries(diff.added)) {
-    const mine = listed.get(file) || new Map()
-    const lately = recent(file)
-    const stray = new Map(provenance.sort(dir, file).foreign.filter((f) => !(f.why === 'altered' && lately.has(f.row.id))).map((f) => [f.row.id, f.why]))
-    const foreign = added.filter((r) => !r.id || stray.has(r.id))
-    const declared = added.filter((r) => r.id && !mine.has(r.id) && !stray.has(r.id))
-    // 标着是拍里写的、而那一拍的序号比链上最后一拍还大：不是冒名，是它所在的那一拍不在链上了（链被截短过）
-    const tip = last ? last.seq : 0
-    const orphaned = foreign.filter((r) => (r.via === 'beat' || r.via === 'system') && Number.isInteger(r.moment) && r.moment > tip).length
-    if (foreign.length) out.foreign.push({ file, lines: foreign.length, orphaned, forged: foreign.filter((r) => r.via === 'beat' || r.via === 'system').length - orphaned, types: [...new Set(foreign.map((r) => String(r.t || '?')))].slice(0, 6) })
-    if (file === switches.FILE) { for (const r of declared) { if (r.t === 'override') out.overrides.push(r); else if (r.t === 'knock') out.knocks += Number(r.n) || 1 } }
-    else if (file === outbox.FILE) out.reports.push(...declared.filter((r) => r.t === 'report'))
-    else if (file === deeds.FILE) out.deedReports.push(...declared.filter((r) => r.t === 'report'))
-    else if (file === expectLog.FILE) out.worldVerdicts.push(...declared.filter((r) => r.t === 'resolve'))
-    else if (declared.length) out.outside[file] = declared
+  // 她上一拍写进自传的行落在位置之后，前缀的哈希罩不住：对着上一拍的清单另查——不见了的、被改了的，如实说
+  if (memory) for (const file of body.MEMORY_FILES) {
+    const wrote = (last && last.wrote && last.wrote['memory:' + file]) || []
+    if (!wrote.length || diff.memory.some((m) => m.file === file && m.kind === 'rewritten')) continue
+    const now = body.memoryRows(memory.dir, file)
+    const gone = wrote.filter(([key]) => !now.has(key)).length
+    const changed = wrote.filter(([key, fingerprint]) => fingerprint && now.has(key) && now.get(key) !== fingerprint).length
+    if (gone || changed) out.memoryRecent.push({ file, altered: changed, missing: gone })
   }
   for (const p of plugins) if (typeof p.outside === 'function') Object.assign(out, { [p.name]: p.outside(out.outside) })
   return out
@@ -188,10 +211,15 @@ function strayWords(s, tip) {
   return where + '（' + (row.t || '—') + '；' + (orphan ? '标着写在第 #' + row.moment + ' 拍里，而那一拍现在不在此刻链上，可能本来是你写的' : STRAY_WHY[s.why] || s.why) + '）：' + shown
 }
 const unformedWords = (u) => (u.why === 'unknown' ? '「' + u.type + '」（能做的事里没有这一种）' : u.why === 'over' ? '「' + u.type + '」（一拍最多 ' + MAX_ACTS + ' 样，这是多出来的）' : '有一样写得认不出是哪种选择')
+const CHAIN_WORDS = Object.freeze({ altered: '的记录被改过（对不上它自己的哈希）', unlinked: '接不上它前面那一拍', 'out-of-order': '的序号对不上', 'time-backwards': '的时间比前一拍还早' })
+const movedWords = (c) => [c.altered ? c.altered + ' 行被改了' : '', c.missing ? c.missing + ' 行不见了' : ''].filter(Boolean).join('，')
+// 「写下的内容被动过」：数的只是这一次新发现的行；是上一拍写的还是更早写的，分开说
 function describeRewritten(r) {
-  return '你的「' + body.label(r.file) + '」里，' + (r.recent ? '你上一拍写下的内容被动过' : '上一拍之前已经写下的内容被动过')
-    + ((r.altered || r.missing) ? '：' + [r.altered ? r.altered + ' 行被改了' : '', r.missing ? r.missing + ' 行不见了' : ''].filter(Boolean).join('，') + '。被改的行不再算数' : '')
-    + '。这里的东西只能往后加；改动不是在你的拍里做的。'
+  const parts = []
+  if (r.recent.altered || r.recent.missing) parts.push('你上一拍写下的内容被动过：' + movedWords(r.recent) + '。')
+  if (r.older.altered || r.older.missing) parts.push('上一拍之前已经写下的内容' + (parts.length ? '也' : '') + '被动过：' + movedWords(r.older) + '。')
+  if (!parts.length) parts.push('上一拍之前已经写下的内容被动过；逐行对过，没有新发现被改或不见了的行。')
+  return '你的「' + body.label(r.file) + '」里，' + parts.join('') + (r.recent.altered || r.older.altered ? '被改的行不再算数。' : '') + '这里的东西只能往后加；改动不是在你的拍里做的。'
 }
 
 // ── 看见：列出此刻有资格来到眼前的东西（不写盘；要写的先攒着） ──
@@ -210,15 +238,32 @@ function gather(dir, g) {
   const deedList = deeds.list(dir)
   const listed = provenance.manifest(dir)
   const inList = (key, id) => { const m = listed.get(key); return Boolean(m && m.has(id)) }
-  // 她做一件事（说一句话）的同一拍里立过、还悬着的预期：结果回来时原样摆在旁边。对不对得上，由她判
-  const beside = (moment) => {
+  // 她说一句话、做一件事的时候亲手附上的预想（那条预期的 on 指着这句话 / 这件事），还悬着的：后果回来时原样摆在旁边。
+  // 这层关系是她自己连上的——系统不因为两件事碰巧在同一拍里，就替她把它们并在一起。对不对得上，由她判。
+  const beside = (id, when) => {
     if (sw.expect !== 'on' || off.has('expect')) return ''
-    const list = expectLog.open(dir).filter((e) => e.moment === moment && !e.check).slice(0, 2)
-    return list.length ? '；那一拍你还立过预期：' + list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、') : ''
+    const list = expectLog.open(dir).filter((e) => e.on === id).slice(0, 2)
+    return list.length ? '；' + when + '写下的预想：' + list.map((e) => '[' + e.id + ']「' + short(e.claim, 80) + '」').join('、') : ''
   }
+  // 回话：宿主说这一句回的是她哪一条话（re）。核对得上——确有这条、是她在拍里说的、是说给这个人的（名字逐字相同）、
+  // 已经报过送到——才连上；核对不上，照普通的一句话摆，并记一笔（镜子把它列成宿主的问题）。
+  const backedBy = (re, from) => { const to = typeof re === 'string' && re ? sent.get(re) : null; return to && to.to === from && to.state === 'delivered' ? to : null }
+  const replyLead = (m, from) => from + '（回的是你在第 #' + m.moment + ' 拍说给 ' + m.to + ' 的那句「' + short(m.text, 60) + '」' + beside(m.id, '你说那句话时') + '）：'
+  // 「上一拍」如果是没收尾的半截拍，它没有留下「她看到过」的记录：往回找到最近收了尾的那一拍，把那一拍欠她的话补上，并照实说是哪一拍
+  let back = g.all.length - 1
+  while (back >= 0 && g.all[back].recovered) back -= 1
+  const src = back >= 0 ? g.all[back] : null
+  const when = src && src === last ? '你上一拍' : src ? '你在第 #' + src.seq + ' 拍' : ''
 
   // 一、她必须知道的
   if (arrival.headOff) push({ key: 'chain:' + arrival.seq, kind: 'chain', source: 'system', ignites: true, text: '此刻链的末尾和上次记下的对不上：上次记到第 #' + arrival.notedSeq + ' 拍，现在链上最后一拍是 #' + (last ? last.seq : 0) + '。链在两拍之间被动过。' })
+  // 链中间的某一拍被就地改过（对不上它自己的哈希、接不上前一拍）：那一拍的清单不能全信——照实说是链被动过，
+  // 不让她只看到「某本账里有行被改了」而以为是那本账出的事。每一处只说一次。
+  const broken = g.chain.problems.filter((p) => p.kind !== 'head-mismatch').map((p) => ({ ...p, key: p.seq + '|' + p.kind })).filter((p) => !inList('noticed:' + moments.FILE, p.key))
+  if (broken.length) {
+    push({ key: 'chain:' + arrival.seq + ':inside', kind: 'chain', source: 'system', ignites: true, text: '此刻链里有对不上的地方：' + broken.slice(0, 4).map((p) => '第 #' + p.seq + ' 拍' + (CHAIN_WORDS[p.kind] || p.kind)).join('；') + (broken.length > 4 ? '；一共 ' + broken.length + ' 处' : '') + '。链被动过。那几拍的清单不能全信：清单里列着的行，可能因此被判成「被改过」而不再算数。' })
+    changes.noticed[moments.FILE] = broken.map((p) => p.key).slice(0, 500)
+  }
   if (last && last.recovered) push({ key: 'recovered:' + last.seq, kind: 'recovered', source: 'system', ignites: true, text: '上一拍开了头，没有收尾（进程中断了）。那一拍里已经写下的 ' + Object.values(last.wrote || {}).reduce((n, list) => n + list.length, 0) + ' 行认回来了，算数；那一拍想了什么，没有留下。' })
   for (const o of changes.overrides) push({ key: 'override:' + o.id, kind: 'override', source: 'system', ignites: true, text: '有人越过了你关着的开关「' + o.name + '」，是 ' + o.by + (o.reason ? '，理由：' + o.reason : '，没有给理由') + '。' })
   if (!off.has('body')) {
@@ -229,6 +274,7 @@ function gather(dir, g) {
       // 位置是上一拍「看见之前」记的，她自己在上一拍里写进自传的那几行已经对着清单扣掉了（changesSince）
       else if (m.outside.length) push({ key: 'grown:' + arrival.seq + ':' + m.file, kind: 'grown', source: 'memory', text: '两拍之间，「' + body.label(m.file) + '」多了 ' + m.outside.length + ' 行，不是在心的拍里写的。' })
     }
+    for (const m of changes.memoryRecent) push({ key: 'rewritten:' + arrival.seq + ':recent:' + m.file, kind: 'rewritten', source: 'system', ignites: true, text: '你上一拍写进「' + body.label(m.file) + '」的内容被动过：' + movedWords(m) + '。那里的东西只能往后加（撤回一条会留下墓碑）；改动不是在你的拍里做的。' })
   }
   if (changes.knocks) push({ key: 'knocks:' + arrival.seq, kind: 'knocks', source: 'world', text: 'beat 关着的时候，外面来敲过门，一共 ' + changes.knocks + ' 句。没有留下内容。' })
 
@@ -240,7 +286,7 @@ function gather(dir, g) {
     const words = short(p.text.trim(), kind === 'about-her' ? 480 : 600)
     const verdict = off.has('membrane') ? { policy: 'in', rule: null } : attention.admit(stand.rules, { from, kind })
     if (verdict.policy === 'refuse') { turnedAway += 1; always.push(() => attention.turnAway(dir, { rule: verdict.rule }, { now: nowIso })); continue }   // 不收：只记数
-    if (verdict.policy === 'hold') { always.push(() => attention.holdBack(dir, { from, kind, text: words, rule: verdict.rule }, { now: nowIso })); continue }
+    if (verdict.policy === 'hold') { always.push(() => attention.holdBack(dir, { from, kind, text: words, rule: verdict.rule, re: p.re }, { now: nowIso })); continue }
     admitted += 1
     if (kind === 'about-her') {
       // 别人对她的描述：原样记进 told（谁说的、原话），再摆出来。它不会自己变成「我是」。
@@ -252,12 +298,9 @@ function gather(dir, g) {
       const pid = clean(p.id, 60).replace(/[^A-Za-z0-9_.-]/g, '') || newId('pc')   // key 里不带原话
       if (kind === 'event') push({ key: 'event:' + pid, kind: 'event', source: 'world', ignites: true, bufferable: true, quote: words, lead: '', text: words })
       else {
-        // 回话：宿主说这一句回的是她哪一条话（re）。核对得上——确有这条、是说给这个人的、已经报过送到——才摆在一起；
-        // 核对不上，照普通的一句话摆，并记一笔（镜子把它列成宿主的问题）。
-        const to = typeof p.re === 'string' && p.re ? sent.get(p.re) : null
-        const backed = to && to.to === from && to.state === 'delivered' ? to : null
+        const backed = backedBy(p.re, from)
         if (p.re && !backed) unbacked += 1
-        const lead = backed ? from + '（回的是你在第 #' + backed.moment + ' 拍说给 ' + backed.to + ' 的那句「' + short(backed.text, 60) + '」' + beside(backed.moment) + '）：' : from ? from + '：' : ''
+        const lead = backed ? replyLead(backed, from) : from ? from + '：' : ''
         push({ key: 'said:' + pid, kind: 'addressed', source: 'other', from, ignites: true, bufferable: true, quote: words, lead, text: lead + words, ...(backed ? { re: backed.id } : {}) })
       }
     }
@@ -265,19 +308,22 @@ function gather(dir, g) {
 
   // 三、没照她想的发生的事
   if (!off.has('outcome')) {
-    if (last && Array.isArray(last.acts)) {
-      const failed = last.acts.filter((a) => !a.ok)
-      if (failed.length) push({ key: 'outcome:' + last.seq + ':failed', kind: 'outcome', source: 'self', ignites: true, text: '你上一拍想做而没做成的：' + failed.map((a) => '「' + a.type + '」（' + (a.error || '原因不明') + '）').join('；') + '。' })
-      const clamped = last.acts.find((a) => a.type === 'wake' && a.ok && a.clamped)
-      if (clamped) push({ key: 'outcome:' + last.seq + ':wake', kind: 'outcome', source: 'system', ignites: true, text: '你上一拍约的是 ' + clamped.asked + ' 毫秒后醒，宿主允许的范围里最接近的是 ' + clamped.granted + ' 毫秒，按这个约下了。' })
-      // 她写了、却因为不成形而根本没有去做的选择：不许无声消失
-      if (last.think === 'ok' && Array.isArray(last.unformed) && last.unformed.length) push({ key: 'outcome:' + last.seq + ':unformed', kind: 'outcome', source: 'self', ignites: true, text: '你上一拍写下的选择里，有 ' + last.unformed.length + ' 样没有成形，没有去做：' + last.unformed.map(unformedWords).join('；') + '。' })
+    if (src) {
+      // 没做成的原因、没成形的那几样是她写的字，不进此刻链：记在「没做成的事」那本账里，按拍号来取
+      const owed = provenance.counted(dir, OUTCOME_FILE).filter((r) => r.moment === src.seq)
+      const failed = owed.flatMap((r) => r.failed || [])
+      if (failed.length) push({ key: 'outcome:' + src.seq + ':failed', kind: 'outcome', source: 'self', ignites: true, text: when + '想做而没做成的：' + failed.map((a) => '「' + a.type + '」（' + (a.error || '原因不明') + '）').join('；') + '。' })
+      const clamped = (src.acts || []).find((a) => a.type === 'wake' && a.ok && a.clamped)
+      if (clamped) push({ key: 'outcome:' + src.seq + ':wake', kind: 'outcome', source: 'system', ignites: true, text: when + '约的是 ' + clamped.asked + ' 毫秒后醒，宿主允许的范围里最接近的是 ' + clamped.granted + ' 毫秒，按这个约下了。' })
+      // 她写了、却因为不成形而根本没有去做的选择：不许无声消失；列不下的也要把总数说对
+      const lost = owed.find((r) => Array.isArray(r.unformed) && r.unformed.length)
+      if (lost) push({ key: 'outcome:' + src.seq + ':unformed', kind: 'outcome', source: 'self', ignites: true, text: when + '写下的选择里，有 ' + lost.total + ' 样没有成形，没有去做' + (lost.total > lost.unformed.length ? '（下面只列得下前 ' + lost.unformed.length + ' 样）' : '') + '：' + lost.unformed.map(unformedWords).join('；') + '。' })
     }
     for (const r of changes.reports) {
       const m = sent.get(r.of)
       if (!m) continue
       if (r.state === 'delivered') push({ key: 'delivered:' + r.id, kind: 'delivered', source: 'world', ref: m.id, text: '你对 ' + m.to + ' 说的那句话送到了。对方回不回、回什么，是之后的事。' })
-      else push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: '你对 ' + m.to + ' 说的那句话' + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + '。' })
+      else push({ key: 'outcome:outbox:' + r.id, kind: 'outcome', source: 'world', ref: m.id, ignites: true, text: '你对 ' + m.to + ' 说的那句话' + (r.state === 'held' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没送成') + (r.reason ? '（' + r.reason + '）' : '') + beside(m.id, '你说那句话时') + '。' })
     }
     // 她在外面做的事有了着落。带着结果回来的，是她自己那一下换来的知觉：能引出一拍，没挤进来也在门外等
     const did = new Map(deedList.map((d) => [d.id, d]))
@@ -286,10 +332,10 @@ function gather(dir, g) {
       if (!d) continue
       const which = '你在第 #' + d.moment + ' 拍做的那件事——' + deeds.words(d) + '——'
       if (r.state === 'done' && r.result) {
-        const lead = which + '办成了' + beside(d.moment) + '。带回来的结果：'
+        const lead = which + '办成了' + beside(d.id, '你做这件事时') + '。带回来的结果：'
         push({ key: 'result:' + r.id, kind: 'result', source: 'world', ref: d.id, ignites: true, bufferable: true, quote: r.result, lead, text: lead + '「' + r.result + '」' })
-      } else if (r.state === 'done') push({ key: 'done:' + r.id, kind: 'done', source: 'world', ref: d.id, text: which + '办成了。宿主没有带回别的结果。' })
-      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: which + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + '。' })
+      } else if (r.state === 'done') push({ key: 'done:' + r.id, kind: 'done', source: 'world', ref: d.id, text: which + '办成了。宿主没有带回别的结果。' })   // 只是一张回执：有空位才摆，look: deeds 随时翻得到
+      else push({ key: 'outcome:deed:' + r.id, kind: 'outcome', source: 'world', ref: d.id, ignites: true, text: which + (r.state === 'refused' ? '被 ' + (r.by || '宿主') + ' 拦下了' : '没办成') + (r.reason ? '（' + r.reason + '）' : '') + beside(d.id, '你做这件事时') + '。' })
     }
     // 交给宿主好几拍了还没有回报的：如实告诉她一次（只说记录里有的；宿主实际做了没有，这里不知道）。它不能单独引出一拍。
     const lag = (x) => (Number.isInteger(x.moment) ? arrival.seq - 1 - x.moment : -1)
@@ -304,7 +350,7 @@ function gather(dir, g) {
   }
 
   // 四、她自己约好的事：要翻的记录、见了分晓的预期、到期的预期
-  if (last && Array.isArray(last.looks)) for (const what of last.looks) push({ key: 'looked:' + last.seq + ':' + what, kind: 'looked', source: 'self', ref: what, ignites: true, text: looked(dir, what, arrival.seq) })
+  if (src && Array.isArray(src.looks)) for (const what of src.looks) push({ key: 'looked:' + src.seq + ':' + what, kind: 'looked', source: 'self', ref: what, ignites: true, text: looked(dir, what, arrival.seq) })
   if (sw.expect === 'on' && !off.has('expect')) {
     const all = new Map(expectLog.history(dir).map((e) => [e.id, e]))
     for (const r of changes.worldVerdicts) {
@@ -330,11 +376,16 @@ function gather(dir, g) {
     if (pulled.has('questions')) for (const q of me.questions) push({ key: 'question:' + q.id, kind: 'question', source: 'self', ref: q.id, text: '你留给自己的问题：' + q.text })
     if (pulled.has('claims')) for (const c of me.claims) if (!c.carried) push({ key: 'claim:' + c.id, kind: 'claim', source: 'self', ref: c.id, text: '你说过自己：' + c.text })
     if (pulled.has('told')) for (const t of me.told) if (!t.stance) push({ key: 'told:' + t.id, kind: 'told', source: 'other', from: t.by, ref: t.id, quote: t.text, lead: t.by + ' 说过你：', text: t.by + ' 说过你：「' + t.text + '」' })
-    if (pulled.has('held')) for (const h of attention.heldBack(dir, stand.rules)) push({ key: 'held:' + h.id, kind: 'held', source: 'other', from: h.from, ref: h.id, quote: h.text, lead: '先前照你的规矩搁下的（' + (h.from || '有人') + '）：', text: '先前照你的规矩搁下的（' + (h.from || '有人') + '）：' + h.text })
+    if (pulled.has('held')) for (const h of attention.heldBack(dir, stand.rules)) {
+      // 搁下的是一句回话：拉出来的时候重新核对一遍，核对得上就照样说明回的是哪一句
+      const backed = backedBy(h.re, h.from)
+      const lead = '先前照你的规矩搁下的（' + (backed ? replyLead(backed, h.from).slice(0, -1) : h.from || '有人') + '）：'
+      push({ key: 'held:' + h.id, kind: 'held', source: 'other', from: h.from, ref: h.id, quote: h.text, lead, text: lead + h.text, ...(backed ? { re: backed.id } : {}) })
+    }
     if (pulled.has('overdue') && sw.expect === 'on') for (const e of expectLog.open(dir)) if (e.due && !e.check && ms(e.due) <= ms(nowIso) && !out.some((c) => c.key === 'due:' + e.id)) push({ key: 'overdue:' + e.id, kind: 'overdue', source: 'self', ref: e.id, text: sourceWord(e.about) + e.claim + '——早就到期了，还悬着。' })
     // 自传里的一条是从哪来的：在她自己的拍里写下的、两拍之间从别处写进来的，各标一句；接上这颗心之前就有的，这里分不出，不标
     const file = body.MEMORY_FILES[0]
-    const newcomers = new Set(changes.memory.filter((m) => m.file === file).flatMap((m) => m.outside || []))
+    const newcomers = new Set(changes.memory.filter((m) => m.file === file).flatMap((m) => outsideKept(m)))   // 和记进此刻的是同一份名单：这一拍标得出的，下一拍也标得出
     const origin = (id) => (inList('memory:' + file, id) ? '，在你的拍里写下的' : inList('outside:' + file, id) || newcomers.has(id) ? '，两拍之间从别处写进自传的' : '')
     if (memory && pulled.has('unfinished')) for (const u of memory.unfinished(3)) push({ key: 'unfinished:' + u.id, kind: 'unfinished', source: 'memory', ref: u.id, text: '你留着没弄完的事（' + u.day + origin(u.id) + '）：' + u.text })
     if (memory && pulled.has('recalled')) {
@@ -386,10 +437,12 @@ function looked(dir, what, seq) {
   if (what === 'deeds') return '你在外面做的事：' + (deeds.list(dir).slice(-8).map((d) => '[' + d.id + '] ' + deeds.words(d) + '（' + d.state + '）').join('；') || none) + '。'
   if (what === 'inner') return '你最近留下的想法：' + (inner.recent(dir, 4).map((t) => short(t.text, 160)).join(' ／ ') || none) + '。'
   if (what === 'crowded') return '门外还等着的话：' + (waiting(dir, seq).map((q) => '[' + q.key + '] ' + short((q.lead || '') + q.text, 80)).join(' ／ ') || none) + '。'
-  if (what === 'foreign') {
+  if (what === 'foreign' || what.startsWith('foreign:')) {
+    // 一次摆五处；更早的用 skip 接着往前翻——以她的名义写下的字，哪一处她都翻得到
+    const skip = Number(what.split(':')[1]) || 0
     const every = provenance.strayRows(dir)
-    const list = every.slice(-5)
-    return '各本账里不算数的行（一共 ' + every.length + ' 处，这里是最近 ' + list.length + ' 处；每一处后面是那一行现在写着的字）：' + (list.map((s) => strayWords(s, seq - 1)).join('；') || none) + '。'
+    const list = every.slice(Math.max(0, every.length - skip - 5), Math.max(0, every.length - skip))
+    return '各本账里不算数的行（一共 ' + every.length + ' 处，这里是' + (skip ? '跳过最近 ' + skip + ' 处之后的 ' : '最近 ') + list.length + ' 处；每一处后面是那一行现在写着的字' + (every.length - skip > 5 ? '；再往前的，look: foreign 带上 skip: ' + (skip + 5) + ' 接着翻' : '') + '）：' + (list.map((s) => strayWords(s, seq - 1)).join('；') || none) + '。'
   }
   return '没有这种记录：' + what
 }
@@ -401,6 +454,13 @@ function act(dir, a, ctx) {
   const done = (ref, extra = {}) => ({ type: a.type, ok: true, ...(ref ? { ref } : {}), ...extra })
   const failed = (error) => ({ type: a.type, ok: false, error: short(error, 160) })
   const fromResult = (r) => (r && r.ok === false ? failed(r.error) : done(r && r.id))
+  // 她在说这句话 / 做这件事的时候附上的预想（expect）：立成一条预期，on 指着这句话 / 这件事——后果回来时摆在旁边。
+  // 立不成（expect 关着、写得太长）：这句话 / 这件事照样算数，预想那一样另记成一条「没做成」，不无声丢掉。
+  const attach = (on, about) => {
+    if (typeof a.expect !== 'string' || !a.expect.trim()) return {}
+    if (sw.expect !== 'on') return { attachError: 'expect 开关关着，附上的预想没有立下' }
+    try { expectLog.expect(dir, { about, claim: a.expect, on }, { now }); return {} } catch (error) { return { attachError: short(error && error.message ? error.message : error, 160) } }
+  }
   switch (a.type) {
     case 'rest': case 'sleep': return done()
     case 'refuse': { if (typeof a.key === 'string' && a.key.trim()) attention.decline(dir, { key: a.key }, opt); return done() }
@@ -413,7 +473,7 @@ function act(dir, a, ctx) {
       return done(null, { asked: Math.round(asked), granted, clamped: granted !== Math.round(asked) })
     }
     // 写进自传的行不在心自己的账里，所以另报一笔进这一拍的清单：以后分得出哪些是她在拍里写的
-    case 'write': { if (!memory) return failed('这颗心没有接上自传'); const r = memory.write(a); noteWrote(dir, 'memory:' + body.MEMORY_FILES[0], r.id); return done(r.id) }
+    case 'write': { if (!memory) return failed('这颗心没有接上自传'); const r = memory.write(a); noteWrote(dir, 'memory:' + body.MEMORY_FILES[0], r.id, r.sha || ''); return done(r.id) }
     case 'revise': {
       if (!memory) return failed('这颗心没有接上自传')
       const r = memory.revise(a)
@@ -437,11 +497,15 @@ function act(dir, a, ctx) {
     case 'pull': return done(attention.pull(dir, { shelves: a.shelves, on: true }, opt).id)
     case 'drop': return done(attention.pull(dir, { shelves: a.shelves, on: false }, opt).id)
     case 'rule': return done(attention.rule(dir, { from: a.from, kind: a.kind, policy: a.policy }, opt).id)
-    case 'reach': { if (sw.reach !== 'on') return failed('reach 开关关着'); return done(outbox.put(dir, a, opt).id) }
+    case 'reach': { if (sw.reach !== 'on') return failed('reach 开关关着'); const row = outbox.put(dir, a, opt); return done(row.id, attach(row.id, 'other')) }
     case 'retract': return fromResult(deeds.list(dir).some((d) => d.id === a.of) ? deeds.retract(dir, { of: a.of }, opt) : outbox.retract(dir, { of: a.of }, opt))
-    case 'do': return done(deeds.put(dir, a, { now, can: ctx.world }).id)
+    case 'do': { const row = deeds.put(dir, a, { now, can: ctx.world }); return done(row.id, attach(row.id, 'world')) }
     case 'switch': return done(switches.set(dir, { name: a.name, state: a.state, note: a.note }, opt).id, { name: a.name, state: a.state })
-    case 'look': return LOOKS.includes(a.what) ? done(null, { what: a.what }) : failed('what 只能是 ' + LOOKS.join(' / '))
+    case 'look': {
+      if (!LOOKS.includes(a.what)) return failed('what 只能是 ' + LOOKS.join(' / '))
+      const skip = a.what === 'foreign' && Number.isInteger(a.skip) && a.skip > 0 ? Math.min(a.skip, 100000) : 0
+      return done(null, { what: skip ? 'foreign:' + skip : a.what })
+    }
     default: {
       for (const p of plugins) if (p.acts && Object.prototype.hasOwnProperty.call(p.acts, a.type)) return { type: a.type, ...p.act(dir, a, ctx) }
       return { type: String(a.type), ok: false, error: '没有这种选择' }
@@ -455,12 +519,12 @@ function act(dir, a, ctx) {
  * 下一拍如实告诉她，不让她写下的选择无声消失。
  */
 export function shape(raw, known = Object.keys(ACTS)) {
-  const out = { thought: '', acts: [], dropped: 0, unformed: [] }
+  const out = { thought: '', acts: [], dropped: 0, unformed: [], unformedTotal: 0 }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...out, invalid: true }
   if (typeof raw.thought === 'string') out.thought = raw.thought.trim().slice(0, inner.MAX_THOUGHT)
   else if (raw.thought !== undefined && raw.thought !== null) out.dropped += 1
   const list = Array.isArray(raw.acts) ? raw.acts : []
-  const lose = (entry) => { out.dropped += 1; if (out.unformed.length < 6) out.unformed.push(entry) }
+  const lose = (entry) => { out.dropped += 1; out.unformedTotal += 1; if (out.unformed.length < 6) out.unformed.push(entry) }   // 只列前六样，总数另记
   if (raw.acts !== undefined && raw.acts !== null && !Array.isArray(raw.acts)) lose({ why: 'shapeless' })
   for (const a of list) {
     const typed = Boolean(a) && typeof a === 'object' && !Array.isArray(a) && typeof a.type === 'string'
@@ -538,7 +602,8 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
     }
     for (const p of plugins) Object.assign(menu, p.acts || {})
     const actNames = Object.keys(menu)
-    const scope = { dir, seq: arrival.seq, wrote: {}, acting: false, untracked: provenance.UNTRACKED, onWrite: (file, entry) => moments.journalWrote(dir, file, entry) }
+    // 清单在这一拍开头照刚读出来的链建好（index）：这一拍里查「哪一行算数」都用它，再叠上这一拍自己写下的行
+    const scope = { dir, seq: arrival.seq, wrote: {}, acting: false, untracked: provenance.UNTRACKED, index: provenance.indexFor(dir, all), onWrite: (file, entry) => moments.journalWrote(dir, file, entry) }
 
     return await inBeat(scope, async () => {
       const mark = body.mark(dir, { memoryDir: memory ? memory.dir : null })   // 看见之前先记位置
@@ -547,11 +612,11 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const carried = !off.has('carry') && last ? inner.held(dir, last.seq) : null
       const hand = carried ? { text: carried.text } : null
       const verdicts = sw.expect === 'on' && !off.has('expect') ? expectLog.judge(dir, all) : []
-      const g = { dir, percepts: Array.isArray(percepts) ? percepts : [], memory, sw, last, stand, hand, off, changes, arrival, verdicts, plugins, all, extra }
+      const g = { dir, percepts: Array.isArray(percepts) ? percepts : [], memory, sw, last, stand, hand, off, changes, arrival, verdicts, plugins, all, extra, chain: moments.verify(dir, all) }
       const { candidates, ifBeat, always, admitted, turnedAway, unbacked } = gather(dir, g)
-      // 自传里两拍之间从别处写进来的行：把记号记进这一拍（只有记号，最多四十个），以后想起其中哪一条，说得出它是这样来的
+      // 自传里两拍之间从别处写进来的行：把记号记进这一拍（只有记号），以后想起其中哪一条，说得出它是这样来的
       const outsideIds = {}
-      for (const m of changes.memory) { const ids = (m.outside || []).filter(Boolean).slice(0, 40); if (ids.length) outsideIds[m.file] = ids }
+      for (const m of changes.memory) { const ids = outsideKept(m); if (ids.length) outsideIds[m.file] = ids }
 
       const recent = all.slice(-5).map((m) => (m.workspace || []).map((w) => w.key))
       const cares = off.has('care') ? [] : careLog.current(dir)
@@ -622,7 +687,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       let thinkState = 'ok'
       try { shaped = shape(await outsideBeat(() => think(context)), actNames) } catch (error) { shaped = shape(null); thinkState = error && error.code === 'HEART_LINT' ? 'lint' : 'failed' }
       if (shaped.invalid && thinkState === 'ok') thinkState = 'invalid'
-      if (discard) shaped = { thought: '', acts: shaped.acts.filter((a) => a.type === 'rest'), dropped: shaped.dropped + shaped.acts.filter((a) => a.type !== 'rest').length + (shaped.thought ? 1 : 0), unformed: [] }
+      if (discard) shaped = { thought: '', acts: shaped.acts.filter((a) => a.type === 'rest'), dropped: shaped.dropped + shaped.acts.filter((a) => a.type !== 'rest').length + (shaped.thought ? 1 : 0), unformed: [], unformedTotal: 0 }
 
       const at = iso(clock())
       scope.acting = true   // 从这里起写下的行是她的动作
@@ -631,9 +696,16 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const limits = { ...TEMPO, ...tempo }
       const results = []
       for (const a of shaped.acts) {
-        try { results.push(act(dir, a, { memory, sw: switches.state(dir), now: at, plugins, tempo: limits, actNames, seq: arrival.seq, substrate, g, context, world })) } catch (error) { results.push({ type: a.type, ok: false, error: short(error && error.message ? error.message : error, 160) }) }
+        try {
+          const { attachError, ...result } = act(dir, a, { memory, sw: switches.state(dir), now: at, plugins, tempo: limits, actNames, seq: arrival.seq, substrate, g, context, world })
+          results.push(result)
+          if (attachError) results.push({ type: 'expect', ok: false, error: attachError })
+        } catch (error) { results.push({ type: a.type, ok: false, error: short(error && error.message ? error.message : error, 160) }) }
       }
       scope.acting = false
+      // 没做成的原因、没成形的那几样选择是她写的字：不进此刻链，记进另一本账，下一拍按拍号取回来告诉她
+      const failedActs = results.filter((r) => !r.ok).map((r) => ({ type: String(r.type).slice(0, 24), error: r.error || '' }))
+      if (failedActs.length || shaped.unformed.length) append(dir, OUTCOME_FILE, { t: 'outcome', id: newId('oc'), at, moment: arrival.seq, via: 'system', ...(failedActs.length ? { failed: failedActs } : {}), ...(shaped.unformed.length ? { unformed: shaped.unformed, total: shaped.unformedTotal } : {}) })
 
       const asked = [...results].reverse().find((r) => r.type === 'wake' && r.ok)
       const nextTempo = asked ? { set: true, asked: asked.asked, granted: asked.granted, clamped: asked.clamped, wakeAt: new Date(ms(at) + asked.granted).toISOString() }
@@ -647,12 +719,16 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         crowded: lost, refused: refusedTotal,
         hand: { had: Boolean(hand), kept: results.some((r) => r.type === 'carry' && r.ok) },
         thought: { had: Boolean(shaped.thought), kept: thoughtKept },
-        acts: results.map(({ type, ok, ref, error, name, state, what, asked: wanted, granted, clamped }) => ({ type, ok, ...(ref ? { ref } : {}), ...(error ? { error } : {}), ...(name ? { name, state } : {}), ...(what ? { what } : {}), ...(type === 'wake' && ok ? { asked: wanted, granted, clamped } : {}) })),
+        // 此刻里只有结构：做了哪一种、成没成、指着哪一行。没做成的原因不在这里（见 OUTCOME_FILE）
+        acts: results.map(({ type, ok, ref, name, state, what, asked: wanted, granted, clamped }) => ({ type, ok, ...(ref ? { ref } : {}), ...(name ? { name, state } : {}), ...(what ? { what } : {}), ...(type === 'wake' && ok ? { asked: wanted, granted, clamped } : {}) })),
         looks: results.filter((r) => r.type === 'look' && r.ok).map((r) => r.what),
         dropped: shaped.dropped,
-        ...(shaped.unformed && shaped.unformed.length ? { unformed: shaped.unformed } : {}),
+        ...(shaped.unformedTotal ? { unformed: shaped.unformedTotal } : {}),
         ...(unbacked ? { unbacked } : {}),
         ...(Object.keys(outsideIds).length ? { outside: outsideIds } : {}),
+        // 这一拍告诉过她的不算数的行、收过的外面的行（只有记号）：同一行不说两遍、不收两遍
+        ...(!off.has('body') && Object.keys(changes.noticed).length ? { noticed: changes.noticed } : {}),
+        ...(Object.keys(changes.heard).length ? { heard: changes.heard } : {}),
         think: thinkState,
         tempo: nextTempo,
         ...(overrideRow ? { override: { id: overrideRow.id, by: overrideRow.by } } : {}),

@@ -3,6 +3,7 @@
 // 心不另存一份经历。她在自己的一拍里决定「写下来」，写进的是同一本自传（then 不可改、later 只追加）；
 // 她想起旧事，用的是同一个召回（封存的不会被想起）。心只借四个动作，别的不碰。
 import * as exp from '../../core/lib/self-experience.js'
+import { rowSha } from './log.js'
 
 const openUnfinished = (r) => Boolean(r.then && r.then.unfinished) && !(r.unfinishedState && (r.unfinishedState.choice === 'done' || r.unfinishedState.choice === 'shelved'))
 
@@ -13,7 +14,8 @@ export function bridge(memDir) {
     dir: memDir,
     write({ text, thought = '', feeling = [], unfinished = '', kind = '想事', refs = [] } = {}) {
       const row = exp.addExperience(memDir, { text, thought, feeling: Array.isArray(feeling) ? feeling : [], unfinished, kind, weight: 'normal', refs: Array.isArray(refs) ? refs.join(',') : '' })
-      return { id: row.id, day: row.day }
+      // sha：这一行写进自传时的指纹。心把它记进这一拍的清单，下一拍对得出这一行还在不在、被没被改
+      return { id: row.id, day: row.day, sha: rowSha(row) }
     },
     revise({ id, thought, feeling = [] } = {}) {
       return exp.reviseExperience(memDir, { id, thought, feeling: Array.isArray(feeling) ? feeling.join(',') : '' })

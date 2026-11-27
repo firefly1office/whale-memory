@@ -14,14 +14,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { rowsFrom } from './log.js'
+import { rowsFrom, rowSha } from './log.js'
 import { ledgers } from './provenance.js'
 
 // 自传里「写下就不改」的两本
 export const MEMORY_FILES = Object.freeze(['self-experience.jsonl', 'later-events.jsonl'])
 const NAMES = {
   'inner.jsonl': '内心', 'expectations.jsonl': '预期', 'self-model.jsonl': '关于自己的话', 'cares.jsonl': '在意的事', 'attention.jsonl': '注意的设置（拨向、配方、规矩）',
-  'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'deeds.jsonl': '在外面做的事', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的话',
+  'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'deeds.jsonl': '在外面做的事', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的话', 'outcomes.jsonl': '没做成的事',
   'self-experience.jsonl': '自传（经历）', 'later-events.jsonl': '自传（后来的想法）'
 }
 export const label = (file) => NAMES[file] || file
@@ -35,6 +35,16 @@ export function name(file, text) { NAMES[file] = text }
 export function memoryKey(file, row) {
   if (!row || typeof row.id !== 'string' || !row.id) return null
   return file === MEMORY_FILES[1] ? row.id + '@' + String(row.at || '') : row.id
+}
+
+/** 自传一本账里现在的每一行：记号 → 指纹。读不懂的行略过（那本账归记忆内核管，这里只对她上一拍写的那几行）。 */
+export function memoryRows(memoryDir, file) {
+  const out = new Map()
+  for (const line of load(memoryDir, file).toString('utf8').split('\n')) {
+    if (!line.trim()) continue
+    try { const row = JSON.parse(line); const key = memoryKey(file, row); if (key) out.set(key, rowSha(row)) } catch { }
+  }
+  return out
 }
 
 const digest = (buf) => crypto.createHash('sha256').update(buf).digest('hex')

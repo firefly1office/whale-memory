@@ -47,8 +47,9 @@ export const WEIGHTS = Object.freeze({
   habituation: -1.2,// 架上的同一样东西每连着出现一拍扣一次：不会永远占着位置
   waited: -0.5      // 在门外每多等一拍降一点
 })
-// 一定有位置、不参加竞争的类别：她必须知道的，和她自己上一拍要来的
-export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked'])
+// 一定有位置、不参加竞争的类别：她必须知道的、她自己上一拍要来的，以及没照她想的发生的事
+// （没做成的、没成形的、被拦下的——这些只来一次，眼前挤满的时候输掉一次就再也不会来，所以不让它们去争）
+export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome'])
 
 // 架子：她自己的东西放的地方。要哪几架进到竞争里，她说了算。
 export const SHELVES = Object.freeze({
@@ -145,8 +146,9 @@ export function admit(rules, { from = '', kind = 'said' } = {}) {
 // 这两种行可能写在一个没有发生的拍里（安静），所以除了来路，还要对得上她的一条规矩才算数。
 const quietStamp = () => { const s = stampOf('quiet'); return s }
 /** 照她的规矩把一句话先搁下（留原话，等她拉 held 架）。 */
-export function holdBack(dir, { from = '', kind = 'said', text = '', rule: ruleId } = {}, { now } = {}) {
-  return append(dir, HELD_FILE, { t: 'held', id: newId('hd'), at: iso(now), ...quietStamp(), from: String(from).slice(0, 80), kind, text: String(text).slice(0, 600), rule: ruleId })
+export function holdBack(dir, { from = '', kind = 'said', text = '', rule: ruleId, re } = {}, { now } = {}) {
+  // re：宿主说这一句回的是她哪一条话。搁下的时候原样留着，她拉出来的那一拍再核对
+  return append(dir, HELD_FILE, { t: 'held', id: newId('hd'), at: iso(now), ...quietStamp(), from: String(from).slice(0, 80), kind, text: String(text).slice(0, 600), rule: ruleId, ...(typeof re === 'string' && re ? { re: re.slice(0, 80) } : {}) })
 }
 /** 照她的规矩挡掉一句话：只记是哪条规矩挡的，不留原话，也不记是谁。 */
 export function turnAway(dir, { rule: ruleId } = {}, { now } = {}) {

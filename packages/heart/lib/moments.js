@@ -72,14 +72,26 @@ export function record(dir, body, { now } = {}) {
   return row
 }
 
-/** 验这条线：每个此刻的哈希、是否握着上一个、序号有没有跳、时间有没有倒着走、链头对不对。 */
-export function verify(dir) {
-  const list = all(dir)
+// 一个此刻对不对得上它自己的哈希：读出来的行是冻结的，同一行字只算一次
+const sealChecked = new WeakMap()
+function sealed(row) {
+  const known = sealChecked.get(row)
+  if (known !== undefined) return known
+  const { hash, ...rest } = row
+  const ok = sha(canon(rest)) === hash
+  if (Object.isFrozen(row)) sealChecked.set(row, ok)
+  return ok
+}
+
+/**
+ * 验这条线：每个此刻的哈希、是否握着上一个、序号有没有跳、时间有没有倒着走、链头对不对。
+ * 每一拍开头都验一遍（list：刚读出来的链），所以链中间被就地改了一个字，下一拍就知道。
+ */
+export function verify(dir, list = all(dir)) {
   const problems = []
   let prev = null
   for (const row of list) {
-    const { hash, ...rest } = row
-    if (sha(canon(rest)) !== hash) problems.push({ seq: row.seq, kind: 'altered' })
+    if (!sealed(row)) problems.push({ seq: row.seq, kind: 'altered' })
     if (row.prev !== (prev ? prev.hash : GENESIS)) problems.push({ seq: row.seq, kind: 'unlinked' })
     if (row.seq !== (prev ? prev.seq + 1 : 1)) problems.push({ seq: row.seq, kind: 'out-of-order' })
     if (prev && new Date(row.at).getTime() < new Date(prev.at).getTime()) problems.push({ seq: row.seq, kind: 'time-backwards' })
