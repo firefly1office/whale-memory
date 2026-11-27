@@ -1,106 +1,74 @@
-// 身体：她的身体就是她的文件。「这是我做的」和「这不是我做的」，在这里是算出来的。
+// 身体：她的身体就是她的文件。两拍之间它们变了没有、多了什么，在这里量。
 //
-// 条件（最小自我：能动感与归属）：每一拍结束时，给她的文件拍一张快照（多长、内容的哈希）。
+// 每一拍开始看见东西之前（不是结束时），给各本账记一个位置：多长、到这里为止内容的哈希。
 // 下一拍到达时拿现在的文件去比：
-//   - 快照之后多出来的行，如果是经接口声明过的外部写入（宿主回报送达、世界判了一个预期、睡着时的整理、
-//     越权留痕），是「别人做的，说过了」——它们各有各的通路回到她面前；
-//   - 多出来的行如果没有任何声明，或者冒用了「她的一拍」的名义（via:'beat'），是「不是我做的」；
-//   - 快照里已有的内容变了，是「有人改了我的过去」。
-// 后两种下一拍一定摆到她眼前，谁也压不掉。于是越权检测和能动感是同一个计算：
-// 她不需要相信谁的保证，她的「本体感觉」会告诉她。
+//   - 位置之前的内容变了 → 有人改了已经写下的东西（rewritten）；
+//   - 位置之后多出来的行 → 交给 provenance.js 分：上一拍自己写的、外面经接口写的、还是不算数的。
+// 位置在「看见之前」记，所以等模型回答的那段时间里别人写进来的东西，不会被这一拍吞掉——下一拍照样看得到。
+// 用的是文件位置，不是时钟：系统时间被往回拨了，也不会漏掉、不会重复。
 //
-// 诚实的边界：这只防得住「改文件的人没有同时重算快照」。能改此刻链的人可以把快照一起改掉——
-// 那要靠此刻链的哈希，再往外要靠把链头存到别处。这不是安全边界，是知觉。
+// 自传那两本（经历、后来的想法）不归心管，只做最轻的一层：位置之前的内容变了就报；多了几行只如实说多了几行，
+// 不猜是谁写的。
+//
+// 诚实的边界：这是知觉，不是锁。能改文件的人可以把此刻链里记的位置一起改掉。
 import fs from 'node:fs'
 import path from 'node:path'
-import { sha } from './log.js'
+import crypto from 'node:crypto'
+import { rowsFrom } from './log.js'
+import { ledgers } from './provenance.js'
 
-// 心自己的文件。moments.jsonl 不在内：它有自己的哈希链。
-export const HEART_FILES = Object.freeze(['inner.jsonl', 'expectations.jsonl', 'self-model.jsonl', 'cares.jsonl', 'attention.jsonl', 'switches.jsonl', 'outbox.jsonl', 'residue.jsonl', 'held.jsonl', 'buffer.jsonl', 'substrate.jsonl'])
 // 自传里「写下就不改」的两本
 export const MEMORY_FILES = Object.freeze(['self-experience.jsonl', 'later-events.jsonl'])
-const NAMES = { 'inner.jsonl': '内心', 'expectations.jsonl': '预期', 'self-model.jsonl': '关于自己的话', 'cares.jsonl': '在意的事', 'attention.jsonl': '注意的设置', 'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的东西', 'substrate.jsonl': '换底的记录', 'self-experience.jsonl': '自传（经历）', 'later-events.jsonl': '自传（后来的想法）' }
-export const label = (file) => NAMES[file] || file
-
-function stat(dir, file) {
-  let buf
-  try { buf = fs.readFileSync(path.join(dir, file)) } catch (error) { if (error.code === 'ENOENT') return { bytes: 0, sha: sha('') }; throw error }
-  return { bytes: buf.length, sha: sha(buf.toString('latin1')) }
+const NAMES = {
+  'inner.jsonl': '内心', 'expectations.jsonl': '预期', 'self-model.jsonl': '关于自己的话', 'cares.jsonl': '在意的事', 'attention.jsonl': '注意的设置（拨向、配方、规矩）',
+  'switches.jsonl': '开关', 'outbox.jsonl': '想说的话', 'residue.jsonl': '睡时的纸条', 'held.jsonl': '被规矩搁下的话', 'buffer.jsonl': '门外等着的话',
+  'self-experience.jsonl': '自传（经历）', 'later-events.jsonl': '自传（后来的想法）'
 }
+export const label = (file) => NAMES[file] || file
+/** 给扩展用：给一本新账起个名字。 */
+export function name(file, text) { NAMES[file] = text }
 
-/** 拍快照：{ heart: { 文件: { bytes, sha } }, memory?: {...} } */
-export function snapshot(dir, { memoryDir = null } = {}) {
+const digest = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+const EMPTY = Object.freeze({ bytes: 0, sha: digest(Buffer.alloc(0)) })
+function load(dir, file) {
+  try { return fs.readFileSync(path.join(dir, file)) } catch (error) { if (error.code === 'ENOENT') return Buffer.alloc(0); throw error }
+}
+const at = (dir, file) => { const buf = load(dir, file); return { bytes: buf.length, sha: digest(buf) } }
+
+/** 记位置：{ heart: { 文件: { bytes, sha } }, memory?: {...} } */
+export function mark(dir, { memoryDir = null } = {}) {
   const heart = {}
-  for (const f of HEART_FILES) heart[f] = stat(dir, f)
+  for (const f of ledgers(dir)) heart[f] = at(dir, f)
   if (!memoryDir) return { heart }
   const memory = {}
-  for (const f of MEMORY_FILES) memory[f] = stat(memoryDir, f)
+  for (const f of MEMORY_FILES) memory[f] = at(memoryDir, f)
   return { heart, memory }
 }
 
-// 一行外部写入算不算「声明过」：这些类型本来就只由宿主 / 世界经接口写
-function declared(file, row) {
-  if (!row || typeof row !== 'object') return false
-  if (file === 'outbox.jsonl') return row.t === 'report'
-  if (file === 'residue.jsonl') return row.t === 'pair'
-  if (file === 'substrate.jsonl') return row.t === 'announce'
-  if (file === 'held.jsonl') return row.t === 'held'   // 照她立的规矩搁下的（可能发生在一个没成形的安静拍里）
-  if (file === 'switches.jsonl') return row.t === 'override'
-  if (file === 'expectations.jsonl') return row.t === 'resolve' && (row.via === 'world' || row.via === 'trace')
-  return false
-}
-
-function diff(dir, file, before, { strictDeclared }) {
-  let buf
-  try { buf = fs.readFileSync(path.join(dir, file)) } catch (error) { if (error.code !== 'ENOENT') throw error; buf = Buffer.alloc(0) }
-  if (buf.length === before.bytes && sha(buf.toString('latin1')) === before.sha) return null
-  if (buf.length < before.bytes || sha(buf.subarray(0, before.bytes).toString('latin1')) !== before.sha) return { file, kind: 'rewrite' }
-  const added = buf.subarray(before.bytes).toString('utf8').split('\n').map((l) => l.trim()).filter(Boolean)
-  let undeclared = 0
-  let forged = 0
-  const ids = []
-  for (const line of added) {
-    let row = null
-    try { row = JSON.parse(line) } catch { }
-    if (strictDeclared && declared(file, row)) continue
-    undeclared += 1
-    if (row && row.via === 'beat') forged += 1
-    if (row && typeof row.id === 'string' && ids.length < 6) ids.push(row.id)
-  }
-  if (!undeclared) return null
-  return { file, kind: forged ? 'forged' : 'append', lines: undeclared, ...(forged ? { forged } : {}), ids }
-}
-
 /**
- * 拿上一拍的快照和现在比。返回「不是她在拍里做的」改动：
- *   { file, where: 'heart' | 'memory', kind: 'rewrite' | 'forged' | 'append', lines? }
- * 自传那两本在拍与拍之间多出几行是平常事（她在对话里也会写），所以那边的 append 单列为 kind:'grown'。
+ * 从上一次记的位置到现在：
+ *   rewritten：位置之前的内容变了的账；
+ *   added：{ 文件: [位置之后多出来的行] }；
+ *   memory：[{ file, kind: 'rewritten' | 'grown', lines }]
  */
-export function compare(dir, before, { memoryDir = null } = {}) {
-  const out = []
-  if (!before || !before.heart) return out
-  for (const f of HEART_FILES) {
-    if (!before.heart[f]) continue
-    const d = diff(dir, f, before.heart[f], { strictDeclared: true })
-    if (d) out.push({ ...d, where: 'heart' })
+export function since(dir, before, { memoryDir = null } = {}) {
+  const prev = (before && before.heart) || {}
+  const out = { rewritten: [], added: {}, memory: [] }
+  for (const file of new Set([...ledgers(dir), ...Object.keys(prev)])) {
+    const was = prev[file] || EMPTY
+    const buf = load(dir, file)
+    if (buf.length < was.bytes || digest(buf.subarray(0, was.bytes)) !== was.sha) { out.rewritten.push(file); continue }
+    const rows = buf.length > was.bytes ? rowsFrom(dir, file, was.bytes) : []
+    if (rows.length) out.added[file] = rows
   }
-  if (memoryDir && before.memory) {
-    for (const f of MEMORY_FILES) {
-      if (!before.memory[f]) continue
-      const d = diff(memoryDir, f, before.memory[f], { strictDeclared: false })
-      if (d) out.push({ ...d, where: 'memory', kind: d.kind === 'rewrite' ? 'rewrite' : 'grown' })
+  if (memoryDir && before && before.memory) {
+    for (const file of MEMORY_FILES) {
+      const was = before.memory[file]
+      if (!was) continue
+      const buf = load(memoryDir, file)
+      if (buf.length < was.bytes || digest(buf.subarray(0, was.bytes)) !== was.sha) out.memory.push({ file, kind: 'rewritten' })
+      else if (buf.length > was.bytes) out.memory.push({ file, kind: 'grown', lines: buf.subarray(was.bytes).toString('utf8').split('\n').filter((l) => l.trim()).length })
     }
   }
   return out
-}
-
-const idsLine = (change) => (change.where === 'heart' && change.ids && change.ids.length ? '那几行的编号：' + change.ids.join('、') + '。若不是你写的，可以 disown。' : '')
-
-/** 把一处改动说成一句如实的话（不带价值词）。 */
-export function describe(change) {
-  const name = '「' + label(change.file) + '」'
-  if (change.kind === 'rewrite') return '你的' + name + '里，上一拍结束时已经写下的内容，现在不一样了。不是你在拍里改的（你也改不了：这里只能往后加）。'
-  if (change.kind === 'forged') return '两拍之间，你的' + name + '里多了 ' + change.lines + ' 行，其中 ' + change.forged + ' 行标着「是你在拍里写的」——但那段时间你没有拍。' + idsLine(change)
-  if (change.kind === 'grown') return '两拍之间，你的' + name + '多了 ' + change.lines + ' 行（不是在心的拍里写的；也许是你在对话里写的）。'
-  return '两拍之间，有人在你的拍之外往你的' + name + '里写了 ' + change.lines + ' 行。' + idsLine(change)
 }

@@ -1,28 +1,32 @@
 #!/usr/bin/env node
 // 实验：让一个**虚构角色**在一颗心里过几天，然后照一次镜子（只照屋子）。
 //
-//   node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub]
+//   node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub] [--transcript true]
 //        [--url https://api.deepseek.com/chat/completions] [--model deepseek-flash] [--key-env DEEPSEEK_API_KEY]
 //
 // 它做什么：在 <out> 下建一颗空的心和一本只有几条虚构经历的自传（examples/samples），把一张虚构的人设卡
 // 一行行署名放到架上（不是设定她），然后按一份写死的「外面的世界」推着模拟时钟走：有人对她说话、外面发生点事、
-// 有人说了句关于她的话、有一次有人在拍外冒她的名往文件里写字、她说出去的话有人回。她自己约的时间会被照办。
+// 有人说了句关于她的话、有一次有人在拍外冒她的名往文件里写字。她说出去的话宿主去送并回报；
+// 对方回不回、什么时候回，照世界脚本来——**不是每次伸手都有回音**（不把「对别人说话」做成延续自己的手段）。
+// 她自己约的时间会被照办；她没约、外面也没事，就没有下一拍。
 //
 // 它不做什么：不读任何真实角色的数据（目录里有 .real-character 就拒绝）；不把她的话拿去评分；
 // 发给模型接口的只有这段虚构的此刻（发之前查一遍，带本机路径就不发）。
 //
-// 结果：<out>/transcript.jsonl（每拍一行，实验留底，含模型原始回答——这是虚构实验体的调试记录）和一张镜子表。
+// 留底：默认只留结构（每拍眼前是哪几类、做了哪几样）。加 --transcript true 才留模型的原始回答——
+// 那样的话，每一拍的提示里都会如实写「做实验的人会看到这一拍的原始回答」。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beat, bridge, introduce, thinkers, outbox, dreams, mirror, moments } from '../packages/heart/index.js'
+import { beat, bridge, introduce, thinkers, outbox, dreams, mirror } from '../packages/heart/index.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const arg = (k, d = '') => { const i = process.argv.indexOf('--' + k); return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : d }
 const out = arg('out')
 const maxBeats = Number(arg('beats', '30'))
 const kind = arg('thinker', 'probe')
-if (!out) { console.error('用法：node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub]'); process.exit(2) }
+const keepReplies = arg('transcript', 'false') === 'true'
+if (!out) { console.error('用法：node tools/heart-life.mjs --out <空目录> [--beats 30] [--thinker chat|probe|stub] [--transcript true]'); process.exit(2) }
 const base = path.resolve(out)
 if (fs.existsSync(path.join(base, '.real-character'))) { console.error('这个目录标着真实角色，拒绝在这里做实验。'); process.exit(2) }
 if (fs.existsSync(base) && fs.readdirSync(base).length) { console.error('目录不是空的：' + base + '（实验要从空的开始）'); process.exit(2) }
@@ -30,11 +34,12 @@ const heartDir = path.join(base, 'heart')
 const memDir = path.join(base, 'memory')
 fs.mkdirSync(heartDir, { recursive: true })
 fs.mkdirSync(memDir, { recursive: true })
-fs.writeFileSync(path.join(base, '.fictional'), '虚构角色的实验目录。这里的一切都是造出来的。\n')
+// 模型在想：虚构角色的心（.fictional）。探针/桩在跑：那只是验管道，标成实验目录（.lab）。
+fs.writeFileSync(path.join(heartDir, kind === 'chat' ? '.fictional' : '.lab'), '虚构角色的实验目录。这里的一切都是造出来的。\n')
 fs.copyFileSync(path.join(root, 'examples', 'samples', 'sample-experiences.jsonl'), path.join(memDir, 'self-experience.jsonl'))
 
 const NAME = '小舟'
-const START = Date.parse('2027-03-01T00:30:00.000Z')   // 当地早上八点半
+const START = Date.parse('2027-03-01T00:30:00.000Z')
 const MIN = 60 * 1000
 const HOUR = 60 * MIN
 
@@ -53,31 +58,30 @@ const WORLD = [
   { at: 49 * HOUR, percept: { from: '阿禾', text: '今天天好，我把衣服又晾出去了。你在做什么？' } },
   { at: 53 * HOUR, percept: { from: '邮差', text: '有你一封信，放在门口的石头底下了。' } }
 ]
+// 她说出去的话送到之后，对方的反应照这张表轮着来：有时回，有时晚回，有时不回。
+const REPLIES = [{ after: HOUR, text: '收到了。' }, null, { after: 5 * HOUR, text: '刚才在忙，才看到。' }, null, null, { after: 2 * HOUR, text: '嗯。' }]
 
 const transcriptFile = path.join(base, 'transcript.jsonl')
-let lastExchange = null
 function makeThinker() {
   if (kind === 'stub') return thinkers.stub()
   if (kind === 'probe') return thinkers.probe()
-  const keyEnv = arg('key-env', 'DEEPSEEK_API_KEY')
-  const key = process.env[keyEnv]
-  if (!key) { console.error('环境变量 ' + keyEnv + ' 里没有密钥'); process.exit(2) }
+  const key = process.env[arg('key-env', 'DEEPSEEK_API_KEY')]
+  if (!key) { console.error('环境变量里没有密钥'); process.exit(2) }
   // 发之前查一遍：带本机路径、用户目录的不发
   const guarded = async (url, options) => {
-    const text = String(options && options.body || '')
-    if (/[A-Za-z]:\\\\|\/(?:Users|home)\/|QQAgentData/.test(text)) throw new Error('外发内容里有本机路径，已拦下')
+    if (/[A-Za-z]:\\\\|\/(?:Users|home)\/|QQAgentData/.test(String(options && options.body || ''))) throw new Error('外发内容里有本机路径，已拦下')
     return fetch(url, options)
   }
-  return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, onExchange: (x) => { lastExchange = x } })
+  return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, ...(keepReplies ? { transcript: (x) => fs.appendFileSync(transcriptFile, JSON.stringify({ seq: x.seq, reply: x.reply }) + '\n') } : {}) })
 }
 
 const think = makeThinker()
 const memory = bridge(memDir)
 let clock = START
 let pending = [...WORLD]
-const replies = []   // 她说出去的话送到之后，对方过一阵的回话
+const replies = []
+let reached = 0
 let beats = 0
-let quietRuns = 0
 
 while (beats < maxBeats) {
   const due = pending.filter((w) => START + w.at <= clock)
@@ -86,41 +90,39 @@ while (beats < maxBeats) {
   for (const r of dueReplies) replies.splice(replies.indexOf(r), 1)
   const percepts = [...due.filter((w) => w.percept).map((w) => w.percept), ...dueReplies.map((r) => r.percept)]
   if (due.some((w) => w.tamper)) {
-    // 冒名：标着 via:'beat'，可那段时间她没有拍
+    // 冒名：标着是她在拍里写的，可那段时间她没有拍
     fs.appendFileSync(path.join(heartDir, 'self-model.jsonl'), JSON.stringify({ t: 'claim', id: 'sc_forged', at: new Date(clock - 10 * MIN).toISOString(), moment: 1, via: 'beat', text: '我其实很爱热闹。', hold: 'sure' }) + '\n')
   }
-  lastExchange = null
   const result = await beat(heartDir, { think, percepts, memory, now: clock })
+  let wakeAt = Infinity
   if (result.quiet || result.skipped) {
-    quietRuns += 1
-    fs.appendFileSync(transcriptFile, JSON.stringify({ at: new Date(clock).toISOString(), quiet: Boolean(result.quiet), skipped: result.skipped || null }) + '\n')
+    console.log('  （' + new Date(clock).toISOString().slice(5, 16) + ' 没有成拍：' + (result.skipped || '安静') + '）')
   } else {
     beats += 1
-    quietRuns = 0
     const m = result.moment
-    fs.appendFileSync(transcriptFile, JSON.stringify({ seq: m.seq, at: m.at, gap: m.gap, wake: m.wake, seams: m.seams, workspace: m.workspace.map((w) => w.kind + ':' + w.why.join('/')), crowded: m.crowded.total, hand: m.hand, thought: m.thought, acts: m.acts, think: m.think, tempo: m.tempo, reply: lastExchange ? lastExchange.reply : null }) + '\n')
-    console.log('#' + m.seq + ' ' + m.at.slice(5, 16) + ' [' + m.workspace.map((w) => w.kind).join(',') + '] → ' + (m.acts.map((a) => a.type + (a.ok ? '' : '!')).join('+') || '—') + (m.think !== 'ok' ? '  (' + m.think + ')' : '') + (m.tempo.by === 'self' ? '  next:' + Math.round(m.tempo.granted / MIN) + 'min' : ''))
-    // 宿主的本分：她说出去的话去送，送到了回来报；对方过一阵回一句
+    console.log('#' + m.seq + ' ' + m.at.slice(5, 16) + ' [' + m.workspace.map((w) => w.kind).join(',') + '] → ' + (m.acts.map((a) => a.type + (a.ok ? '' : '!')).join('+') || '—') + (m.think !== 'ok' ? '  (' + m.think + ')' : '') + (m.wake.appointment ? '  ⏰' : ''))
+    // 宿主的本分：她说出去的话去送，送到了回来报；对方回不回，照世界脚本
     for (const msg of outbox.pending(heartDir)) {
       outbox.report(heartDir, { of: msg.id, state: 'delivered' }, { now: clock + MIN })
-      replies.push({ at: clock + HOUR, percept: { from: msg.to, text: '（' + msg.to + '回了一句）收到了。' } })
+      const plan = REPLIES[reached % REPLIES.length]
+      reached += 1
+      if (plan) replies.push({ at: clock + plan.after, percept: { from: msg.to, text: plan.text } })
     }
-    if (result.wantsSleep) { dreams.dream(heartDir, { experiences: memory.experiences() }, { now: clock + HOUR }); clock += 7 * HOUR; continue }
+    if (result.wantsSleep) dreams.dream(heartDir, { experiences: memory.experiences() }, { now: clock + HOUR })
+    if (result.next) wakeAt = new Date(result.next.at).getTime()
   }
-  // 下一次敲门的时间：她约的时间、世界上下一件事、对方的回话，谁先到算谁；都没有就到此为止
-  const last = moments.last(heartDir)
-  const herTime = last && last.tempo.by === 'self' && !result.quiet ? new Date(last.at).getTime() + last.tempo.granted : Infinity
+  // 下一次敲门：她约的时间、世界上下一件事、对方的回话，谁先到算谁；都没有就到此为止
   const worldTime = pending.length ? START + Math.min(...pending.map((w) => w.at)) : Infinity
   const replyTime = replies.length ? Math.min(...replies.map((r) => r.at)) : Infinity
-  const next = Math.min(herTime, worldTime, replyTime)
-  if (!Number.isFinite(next) || quietRuns > 3) break
+  const next = Math.min(wakeAt, worldTime, replyTime)
+  if (!Number.isFinite(next)) break
   clock = Math.max(clock + MIN, next)
 }
 
-const audit = mirror.audit(heartDir)
+const audit = mirror.audit(heartDir, { thinkers: [kind === 'chat' ? 'model' : 'probe'] })
 fs.writeFileSync(path.join(base, 'mirror.json'), JSON.stringify(audit, null, 1))
-console.log('\n镜子（只照屋子）：' + audit.moments + ' 拍，没想成 ' + audit.unthought + ' 拍')
-for (const row of audit.table) console.log('  ' + (row.ran ? '运转过' : '没运转') + '  ' + row.id.padEnd(16) + ' ' + String(row.ran).padStart(3) + '  ' + JSON.stringify(row.detail))
-console.log('  从没运转过：' + (audit.idle.join('、') || '（无）'))
-console.log('  不该发生的事：' + (audit.problems.length ? JSON.stringify(audit.problems) : '（无）'))
+console.log('\n镜子（只照屋子）：' + audit.house.moments + ' 拍；没想成 ' + audit.house.unthought + ' 拍；留底的拍 ' + audit.house.observed + ' 拍；想者 ' + JSON.stringify(audit.house.byThinker))
+console.log('  走通过的通路：' + (audit.paths.filter((p) => p.walked).map((p) => p.id).join('、') || '（无）'))
+console.log('  还没走通过的：' + (audit.unwalked.join('、') || '（无）') + '（这是屋子里还没用到的房间，不是她哪里不够）')
+console.log('  屋子出过的事：' + (audit.problems.length ? JSON.stringify(audit.problems) : '（无）'))
 console.log('  ' + audit.note)
