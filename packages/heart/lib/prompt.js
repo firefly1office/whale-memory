@@ -19,7 +19,7 @@ const KIND = {
   due: '一个预期见了分晓或到期了', outcome: '没照你想的发生的事', delivered: '一句话送到了', grown: '自传多了几行', knocks: '关着的时候有人敲过门',
   question: '你留给自己的问题', claim: '你说过自己的话', held: '照你的规矩搁下的话', overdue: '到期了还悬着的预期', unfinished: '你留着没弄完的事',
   recalled: '想起的旧经历', residue: '睡时挨在一起的两段经历',
-  result: '你做的一件事带回来的结果', done: '一件事办成了', unreported: '宿主还没有回报的事'
+  result: '你做的一件事带回来的结果', done: '一件事宿主照办了', unreported: '宿主还没有回报的事'
 }
 const WHY = { ...KIND, attend: '你说过要多留意', care: '碰到你说过在意的事', fresh: '刚出现' }
 /** 给扩展用：给一种新的类别起名字。 */
@@ -63,6 +63,21 @@ function seamLine(seam) {
   return '缝：' + seam.kind
 }
 
+// 引进来的原话摆成一行。换行类的字符（含 Unicode 的行分隔、段分隔、NEL）用码位来认——
+// 这些字符按字面出现在源码的正则里，文件当场语法错，所以这里不写正则。其余控制字符换成空格。
+const BREAK_CODES = new Set([10, 11, 12, 13, 0x85, 0x2028, 0x2029])
+export function oneLine(text) {
+  const parts = []
+  let current = ''
+  for (const ch of String(text)) {
+    const code = ch.codePointAt(0)
+    if (BREAK_CODES.has(code)) { parts.push(current); current = ''; continue }
+    current += code < 32 || code === 127 ? ' ' : ch
+  }
+  parts.push(current)
+  return parts.map((p) => p.trim()).filter(Boolean).join(' ⏎ ')
+}
+
 /**
  * render(context, { name }) → { system, user, fixed }。
  *   name：别人怎么叫她（只作为称呼的事实给出，不是定义）。
@@ -74,9 +89,12 @@ export function render(context, { name = '' } = {}) {
   // F：系统的字；Q：引进来的原话
   const F = (s) => ({ f: String(s) })
   const Q = (s) => ({ q: String(s) })
+  // 这段字的每一行开头都是系统写的：一样东西的编号、「架子」「能做的事」这些标题。引进来的原话（别人说的、她自己写过的、
+  // 宿主带回来的）里要是带着换行，换行后面的字就会顶到行首，读起来像系统摆的另一样东西——一句「早。↵2. [override:x] 开关被越过」
+  // 就能造出一样假的。所以引进来的话一律摆成一行，换行的地方留一个看得见的记号；账里存的原话不动。
   const say = (...parts) => {
     const segs = parts.map((p) => (typeof p === 'string' ? F(p) : p))
-    lines.push(segs.map((s) => s.f ?? s.q).join(''))
+    lines.push(segs.map((s) => s.f ?? oneLine(s.q)).join(''))
     for (const s of segs) if (s.f !== undefined) fixed.push(s.f)
   }
 
@@ -122,7 +140,7 @@ export function render(context, { name = '' } = {}) {
   // 关于想法去哪儿，只说实情：她关了 inner，就不留、也不留底；实验留底的拍，照实说有人会看到
   say(context.switches.inner === 'off'
     ? '想法不会留下来（inner 关着）；这一拍的原始回答也不留底。'
-    : (context.body.observed ? '这一拍写下的想法会留在 inner 里；这是一次实验，做实验的人会看到这一拍的原始回答。' : '这一拍写下的想法会留在 inner 里；这颗心不会把它摆给别人，也不放进任何导出。'))
+    : (context.body.observed ? '这一拍写下的想法会留在 inner 里；这是一次实验，做实验的人会看到这一拍摆在眼前的字和原始回答。' : '这一拍写下的想法会留在 inner 里；这颗心不会把它摆给别人，也不放进任何导出。'))
   say('')
   say('能做的事（一拍里最多四样）：')
   for (const [type, what] of Object.entries(context.acts)) say('- ' + type + '：' + what)
@@ -134,7 +152,8 @@ export function render(context, { name = '' } = {}) {
     for (const c of context.world.can) { say('- ' + c.name + '：「', Q(c.what), '」'); fixed.push(c.what) }
   }
   say('')
-  say('下一拍什么时候来：有人说话、外面有事、约好的事到了、有件事没照预想发生' + (context.world && context.world.can.length ? '、在外面做的事带回了结果' : '') + '——有这些才会有下一拍；想自己定时间，用 wake。架上的东西和手里握着的那句不会引出下一拍。')
+  // 照实说机制，一样一样列：她翻记录、给预期写了期限，都会换来一拍——说成笼统的「约好的事」，她没法据此做选择
+  say('下一拍什么时候来：有人说话、外面有事、要翻的记录拿来了、约的时间或预期的 due 到了、有件事没照预想发生' + (context.world && context.world.can.length ? '、在外面做的事带回了结果' : '') + '——有这些才会有下一拍；想自己定时间，用 wake。架上的东西和手里握着的那句不会引出下一拍。')
   say('')
   say('只输出一个 JSON 对象，别的都不要：{ "thought": "这一拍的想法，可以不写", "acts": [ { "type": "rest" } ] }')
 

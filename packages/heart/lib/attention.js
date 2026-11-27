@@ -43,7 +43,7 @@ export const WEIGHTS = Object.freeze({
   grown: 0.5,       // 自传在两拍之间长了几行
   knocks: 0.5,      // 她关着的时候外面敲过门
   delivered: 0.3,   // 她说出去的一句话送到了
-  done: 0.3,        // 她在外面做的一件事办成了，宿主没有带回别的结果
+  done: 0.3,        // 她在外面做的一件事宿主照办了，没有带回别的结果
   habituation: -1.2,// 架上的同一样东西每连着出现一拍扣一次：不会永远占着位置
   waited: -0.5      // 在门外每多等一拍降一点
 })
@@ -185,13 +185,16 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
     if (declined.has(c.key) && !must) continue
     const parts = {}
     if (WEIGHTS[c.kind] !== undefined && !['care', 'fresh', 'attend', 'habituation', 'waited'].includes(c.kind)) parts[c.kind] = WEIGHTS[c.kind]
-    const touched = touch(cares, c.text)
+    // 她在意的词、要多留意的词，对的是「进来的东西」（match）：一句话是谁说的、说了什么；一件事做的是什么、带回了什么。
+    // 系统摆在旁边的字——括号里引的她自己那句原话、她自己的预想——不算：不然一张回执会因为引了她自己的话而挤掉外面的事。
+    const about = typeof c.match === 'string' ? c.match : String(c.text || '')
+    const touched = touch(cares, about)
     if (touched.weight) parts.care = WEIGHTS.care * touched.weight
     if (!seenRecently.has(c.key) && !['delivered', 'done', 'grown', 'knocks'].includes(c.kind)) parts.fresh = WEIGHTS.fresh
     const heldFor = streak(c.key)
     if (heldFor && !must) parts.habituation = WEIGHTS.habituation * heldFor
     if (c.waited && !must) parts.waited = WEIGHTS.waited * c.waited
-    if (attendTo.some((a) => (a.kinds || []).includes(c.kind) || (a.cues || []).some((w) => w && String(c.text || '').includes(w)))) parts.attend = WEIGHTS.attend
+    if (attendTo.some((a) => (a.kinds || []).includes(c.kind) || (a.cues || []).some((w) => w && about.includes(w)))) parts.attend = WEIGHTS.attend
     const salience = Math.round(Object.values(parts).reduce((a, b) => a + b, 0) * 100) / 100
     const why = Object.entries(parts).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 2).map(([k]) => k)
     scored.push({ ...c, salience, why, must })

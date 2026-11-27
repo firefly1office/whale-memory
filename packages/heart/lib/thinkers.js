@@ -4,7 +4,7 @@
 //   substrate  这一拍是谁在想（模型名）。换了，下一拍会作为一道「缝」如实告诉她；
 //   kind       model / stub / scripted / probe。桩写的字，心一个都不收；剧本和探针写的字只在实验目录（.lab）里收；
 //   wrapper    宿主有没有在这段话外面再套一层人设。套了，「人称膜」就不成立，必须照实写 'declared-persona'；
-//   observed   宿主是不是给这一拍的原始回答留了底。留了，那一拍的提示里会如实写「做实验的人会看到」。
+//   observed   宿主是不是给这一拍留了底（摆在她眼前的字和原始回答）。留了，那一拍的提示里会如实写「做实验的人会看到」。
 //
 // 这里给五种接法：
 //   stub()          桩。它不想：只留白。用来验管道通不通。
@@ -65,7 +65,7 @@ export function deaf() {
  * 聊天接口：chat({ url, key, model, name, fetchImpl, timeoutMs, maxTokens, temperature, transcript })
  *   name：别人怎么叫她（只作为称呼给出）。**没有 persona 参数**：人设卡请用 introduce() 一行行署名放到架上。
  *   transcript({ seq, system, user, reply })：给这一拍的原始往来留底——只在实验里用。给了它，这个想者会自报
- *     observed:true，那一拍的提示里会如实写「做实验的人会看到这一拍的原始回答」；她把 inner 关着的拍不留底。
+ *     observed:true，那一拍的提示里会如实写「做实验的人会看到这一拍摆在眼前的字和原始回答」；她把 inner 关着的拍不留底。
  *     不给，这个想者不把她的想法交给宿主的任何别的代码。
  * 系统自己写的字过不了 lint → 不发，抛 HEART_LINT；接口报错、超时、回答里取不出 JSON → 抛错。
  * 这几种情况那一拍都会被如实记成「没想成」。
