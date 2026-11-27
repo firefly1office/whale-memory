@@ -10,13 +10,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { withFileLock } from './file-lock.js'
+import { withFileLock, isLockTimeout } from './file-lock.js'
 
 export const FILE_NAME = 'self-actions.jsonl'
 export const DEFAULT_MAX_LINES = 5000
 export const SOURCES = Object.freeze(['asked', 'self', 'unknown'])
 const LOCK_TIMEOUT_MS = 2000
-const LOCKED_MESSAGE = 'The file is locked by another process; try again shortly.（文件被另一个进程锁着，稍后再试。）'
 
 function fail(code, extra = {}) {
   return { ok: false, code, ...extra }
@@ -138,7 +137,8 @@ export function createSelfActionLog({ dir, actions = [], maxLines = DEFAULT_MAX_
         return { ok: true }
       }, { timeoutMs: LOCK_TIMEOUT_MS })
     } catch (error) {
-      if (String(error && error.message || '') === LOCKED_MESSAGE) return fail('busy')
+      // 等锁超时怎么认，只有 file-lock.js 那一处说了算（以前这里另抄着一份消息原文：那边改一个字，这里就悄悄认不出来了）
+      if (isLockTimeout(error)) return fail('busy')
       return fail('storage_error', { error })
     }
   }
