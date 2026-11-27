@@ -85,7 +85,10 @@ export function render(context, { name = '' } = {}) {
   say(head)
   for (const seam of context.seams) say(seamLine(seam))
   say('')
-  if (context.hand) say('手里握着的（上一拍握住带过来的那句）：', Q(context.hand.text)); else say('手里是空的。')
+  // 人称：没换过底就是「上一拍握住的」；换过底，照她对那道缝的回答来——认了是自己的，按引文接的是前一位的，没答就两样都不说
+  const voice = context.voice === undefined ? 'own' : context.voice
+  const handLabel = voice === 'quote' ? '手里接到的（前一位握住递过来的那句）：' : voice === null ? '手里的（这条线上一拍递过来的那句）：' : '手里握着的（上一拍握住带过来的那句）：'
+  if (context.hand) say(handLabel, Q(context.hand.text)); else say('手里是空的。')
   say('')
   if (context.workspace.length) {
     say('眼前有 ' + context.workspace.length + ' 样（一次只装得下几样' + (context.crowdedOut ? '；另有 ' + context.crowdedOut + ' 样没挤进来' : '') + '）：')
@@ -105,7 +108,7 @@ export function render(context, { name = '' } = {}) {
   }
   if (context.self.carried.length) {
     say('')
-    say('带在身上的话（在先前的拍里写下的原句）：', Q(context.self.carried.map((c) => '[' + c.id + ']「' + c.text + '」').join('；')))
+    say(voice === 'quote' ? '前一位带在身上的话（原句；认不认由这一拍定）：' : voice === null ? '这条线上带着的话（原句）：' : '带在身上的话（在先前的拍里写下的原句）：', Q(context.self.carried.map((c) => '[' + c.id + ']「' + c.text + '」').join('；')))
   }
   for (const ext of Object.values(context.ext || {})) for (const seg of ext.lines || []) say(...seg)
   say('')

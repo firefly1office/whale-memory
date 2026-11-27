@@ -176,7 +176,7 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
   for (const c of candidates) if (c && c.key && !unique.has(c.key)) unique.set(c.key, c)
   const scored = []
   for (const c of unique.values()) {
-    const must = MUST_SEE.includes(c.kind)
+    const must = MUST_SEE.includes(c.kind) || c.must === true   // 扩展可以给自己的候选标「必须看到」
     if (declined.has(c.key) && !must) continue
     const parts = {}
     if (WEIGHTS[c.kind] !== undefined && !['care', 'fresh', 'attend', 'habituation', 'waited'].includes(c.kind)) parts[c.kind] = WEIGHTS[c.kind]

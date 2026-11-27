@@ -497,7 +497,10 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         acts: { ...ACTS, ...Object.assign({}, ...plugins.map((p) => p.acts || {})) },
         ext: {}
       }
-      for (const p of plugins) if (typeof p.context === 'function') context.ext[p.name] = p.context(g, context) || {}
+      for (const p of plugins) if (typeof p.context === 'function') {
+        context.ext[p.name] = p.context(g, context) || {}
+        if (context.ext[p.name].voice !== undefined) context.voice = context.ext[p.name].voice   // 先前的话用什么人称摆出来（见 handover.js）
+      }
 
       let shaped
       let thinkState = 'ok'
@@ -536,6 +539,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         ...(overrideRow ? { override: { id: overrideRow.id, by: overrideRow.by } } : {}),
         ...(off.size ? { ablate: [...off].sort() } : {}),
         ...(force ? { forced: true } : {}),
+        ...(context.voice !== undefined ? { voice: context.voice } : {}),
         ...extra.moment,
         wrote: scope.wrote, mark
       }, { now: at })
