@@ -174,10 +174,12 @@ function makeReplay(from) {
       align((was.workspace || []).filter((w) => !RECEIPT.has(w.kind)), context.workspace.filter((w) => !RECEIPT.has(w.kind)))
       // 回执按它指的那一句 / 那件事（ref，先换成这一遍的 id）对，不按下标：当时两张、这一遍只剩一张时，按下标会把 A 对到 B 上
       // （DeepSeek 复审）。对不上的就不对
+      // 两张回执指着同一句（宿主把同一句的「送到了」报了两次）：对过的那张不再拿来对第二张（DeepSeek 复审）
+      const used = new Set()
       for (const w of (was.workspace || []).filter((x) => RECEIPT.has(x.kind))) {
         const ref = w.ref && ids.has(w.ref) ? ids.get(w.ref) : w.ref
-        const hit = ref && context.workspace.find((x) => x.kind === w.kind && x.ref === ref)
-        if (hit) ids.set(w.key, hit.key)
+        const hit = ref && context.workspace.find((x) => x.kind === w.kind && x.ref === ref && !used.has(x.key))
+        if (hit) { used.add(hit.key); ids.set(w.key, hit.key) }
       }
     } catch (error) {
       // 重放脚本自己出的错不许变成「她这一拍没想成」：停下，照实说是脚本的错
