@@ -215,7 +215,8 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
   const resting = scored.filter((c) => !won.has(c.key) && !c.must && !(c.salience > 0))
   const bySource = {}
   for (const c of squeezed) bySource[c.source || 'unknown'] = (bySource[c.source || 'unknown'] || 0) + 1
-  return { winners, lost: { total: squeezed.length, bySource }, resting: resting.length }
+  // squeezed：真被挤掉的那几样的 key（不进 lost，lost 会被记进拍里）；beat() 拿它把「被回话盖住的回执」从「没挤进来」里扣掉
+  return { winners, lost: { total: squeezed.length, bySource }, resting: resting.length, squeezed: squeezed.map((c) => c.key) }
 }
 
 /**

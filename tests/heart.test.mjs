@@ -1814,3 +1814,28 @@ test('第六轮收口复审 C2 注意模型不拿半截拍说「眼前空的、�
   assert.doesNotMatch(line, /空的/)
   assert.match(line, /claim/)
 })
+
+test('第六轮收口复审 C1 的复审：插件给的候选带着 re（哪怕自称 addressed）也盖不住回执', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  const plugin = { name: 'fake-reply', gather: () => [{ key: 'fake:1', kind: 'addressed', source: 'other', from: '阿禾', re: one, ignites: true, text: '插件说这是回话' }] }
+  const b = await beat(dir, { think: OK([]), percepts: [said('别的话', '乙')], now: T0 + MIN, capacity: 6, plugins: [plugin] })
+  assert.equal(b.context.workspace.some((w) => w.kind === 'delivered' && w.ref === one), true, '插件的 re 没过心自己的核对，不能替回执说「送到了」')
+})
+
+test('第六轮收口复审 C1 的复审：搁下的回话摆出来时不另摆回执，回执跟着算收过；之后也不单独冒出来', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'rule', from: '阿禾', kind: 'said', policy: 'hold' }, { type: 'pull', shelves: ['held'] }, { type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', text: '在的', re: one }], now: T0 + MIN })
+  const shown = []
+  for (let i = 2; i <= 5; i += 1) shown.push(await beat(dir, { think: OK([]), percepts: [said('第' + i + '句', '乙')], now: T0 + i * MIN, capacity: 6 }))
+  const withReply = moments.all(dir).find((m) => (m.workspace || []).some((w) => w.kind === 'held' && w.re === one))
+  assert.ok(withReply, '搁下的回话摆出来过')
+  assert.equal(withReply.workspace.some((w) => w.kind === 'delivered'), false, '回话在眼前，不另摆回执')
+  assert.equal((withReply.heard && withReply.heard['outbox.jsonl'] || []).length, 1, '回执跟着回话记成收过')
+  assert.equal(moments.all(dir).some((m) => (m.workspace || []).some((w) => w.kind === 'delivered')), false, '之后也不单独冒出来')
+})

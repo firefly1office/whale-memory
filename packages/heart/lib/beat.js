@@ -537,19 +537,17 @@ function gather(dir, g) {
     push({ key: q.key, kind: q.kind, source: q.source, ...(q.from ? { from: q.from } : {}), ...(q.ref ? { ref: q.ref } : {}), ...(re ? { re } : {}), quote: q.text, lead, text: lead + (QUOTED.has(q.kind) ? '「' + q.text + '」' : q.text), ...(match ? { match } : {}), fromDoor: true, ...(q.again ? { ignites: true, bufferable: true } : { waited: arrival.seq - q.since, queued: true }), ...marks(shown) })
   }
 
-  for (const p of plugins) if (typeof p.gather === 'function') for (const c of p.gather(g) || []) push(c)
-  // 对方回这一句的话就在候选里（这一拍来的、门外回来的、搁下的都算；宿主标明了、核对过）：那句回话本身已经说明送到了，
-  // 不再另摆一张「这不是回话」的回执在它旁边（第六轮 2.5）。这张回执由那句回话「替它说了」：回话真的摆出来，
-  // 它就算收过（beat() 的 heardToRecord 看 coveredReceipts）；回话没挤进来，它也不算收过，下一拍再来（复审 C1）。
-  // 放在最后判：门外的话在第六节才进来，在回执那一节判的话看不到它们，回执就和回来的回话并排摆了。
-  for (let i = out.length - 1; i >= 0; i -= 1) {
-    const c = out[i]
+  // 对方回这一句的话也在候选里（这一拍来的、门外回来的、搁下的；只认心自己收进来的 addressed / held——它们的 re 过了
+  // spoken / backedBy 的核对；插件给的候选不算，哪怕它自称 addressed、带着 re）：给回执标上「哪几句回话能替它说」。
+  // 真正拿不拿掉，等竞争之后看回话有没有真的摆出来（beat() 里）——在这里就拿掉的话，没摆出来的回话也会把回执藏起来（复审 C1 的复审）。
+  // 在插件之前、所有心自己的候选收齐之后标：门外的话在第六节才进来，在回执那一节看不到它们。
+  const own = out.length
+  for (const c of out) {
     if (c.kind !== 'delivered' || !c.ref) continue
-    const reply = out.find((x) => x !== c && x.re === c.ref)
-    if (!reply) continue
-    ;(g.coveredReceipts ||= []).push({ id: c.key.slice('delivered:'.length), by: reply.key })
-    out.splice(i, 1)
+    const by = out.slice(0, own).filter((x) => x !== c && x.re === c.ref && (x.kind === 'addressed' || x.kind === 'held')).map((x) => x.key)
+    if (by.length) c.coveredBy = by
   }
+  for (const p of plugins) if (typeof p.gather === 'function') for (const c of p.gather(g) || []) push(c)
   return { candidates: out, ifBeat, always, admitted, turnedAway, unbacked }
 }
 
@@ -840,12 +838,37 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
 
       const recent = all.filter((m) => !unthoughtBeat(m)).slice(-5).map((m) => (m.workspace || []).map((w) => w.key))   // 「最近出现过」只数有人想过的拍
       const cares = off.has('care') ? [] : careLog.current(dir)
-      let { winners, lost } = attention.compete(candidates, { capacity, recent, cares, attendTo: off.has('attend') ? [] : stand.attend, declined: stand.declined })
+      let { winners, lost, squeezed } = attention.compete(candidates, { capacity, recent, cares, attendTo: off.has('attend') ? [] : stand.attend, declined: stand.declined })
       if (off.has('workspace')) {
         // 消融「竞争」：不按显著度，按 key 的字典序硬取前几样
         const flat = [...new Map(candidates.map((c) => [c.key, c])).values()].sort((a, b) => (a.key < b.key ? -1 : 1))
         winners = flat.slice(0, capacity).map((c) => ({ ...c, salience: 0, why: [] }))
         lost = { total: flat.length - winners.length, bySource: {} }
+        squeezed = flat.slice(capacity).map((c) => c.key)
+      }
+      // 回话真的摆出来了：它已经说明那一句送到了，不再另摆一张「这不是回话」的回执在旁边（第六轮 2.5），
+      // 这张回执跟着回话算收过（heardToRecord 看 coveredReceipts）。回话没摆出来：回执照常参加竞争，赢了就摆，
+      // 输了不算收过、下一拍再来（复审 C1）。代价：回执自己也赢了的那一拍，拿掉之后空出一格，不补。
+      {
+        const wonNow = new Set(winners.map((w) => w.key))
+        const covered = []
+        for (const c of candidates) {
+          if (c.kind !== 'delivered' || !Array.isArray(c.coveredBy)) continue
+          const by = c.coveredBy.find((k) => wonNow.has(k))
+          if (by) covered.push({ id: c.key.slice('delivered:'.length), by, key: c.key, source: c.source || 'unknown' })
+        }
+        if (covered.length) {
+          const drop = new Set(covered.map((x) => x.key))
+          winners = winners.filter((w) => !drop.has(w.key))
+          // 被盖住而被挤掉的回执不算「没挤进来」：它说的事，眼前那句回话已经说了
+          const pushedOut = new Set(squeezed || [])
+          for (const x of covered) if (pushedOut.has(x.key) && lost.total > 0) {
+            lost.total -= 1
+            if (lost.bySource[x.source] > 0) lost.bySource[x.source] -= 1
+            if (!lost.bySource[x.source]) delete lost.bySource[x.source]
+          }
+          g.coveredReceipts = covered
+        }
       }
 
       // 安静就是安静：没有能引出一拍的东西进来、不是她约的时间、也没有人越权——这一拍不发生
