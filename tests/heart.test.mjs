@@ -1730,3 +1730,36 @@ test('第六轮 · 2.6 别人说她的那句话旁边摆预想；只摆一次；
   assert.deepEqual(Object.keys(row).sort(), ['at', 'by', 'id', 'stance', 'text'].sort())
   assert.equal(row.by, '阿禾')
 })
+
+// ── 第六轮复审 F4：没摆出来的，不算收过 ──────────────────────────────────
+test('第六轮复审 F4 关着的时候敲过门：眼前满了也必须看到（knocks 不参加竞争）', async (t) => {
+  const dir = room(t)
+  const { think, seen } = recorder([{ acts: [{ type: 'switch', name: 'beat', state: 'off' }] }, { acts: [] }, { acts: [] }])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  await beat(dir, { think, percepts: [said('敲门一'), said('敲门二')], now: T0 + MIN })
+  const forced = await beat(dir, { think, percepts: [], now: T0 + 2 * MIN, capacity: 1, override: { by: '宿主', reason: '维护' } })
+  assert.ok(forced.context.workspace.some((w) => w.kind === 'knocks'), '敲过门必须摆出来')
+  assert.match(seen[1].workspace.find((w) => w.kind === 'knocks').text, /一共 2 句。没有留下内容/)
+  // 下一拍不重复：它已经真的被看到了
+  const next = await beat(dir, { think, percepts: [said('后来')], now: T0 + 3 * MIN, capacity: 6, override: { by: '宿主', reason: '再看一次' } })
+  assert.equal(next.context.workspace.some((w) => w.kind === 'knocks'), false)
+})
+
+test('第六轮复审 F4 回执挤掉一次不算收过：下一拍还会来（旧树会永远丢）', async (t) => {
+  const dir = room(t)
+  await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  outbox.report(dir, { of: outbox.pending(dir)[0].id, state: 'delivered' }, { now: T0 + 1000 })
+  // 造一条「外面多了不算数的一行」当必须看到的：它占掉唯一的位置，回执这一拍进不来
+  plant(dir, 'self-model.jsonl', { t: 'claim', id: 'sc_forged_f4', at: new Date(T0 + 2000).toISOString(), moment: null, via: 'direct', text: '冒名的一句' })
+  const squeezed = await beat(dir, { think: OK([]), percepts: [said('到点了')], now: T0 + MIN, capacity: 1 })
+  assert.equal(squeezed.context.workspace.some((w) => w.kind === 'delivered'), false, '这一拍确实没摆出来')
+  assert.ok(squeezed.context.workspace.some((w) => w.kind === 'foreign'))
+  // 没摆出来的不记 heard：下一拍重新声明、真正摆出来
+  const later = await beat(dir, { think: OK([]), percepts: [said('还在')], now: T0 + 2 * MIN, capacity: 6 })
+  assert.ok(later.context.workspace.some((w) => w.kind === 'delivered'), '回执不该被吃掉')
+})
+
+
+
+
+

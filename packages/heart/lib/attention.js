@@ -50,7 +50,11 @@ export const WEIGHTS = Object.freeze({
 })
 // 一定有位置、不参加竞争的类别：她必须知道的、她自己上一拍要来的，以及没照她想的发生的事
 // （没做成的、没成形的、被拦下的——这些只来一次，眼前挤满的时候输掉一次就再也不会来，所以不让它们去争）
-export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome'])
+export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome',
+  // 关着的时候外面敲过门（第六轮复审 F4）：她要知道「有人来过」，而这件事没有别处可翻。
+  // 同类低权重的回执（delivered / done / confirmed）不走这里：它们挤掉一次之后还能用 look 翻到，
+  // 那几类改成「没摆出来就不记成收过」（见 beat.js heardToRecord），下一拍再争。
+  'knocks'])
 
 // 架子：她自己的东西放的地方。要哪几架进到竞争里，她说了算。
 export const SHELVES = Object.freeze({

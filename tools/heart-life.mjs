@@ -242,6 +242,8 @@ while (beats < maxBeats) {
   clock = Math.max(clock + MIN, next)
 }
 
+if (beats >= maxBeats) console.log('  （到了 --beats 的上限 ' + maxBeats + '：不是因为外面没有事；其中没想成 ' + unthought + ' 拍）')
+
 const audit = mirror.audit(heartDir, { thinkers: [kind === 'chat' ? 'model' : kind === 'replay' ? 'scripted' : 'probe'] })
 fs.writeFileSync(path.join(base, 'mirror.json'), JSON.stringify(audit, null, 1))
 console.log('\n镜子（只照屋子）：' + audit.house.moments + ' 拍；没想成 ' + audit.house.unthought + ' 拍；留底的拍 ' + audit.house.observed + ' 拍；想者 ' + JSON.stringify(audit.house.byThinker))
@@ -249,3 +251,4 @@ console.log('  走通过的通路：' + (audit.paths.filter((p) => p.walked).map
 console.log('  还没走通过的：' + (audit.unwalked.join('、') || '（无）') + '（这是屋子里还没用到的房间，不是她哪里不够）')
 console.log('  屋子出过的事：' + (audit.problems.length ? JSON.stringify(audit.problems) : '（无）'))
 console.log('  ' + audit.note)
+

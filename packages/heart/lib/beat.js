@@ -171,7 +171,7 @@ function waiting(dir, seq) {
 // 文件位置只留三个用处：前缀的哈希（「位置之前有东西变了」这个粗信号）、膜挡掉了几句、自传多了几行。
 // last：从哪一拍算起——上一次「不是没人想」的那一拍（通常就是上一拍；见 unthoughtBeat）。tip：链上最后一拍的序号。
 function changesSince(dir, last, memory, plugins, tip = last ? last.seq : 0) {
-  const out = { overrides: [], knocks: 0, reports: [], deedReports: [], worldVerdicts: [], foreign: [], rewritten: [], memory: [], memoryRecent: [], heldOffset: 0, outside: {}, noticed: {}, heard: {} }
+  const out = { overrides: [], knocks: 0, reports: [], deedReports: [], worldVerdicts: [], foreign: [], rewritten: [], memory: [], memoryRecent: [], heldOffset: 0, outside: {}, noticed: {}, heard: {}, heardRows: {} }
   const before = last && last.mark ? last.mark : { heart: {} }
   out.heldOffset = before.heart[attention.HELD_FILE] ? before.heart[attention.HELD_FILE].bytes : 0
   const diff = body.since(dir, before, { memoryDir: memory ? memory.dir : null })
@@ -200,6 +200,10 @@ function changesSince(dir, last, memory, plugins, tip = last ? last.seq : 0) {
     const declared = s.counted.filter((r) => r.id && !(mine && mine.has(r.id)) && !known('heard:' + file, provenance.heardKey(r)))
     if (!declared.length) continue
     out.heard[file] = declared.map(provenance.heardKey)
+    // 第六轮复审 F4：heard 原来在竞争之前就整批记下，低权重的回执（delivered / done / confirmed）
+    // 挤掉之后也算「收过」，之后再不来。这里把行本身留给 beat()，等竞争结束只记真的摆出来的那些：
+    // 没摆出来的下一拍重新声明、重新争；而 look 随时能翻到的回执，晚一拍不算丢。
+    out.heardRows[file] = declared
     if (file === switches.FILE) { for (const r of declared) { if (r.t === 'override') out.overrides.push(r); else if (r.t === 'knock') out.knocks += Number(r.n) || 1 } }
     else if (file === outbox.FILE) out.reports.push(...declared.filter((r) => r.t === 'report'))
     else if (file === deeds.FILE) out.deedReports.push(...declared.filter((r) => r.t === 'report'))
@@ -854,10 +858,10 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const me = selfModel.current(dir)
       const refusedTotal = attention.turnedAwaySince(dir, changes.heldOffset, stand.rules)
       const showSchema = sw.schema === 'on' && !stand.schemaQuiet && !off.has('schema')
-      // 注意模型只描述有人想过的拍：上一拍没人想（或只是半截拍、实验里被拿掉机制）时，
-      // 回到最近一个真的有人想过的。提示里点明是第几拍（第六轮 2.9；第六轮 life6b 把没人想的一拍说成了她的上一拍）
-      let attentionBeat = null
-      if (showSchema) for (let i = all.length - 1; i >= 0; i -= 1) if (moments.thought(all[i])) { attentionBeat = all[i]; break }
+      // 注意模型只描述有人想过的拍：上一拍没人想（或只是半截拍）时，回到 base——就是决定
+      // hand / since 的那一拍。两处用同一个判据（unthoughtBeat），提示里才不会一行说「第 #2 拍握住」、
+      // 另一行说「第 #1 拍眼前」（第六轮 2.9；复审对判据不一致提过一条）
+      const attentionBeat = showSchema ? base : null
       const view = winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, ...(w.from ? { from: w.from } : {}), ...(w.ref ? { ref: w.ref } : {}), ...(w.re ? { re: w.re } : {}), text: w.text, ...(w.quote !== undefined ? { quote: w.quote, lead: w.lead || '' } : {}), why: w.why }))
       const context = {
         seq: arrival.seq, now: arrival.at, ground: grounded,
@@ -926,6 +930,33 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const nextTempo = asked ? { set: true, asked: asked.asked, granted: asked.granted, clamped: asked.clamped, wakeAt: new Date(ms(at) + asked.granted).toISOString() }
         : wakeAt && (!appointment || nobody) ? { set: false, wakeAt, carried: true }   // 先前约的时间还没到，或者到了而这一拍没人想：继续算数
           : { set: false, wakeAt: null }
+      // 第六轮复审 F4：这一拍真的摆出来的才算「收过」。回执类（outbox 的 delivered、deeds 的 done/result、
+      // 预期的 confirmed/surprise）挤掉时不记 heard，下一拍重新声明、重新争；look 随时能翻到，晚一拍不算丢。
+      // 必须看到的类别（越权、knocks、没做成……）不会落选，照原样整批记。
+      const wonKeys = new Set(winners.map((w) => w.key))
+      const shownIds = (prefixes) => {
+        const ids = new Set()
+        for (const key of wonKeys) {
+          const hit = prefixes.find((p) => key.startsWith(p))
+          if (hit) ids.add(key.slice(hit.length))
+        }
+        return ids
+      }
+      const heardToRecord = { ...changes.heard }
+      {
+        const files = [
+          [outbox.FILE, shownIds(['delivered:', 'outcome:outbox:']), (r) => r.id],
+          [deeds.FILE, shownIds(['result:', 'done:', 'outcome:deed:']), (r) => r.id],
+          [expectLog.FILE, shownIds(['confirmed:', 'surprise:']), (r) => r.of]
+        ]
+        for (const [file, ids, of] of files) {
+          const rows = changes.heardRows[file]
+          if (!rows) continue
+          const kept = rows.filter((r) => ids.has(String(of(r)))).map(provenance.heardKey)
+          if (kept.length) heardToRecord[file] = kept
+          else delete heardToRecord[file]
+        }
+      }
       const moment = moments.record(dir, {
         ...(last ? {} : { ground: stood }),
         wake: context.wake, seams: seams.map((s) => s.kind), substrate, thinker: kind, stub: kind === 'stub', ...(discard && kind !== 'stub' ? { discarded: true } : {}),
@@ -945,7 +976,7 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
         // 这一拍告诉过她的不算数的行、收过的外面的行（只有记号）：同一行不说两遍、不收两遍
         // 没人想的那一拍不记：下一拍从上一次有人想的那一拍算起，把这些重新收一遍、重新说一遍
         ...(!nobody && !off.has('body') && Object.keys(changes.noticed).length ? { noticed: changes.noticed } : {}),
-        ...(!nobody && Object.keys(changes.heard).length ? { heard: changes.heard } : {}),
+        ...(!nobody && Object.keys(heardToRecord).length ? { heard: heardToRecord } : {}),
         ...(nobody && g.headOff ? { headOff: g.headOff } : {}),
         think: thinkState,
         tempo: nextTempo,
