@@ -139,6 +139,10 @@ function makeReplay(from) {
       const b = jsonl(path.join(heartDir, f)).map((r) => r.id)
       a.forEach((id, i) => { if (typeof id === 'string' && typeof b[i] === 'string') map.set(id, b[i]) })
     }
+    // 自传里的 exp_ 也是那一轮随机生成的：回答里 revise / recall 引的 id 同样按行序对上
+    const thenMem = jsonl(path.join(then, 'memory', 'self-experience.jsonl')).map((r) => r.id)
+    const nowMem = jsonl(path.join(memDir, 'self-experience.jsonl')).map((r) => r.id)
+    thenMem.forEach((id, i) => { if (typeof id === 'string' && typeof nowMem[i] === 'string') map.set(id, nowMem[i]) })
     return map
   }
   const kinds = (list) => list.map((w) => w.kind).join(',')
@@ -147,7 +151,18 @@ function makeReplay(from) {
     const reply = said.get(context.seq)
     const was = thenMoments.get(context.seq)
     if (reply === undefined || !was) { replay.stoppedAt = context.seq; replay.why = '当时没有这一拍' }
-    else if (kinds(was.workspace || []) !== kinds(context.workspace)) { replay.stoppedAt = context.seq; replay.why = '眼前的东西和当时不一样：当时 [' + kinds(was.workspace || []) + ']，这一遍 [' + kinds(context.workspace) + ']' }
+    else if (kinds(was.workspace || []) !== kinds(context.workspace)) {
+      // 只差回执（delivered / done）的时候不停：这一轮有意去掉过一张回执，不放宽的话后面的字就看不到了
+      const a = was.workspace || []
+      const b = context.workspace
+      const strip = (list) => list.map((w) => w.kind).filter((k) => k !== 'delivered' && k !== 'done').join(',')
+      if (strip(a) !== strip(b)) {
+        replay.stoppedAt = context.seq; replay.why = '眼前的东西和当时不一样：当时 [' + kinds(a) + ']，这一遍 [' + kinds(b) + ']'
+      } else {
+        const count = (list, kind) => list.filter((w) => w.kind === kind).length
+        console.log('  （这一遍眼前少了 / 多了回执：delivered ' + count(a, 'delivered') + '→' + count(b, 'delivered') + '，done ' + count(a, 'done') + '→' + count(b, 'done') + '）')
+      }
+    }
     if (replay.stoppedAt !== null) { keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' }); return { acts: [{ type: 'rest' }] } }
     keep({ seq: context.seq, system, user, reply })
     const ids = idMap()
@@ -181,7 +196,19 @@ function makeThinker() {
   return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, ...(keepReplies ? { transcript: keep } : {}) })
 }
 
-const think = makeThinker()
+let think = makeThinker()
+// --fail-beats 5,9：想者在第 5、第 9 次被调用时抛错（模拟接口挂了）。只给实验用，是造出来的故障。
+const failAt = new Set(arg('fail-beats', '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))
+if (failAt.size) {
+  const inner = think
+  let calls = 0
+  const wrapped = (...args) => {
+    calls += 1
+    if (failAt.has(calls)) throw new Error('造出来的故障（--fail-beats ' + [...failAt].join(',') + '）：第 ' + calls + ' 次调用接口挂了')
+    return inner(...args)
+  }
+  think = Object.assign(wrapped, inner, { then: inner.then })
+}
 const memory = bridge(memDir)
 let clock = START
 let pending = [...WORLD]
