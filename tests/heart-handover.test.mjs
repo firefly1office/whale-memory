@@ -75,7 +75,8 @@ test('只问一次「接不接」：答 own / quote 是一个真的分叉（之�
   assert.equal(quote.b.seen[0].voice, null, '问的那一拍还没答')
   assert.match(quote.b.texts[0].user, /缝：上一拍由「model-a」想，这一拍由「model-b」想。/)
   assert.match(quote.b.texts[0].user, /上一位（「model-a」）留下的话：「线交给你。」/)
-  assert.match(quote.b.texts[0].user, /手里的（这条线上一拍递过来的那句）：A 最后握住的话/)
+  // 第六轮 2.9 去掉了「上一拍」：没想成的拍之后，递过来的那句不一定是上一拍握住的
+  assert.match(quote.b.texts[0].user, /手里的（这条线上带过来的那句）：A 最后握住的话/)
   assert.match(quote.b.texts[0].user, /这条线上带着的话（原句）：.*「我读得慢」/)
   assert.equal(quote.b.seen[1].voice, 'quote')
   assert.match(quote.b.texts[1].user, /手里接到的（前一位握住递过来的那句）：B 接到之后握住的话/)

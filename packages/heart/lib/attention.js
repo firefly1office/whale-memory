@@ -26,7 +26,8 @@ export const WEIGHTS = Object.freeze({
   surprise: 3,      // 一个预期落空了（世界判的，或记录判的）
   result: 3,        // 她在外面做的一件事带回了结果（她自己那一下换来的知觉）
   attend: 2.5,      // 她自己说过要多留意的
-  due: 2,           // 一个预期见了分晓，或到了她说该见分晓的时候
+  due: 2,           // 一个预期到了她说该见分晓的时候
+  confirmed: 2,     // 一个预期成了（世界判的，或记录判的）
   outcome: 2,       // 有件事没照她想的发生（没做成、被改了时间、说出去的话被拦了）
   unreported: 2,    // 交给宿主的话或事，过了几拍宿主还没有回报（只来一次）
   event: 1.5,       // 外面发生了一件事（不是对她说的）
@@ -49,7 +50,11 @@ export const WEIGHTS = Object.freeze({
 })
 // 一定有位置、不参加竞争的类别：她必须知道的、她自己上一拍要来的，以及没照她想的发生的事
 // （没做成的、没成形的、被拦下的——这些只来一次，眼前挤满的时候输掉一次就再也不会来，所以不让它们去争）
-export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome'])
+export const MUST_SEE = Object.freeze(['override', 'foreign', 'rewritten', 'chain', 'recovered', 'looked', 'outcome',
+  // 关着的时候外面敲过门（第六轮复审 F4）：她要知道「有人来过」，而这件事没有别处可翻。
+  // 同类低权重的回执（delivered / done / confirmed）不走这里：它们挤掉一次之后还能用 look 翻到，
+  // 那几类改成「没摆出来就不记成收过」（见 beat.js heardToRecord），下一拍再争。
+  'knocks'])
 
 // 架子：她自己的东西放的地方。要哪几架进到竞争里，她说了算。
 export const SHELVES = Object.freeze({
@@ -204,9 +209,14 @@ export function compete(candidates, { capacity = CAPACITY, recent = [], cares = 
   const rest = scored.filter((c) => !c.must && c.salience > 0).slice(0, Math.max(0, capacity - musts.length))
   const winners = [...musts, ...rest].map(({ must, ...w }) => w)
   const won = new Set(winners.map((w) => w.key))
+  // 两种没进来的别混成一个数（第六轮 life6b 第 9 拍）：真的因为位置不够落选的，和显著度本来就不大于 0 的
+  // （连着出现被扣了分、没有「必须看到」那一档）。前者才是「挤」，提示里才该说「没挤进来」。
+  const squeezed = scored.filter((c) => !won.has(c.key) && (c.must || c.salience > 0))
+  const resting = scored.filter((c) => !won.has(c.key) && !c.must && !(c.salience > 0))
   const bySource = {}
-  for (const c of scored) if (!won.has(c.key)) bySource[c.source || 'unknown'] = (bySource[c.source || 'unknown'] || 0) + 1
-  return { winners, lost: { total: scored.length - winners.length, bySource } }
+  for (const c of squeezed) bySource[c.source || 'unknown'] = (bySource[c.source || 'unknown'] || 0) + 1
+  // squeezed：真被挤掉的那几样的 key（不进 lost，lost 会被记进拍里）；beat() 拿它把「被回话盖住的回执」从「没挤进来」里扣掉
+  return { winners, lost: { total: squeezed.length, bySource }, resting: resting.length, squeezed: squeezed.map((c) => c.key) }
 }
 
 /**

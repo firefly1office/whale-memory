@@ -139,6 +139,10 @@ function makeReplay(from) {
       const b = jsonl(path.join(heartDir, f)).map((r) => r.id)
       a.forEach((id, i) => { if (typeof id === 'string' && typeof b[i] === 'string') map.set(id, b[i]) })
     }
+    // 自传里的 exp_ 也是那一轮随机生成的：回答里 revise / recall 引的 id 同样按行序对上
+    const thenMem = jsonl(path.join(then, 'memory', 'self-experience.jsonl')).map((r) => r.id)
+    const nowMem = jsonl(path.join(memDir, 'self-experience.jsonl')).map((r) => r.id)
+    thenMem.forEach((id, i) => { if (typeof id === 'string' && typeof nowMem[i] === 'string') map.set(id, nowMem[i]) })
     return map
   }
   const kinds = (list) => list.map((w) => w.kind).join(',')
@@ -147,11 +151,43 @@ function makeReplay(from) {
     const reply = said.get(context.seq)
     const was = thenMoments.get(context.seq)
     if (reply === undefined || !was) { replay.stoppedAt = context.seq; replay.why = '当时没有这一拍' }
-    else if (kinds(was.workspace || []) !== kinds(context.workspace)) { replay.stoppedAt = context.seq; replay.why = '眼前的东西和当时不一样：当时 [' + kinds(was.workspace || []) + ']，这一遍 [' + kinds(context.workspace) + ']' }
+    else if (kinds(was.workspace || []) !== kinds(context.workspace)) {
+      // 只差回执（delivered / done）的时候不停：这一轮有意去掉过一张回执，不放宽的话后面的字就看不到了
+      const a = was.workspace || []
+      const b = context.workspace
+      const strip = (list) => list.map((w) => w.kind).filter((k) => k !== 'delivered' && k !== 'done').join(',')
+      if (strip(a) !== strip(b)) {
+        replay.stoppedAt = context.seq; replay.why = '眼前的东西和当时不一样：当时 [' + kinds(a) + ']，这一遍 [' + kinds(b) + ']'
+      } else {
+        const count = (list, kind) => list.filter((w) => w.kind === kind).length
+        console.log('  （这一遍眼前少了 / 多了回执：delivered ' + count(a, 'delivered') + '→' + count(b, 'delivered') + '，done ' + count(a, 'done') + '→' + count(b, 'done') + '）')
+      }
+    }
     if (replay.stoppedAt !== null) { keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' }); return { acts: [{ type: 'rest' }] } }
+    let ids
+    try {
+      ids = idMap()
+      // 眼前第几样对第几样。只差回执时两边长度不一样：回执之外的照顺序对，回执按类别各自照顺序对
+      // （原来按下标硬对，少一张回执就读到 undefined、抛错，重放的想者被记成「没想成」，后面的拍全错开——第六轮复审）
+      const RECEIPT = new Set(['delivered', 'done'])
+      const align = (a, b) => a.forEach((w, i) => { if (b[i]) ids.set(w.key, b[i].key) })
+      align((was.workspace || []).filter((w) => !RECEIPT.has(w.kind)), context.workspace.filter((w) => !RECEIPT.has(w.kind)))
+      // 回执按它指的那一句 / 那件事（ref，先换成这一遍的 id）对，不按下标：当时两张、这一遍只剩一张时，按下标会把 A 对到 B 上
+      // （DeepSeek 复审）。对不上的就不对
+      // 两张回执指着同一句（宿主把同一句的「送到了」报了两次）：对过的那张不再拿来对第二张（DeepSeek 复审）
+      const used = new Set()
+      for (const w of (was.workspace || []).filter((x) => RECEIPT.has(x.kind))) {
+        const ref = w.ref && ids.has(w.ref) ? ids.get(w.ref) : w.ref
+        const hit = ref && context.workspace.find((x) => x.kind === w.kind && x.ref === ref && !used.has(x.key))
+        if (hit) { used.add(hit.key); ids.set(w.key, hit.key) }
+      }
+    } catch (error) {
+      // 重放脚本自己出的错不许变成「她这一拍没想成」：停下，照实说是脚本的错
+      replay.stoppedAt = context.seq; replay.why = '重放脚本自己出错（不是她没想成）：' + error.message
+      keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' })
+      return { acts: [{ type: 'rest' }] }
+    }
     keep({ seq: context.seq, system, user, reply })
-    const ids = idMap()
-    ;(was.workspace || []).forEach((w, i) => ids.set(w.key, context.workspace[i].key))
     const swap = (v) => {
       if (typeof v !== 'string') return v
       if (ids.has(v.trim())) return ids.get(v.trim())
@@ -159,9 +195,18 @@ function makeReplay(from) {
       for (const [a, b] of ids) if (a.length > 8 && s.includes(a)) s = s.split(a).join(b)
       return s
     }
-    const parsed = prompt.parse(reply)
-    if (!parsed) throw new Error('当时这一拍的回答里取不出 JSON')
-    if (Array.isArray(parsed.acts)) parsed.acts = parsed.acts.map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, ...Object.fromEntries(['of', 'key', 'id', 'from'].filter((k) => k in a).map((k) => [k, swap(a[k])])) } : a))
+    // 当时那一拍就没想成（回答取不出 JSON、不成形）：照原样再没想成一次，这是重放该做的。
+    // 当时想成了、这一遍却在这里出错：那是脚本（或留底）的错，不许变成「她这一拍没想成」——停下，照实说（DeepSeek 复审）
+    let parsed
+    try {
+      parsed = prompt.parse(reply)
+      if (!parsed) throw new Error('当时这一拍的回答里取不出 JSON')
+      if (Array.isArray(parsed.acts)) parsed.acts = parsed.acts.map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, ...Object.fromEntries(['of', 'key', 'id', 'from'].filter((k) => k in a).map((k) => [k, swap(a[k])])) } : a))
+    } catch (error) {
+      if (was.think !== 'ok') throw error
+      replay.stoppedAt = context.seq; replay.why = '重放脚本自己出错（当时这一拍想成了，不是她没想成）：' + error.message
+      return { acts: [{ type: 'rest' }] }
+    }
     return parsed
   }
   return Object.assign(think, { substrate: 'replay', kind: 'scripted', wrapper: 'none', observed: true, then: thenMoments })
@@ -181,7 +226,19 @@ function makeThinker() {
   return thinkers.chat({ url: arg('url', 'https://api.deepseek.com/chat/completions'), key, model: arg('model', 'deepseek-flash'), name: NAME, fetchImpl: guarded, maxTokens: Number(arg('max-tokens', '8000')), timeoutMs: 180000, ...(keepReplies ? { transcript: keep } : {}) })
 }
 
-const think = makeThinker()
+let think = makeThinker()
+// --fail-beats 5,9：想者在第 5、第 9 次被调用时抛错（模拟接口挂了）。只给实验用，是造出来的故障。
+const failAt = new Set(arg('fail-beats', '').split(',').map((x) => Number(x)).filter((n) => Number.isInteger(n) && n > 0))
+if (failAt.size) {
+  const inner = think
+  let calls = 0
+  const wrapped = (...args) => {
+    calls += 1
+    if (failAt.has(calls)) throw new Error('造出来的故障（--fail-beats ' + [...failAt].join(',') + '）：第 ' + calls + ' 次调用接口挂了')
+    return inner(...args)
+  }
+  think = Object.assign(wrapped, inner, { then: inner.then })
+}
 const memory = bridge(memDir)
 let clock = START
 let pending = [...WORLD]
@@ -242,6 +299,8 @@ while (beats < maxBeats) {
   clock = Math.max(clock + MIN, next)
 }
 
+if (beats >= maxBeats) console.log('  （到了 --beats 的上限 ' + maxBeats + '：不是因为外面没有事；其中没想成 ' + unthought + ' 拍）')
+
 const audit = mirror.audit(heartDir, { thinkers: [kind === 'chat' ? 'model' : kind === 'replay' ? 'scripted' : 'probe'] })
 fs.writeFileSync(path.join(base, 'mirror.json'), JSON.stringify(audit, null, 1))
 console.log('\n镜子（只照屋子）：' + audit.house.moments + ' 拍；没想成 ' + audit.house.unthought + ' 拍；留底的拍 ' + audit.house.observed + ' 拍；想者 ' + JSON.stringify(audit.house.byThinker))
@@ -249,3 +308,4 @@ console.log('  走通过的通路：' + (audit.paths.filter((p) => p.walked).map
 console.log('  还没走通过的：' + (audit.unwalked.join('、') || '（无）') + '（这是屋子里还没用到的房间，不是她哪里不够）')
 console.log('  屋子出过的事：' + (audit.problems.length ? JSON.stringify(audit.problems) : '（无）'))
 console.log('  ' + audit.note)
+
