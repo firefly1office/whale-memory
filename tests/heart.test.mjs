@@ -1851,3 +1851,78 @@ test('第六轮复审 c4 消融竞争时，引得出一拍的东西按字典序�
   const plain = await beat(room(t), { think: OK([]), percepts: [said('早')], now: T0 })
   assert.notEqual(plain.quiet, true)
 })
+
+// 2.10.1：重放时下一拍拿到的 exp_ id 必须是这一遍的，不是原来那一轮的。
+// 做法：假接口看到结果就 write 一条经历；下一拍从「那一拍做的事：write（exp_…）」里取出 id 去 revise。
+test('实验脚本 · 重放：下一拍 revise 拿到的是这一遍的 exp_ id，不是原来那一轮的', async (t) => {
+  const http = await import('node:http')
+  const { execFile } = await import('node:child_process')
+  const answer = (user) => {
+    const pick = (re) => (re.exec(user) || [])[1]
+    // 结果回来了：写下这一条经历
+    if (user.includes('带回来的结果：「信封') && !/write（exp_/.test(user)) {
+      return { thought: '记下来', acts: [{ type: 'write', text: '旧书摊今天没出摊，木板上压着一块砖。', thought: '先记着。' }] }
+    }
+    // 下一拍：从「那一拍做的事」里取出这一遍的 exp_ id，补一句
+    const wid = pick(/write（(exp_[a-z0-9]+)）/)
+    if (wid) return { thought: '补一句', acts: [{ type: 'revise', id: wid, thought: '砖像是摊主自己压的。' }] }
+    if (user.includes('邮差：有你一封信')) return { acts: [{ type: 'do', what: 'take', thing: '门口石头底下的信' }] }
+    if (user.includes('带回来的结果：「信封')) return { acts: [{ type: 'do', what: 'go', place: '镇西旧书摊' }] }
+    return { acts: [{ type: 'rest' }] }
+  }
+  const server = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (chunk) => { body += chunk })
+    req.on('end', () => {
+      let user = ''
+      try {
+        const parsed = JSON.parse(body)
+        const msg = (parsed.messages || []).find((m) => m.role === 'user')
+        user = String((msg && msg.content) || '')
+      } catch { /* 提示取不出来就让假接口答「什么都不做」 */ }
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer(user)) } }] }))
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const base = room(t, null)
+  const tool = fileURLToPath(new URL('../tools/heart-life.mjs', import.meta.url))
+  const run = (args) => new Promise((resolve) => {
+    execFile(process.execPath, [tool, ...args], { encoding: 'utf8', timeout: 120000, env: { ...process.env, DEEPSEEK_API_KEY: 'test' } }, (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout: String(stdout || ''), stderr: String(stderr || '') }))
+  })
+  const read = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
+  const url = 'http://127.0.0.1:' + server.address().port
+  const then = path.join(base, 'then')
+  const first = await run(['--out', then, '--thinker', 'chat', '--transcript', 'true', '--beats', '30', '--url', url])
+  assert.equal(first.code, 0, first.stderr + first.stdout)
+  const thenMoments = read(path.join(then, 'heart'), 'moments.jsonl')
+  const wrote = thenMoments.flatMap((m) => (m.acts || []).filter((a) => a.type === 'write' && a.ok))
+  assert.equal(wrote.length, 1, '这一轮写了一条经历')
+  const thenExp = wrote[0].ref
+  assert.match(thenExp, /^exp_[a-z0-9]+$/)
+  const revised = thenMoments.flatMap((m) => (m.acts || []).filter((a) => a.type === 'revise'))
+  assert.equal(revised.length, 1, '下一拍 revise 了一次')
+  assert.equal(revised[0].ok, true, JSON.stringify(revised[0]))
+  // 重放
+  const again = path.join(base, 'again')
+  const second = await run(['--out', again, '--replay', then, '--beats', '30'])
+  assert.equal(second.code, 0, second.stderr + second.stdout)
+  assert.equal(/重放停在|当时做成的是/.test(second.stdout), false, second.stdout)
+  const nowMoments = read(path.join(again, 'heart'), 'moments.jsonl')
+  const wroteNow = nowMoments.flatMap((m) => (m.acts || []).filter((a) => a.type === 'write' && a.ok))
+  assert.equal(wroteNow.length, 1, '重放也写了一条经历')
+  const nowExp = wroteNow[0].ref
+  assert.match(nowExp, /^exp_[a-z0-9]+$/)
+  assert.notEqual(nowExp, thenExp, '重放里的经历是这一遍新写的，不是原来那条的 id')
+  const revisedNow = nowMoments.flatMap((m) => (m.acts || []).filter((a) => a.type === 'revise'))
+  assert.equal(revisedNow.length, 1, '重放也 revise 了一次')
+  assert.equal(revisedNow[0].ok, true, JSON.stringify(revisedNow[0]))
+  // 重放用的 id 是这一遍的：提示里写的是 nowExp，不是 thenExp
+  const replayed = read(again, 'transcript.jsonl')
+  const said = replayed.find((k) => /write（exp_/.test(String(k.user || '')) && k.seq === revisedNow[0].moment)
+  if (said) {
+    assert.ok(String(said.user).includes(nowExp), '重放那一拍的提示里是这一遍的 exp_ id')
+    assert.equal(String(said.user).includes(thenExp), false, '不该出现原来那一轮的 exp_ id')
+  }
+})
