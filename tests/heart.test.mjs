@@ -1417,6 +1417,7 @@ test('第六轮 · 没想成之后：要翻的记录、没做成的事都还会�
   await beat(dir, { think: OK([{ type: 'look', what: 'moments' }, { type: 'goto', place: '门口' }]), percepts: [said('早')], now: T0 })
   await beat(dir, { think: BOOM, percepts: [], now: T0 + MIN })
   const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 2 * MIN })
+  assert.ok(back.context, '这一拍要发生：没想成的那一拍欠她的东西会叫宿主再来敲门（回退时这里先红，读得出来是哪一样没回来）')
   const kindsNow = back.context.workspace.map((w) => w.kind)
   assert.equal(kindsNow.includes('looked'), true, '她要翻的记录重新摆')
   assert.equal(kindsNow.includes('outcome'), true, '没做成的通知重新摆')
@@ -1444,6 +1445,7 @@ test('第六轮 · 没想成的那一拍之后：到期的预期仍然悬着，�
   await beat(dir, { think: BOOM, percepts: [], now: T0 + 10 * MIN })
   assert.equal(expectations.open(dir).length, 1, '没想成的那一拍不结算预期')
   const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 11 * MIN })
+  assert.ok(back.context, '这一拍要发生：没想成的那一拍欠她的东西会叫宿主再来敲门（回退时这里先红，读得出来是哪一样没回来）')
   const dueItem = back.context.workspace.find((w) => w.kind === 'due')
   assert.ok(dueItem, '到期的那一样重新摆')
   assert.match(dueItem.text, /这里只知道时候到了，不知道结果。$/)
@@ -1623,6 +1625,7 @@ test('第六轮 · 2.1 连着六拍没想成，第七拍想成了：第一拍来
   await beat(dir, { think: BOOM, percepts: [said('第一句', '阿禾', 'q1')], now: T0 })
   for (let i = 2; i <= 7; i += 1) await beat(dir, { think: BOOM, percepts: [said('第' + i + '句', '乙', 'q' + i)], now: T0 + i * MIN })
   const back = await beat(dir, { think: OK([]), percepts: [], now: T0 + 8 * MIN })
+  assert.ok(back.context, '这一拍要发生：没想成的那一拍欠她的东西会叫宿主再来敲门（回退时这里先红，读得出来是哪一样没回来）')
   assert.equal(back.context.workspace.some((w) => w.key === 'said:q1'), true)
 })
 
