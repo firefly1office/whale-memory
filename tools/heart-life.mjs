@@ -172,7 +172,13 @@ function makeReplay(from) {
       const RECEIPT = new Set(['delivered', 'done'])
       const align = (a, b) => a.forEach((w, i) => { if (b[i]) ids.set(w.key, b[i].key) })
       align((was.workspace || []).filter((w) => !RECEIPT.has(w.kind)), context.workspace.filter((w) => !RECEIPT.has(w.kind)))
-      for (const k of RECEIPT) align((was.workspace || []).filter((w) => w.kind === k), context.workspace.filter((w) => w.kind === k))
+      // 回执按它指的那一句 / 那件事（ref，先换成这一遍的 id）对，不按下标：当时两张、这一遍只剩一张时，按下标会把 A 对到 B 上
+      // （DeepSeek 复审）。对不上的就不对
+      for (const w of (was.workspace || []).filter((x) => RECEIPT.has(x.kind))) {
+        const ref = w.ref && ids.has(w.ref) ? ids.get(w.ref) : w.ref
+        const hit = ref && context.workspace.find((x) => x.kind === w.kind && x.ref === ref)
+        if (hit) ids.set(w.key, hit.key)
+      }
     } catch (error) {
       // 重放脚本自己出的错不许变成「她这一拍没想成」：停下，照实说是脚本的错
       replay.stoppedAt = context.seq; replay.why = '重放脚本自己出错（不是她没想成）：' + error.message
@@ -187,9 +193,18 @@ function makeReplay(from) {
       for (const [a, b] of ids) if (a.length > 8 && s.includes(a)) s = s.split(a).join(b)
       return s
     }
-    const parsed = prompt.parse(reply)
-    if (!parsed) throw new Error('当时这一拍的回答里取不出 JSON')
-    if (Array.isArray(parsed.acts)) parsed.acts = parsed.acts.map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, ...Object.fromEntries(['of', 'key', 'id', 'from'].filter((k) => k in a).map((k) => [k, swap(a[k])])) } : a))
+    // 当时那一拍就没想成（回答取不出 JSON、不成形）：照原样再没想成一次，这是重放该做的。
+    // 当时想成了、这一遍却在这里出错：那是脚本（或留底）的错，不许变成「她这一拍没想成」——停下，照实说（DeepSeek 复审）
+    let parsed
+    try {
+      parsed = prompt.parse(reply)
+      if (!parsed) throw new Error('当时这一拍的回答里取不出 JSON')
+      if (Array.isArray(parsed.acts)) parsed.acts = parsed.acts.map((a) => (a && typeof a === 'object' && !Array.isArray(a) ? { ...a, ...Object.fromEntries(['of', 'key', 'id', 'from'].filter((k) => k in a).map((k) => [k, swap(a[k])])) } : a))
+    } catch (error) {
+      if (was.think !== 'ok') throw error
+      replay.stoppedAt = context.seq; replay.why = '重放脚本自己出错（当时这一拍想成了，不是她没想成）：' + error.message
+      return { acts: [{ type: 'rest' }] }
+    }
     return parsed
   }
   return Object.assign(think, { substrate: 'replay', kind: 'scripted', wrapper: 'none', observed: true, then: thenMoments })

@@ -1861,12 +1861,14 @@ test('实验脚本 · 重放：下一拍 revise 拿到的是这一遍的 exp_ id
     const pick = (re) => (re.exec(user) || [])[1]
     // 结果回来了：写下这一条经历
     if (user.includes('带回来的结果：「信封') && !/write（exp_/.test(user)) {
-      return { thought: '记下来', acts: [{ type: 'write', text: '旧书摊今天没出摊，木板上压着一块砖。', thought: '先记着。' }] }
+      // 约一个醒来的时间：世界脚本到这里已经没事了，不约的话没有下一拍，revise 永远走不到（Claude 复核时补的）
+      return { thought: '记下来', acts: [{ type: 'write', text: '旧书摊今天没出摊，木板上压着一块砖。', thought: '先记着。' }, { type: 'wake', inMs: 30 * 60 * 1000 }] }
     }
     // 下一拍：从「那一拍做的事」里取出这一遍的 exp_ id，补一句
     const wid = pick(/write（(exp_[a-z0-9]+)）/)
     if (wid) return { thought: '补一句', acts: [{ type: 'revise', id: wid, thought: '砖像是摊主自己压的。' }] }
-    if (user.includes('邮差：有你一封信')) return { acts: [{ type: 'do', what: 'take', thing: '门口石头底下的信' }] }
+    // 「那一拍做的事：write（exp_…）」是注意模型那一行，schema 开关默认关着——第一拍把它打开，不然下一拍看不到这一行（Claude 复核时补的）
+    if (user.includes('邮差：有你一封信')) return { acts: [{ type: 'switch', name: 'schema', state: 'on' }, { type: 'do', what: 'take', thing: '门口石头底下的信' }] }
     if (user.includes('带回来的结果：「信封')) return { acts: [{ type: 'do', what: 'go', place: '镇西旧书摊' }] }
     return { acts: [{ type: 'rest' }] }
   }
