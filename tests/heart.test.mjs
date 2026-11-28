@@ -1763,3 +1763,54 @@ test('第六轮复审 F4 回执挤掉一次不算收过：下一拍还会来（�
 
 
 
+
+// ── 第六轮收口复审（Claude）：C1 / C2 ──────────────────────────────────
+test('第六轮收口复审 C1 回执被眼前的回话盖住：回话摆出来就算收过，之后那张回执不单独冒出来', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  const b = await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', text: '好', id: 'r1', re: one }], now: T0 + MIN })
+  assert.equal(b.context.workspace.some((w) => w.kind === 'delivered'), false)
+  assert.equal(b.context.workspace.some((w) => w.re === one), true)
+  for (const [i, words] of [[2, '吃了吗'], [3, '睡了']]) {
+    const next = await beat(dir, { think: OK([]), percepts: [said(words)], now: T0 + i * MIN })
+    assert.equal(next.context.workspace.some((w) => w.kind === 'delivered' && w.ref === one), false, '第 ' + (i + 1) + ' 拍：回话已经替它说过了')
+  }
+})
+
+test('第六轮收口复审 C1 回话自己没挤进眼前：被它盖住的回执不算收过；回话下一拍回来，之后回执也不单独冒出来', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  // 一行冒名的字占掉唯一的一格（必须看到），回话输掉、在门外等
+  plant(dir, 'self-model.jsonl', { t: 'claim', id: 'sc_forged_c1', at: new Date(T0 + 2000).toISOString(), moment: null, via: 'direct', text: '冒名的一句' })
+  const b = await beat(dir, { think: OK([]), percepts: [{ from: '阿禾', text: '好', id: 'r1', re: one }], now: T0 + MIN, capacity: 1 })
+  assert.equal(b.context.workspace.some((w) => w.re === one), false, '回话这一拍没挤进来')
+  assert.equal(b.context.workspace.some((w) => w.kind === 'delivered'), false)
+  const c = await beat(dir, { think: OK([]), percepts: [said('还在吗')], now: T0 + 2 * MIN, capacity: 6 })
+  assert.equal(c.context.workspace.some((w) => w.re === one), true, '回话从门外回来了')
+  assert.equal(c.context.workspace.some((w) => w.kind === 'delivered' && w.ref === one), false, '门外回来的回话旁边，也不另摆回执')
+  const d = await beat(dir, { think: OK([]), percepts: [said('睡了')], now: T0 + 3 * MIN, capacity: 6 })
+  assert.equal(d.context.workspace.some((w) => w.kind === 'delivered' && w.ref === one), false, '回话摆出来过：回执算收过，不再单独来')
+})
+
+test('第六轮收口复审 C2 注意模型不拿半截拍说「眼前空的、什么都没做」：退回最近一个眼前记下来了的拍', async (t) => {
+  const dir = room(t)
+  const { think, seen, texts } = recorder([{ acts: [{ type: 'switch', name: 'schema', state: 'on' }] }, { acts: [{ type: 'claim', text: '我在等雨停' }] }, { acts: [] }])
+  await beat(dir, { think, percepts: [said('早')], now: T0 })
+  await beat(dir, { think, percepts: [said('下雨了')], now: T0 + MIN })
+  moments.journalBegin(dir, 3, new Date(T0 + 2 * MIN).toISOString())   // 第 3 拍开了头就断了
+  await beat(dir, { think, percepts: [said('还在吗')], now: T0 + 3 * MIN })
+  const all = moments.all(dir)
+  assert.equal(all.find((m) => m.seq === 3).recovered, true)
+  const c = seen[seen.length - 1]
+  assert.equal(c.attention.of, 2, '描述的是第 #2 拍，不是半截的第 #3 拍')
+  assert.equal(c.attention.empty, false)
+  const text = texts[texts.length - 1]
+  const line = (typeof text === 'string' ? text : [text.system, text.user].join('\n')).split('\n').find((l) => l.includes('眼前的东西（系统做的'))
+  assert.match(line, /第 #2 拍眼前的东西/)
+  assert.doesNotMatch(line, /空的/)
+  assert.match(line, /claim/)
+})

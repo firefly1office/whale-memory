@@ -428,8 +428,7 @@ function gather(dir, g) {
       const m = sent.get(r.of)
       if (!m) continue
       if (r.state === 'delivered') {
-        // 对方回这一句的话就在眼前（宿主标明了、核对过）：那句回话本身已经说明这一句送到了，不再另摆一张「这不是回话」的回执在它旁边
-        if (out.some((c) => c.re === m.id)) continue
+        // 对方回这一句的话也在眼前时，这张回执不另摆——判在 gather 末尾（门外回来的话、搁下的话那时才齐）
         push({ key: 'delivered:' + r.id, kind: 'delivered', source: 'world', ref: m.id, match: m.to, text: sentWords(m) + '送到了。这是送到的回执，不是回话。' })
       } else {
         const shown = []
@@ -539,6 +538,18 @@ function gather(dir, g) {
   }
 
   for (const p of plugins) if (typeof p.gather === 'function') for (const c of p.gather(g) || []) push(c)
+  // 对方回这一句的话就在候选里（这一拍来的、门外回来的、搁下的都算；宿主标明了、核对过）：那句回话本身已经说明送到了，
+  // 不再另摆一张「这不是回话」的回执在它旁边（第六轮 2.5）。这张回执由那句回话「替它说了」：回话真的摆出来，
+  // 它就算收过（beat() 的 heardToRecord 看 coveredReceipts）；回话没挤进来，它也不算收过，下一拍再来（复审 C1）。
+  // 放在最后判：门外的话在第六节才进来，在回执那一节判的话看不到它们，回执就和回来的回话并排摆了。
+  for (let i = out.length - 1; i >= 0; i -= 1) {
+    const c = out[i]
+    if (c.kind !== 'delivered' || !c.ref) continue
+    const reply = out.find((x) => x !== c && x.re === c.ref)
+    if (!reply) continue
+    ;(g.coveredReceipts ||= []).push({ id: c.key.slice('delivered:'.length), by: reply.key })
+    out.splice(i, 1)
+  }
   return { candidates: out, ifBeat, always, admitted, turnedAway, unbacked }
 }
 
@@ -858,10 +869,13 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       const me = selfModel.current(dir)
       const refusedTotal = attention.turnedAwaySince(dir, changes.heldOffset, stand.rules)
       const showSchema = sw.schema === 'on' && !stand.schemaQuiet && !off.has('schema')
-      // 注意模型只描述有人想过的拍：上一拍没人想（或只是半截拍）时，回到 base——就是决定
-      // hand / since 的那一拍。两处用同一个判据（unthoughtBeat），提示里才不会一行说「第 #2 拍握住」、
-      // 另一行说「第 #1 拍眼前」（第六轮 2.9；复审对判据不一致提过一条）
-      const attentionBeat = showSchema ? base : null
+      // 注意模型只描述「眼前记下来了」的拍：往回找最近一个 moments.thought 的拍（第六轮 2.9）。
+      // 不能直接用 base：base 不排除半截拍（它写下的东西算她的，所以 hand / since 要从它算起），
+      // 而半截拍的 workspace / acts 是空的——那是没记下来，不是空的；拿它来说就成了
+      // 「上一拍眼前的东西：空的。那一拍做的事：什么都没做」（复审 C2）。被拿掉机制的拍同样跳过。
+      // 于是「握住」和「注意模型」可能指向不同的拍；提示里两行各自点明拍号，读得出来是两拍。
+      let attentionBeat = null
+      if (showSchema) for (let i = all.length - 1; i >= 0; i -= 1) if (moments.thought(all[i])) { attentionBeat = all[i]; break }
       const view = winners.map((w) => ({ key: w.key, kind: w.kind, source: w.source, ...(w.from ? { from: w.from } : {}), ...(w.ref ? { ref: w.ref } : {}), ...(w.re ? { re: w.re } : {}), text: w.text, ...(w.quote !== undefined ? { quote: w.quote, lead: w.lead || '' } : {}), why: w.why }))
       const context = {
         seq: arrival.seq, now: arrival.at, ground: grounded,
@@ -944,8 +958,11 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       }
       const heardToRecord = { ...changes.heard }
       {
+        const outboxShown = shownIds(['delivered:', 'outcome:outbox:'])
+        // 被眼前那句回话盖住的回执：回话摆出来了，就和回执摆出来一样算收过（复审 C1）
+        for (const c of g.coveredReceipts || []) if (wonKeys.has(c.by)) outboxShown.add(String(c.id))
         const files = [
-          [outbox.FILE, shownIds(['delivered:', 'outcome:outbox:']), (r) => r.id],
+          [outbox.FILE, outboxShown, (r) => r.id],
           [deeds.FILE, shownIds(['result:', 'done:', 'outcome:deed:']), (r) => r.id],
           [expectLog.FILE, shownIds(['confirmed:', 'surprise:']), (r) => r.of]
         ]
