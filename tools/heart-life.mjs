@@ -164,9 +164,22 @@ function makeReplay(from) {
       }
     }
     if (replay.stoppedAt !== null) { keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' }); return { acts: [{ type: 'rest' }] } }
+    let ids
+    try {
+      ids = idMap()
+      // 眼前第几样对第几样。只差回执时两边长度不一样：回执之外的照顺序对，回执按类别各自照顺序对
+      // （原来按下标硬对，少一张回执就读到 undefined、抛错，重放的想者被记成「没想成」，后面的拍全错开——第六轮复审）
+      const RECEIPT = new Set(['delivered', 'done'])
+      const align = (a, b) => a.forEach((w, i) => { if (b[i]) ids.set(w.key, b[i].key) })
+      align((was.workspace || []).filter((w) => !RECEIPT.has(w.kind)), context.workspace.filter((w) => !RECEIPT.has(w.kind)))
+      for (const k of RECEIPT) align((was.workspace || []).filter((w) => w.kind === k), context.workspace.filter((w) => w.kind === k))
+    } catch (error) {
+      // 重放脚本自己出的错不许变成「她这一拍没想成」：停下，照实说是脚本的错
+      replay.stoppedAt = context.seq; replay.why = '重放脚本自己出错（不是她没想成）：' + error.message
+      keep({ seq: context.seq, system, user, reply: '（重放停在这一拍：' + replay.why + '）' })
+      return { acts: [{ type: 'rest' }] }
+    }
     keep({ seq: context.seq, system, user, reply })
-    const ids = idMap()
-    ;(was.workspace || []).forEach((w, i) => ids.set(w.key, context.workspace[i].key))
     const swap = (v) => {
       if (typeof v !== 'string') return v
       if (ids.has(v.trim())) return ids.get(v.trim())

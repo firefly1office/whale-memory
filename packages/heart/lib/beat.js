@@ -872,7 +872,9 @@ export async function beat(dir, { think, percepts = [], memory = null, now = nul
       }
 
       // 安静就是安静：没有能引出一拍的东西进来、不是她约的时间、也没有人越权——这一拍不发生
-      const ignited = winners.some((w) => w.ignites && !w.queued)
+      // 消融「竞争」时眼前是按 key 字典序硬取的：引得出一拍的东西可能排在一张回执后面落选，
+      // 那样整拍就被当成安静、外面那句话也跟着没了——拿掉竞争只该让眼前摆什么变得随意，不该把这一拍也拿掉（第六轮复审 c4）
+      const ignited = (off.has('workspace') ? candidates : winners).some((w) => w.ignites && !w.queued)
       if (last && !ignited && !appointment && !overrideRow && !force) {
         moments.journalCommit(dir)
         outsideBeat(() => { for (const write of always) write() })   // 照她的规矩搁下、挡掉的，仍然记一笔

@@ -1839,3 +1839,15 @@ test('第六轮收口复审 C1 的复审：搁下的回话摆出来时不另摆�
   assert.equal((withReply.heard && withReply.heard['outbox.jsonl'] || []).length, 1, '回执跟着回话记成收过')
   assert.equal(moments.all(dir).some((m) => (m.workspace || []).some((w) => w.kind === 'delivered')), false, '之后也不单独冒出来')
 })
+
+test('第六轮复审 c4 消融竞争时，引得出一拍的东西按字典序落选，这一拍也照样发生（不被当成安静）', async (t) => {
+  const dir = room(t)
+  const a = await beat(dir, { think: OK([{ type: 'reach', to: '阿禾', text: '在吗' }]), percepts: [said('早')], now: T0 })
+  const one = a.acts.find((x) => x.type === 'reach').ref
+  outbox.report(dir, { of: one, state: 'delivered' }, { now: T0 + 1000 })
+  const b = await beat(dir, { think: OK([]), percepts: [said('另一句', '乙')], now: T0 + MIN, capacity: 1, ablate: ['workspace'] })
+  assert.notEqual(b.quiet, true, '有人对她说话，这一拍要发生')
+  assert.deepEqual(b.context.workspace.map((w) => w.kind), ['delivered'], '拿掉竞争：按字典序取到的是回执')
+  const plain = await beat(room(t), { think: OK([]), percepts: [said('早')], now: T0 })
+  assert.notEqual(plain.quiet, true)
+})
