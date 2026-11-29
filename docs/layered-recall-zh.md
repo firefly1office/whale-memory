@@ -1,6 +1,6 @@
 # 鲸鲸的分层记忆与双通道回想
 
-这个开发分支从 `3229aed` 分出。入口为 CLI 的 `memory-layers`、`recall-dual`，以及主人 MCP 会话的 `memory_recall_dual` 和 `memory_attention`。宿主也可以直接从 `whale-memory-core` 导入 `memoryLayers`、`dualRecall`、`activeMemory`。这些入口按需启用。
+这个开发分支合入了 DeepSeek 的事件核对版本 `8dcadc4`。入口为 CLI 的 `memory-layers`、`recall-dual`，以及主人 MCP 会话的 `memory_recall_dual` 和 `memory_attention`。宿主也可以直接从 `whale-memory-core` 导入 `memoryLayers`、`dualRecall`、`activeMemory`。这些入口按需启用。
 
 ## 一件事，三个可核对的视图
 
@@ -15,6 +15,8 @@
 三个视图在读取时从同一条经历生成，无需迁库。封存使用已有的 `seal` / `unseal` 事件。进入双通道前，先判定记录可见性，再沿 `then.refs` 检查被引用的经历。任一来源被封存、被撤回或超出当前权限，依赖它的记录也退出本次视图。没有明确记录的来源关系无法自动推断。模型调用返回后重新核对来源字段与当前可见性。
 
 ## 检索如何作出判断
+
+一般事件查询先运行已有的 premise 核对与二次粗筛，只有能在最新可见字段中逐字定位的引文可以返回。它查空时，再进入下面的词面与向量融合检索。指定某一层以及主动想起时，直接运行融合检索。结果的 `route` 字段记录是哪条路径找到了引文。
 
 1. 将当前可见的原文字段切成有重叠的片段。词面通道按 BM25 检索，使用项目已有的中文分词与同义词变体。
 2. 向量通道独立检索片段。默认从本次可见语料的词共现统计生成正点互信息向量，用余弦相似度排序。可以通过本机兼容 `/v1/embeddings` 的服务换成预训练模型。默认方案依赖语料中可观察的上下文，罕见词、极小的库和全新措辞可能缺少向量信号。

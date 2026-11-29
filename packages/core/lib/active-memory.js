@@ -18,7 +18,7 @@ export function createActiveMemory(dir, { chatKey, allows, port, embed, now = Da
     if (!Number.isSafeInteger(turn) || turn < 0) throw Error('turn must be a nonnegative integer')
     if (turn <= latestTurn) return quiet('already-processed')
     latestTurn = turn
-    const options = { allows, port, embed, context }
+    const options = { allows, port, embed, context, deep: false }
     try {
       const time = now()
       for (const [id, at] of seen) if (time - at >= DAY) seen.delete(id)

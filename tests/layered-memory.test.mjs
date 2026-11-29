@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { activeMemory, dualRecall, eraseExperience, memoryLayers, selfExperience as exp } from '../packages/core/index.js'
 import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { recallLocal } from '../packages/core/lib/local-recall.js'
 import { corpusEmbedder } from '../packages/core/lib/context-vectors.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
@@ -45,6 +46,9 @@ test('working, then and later keep source paths; sealing/missing sources close d
   assert.deepEqual(read({ layer: 'reflective' })[0].fields.map(f => f.source), ['then.thought', 'later[0].thought'])
   assert.deepEqual(read({ layer: 'working' })[0].fields.map(f => f.text), ['量灯座'])
   assert.deepEqual(read({ allows: r => r.id !== original.id }), [])
+  const restricted = memoryLayers.visibleEvents(dir, { allows: r => r.id === original.id })
+  assert.ok(!JSON.stringify(restricted).includes('因此换了灯罩'))
+  assert.equal(restricted[0].citedBy, undefined)
   exp.setUnfinishedState(dir, { id: original.id, choice: 'done' })
   assert.deepEqual(read({ layer: 'working' }), [])
   exp.setSealed(dir, { id: original.id, sealed: true })
@@ -63,7 +67,7 @@ test('semantic-only candidate survives fusion, reaches genuine HTTP interfaces a
     index, embedding: text.includes('羽毛球') ? [0, 5] : [3, 0]
   })).reverse() }))
   const judge = await server(t, reply)
-  const options = { port: judge.port, embed: dualRecall.localEmbedder(embed.port, 'test-model') }
+  const options = { layer: 'episodic', port: judge.port, embed: dualRecall.localEmbedder(embed.port, 'test-model') }
   const result = await dualRecall.recallDual(dir, '从哪儿脱困？', options)
   assert.equal(result.items[0].id, target.id)
   assert.equal(result.items[0].passages[0].text, '阿绫沿梯井上到天台。')
@@ -83,7 +87,7 @@ test('sealing a source while embedding or judging suppresses subsequent disclosu
       if (phase === 'embed' && texts.some(text => text.includes('支流'))) seal()
       return texts.map(() => [1])
     }
-    assert.deepEqual((await dualRecall.recallDual(dir, '航行方向', { port: judge.port, embed })).items, [])
+    assert.deepEqual((await dualRecall.recallDual(dir, '航行方向', { port: judge.port, embed, layer: 'episodic' })).items, [])
     assert.equal(judge.requests.length, phase === 'judge' ? 1 : 0)
   }
 })
@@ -150,6 +154,27 @@ test('a newer turn wins over a delayed reply; cooldown expires and completed wor
   assert.equal((await handle({ turn: 5, trigger: 'wake' })).block, '')
 })
 
+test('deep second chance rechecks visibility after coarse choice and before and after final confirmation', async t => {
+  for (const phase of ['coarse', 'premise', 'confirm']) {
+    const dir = memory(t)
+    const row = exp.addExperience(dir, { text: '檐下的方盒里放着银铃。' })
+    const steps = []
+    const judge = await server(t, body => {
+      const step = body.max_tokens === 6 ? 'coarse' : body.response_format ? 'premise'
+        : body.grammar?.includes('AB') ? 'confirm' : 'first'
+      steps.push(step)
+      if (step === phase) exp.setSealed(dir, { id: row.id, sealed: true })
+      if (step === 'coarse' || step === 'first') {
+        return { choices: [{ message: { content: step === 'coarse' ? '1' : '0' }, logprobs: { content: [{ logprob: 0 }] } }] }
+      }
+      return reply(body)
+    })
+    const out = await recallLocal(dir, '叮当作响的小饰物放在何处？', { port: judge.port, review: 'premise', deep: true })
+    assert.deepEqual(out.items, [])
+    assert.equal(steps.at(-1), phase)
+  }
+})
+
 test('historical reflection and legacy audience keys stay isolated', t => {
   const dir = memory(t)
   fs.writeFileSync(path.join(dir, 'self-experience.jsonl'), [
@@ -170,7 +195,7 @@ test('incomplete external vectors fail explicitly and cannot become evidence', a
   const dir = memory(t)
   exp.addExperience(dir, { text: '虚构记录' })
   let first = true
-  await assert.rejects(dualRecall.recallDual(dir, '记录', { port: 1, embed: async texts => {
+  await assert.rejects(dualRecall.recallDual(dir, '记录', { layer: 'episodic', port: 1, embed: async texts => {
     const vec = first ? [1, 2] : [1]
     first = false
     return texts.map(() => vec)

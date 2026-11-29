@@ -35,10 +35,24 @@ function sourcedRows(rows, allows) {
 }
 
 // Views share an event id and its seal. Keep original field paths for citations.
-export function readLayers(dir, { layer = 'all', asOf = null, backend = 'file', allows = () => true } = {}) {
+export function visibleEvents(dir, { asOf = null, backend = 'file', allows = () => true } = {}) {
+  return sourcedRows(loadAll(dir, { asOf, backend }), allows).map(row => {
+    // loadAll also attaches backlinks and summaries of other events. The
+    // recall boundary exports only this event's fields and admitted source ids.
+    const { text, scene, thought, quote, feeling, refs } = row.then
+    const closed = ['done', 'shelved'].includes(row.unfinishedState?.choice)
+    return { id: row.id, at: row.at, day: row.day, kind: row.kind, weight: row.weight,
+      then: { text, scene, thought, quote: quote && { text: quote.text, source: quote.source }, feeling, refs,
+        unfinished: closed ? '' : row.then.unfinished },
+      later: row.later.map(({ at, day, thought, feeling }) => ({ at, day, thought, feeling })) }
+  })
+}
+
+export function readLayers(dir, options = {}) {
+  const { layer = 'all' } = options
   if (layer !== 'all' && !layers.includes(layer)) throw Error('unknown memory layer')
   const entries = []
-  for (const row of sourcedRows(loadAll(dir, { asOf, backend }), allows)) {
+  for (const row of visibleEvents(dir, options)) {
     const fields = []
     const add = (kind, source, text, at = row.at) => {
       if ((layer === 'all' || layer === kind) && typeof text === 'string' && text.trim()) {
@@ -46,7 +60,7 @@ export function readLayers(dir, { layer = 'all', asOf = null, backend = 'file', 
       }
     }
     const t = row.then
-    if (!['done', 'shelved'].includes(row.unfinishedState?.choice)) add('working', 'then.unfinished', t.unfinished)
+    add('working', 'then.unfinished', t.unfinished)
     add('episodic', 'then.text', t.text)
     add('episodic', 'then.scene', t.scene)
     add('episodic', 'then.quote.text', t.quote?.text)

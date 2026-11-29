@@ -1,7 +1,7 @@
 import { bm25Scores, buildIndex, tokensOf, variantsOf } from './hybrid-recall.js'
-import { readLayers } from './memory-layers.js'
+import { readLayers, visibleEvents } from './memory-layers.js'
 import { corpusEmbedder } from './context-vectors.js'
-import { judgeCandidates, reviewCandidate } from './local-recall.js'
+import { judgeCandidates, recallLocal, reviewCandidate } from './local-recall.js'
 
 const CHUNK = 160
 const BATCH = 8
@@ -62,6 +62,22 @@ export async function recallDual(dir, query, options) {
   const empty = { status: 'unmatched', items: [] }
   if (!query.trim()) return empty
   const read = () => readLayers(dir, options)
+  // Preserve the established event verifier for unrestricted questions. Each
+  // snapshot enforces the same source closure as the dual-channel search.
+  // A layer-specific question never sends fields from other layers.
+  if (options.deep !== false && (!options.layer || options.layer === 'all')) {
+    const anchored = await recallLocal(() => visibleEvents(dir, options), query, {
+      port, context, review: 'premise', deep: true, limit: 10
+    })
+    if (anchored.items.length) {
+      const current = new Map(read().map(r => [r.id, r.fields]))
+      for (const hit of anchored.items) {
+        const quote = hit.passages[0]
+        const field = current.get(hit.id)?.find(f => f.source === quote.source && f.text.includes(quote.text))
+        if (field) return { status: 'related', route: 'event', items: [{ id: hit.id, layer: field.layer, passages: [{ ...quote, at: field.at }] }] }
+      }
+    }
+  }
   const docs = passages(read())
   if (!docs.length) return empty
   const corpusMode = options.embed === undefined
@@ -114,5 +130,5 @@ export async function recallDual(dir, query, options) {
   if (!witness || !live(selected)) return empty
   const field = selected.fields.find(f => f.source === witness.source && f.text.includes(witness.text))
   if (!field) return empty
-  return { status: 'related', items: [{ id: selected.id, layer: field.layer, passages: [{ ...witness, at: field.at }] }] }
+  return { status: 'related', route: 'fusion', items: [{ id: selected.id, layer: field.layer, passages: [{ ...witness, at: field.at }] }] }
 }

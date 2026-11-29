@@ -7,6 +7,7 @@ export interface LayerOptions {
   allows?: (row: Experience) => boolean
 }
 export const layers: Layer[]
+export function visibleEvents(dir: string, options?: LayerOptions): Experience[]
 export function readLayers(dir: string, options?: LayerOptions): Array<{
   id: string
   sourceIds: string[]
