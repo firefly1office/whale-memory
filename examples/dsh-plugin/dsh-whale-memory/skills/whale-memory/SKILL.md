@@ -42,6 +42,7 @@ node scripts/memory-cli.mjs recall --ranker hybrid --context "外婆的照片" -
 # 问某个具体细节时查原文。supported 提供有依据的值；related 只找到相关经历；
 # ambiguous 需区分候选，unmatched 表示本次没找到。追问当时的想法可按上轮 id 翻读。
 node scripts/memory-cli.mjs detail --query "那盏灯是什么颜色？"
+node scripts/memory-cli.mjs detail --context "外婆喉咙痛" --query "她后来好些了吗？"
 
 # 先体检（写入/读回/导出导入/白名单）
 node scripts/memory-cli.mjs doctor

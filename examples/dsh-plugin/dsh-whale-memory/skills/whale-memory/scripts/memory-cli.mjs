@@ -234,7 +234,7 @@ try {
     })
     out({ ok: true, id: row.id, day: row.day, ...(row.then.refs ? { refs: row.then.refs } : {}) })
   } else if (cmd === 'detail') {
-    out(recallDetail(MEM_DIR, arg('query'), { asOf: arg('as-of') || null }))
+    out(recallDetail(MEM_DIR, arg('query'), { asOf: arg('as-of') || null, context: arg('context') }))
   } else if (cmd === 'recall') {
     // 空 query = 最近 N 条（不是“什么都不返回”）；想看最近就用空 query，想按相关度就给词
     const q = arg('query', '') || ''
@@ -431,7 +431,7 @@ try {
     out({
       ok: false,
       usage: [
-        'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD]   recall candidates and check the requested detail（只读，附经历出处与核对结果）',
+        'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
         'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
         'recall --query "..." [--limit 3] [--mark true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',

@@ -91,7 +91,7 @@ function readingTopic(query) {
 
 // Keep fields and dated notes separate: two different revisions cannot
 // jointly witness one phrase. The label accompanies a supplemental hit.
-function passagesOf(row) {
+function passagesOf(row, { verified = false } = {}) {
   const t = row.then || {}
   const fields = [
     ['then', 'then.text', t.text], ['then', 'then.scene', t.scene], ['then', 'then.thought', t.thought],
@@ -103,9 +103,17 @@ function passagesOf(row) {
         ...(Array.isArray(note.feeling) ? note.feeling : []).map((v, j) => ['later', path + '.feeling[' + j + ']', v, note])]
     })
   ]
-  return fields.flatMap(([field, source, value, note]) => value
-    ? value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, source, text, note }))
-    : [])
+  return fields.flatMap(([field, source, value, note]) => {
+    if (!value) return []
+    if (!verified) return value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, source, text, note }))
+    const sentences = [...value.matchAll(/[^。！？!?；;\r\n]+/gu)]
+    return sentences.map((match, i) => {
+      const next = sentences[i + 1]
+      const separator = next && value.slice(match.index + match[0].length, next.index)
+      const adjacent = separator === '。' ? next[0] : null
+      return { field, source, text: match[0], note, adjacent }
+    })
+  })
 }
 
 // 只起语法作用的单字：只由它们组成的 n-gram 不进索引（和 query-match 的口径一致，但这里只是省空间）
@@ -331,7 +339,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       if (verified) {
         const row = rows[i]
         const allowNew = minCover === HYBRID_MIN_COVER && (!ctx || ownUnits.length !== 1 || coverage(ownUnits, texts[i]) > 0)
-        let passages = passagesOf(row)
+        let passages = passagesOf(row, { verified: true })
         if (topic) passages = row.kind === '读书' ? passages.filter(p => p.source === 'then.text' || p.source === 'then.quote.text') : []
         const hit = (old || allowNew) && verify(passages, old)
         accepted = Boolean(hit?.passage)

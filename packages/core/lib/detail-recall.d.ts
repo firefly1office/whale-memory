@@ -12,4 +12,4 @@ export interface DetailResult {
   attribute: 'color' | 'price' | 'brand' | 'detail' | null
   candidates: Array<{ id: string; day: string; match: 'phrase' | 'terms'; evidence: DetailEvidence[] }>
 }
-export function recallDetail(dir: string, query: string, opts?: { asOf?: AsOf }): DetailResult
+export function recallDetail(dir: string, query: string, opts?: { asOf?: AsOf; context?: string | null }): DetailResult

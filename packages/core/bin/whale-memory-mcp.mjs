@@ -71,8 +71,8 @@ export function buildTools(cfg) {
     {
       name: 'memory_detail', title: '回想一件事的细节', annotations: READ,
       description: 'Look up a detail in visible experiences. Only supported supplies a value. Related gives excerpts to check, ambiguous gives alternatives, unmatched means this search found nothing.（查经历的细节，只有 supported 提供值。related 给原文待核对，ambiguous 有多条可能，unmatched 表示本次没查到。）',
-      inputSchema: S({ query: str('完整问题，保留人物、时间和否定'), asOf: ASOF }, ['query']),
-      run: (a) => recallDetail(M, a.query, { asOf: a.asOf || null })
+      inputSchema: S({ query: str('完整问题，保留人物、时间和否定'), context: str('可选，同一会话上轮话题，用于省略主语的结果追问'), asOf: ASOF }, ['query']),
+      run: (a) => recallDetail(M, a.query, { asOf: a.asOf || null, context: a.context })
     },
     {
       name: 'memory_recall', title: '想起', annotations: READ,

@@ -28,6 +28,25 @@ function scenario(t, spec) {
 }
 const snapshot = (dir) => fs.readdirSync(dir).map(name => [name, fs.readFileSync(path.join(dir, name))])
 
+test('结果追问可以找到此前的经历，补记之外的结果仍然未知', t => {
+  const { dir } = scenario(t, { records: ['外婆喉咙痛。', '弟弟的脚后来好多了。'] })
+  const check = (q, opts = {}) => recallDetail(dir, q, { context: '外婆喉咙痛', ...opts })
+  const before = snapshot(dir)
+  for (const q of ['她后来好些了吗？', '她的喉咙后来好些了吗？', '后来怎么样了？']) {
+    const r = check(q)
+    assert.equal(r.status, 'related')
+    assert.equal(r.value, null)
+    assert.deepEqual(r.candidates.map(c => c.id), ['r0'])
+    assert.match(r.candidates[0].evidence[0].text, /外婆喉咙痛/)
+  }
+  assert.equal(check('她的脚好些了吗？').status, 'unmatched')
+  assert.equal(check('他后来好些了吗？').status, 'unmatched')
+  assert.equal(check('她后来好些了吗？', { asOf: '2025-01-01' }).status, 'unmatched')
+  assert.deepEqual(snapshot(dir), before)
+  selfExperience.setSealed(dir, { id: 'r0', sealed: true })
+  assert.equal(check('她后来好些了吗？').status, 'unmatched')
+})
+
 function check(t, spec) {
   const { dir, rows } = scenario(t, spec)
   const before = snapshot(dir)

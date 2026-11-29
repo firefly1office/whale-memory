@@ -123,13 +123,25 @@ function candidate(row, topic, attribute, terms, clues) {
   return { id: row.id, day: row.day, match, evidence }
 }
 
-export function recallDetail(dir, query, { asOf = null } = {}) {
+// Only an elliptical question about an outcome inherits the previous topic.
+// A recovered event is a lead. The outcome itself still needs independent evidence.
+const outcomeQuestion = /^(他|她|它)?(?:的([\p{Script=Han}]{1,6}?))?(?:后来|之后|现在|最后)?(?:好(?:些|点|多)?了|怎么样了?|修好了|办好了|完成了|解决了|有结果了|恢复了|呢)(?:吗|么|呢)?[？?。！!]*$/u
+
+export function recallDetail(dir, query, { asOf = null, context = null } = {}) {
   if (typeof query !== 'string' || !query.trim() || query.length > 500) {
     throw new Error('Expected a question of 1 to 500 characters（请提供 1 到 500 字的问题）')
   }
-  const { topic, attribute } = splitQuestion(query)
+  if (context != null && (typeof context !== 'string' || context.length > 500)) {
+    throw new Error('context must be a string of up to 500 characters')
+  }
+  const parsed = splitQuestion(query)
+  const follow = context?.trim() && outcomeQuestion.exec(query.trim())
+  const attribute = follow ? null : parsed.attribute
   const result = { status: 'unmatched', value: null, attribute, candidates: [] }
-  if (!topic) return result
+  const topic = follow ? context.trim() : parsed.topic
+  if (!topic || (follow && follow[2] && !topic.includes(follow[2]))) return result
+  if (follow && ((follow[1] === '他' && /妈妈|姐姐|妹妹|外婆|奶奶/u.test(topic))
+    || (follow[1] === '她' && /爸爸|哥哥|弟弟|爷爷|外公/u.test(topic)))) return result
   // A recognized attribute lets us look for the intact subject anywhere in the
   // visible record, including a scene that the general recall index skips.
   const visible = attribute

@@ -240,6 +240,24 @@ test('verified 拦截不同人物、地点、数量、否定、属性及动作�
   assert.deepEqual(ids(recall('阿岑买了3把雨伞')), ['rain'])
 })
 
+test('verified 引用连续原句，换人、换物、隔段和明确更正均不拼接', () => {
+  const first = '阿岑在窗边修理一盏台灯'
+  const continuation = '她用铜丝把它固定好了'
+  const query = '阿岑修理台灯用铜丝'
+  const search = (text, later = []) => hybridRank({ rows: [{ id: 'lamp', then: { text }, later }], query, verified: true })
+  const [hit] = search(first + '。' + continuation + '。')
+  assert.deepEqual(hit.hybridEvidence, { field: 'then', source: 'then.text', text: first + '。' + continuation })
+  assert.equal(search(first + '。这盏台灯的底座用铜丝绕紧了。').length, 1)
+  for (const next of ['阿青用铜丝把它固定好了', '我用铜丝把它固定好了', '她用铜丝修理了收音机',
+    '她用铜丝修了收音机，又把它固定好了', '这盏台灯是阿青用铜丝修的', '次日她用铜丝把它固定好了']) {
+    assert.deepEqual(search(first + '。' + next), [], next)
+  }
+  assert.deepEqual(search(first + '。\n' + continuation), [])
+  assert.deepEqual(search(first, [{ thought: continuation }]), [])
+  assert.deepEqual(search(first + '。' + continuation + '。更正一下，材料是棉线。'), [])
+  assert.deepEqual(search('阿岑修理台灯用铜丝。其实不是铜丝，是棉线。'), [])
+})
+
 test('verified 的引用不能拼接同一条经历中的不同事件或另一天的后记', () => {
   const query = '相机挂绳'
   const rows = [{ id: 'two-events', then: { text: '拿出相机。' }, later: [{ thought: '挂绳找到了。' }] },

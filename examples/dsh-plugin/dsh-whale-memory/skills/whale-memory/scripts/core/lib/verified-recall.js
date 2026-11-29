@@ -104,6 +104,30 @@ const opposingActions = [
   ['同意', '拒绝'], ['加入', '退出'], ['出发', '抵达']
 ]
 
+const correction = /^\s*(?:更正(?:一下)?[：:，,]|纠正一下|(?:我)?(?:记错|说错|弄错)了|其实(?:不是|并非|没有))/u
+
+function continuesEvent(first, second) {
+  if (!second || /(?:另外|另一|换了个|顺便|隔天|次日|第二天|却|并非|其实|没|不是|交给|让人|请人)/u.test(second)) return false
+  if (/[和跟与对向请让帮]|(?:他们|她们|两人|二人|另一个|碰见|遇见|看见|各自|分别|一对|两[盏把部台辆])/u.test(first)) return false
+  // An explicit reference to the same named object, e.g. “这枚怀表……”.
+  const nominal = /^\s*(?:这|那)(?:枚|台|辆|把|张|本|件|块|条|盏|顶|座|盒|支|只)(.+)/u.exec(second)
+  if (nominal) {
+    const head = [...words.segment(nominal[1])][0]?.segment
+    if (!head || head.length < 2 || !first.includes(head)) return false
+    const predicate = nominal[1].slice(head.length)
+    return /^(?:的[\p{Script=Han}]{1,4})?(?:用|装有|装着|配有|配着)/u.test(predicate)
+      && !/[，,]|(?:交给|改由|换成另一)/u.test(predicate)
+  }
+  // A subject pronoun alone is insufficient. Require an explicit object reference too.
+  if (!/^\s*(?:他|她|我)(?:就|便|随即|接着|又)?(?:用|拿|把它|给它)/u.test(second)) return false
+  if (!/(?:把它|给它|将它|它的|好它|了它)/u.test(second) || /[，,；;]|(?:顺手|转而|然后|并且)/u.test(second)) return false
+  const pronoun = second.trimStart()[0]
+  if ((pronoun === '我') !== /^\s*我/u.test(first)) return false
+  if ((pronoun === '他' && /妈妈|姐姐|妹妹|外婆|奶奶/u.test(first))
+    || (pronoun === '她' && /爸爸|哥哥|弟弟|爷爷|外公/u.test(first))) return false
+  return true
+}
+
 export function makePassageVerifier(query) {
   const roleCheck = makeRoleCheck(query)
   const q = canonical(query)
@@ -120,9 +144,22 @@ export function makePassageVerifier(query) {
     // another event, even when their combined BM25 score is excellent.
     const present = [...new Set([...anchors, ...terms])].filter(a => a.length >= 2
       && normalized.some(p => p.includes(a)))
+    // Prefer a single sentence. Consider an adjacent pair only if neither sentence
+    // alone covers the explicit clues and the second points back to the first.
+    const windows = []
     for (const [i, passage] of passages.entries()) {
+      const second = passage.adjacent
+      if (correction.test(passage.text) || correction.test(second || '')) continue
+      windows.push({ passage, p: normalized[i], pair: false })
+      if (!continuesEvent(passage.text, second) || correction.test(passages[i + 1]?.adjacent || '')) continue
+      const tail = canonical(second)
+      if (!present.some(a => normalized[i].includes(a) && !tail.includes(a))
+        || !present.some(a => tail.includes(a) && !normalized[i].includes(a))) continue
+      const text = passage.text + '。' + second
+      windows.push({ passage: { ...passage, text }, p: canonical(text), pair: true })
+    }
+    for (const { passage, p, pair } of windows) {
       if (!roleCheck(passage.text)) continue
-      const p = normalized[i]
       if (!allows(p, rules, q)) continue
       if (!present.every(a => p.includes(a))) continue
       compatible = true
@@ -137,9 +174,11 @@ export function makePassageVerifier(query) {
         && cover >= 0.36 && independent.length >= Math.ceil(anchors.length * 0.45)
       const oldEvidence = previous?.evidence && previous.evidence.field === passage.field
         && (!previous.evidence.text || previous.evidence.text === passage.text)
-      if (!(lexical || oldEvidence || (previous && (hits > 0 || meaningful)))) continue
+      if (pair ? !lexical : !(lexical || oldEvidence || (previous && (hits > 0 || meaningful)))) continue
       const quality = cover + 0.03 * independent.length
-      if (!best || quality > best.quality) best = { passage, cover, quality }
+      if (!best || (best.pair && !pair) || (best.pair === pair && quality > best.quality)) {
+        best = { passage, cover, quality, pair }
+      }
     }
     return best || { reason: compatible ? 'insufficient-lexical-evidence' : 'unverified-constraint' }
   }

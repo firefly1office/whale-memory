@@ -35,6 +35,7 @@ node adapters/cli/memory-cli.mjs <命令> [参数]
 | 试用带原文片段的检索 | `recall --ranker verified --query "..."`，返回条目的 `evidence` 可用于定位原文。属性值仍用 `detail` 核对 |
 | 在同一会话里接着问 | `recall --context "上一轮话题" --query "后来呢？"`，提供话题时默认用 hybrid |
 | 核对颜色、价格等细节 | `detail --query "..."`，只有 supported 提供确定值；related 带回相关原文 |
+| 接着问先前那件事的结果 | `detail --context "外婆喉咙痛" --query "她后来好些了吗？"`。找到相关原文后可问对方近况 |
 | 列出最近的经历 | `read --limit 8` |
 | 想法变了，改主意（旧的不删） | `revise --id ... --thought "..."` |
 | 再想起时感觉变了（当时的感觉不改） | `revise --id ... --thought "..." --feeling "释然"` |

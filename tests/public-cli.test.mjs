@@ -43,6 +43,10 @@ for (const script of CLIS) {
     assert.equal(detail.status, 'related')
     assert.equal(detail.candidates[0].id, id)
     assert.equal(detail.value, null)
+    const outcome = run('detail', '--query', '后来怎么样了？', '--context', '宿舍食堂')
+    assert.equal(outcome.status, 'related')
+    assert.equal(outcome.value, null)
+    assert.equal(outcome.candidates[0].id, id)
     const [checked] = run('recall', '--query', '寝室饭堂', '--ranker', 'verified').items
     assert.equal(checked.id, id)
     assert.ok(checked.evidence.text.includes('宿舍食堂'))
