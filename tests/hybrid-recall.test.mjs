@@ -158,3 +158,54 @@ test('追问可以承接话题，新提的对象必须在候选经历中', (t) =
   assert.deepEqual(ids(exp.recall(dir, '寝室饭堂', opts)), [])
   assert.deepEqual(ids(exp.recall(dir, '后来呢？', opts)), [])
 })
+
+test('断开的动宾词只作补充命中，原文直接命中优先', (t) => {
+  const dir = tmp(t)
+  const long = exp.addExperience(dir, { text: '午后寄了一封信。', weight: 'important' })
+  const direct = exp.addExperience(dir, { text: '第一次寄信。', weight: 'minor' })
+  const opts = { ranker: 'hybrid' }
+  const hits = exp.recall(dir, '寄信', opts)
+  assert.deepEqual(ids(hits), [direct.id, long.id])
+  assert.equal(hits[1].hybridMatch, 'passage')
+  assert.deepEqual(hits[1].matchedIn, ['then'])
+  exp.setSealed(dir, { id: long.id, sealed: true })
+  assert.deepEqual(ids(exp.recall(dir, '寄信', opts)), [direct.id])
+})
+
+test('改述须在同一段原文找到线索，不能从橙色桌子拼出橙子', (t) => {
+  const dir = tmp(t)
+  const fruit = exp.addExperience(dir, { text: '橙子剥开以后特别甜。' })
+  exp.addExperience(dir, { text: '橙色桌子上放着甜汤。' })
+  exp.addExperience(dir, { text: '捡到一个橙子。', thought: '甜汤很好喝。' })
+  assert.deepEqual(ids(exp.recall(dir, '橙子太甜', { ranker: 'hybrid' })), [fruit.id])
+})
+
+test('省略话题的数量追问要有相应单位的原文，后记按时间截断', (t) => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '傍晚抄经，抄完十二行。' })
+  const opts = { ranker: 'hybrid', context: '抄经' }
+  assert.deepEqual(ids(exp.recall(dir, '抄了多少页', opts)), [])
+  exp.reviseExperience(dir, { id: row.id, thought: '这次抄了十二页。' })
+  const note = exp.recall(dir, '抄了多少页', opts)[0]
+  assert.equal(note.id, row.id)
+  assert.ok(note.matchedLater.some(n => n.thought === '这次抄了十二页。'))
+  assert.deepEqual(ids(exp.recall(dir, '抄了多少页', { ...opts, asOf: '2000-01-01' })), [])
+})
+
+test('读书类线索只在书的记录和引文中补找，不借同类物件替代', (t) => {
+  const dir = tmp(t)
+  const read = exp.addExperience(dir, { kind: '读书', text: '今天读到下一节。', quote: { text: '铜铃挂在树上。', source: '岛上的故事' } })
+  exp.addExperience(dir, { kind: '其它', text: '铜铃挂在树上。' })
+  exp.addExperience(dir, { kind: '读书', text: '读完第二章。', thought: '明天想买个铜铃。' })
+  const opts = { ranker: 'hybrid' }
+  const hits = exp.recall(dir, '书里写到的铜铃', opts)
+  assert.deepEqual(ids(hits), [read.id])
+  assert.deepEqual(hits[0].matchedIn, ['quote'])
+  assert.deepEqual(ids(exp.recall(dir, '书里写到的铜铃品牌', opts)), [])
+})
+
+test('同一段虽有两条罕见线索，也不能补出毫无依据的地点', (t) => {
+  const dir = tmp(t)
+  exp.addExperience(dir, { text: '走操场走了三圈，看见有人放风筝。' })
+  assert.deepEqual(ids(exp.recall(dir, '火星站看见风筝', { ranker: 'hybrid' })), [])
+})

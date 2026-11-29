@@ -32,4 +32,4 @@ export function hybridRank(opts: {
   context?: string
   limit?: number
   minCover?: number
-}): Array<Experience & { hybridScore: number; hybridCover: number }>
+}): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' }>

@@ -44,6 +44,63 @@ const B = 0.75
 // 重要度只做轻微加权：字面检索是 3 倍乘，BM25 分数量纲不同，照搬会把排序压扁
 const WEIGHT_FACTOR = { important: 1.5, normal: 1, minor: 0.75 }
 
+// Word boundaries give independent anchors when Chinese word order changes.
+// Keep names, quantities, negation and attributes; skip only conversational glue.
+const segmenter = new Intl.Segmenter('zh', { granularity: 'word' })
+const glue = new Set('的 地 得 了 吗 呢 吧 啊 呀 是 在 里 那 这 把 被 给 和 跟 与 我 你 他 她 它 们 很 太 挺 真 就 又 也 都 还 当时 后来 然后 时候 那次 那天 什么 怎么 怎么样 请问 记得 一共 总共 多少'.split(' '))
+function wordAnchors(query) {
+  if (query.length > 256 || !/^[\p{Script=Han}\s\p{P}]+$/u.test(query)) return []
+  const words = []
+  let singleEnd = -1
+  const plain = query.replace(/是什么意思|怎么办|怎么样|还记得|记不记得/gu, ' ')
+    .replace(/(?:多少|几)(?=公里|分钟|小时|[字页篇本次张天元块人件米钱])/gu, ' ')
+  for (const { segment, index, isWordLike } of segmenter.segment(plain)) {
+    if (!isWordLike) continue
+    const word = segment.replace(/^[那这][颗盏条张段件本]/u, '').replace(/(?<=.)[了的]$/u, '')
+    if (!word || glue.has(word)) continue
+    // ICU can split 橙子 or 绿萝 into two single characters. Keep adjacent
+    // singletons together so 橙色桌子 cannot stand in for 橙子.
+    if (singleEnd === index && segment.length === 1) words[words.length - 1] += word
+    else words.push(word)
+    singleEnd = segment.length === 1 ? index + 1 : -1
+  }
+  return [...new Set(words)].map(word => {
+    // Both ends are literal Han characters from the validated question.
+    const splitVerb = /^[唱画写寄送借买卖喝吃读翻换修跑打吵拍洗跳]\p{Script=Han}+$/u.test(word)
+      ? new RegExp(word[0] + '了(?:一[个场趟张本封架盏把首束段根件只杯份套盘盒双碗颗笔圈]?)?' + word.slice(1), 'u')
+      : null
+    return { word, splitVerb }
+  })
+}
+
+function requestedQuantity(query) {
+  const match = /(?:多少|几)(公里|分钟|小时|[字页篇本次张天元块人件米钱])/u.exec(query)
+  if (!match && !query.includes('多少')) return null
+  const unit = match?.[1] || ''
+  return new RegExp('[零〇一二两三四五六七八九十百千万亿半0-9]+' + (unit === '钱' ? '[元块]' : unit), 'u')
+}
+
+// In reading memories, “书里写的…” identifies the source of a clue.
+// Only remove the frame if the record itself has that kind.
+function readingTopic(query) {
+  const plain = query.trim().replace(/[？?。！!]+$/u, '')
+  return /^书[里中](?:写|讲|提)(?:到的|到|的)?(.+)$/u.exec(plain)?.[1]
+    || /^(?:读(?:了)?(?:一本|那本)?|一本|那本)(?:讲述|关于|讲|写)(.+)的书$/u.exec(plain)?.[1]
+}
+
+// Keep fields and dated notes separate: two different revisions cannot
+// jointly witness one phrase. The label accompanies a supplemental hit.
+function passagesOf(row) {
+  const t = row.then || {}
+  const fields = [
+    ['then', [t.text, t.scene, t.thought, ...(t.feeling || [])]],
+    ['quote', [t.quote?.text, t.quote?.source]],
+    ...(row.later || []).map(note => ['later', [note.thought, ...(Array.isArray(note.feeling) ? note.feeling : [])], note])
+  ]
+  return fields.flatMap(([field, values, note]) => values.filter(Boolean).flatMap(value =>
+    value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, text, note }))))
+}
+
 // 只起语法作用的单字：只由它们组成的 n-gram 不进索引（和 query-match 的口径一致，但这里只是省空间）
 const FUNCTION_CHARS = new Set([...'的了吗呢吧啊呀么着过是在里那这个些次段事就也都还又很把被给跟和与及或是有我你他她它们嘛啦哦呃'])
 const GRAM_STOP = new Set([
@@ -152,7 +209,7 @@ export function bm25Scores(index, tokens) {
 function partsOf(row) {
   const t = (row && row.then) || {}
   return {
-    then: [t.text, t.thought, (t.feeling || []).join(' ')].filter(Boolean).join(' '),
+    then: [t.text, t.thought, t.scene, (t.feeling || []).join(' ')].filter(Boolean).join(' '),
     quote: t.quote ? [t.quote.text, t.quote.source].filter(Boolean).join(' ') : '',
     later: (row.later || []).map((l) => [l.thought, Array.isArray(l.feeling) ? l.feeling.join(' ') : ''].filter(Boolean).join(' ')).join(' ')
   }
@@ -177,10 +234,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const q = String(query || '')
   if (!q.trim()) return []
   const ctx = String(context || '')
-  const texts = rows.map((row) => {
-    const p = partsOf(row)
-    return [p.then, p.quote, p.later].filter(Boolean).join(' ')
-  })
+  const texts = rows.map((row) => Object.values(partsOf(row)).filter(Boolean).join(' '))
   const index = buildIndex(texts)
 
   // 门禁：查询本身内容词太少（纯代词 / 省略式追问）时，用「上下文 + 追问」补足；
@@ -191,9 +245,15 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const gateCover = ownUnits.length <= 3 ? Math.max(minCover, 0.7) : minCover
   const gateText = ownUnits.length <= 1 && ctx ? ctx + ' ' + q : q
   const gateVariants = variantsOf(gateText)
-  const prepared = gateVariants.map(variant => ({
-    variant, units: contentUnits(variant), terms: queryTerms(variant).terms
-  }))
+  const prepared = gateVariants.map(variant => {
+    const anchors = wordAnchors(variant)
+    return { variant, units: contentUnits(variant), terms: queryTerms(variant).terms, anchors }
+  })
+  const contextUnits = ctx ? contentUnits(ctx) : []
+  const contextTerms = queryTerms(ctx).terms
+  const quantity = requestedQuantity(q)
+  const topic = readingTopic(q)
+  const readingWords = topic ? wordAnchors(topic) : []
   const rankTokens = [...tokensOf(gateVariants.join(' ')), ...tokensOf(ctx)]
   const bm = bm25Scores(index, rankTokens)
   let maxBm = 1e-9
@@ -209,14 +269,46 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       const hits = matchedTerms(terms, texts[i]).size
       if (cover > best.cover || (cover === best.cover && hits > best.hits)) best = { cover, hits, variant }
     }
-    if (best.hits < 1 || best.cover < gateCover) continue
+    const direct = best.hits >= 1 && best.cover >= gateCover
+    let evidence
+    if (!direct) {
+      if (minCover !== HYBRID_MIN_COVER) continue
+      const hasContext = Boolean(ctx && coverage(contextUnits, texts[i]) >= gateCover && matchedTerms(contextTerms, texts[i]).size)
+      let passages
+      for (const { variant, units, anchors } of prepared) {
+        if (!anchors.length || !anchors.every(({ word }) => [...word].every(ch => texts[i].includes(ch)))) continue
+        passages ??= passagesOf(rows[i])
+        evidence = passages.find(p => {
+          if (quantity && !quantity.test(p.text)) return false
+          if (!hasContext && anchors.length === 1) return Boolean(anchors[0].splitVerb?.test(p.text))
+          if (!hasContext && !anchors.some(({ word }) => word.length >= 2)) return false
+          return anchors.every(({ word, splitVerb }) => p.text.includes(word) || splitVerb?.test(p.text))
+        })
+        if (evidence) {
+          best = { variant, cover: coverage(units, texts[i]) }
+          break
+        }
+      }
+      if (!evidence && rows[i].kind === '读书' && readingWords.some(({ word }) => word.length >= 2)) {
+        const t = rows[i].then
+        for (const [field, raw] of [['then', t.text], ['quote', t.quote?.text]]) {
+          if (raw?.split(/[。！？!?；;\n]/u).some(p => readingWords.every(({ word }) => p.includes(word)) && (!quantity || quantity.test(p)))) {
+            evidence = { field }
+            break
+          }
+        }
+      }
+      if (!evidence) continue
+    }
     const score = (0.75 * (bm[i] / maxBm) + 0.25 * best.cover) * (WEIGHT_FACTOR[rows[i].weight] || 1)
-    picked.push({ row: rows[i], score, cover: best.cover, variant: best.variant })
+    picked.push({ row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence })
   }
 
-  picked.sort((a, b) => b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
+  picked.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
   return picked.slice(0, limit).map((p) => {
-    const matched = markMatched(p.row, [p.variant])
-    return { ...p.row, ...matched, hybridScore: Number(p.score.toFixed(6)), hybridCover: Number(p.cover.toFixed(6)) }
+    const matched = p.evidence
+      ? { matchedIn: [p.evidence.field], matchedLater: p.evidence.note ? [p.evidence.note] : [] }
+      : markMatched(p.row, [p.variant])
+    return { ...p.row, ...matched, ...(p.evidence ? { hybridMatch: 'passage' } : {}), hybridScore: Number(p.score.toFixed(6)), hybridCover: Number(p.cover.toFixed(6)) }
   })
 }
