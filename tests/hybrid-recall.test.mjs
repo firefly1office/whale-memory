@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 
 import * as exp from '../packages/core/lib/self-experience.js'
-import { variantsOf, tokensOf, buildIndex, bm25Scores, HYBRID_MIN_COVER, SYNONYMS } from '../packages/core/lib/hybrid-recall.js'
+import { hybridRank, variantsOf, tokensOf, buildIndex, bm25Scores, HYBRID_MIN_COVER, SYNONYMS } from '../packages/core/lib/hybrid-recall.js'
 import { safeRemove, tmpDir } from './_safety.mjs'
 
 function tmp(t) {
@@ -208,4 +208,41 @@ test('同一段虽有两条罕见线索，也不能补出毫无依据的地点',
   const dir = tmp(t)
   exp.addExperience(dir, { text: '走操场走了三圈，看见有人放风筝。' })
   assert.deepEqual(ids(exp.recall(dir, '火星站看见风筝', { ranker: 'hybrid' })), [])
+})
+
+test('verified 在实际 BM25 候选里核对原文，返回具体字段并保留全部排名供诊断', () => {
+  const note = { thought: '外婆说嗓子疼。' }
+  const rows = [{ id: 'voice', then: { text: '给家里回了电话。' }, later: [note] },
+    { id: 'walk', then: { text: '外婆常去散步。' } }]
+  const opts = { rows, query: '外婆喉咙痛' }
+  assert.deepEqual(hybridRank(opts), [])
+  let audit
+  const [hit] = hybridRank({ ...opts, verified: true, onAudit: a => { audit = a } })
+  assert.equal(hit.id, 'voice')
+  assert.equal(hit.hybridMatch, 'verified')
+  assert.deepEqual(hit.hybridEvidence, { field: 'later', source: 'later[0].thought', text: '外婆说嗓子疼' })
+  assert.deepEqual(hit.matchedLater, [note])
+  assert.deepEqual(audit.acceptedIds, ['voice'])
+  assert.ok(audit.bm25Ids.includes('walk'))
+  assert.equal(audit.candidates.find(c => c.id === 'walk').decision, 'rejected')
+  assert.deepEqual(hybridRank({ ...opts, verified: true, limit: 0 }), [])
+})
+
+test('verified 拦截不同人物、地点、数量、否定、属性及动作方向', () => {
+  const rows = [{ id: 'rain', then: { text: '阿岑在东堤站买了三把雨伞。' } }]
+  const recall = query => hybridRank({ rows, query, verified: true })
+  assert.deepEqual(ids(recall('阿岑在东堤站买了三把雨伞')), ['rain'])
+  for (const query of ['阿蓝在东堤站买了三把雨伞', '阿岑在西堤站买了三把雨伞',
+    '阿岑在东堤站买了五把雨伞', '阿岑在东堤站没买雨伞', '阿岑在东堤站卖了三把雨伞',
+    '阿岑在东堤站买的雨伞是什么颜色', '阿岑在东堤站买了雨伞，价格是多少']) {
+    assert.deepEqual(ids(recall(query)), [], query)
+  }
+  assert.deepEqual(ids(recall('阿岑买了3把雨伞')), ['rain'])
+})
+
+test('verified 的引用不能拼接同一条经历中的不同事件或另一天的后记', () => {
+  const query = '相机挂绳'
+  const rows = [{ id: 'two-events', then: { text: '拿出相机。' }, later: [{ thought: '挂绳找到了。' }] },
+    { id: 'one-event', then: { text: '重新装好相机的挂绳。' } }]
+  assert.deepEqual(ids(hybridRank({ rows, query, verified: true })), ['one-event'])
 })

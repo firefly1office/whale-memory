@@ -51,7 +51,7 @@ Windows 上路径写成 `"D:\\whale\\data"`。
 
 | 工具 | 读 / 写 | 做什么 |
 | --- | --- | --- |
-| `memory_recall` | 读 | 按字面回想经历。换说法可选 `ranker: "hybrid"`；提供同一会话上轮话题 `context` 时默认用 hybrid。封存的经历不参与召回 |
+| `memory_recall` | 读 | 按字面回想经历。提供同一会话的上轮话题 `context` 时默认用 hybrid。可显式选择实验模式 `ranker: "verified"`，在返回的 `items[].evidence` 中查看匹配原文。只查未封存的经历 |
 | `memory_detail` | 读 | 核对具体细节。supported 提供有依据的值，related 给出相关经历原文，ambiguous 列出多条候选，unmatched 表示本次未查到 |
 | `memory_read` | 读 | 按时间翻经历：当时写下的、后来的想法、没弄完的事。封存的默认不列，用 `id` 点名照给 |
 | `memory_recap` | 读 | 这几天发生了什么（只列事实） |

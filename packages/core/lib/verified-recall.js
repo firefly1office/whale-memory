@@ -1,0 +1,146 @@
+import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { makeRoleCheck } from './verified-roles.js'
+
+// These forms normalize lexical identity. Related objects or actions belong in
+// candidate generation, where they cannot silently satisfy a missing premise.
+const aliases = [
+  ['外婆', '姥姥'], ['外公', '姥爷'], ['照片', '相片'], ['拍照', '照相'],
+  ['宿舍', '寝室'], ['工资', '薪水'], ['食堂', '饭堂'], ['橘子', '桔子'],
+  ['喉咙', '嗓子'], ['疼', '痛'], ['看见', '看到'], ['听见', '听到'],
+  ['半边', '一半'], ['围脖', '围巾'], ['星期', '礼拜'],
+  ['牌子', '品牌'], ['价格', '价钱', '售价'], ['生日', '出生日期'],
+  ['地址', '住址'], ['颜色', '色彩'], ['照料', '照顾', '照看'],
+  ['电子邮件', '电邮'], ['搭乘', '乘坐'], ['误点', '晚点'],
+  ['施工', '修建'], ['道歉', '认错'], ['争吵', '吵架', '拌嘴'],
+  ['回复', '答复'], ['丢失', '不见了', '丢了'], ['旁边', '边上'],
+  ['爸爸', '父亲'], ['妈妈', '母亲'], ['哥哥', '兄长'], ['姐姐', '胞姐'],
+  ['铁盒', '铁皮盒'], ['河道', '河流'], ['变迁', '改道'], ['对联', '春联'],
+  ['罚款', '罚钱'], ['补课', '家教'], ['停水', '没水'], ['过站', '坐过了站'],
+  ['读完', '看完'], ['聚餐', '一起吃饭'], ['停电', '没电'], ['安静', '宁静'],
+  ['证件照', '标准照'], ['钱', '钱款'], ['罚款', '罚了钱'],
+  ['想通', '想明白'], ['小孩', '孩子'], ['寄出', '寄走'], ['没问题', '没事']
+]
+const dictionary = new Map(aliases.flatMap(([key, ...forms]) => forms.map(form => [form, key])))
+const aliasPattern = new RegExp([...dictionary.keys()].sort((a, b) => b.length - a.length).join('|'), 'gu')
+const canonical = text => text.normalize('NFKC').toLowerCase().replace(aliasPattern, form => dictionary.get(form))
+  .replace(/周(?=[一二三四五六日天])/gu, '星期')
+const words = new Intl.Segmenter('zh', { granularity: 'word' })
+const stop = new Set('我 你 他 她 它 我们 你们 他们 的 地 得 了 吗 呢 吧 啊 呀 是 在 里 那 这 把 被 给 和 跟 与 很 太 挺 真 就 又 也 都 还 有 有没有 是不是 后来 当时 时候 时 之后 之前 然后 什么 怎么 多少 怎么样 记得 上次 那次 那天 那个 那件 事情 请问 说说 提到 过 着 一个 一下 已经 终于'.split(' '))
+
+function anchorsOf(text) {
+  return [...new Set(Array.from(words.segment(text), s => s.isWordLike ? s.segment : '')
+    .map(w => w.replace(/(?<=.)[了的着]$/u, '')).filter(w => w && !stop.has(w)))]
+}
+
+// Typed values, named places/people and requested attributes must occur in the
+// cited passage. A high score elsewhere in the record cannot supply them.
+const quantities = /[零〇一二两三四五六七八九十百千万半\d]+(?:公里|分钟|小时|千克|公斤|厘米|毫升|月份|元|块|岁|点|月|年|日|号|周|天|页|行|圈|趟|把|张|支|封|本|次|米|层|楼|颗|杯|台|名|位|斤)/gu
+const facets = /品牌|牌子|型号|学名|产地|邮资|配方|生日|价格|费用|报名费|学费|运费|票价|地址|邮编|电话号码|手机号|姓名|身份证号|保质期|序列号|材质|国籍|长度|重量|版本号/gu
+const negatives = /(?:没有|没能|没|从未|未曾|并未|不曾|不再|并非|不是|未|不)([\p{Script=Han}])/gu
+const qDigits = '零一二三四五六七八九'
+function magnitude(text) {
+  return text.replace(/[零〇一二两三四五六七八九十百千万]+/gu, (n) => {
+    if (!/[十百千万]/u.test(n)) return [...n].map(c => qDigits.indexOf(c.replace('〇', '零').replace('两', '二'))).join('')
+    let total = 0, part = 0, last = 0
+    for (const char of n) {
+      const unit = { 十: 10, 百: 100, 千: 1000, 万: 10000 }[char]
+      if (unit === 10000) { total += (part + last || 1) * unit; part = 0; last = 0 }
+      else if (unit) { part += (last || 1) * unit; last = 0 }
+      else last = qDigits.indexOf(char.replace('〇', '零').replace('两', '二'))
+    }
+    return String(total + part + last)
+  })
+}
+
+function constraintsOf(q) {
+  const required = new Set(q.match(facets) || [])
+  for (const m of q.matchAll(/《([^》]+)》|[“「]([^”」]+)[”」]/gu)) required.add(m[1] || m[2])
+  for (const m of q.matchAll(/阿[\p{Script=Han}]|星期[一二三四五六日天]|[红黄绿蓝紫白黑橙灰粉]色/gu)) required.add(m[0])
+  for (const m of q.matchAll(/爸爸|妈妈|姐姐|妹妹|哥哥|弟弟|外公|外婆|爷爷|奶奶|[东西南北][门岸堤桥]|[上中下]旬|去年|前年|明年/gu)) required.add(m[0])
+  for (const m of q.matchAll(/[小老][赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦许何吕张曹严华金魏陶姜谢邹苏潘刘徐叶陆林杜马胡唐姚江顾郑兰红明芳青]/gu)) required.add(m[0])
+  for (const m of q.matchAll(/[a-z]+[-_]?\d+[a-z\d_-]*|(?<![a-z\d])\d{2,}(?![a-z\d])/gu)) required.add(m[0])
+  for (const a of anchorsOf(q)) {
+    if (a.length >= 2 && /(?:站|馆|店|校|场|寺|村|街|巷|路|公园|医院|教室|大楼|广场)$/u.test(a)) required.add(a)
+  }
+  // The proper name preceding a station suffix may be a separate ICU token.
+  for (const m of q.matchAll(/(?:^|[在到从去往\s，,])([\p{Script=Han}]{1,5}(?:车站|站台|站))(?=$|[\s看听买卖借还等上下见遇找拿接领寄取的搭发乘停])/gu)) {
+    if (!/[坐过到进出一]/u.test(m[1])) required.add(m[1])
+  }
+  for (const m of q.matchAll(/(?:从|在|去|往)(东边|西边|南边|北边|东方|西方|南方|北方|国外|海外|[\p{Script=Han}]{1,3}(?:省|市|县|镇|街|路|巷|村))/gu)) required.add(m[1])
+  const leaf = /的([^的，。！？?\s]{1,5})[？?。！!]*$/u.exec(q)?.[1]
+  // A single nominal head (笔的颜色, 书里的猫) denotes the requested thing.
+  // A full predicate after 的 can contain further actions and temporal clauses.
+  if (leaf && !/(?:哪|谁|什么|多少|几|怎么|如何)/u.test(leaf) && anchorsOf(leaf).length === 1
+    && !/[，,。；;]/u.test(q)) required.add(anchorsOf(leaf)[0])
+  const object = /(?:看见|遇见|捡到|找到|带走|取走|借到|归还|买了|卖了)(?:过|了)?(?:那|这|一)?(?:张|只|本|把|件|台|个)?([\p{Script=Han}]{1,5}?)(?:呢|吗|么)?[？?。！!]*$/u.exec(q)?.[1]
+  if (object && !/(?:谁|哪|什么|几|多少|没有)/u.test(object) && anchorsOf(object).length === 1) required.add(anchorsOf(object)[0])
+  const values = [...q.matchAll(quantities)].map(m => magnitude(m[0]))
+  const questionUnit = /(?:多少|几)(公里|分钟|小时|公斤|厘米|字|页|篇|本|次|张|天|元|块|人|件|米|钱)/u.exec(q)?.[1]
+  const asksColor = /(?:什么颜色|什么色|啥色|哪种颜色|颜色是|颜色[？?])/u.test(q)
+  return { required: [...required], values, questionUnit, asksColor, negated: [...q.matchAll(negatives)].map(m => m[1]) }
+}
+
+function allows(p, rules, question) {
+  if (rules.required.some(term => !p.includes(term))) return false
+  if (rules.asksColor && !/[红黄蓝绿青紫黑白橙灰粉棕褐金银]/u.test(p)) return false
+  if (rules.values.length || rules.questionUnit) {
+    const numberText = magnitude(p)
+    if (rules.values.some(value => !new RegExp('(?<![0-9])' + value, 'u').test(numberText))) return false
+    if (rules.questionUnit && !new RegExp('[0-9半]+' + (rules.questionUnit === '钱' ? '[元块]' : rules.questionUnit), 'u').test(numberText)) return false
+  }
+  const negativePredicates = [...p.matchAll(negatives)].map(m => m[1])
+  if (rules.negated.some(verb => !negativePredicates.includes(verb))) return false
+  for (const [a, b] of opposingActions) {
+    if ((question.includes(a) && !p.includes(a) && p.includes(b))
+      || (question.includes(b) && !p.includes(b) && p.includes(a))) return false
+  }
+  return !negativePredicates.some(verb => question.includes(verb) && !rules.negated.includes(verb)
+    && !/(?:有没有|是否|是不是|能不能|吗|么)/u.test(question))
+}
+
+const opposingActions = [
+  ['买', '卖'], ['借', '还'], ['寄出', '收到'], ['开启', '关闭'],
+  ['签收', '拒收'], ['取消', '举行'], ['通过', '落选'], ['获胜', '落败'],
+  ['同意', '拒绝'], ['加入', '退出'], ['出发', '抵达']
+]
+
+export function makePassageVerifier(query) {
+  const roleCheck = makeRoleCheck(query)
+  const q = canonical(query)
+  const units = contentUnits(q)
+  const terms = queryTerms(q).terms
+  const anchors = anchorsOf(q)
+  const rules = constraintsOf(q)
+  return (passages, previous) => {
+    let best
+    let compatible = false
+    const normalized = passages.map(passage => canonical(passage.text))
+    // When two explicit topics are present in this record, cite a passage
+    // containing both. A different field or a later revision can describe
+    // another event, even when their combined BM25 score is excellent.
+    const present = [...new Set([...anchors, ...terms])].filter(a => a.length >= 2
+      && normalized.some(p => p.includes(a)))
+    for (const [i, passage] of passages.entries()) {
+      if (!roleCheck(passage.text)) continue
+      const p = normalized[i]
+      if (!allows(p, rules, q)) continue
+      if (!present.every(a => p.includes(a))) continue
+      compatible = true
+      const cover = coverage(units, p)
+      const hits = matchedTerms(terms, p).size
+      const anchorsHit = anchors.filter(a => /^[a-z]+$/u.test(a)
+        ? (p.match(/[a-z]+/gu) || []).includes(a) : p.includes(a))
+      // One long noun with many overlapping bigrams is still only one clue.
+      const independent = anchorsHit.filter(a => !anchorsHit.some(b => b !== a && b.includes(a)))
+      const meaningful = independent.some(a => a.length >= 2)
+      const lexical = hits > 0 && independent.length >= 2 && (meaningful || independent.length >= 3)
+        && cover >= 0.36 && independent.length >= Math.ceil(anchors.length * 0.45)
+      const oldEvidence = previous?.evidence && previous.evidence.field === passage.field
+        && (!previous.evidence.text || previous.evidence.text === passage.text)
+      if (!(lexical || oldEvidence || (previous && (hits > 0 || meaningful)))) continue
+      const quality = cover + 0.03 * independent.length
+      if (!best || quality > best.quality) best = { passage, cover, quality }
+    }
+    return best || { reason: compatible ? 'insufficient-lexical-evidence' : 'unverified-constraint' }
+  }
+}

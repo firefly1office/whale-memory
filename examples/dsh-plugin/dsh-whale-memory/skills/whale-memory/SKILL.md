@@ -35,6 +35,8 @@ node scripts/memory-cli.mjs recall --query "那本书里那个人后来怎样" -
 
 # 换了说法可用混合召回；省略了主语时，只带当前会话上一轮的话题
 node scripts/memory-cli.mjs recall --ranker hybrid --query "姥姥的相片"
+# 实验检索附上匹配到的原文片段，核对具体属性仍用 detail
+node scripts/memory-cli.mjs recall --ranker verified --query "姥姥的相片"
 node scripts/memory-cli.mjs recall --ranker hybrid --context "外婆的照片" --query "后来呢？"
 
 # 问某个具体细节时查原文。supported 提供有依据的值；related 只找到相关经历；

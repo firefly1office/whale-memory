@@ -10,6 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { makePassageVerifier } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -93,12 +94,18 @@ function readingTopic(query) {
 function passagesOf(row) {
   const t = row.then || {}
   const fields = [
-    ['then', [t.text, t.scene, t.thought, ...(t.feeling || [])]],
-    ['quote', [t.quote?.text, t.quote?.source]],
-    ...(row.later || []).map(note => ['later', [note.thought, ...(Array.isArray(note.feeling) ? note.feeling : [])], note])
+    ['then', 'then.text', t.text], ['then', 'then.scene', t.scene], ['then', 'then.thought', t.thought],
+    ...(t.feeling || []).map((value, i) => ['then', 'then.feeling[' + i + ']', value]),
+    ['quote', 'then.quote.text', t.quote?.text], ['quote', 'then.quote.source', t.quote?.source],
+    ...(row.later || []).flatMap((note, i) => {
+      const path = 'later[' + i + ']'
+      return [['later', path + '.thought', note.thought, note],
+        ...(Array.isArray(note.feeling) ? note.feeling : []).map((v, j) => ['later', path + '.feeling[' + j + ']', v, note])]
+    })
   ]
-  return fields.flatMap(([field, values, note]) => values.filter(Boolean).flatMap(value =>
-    value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, text, note }))))
+  return fields.flatMap(([field, source, value, note]) => value
+    ? value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, source, text, note }))
+    : [])
 }
 
 // 只起语法作用的单字：只由它们组成的 n-gram 不进索引（和 query-match 的口径一致，但这里只是省空间）
@@ -230,9 +237,12 @@ function markMatched(row, variants) {
 }
 
 // 对一个已经筛好的 rows（封存 / asOf / backend 都由 recall 处理完）做混合排序
-export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER } = {}) {
+export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, onAudit } = {}) {
   const q = String(query || '')
-  if (!q.trim()) return []
+  if (!q.trim()) {
+    onAudit?.({ bm25Ids: [], acceptedIds: [], candidates: [] })
+    return []
+  }
   const ctx = String(context || '')
   const texts = rows.map((row) => Object.values(partsOf(row)).filter(Boolean).join(' '))
   const index = buildIndex(texts)
@@ -301,11 +311,48 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       if (!evidence) continue
     }
     const score = (0.75 * (bm[i] / maxBm) + 0.25 * best.cover) * (WEIGHT_FACTOR[rows[i].weight] || 1)
-    picked.push({ row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence })
+    picked.push({ i, row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence })
   }
 
   picked.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
-  return picked.slice(0, limit).map((p) => {
+  let ranked = picked
+  if (verified || onAudit) {
+    const bmPool = bm.map((score, i) => ({ score, i })).filter(p => p.score > 0)
+      .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
+    const previous = new Map(picked.map(p => [p.i, p]))
+    const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
+    const verify = verified ? makePassageVerifier(topic || gateText) : null
+    const candidates = []
+    if (verified) ranked = []
+    for (const i of pool) {
+      const old = previous.get(i)
+      let reason = old ? 'hybrid-gate' : 'bm25-only'
+      let accepted = Boolean(old)
+      if (verified) {
+        const row = rows[i]
+        const allowNew = minCover === HYBRID_MIN_COVER && (!ctx || ownUnits.length !== 1 || coverage(ownUnits, texts[i]) > 0)
+        let passages = passagesOf(row)
+        if (topic) passages = row.kind === '读书' ? passages.filter(p => p.source === 'then.text' || p.source === 'then.quote.text') : []
+        const hit = (old || allowNew) && verify(passages, old)
+        accepted = Boolean(hit?.passage)
+        if (accepted) {
+          const base = old || { row, variant: gateText, cover: hit.cover, score: bm[i] / maxBm, supplemental: true }
+          ranked.push({ ...base, witness: hit.passage })
+          reason = old ? 'hybrid-with-passage' : 'bm25-with-passage'
+        } else reason = hit?.reason || 'hybrid-gate'
+      }
+      if (onAudit) candidates.push({ id: rows[i].id, decision: accepted ? 'accepted' : 'rejected', reason })
+    }
+    onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
+  }
+  return ranked.slice(0, limit).map((p) => {
+    if (p.witness) {
+      const { field, text, source, note } = p.witness
+      return { ...p.row, matchedIn: [field], matchedLater: note ? [note] : [],
+        ...(p.supplemental ? { hybridMatch: 'verified' } : p.evidence ? { hybridMatch: 'passage' } : {}),
+        hybridEvidence: { field, text, source },
+        hybridScore: Number(p.score.toFixed(6)), hybridCover: Number(p.cover.toFixed(6)) }
+    }
     const matched = p.evidence
       ? { matchedIn: [p.evidence.field], matchedLater: p.evidence.note ? [p.evidence.note] : [] }
       : markMatched(p.row, [p.variant])

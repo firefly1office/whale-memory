@@ -1075,9 +1075,13 @@ export function recall(dir, query, opts = {}) {
 
 function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minRatio = 0.6, mode = 'strict', asOf = null, includeSealed = false, gate = 'cover', backend = 'file', ranker = 'literal', context = null, embed = null, embedKind = null, dualWrite = true, graphExpand = false } = {}) {
   if (mark && asOf !== null && asOf !== undefined && asOf !== '') throw new Error('Looking back at an earlier day does not record a recall: mark and asOf cannot be used together.（翻回旧日子时不记「想起」：mark 和 asOf 不能一起用。）')
-  if (ranker !== 'literal' && ranker !== 'hybrid' && ranker !== 'embed') {
+  if (!['literal', 'hybrid', 'verified', 'embed'].includes(ranker)) {
     if (ranker === null || ranker === undefined) ranker = 'literal'
-    else throw new Error('ranker must be "literal", "hybrid" or "embed"（ranker 只能是 literal / hybrid / embed）')
+    else throw new Error('ranker must be literal, hybrid, verified or embed')
+  }
+  const verified = ranker === 'verified'
+  if (verified && (includeSealed || graphExpand)) {
+    throw new Error('verified recall requires unsealed evidence and does not support includeSealed or graphExpand')
   }
   const rows = loadAll(dir, { asOf, backend }).filter((r) => includeSealed || !r.sealed)
   const q0 = String(query || '')
@@ -1093,12 +1097,12 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
   }
 
   // 混合检索：放行门槛仍是防编造那套（覆盖率），BM25 只重排；mark 的行为和字面检索一致
-  if (ranker === 'hybrid') {
-    const found = hybridRank({ rows, query: q0, context: ctxText, limit })
+  if (ranker === 'hybrid' || verified) {
+    const found = hybridRank({ rows, query: q0, context: ctxText, limit, verified })
     const hits = withExpand(found)
     if (!mark || !found.length) return hits
     const at = new Date().toISOString()
-for (const r of found) {
+    for (const r of found) {
       markRecalled(dir, r.id, { backend, dualWrite, query: q0 })
     }
     // 只有基础命中算"想起"：扩展补进来的她并没有被问起，记成想起会污染次数

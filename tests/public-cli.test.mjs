@@ -43,6 +43,17 @@ for (const script of CLIS) {
     assert.equal(detail.status, 'related')
     assert.equal(detail.candidates[0].id, id)
     assert.equal(detail.value, null)
+    const [checked] = run('recall', '--query', '寝室饭堂', '--ranker', 'verified').items
+    assert.equal(checked.id, id)
+    assert.ok(checked.evidence.text.includes('宿舍食堂'))
+    assert.ok(checked.evidence.source)
+    assert.equal(run('recall', '--context', '寝室饭堂', '--query', '后来呢？', '--ranker', 'verified').items[0].id, id)
+    assert.deepEqual(run('recall', '--context', '宿舍食堂', '--query', '猫呢？', '--ranker', 'verified').items, [])
+    assert.deepEqual(run('recall', '--query', '宿舍食堂', '--ranker', 'verified', '--limit', '0').items, [])
+    assert.deepEqual(run('recall', '--query', '宿舍食堂', '--ranker', 'verified', '--as-of', '2001-01-01').items, [])
+    assert.equal(run('seal', '--id', id).ok, true)
+    assert.deepEqual(run('recall', '--query', '宿舍食堂', '--ranker', 'verified').items, [])
+    assert.equal(raw(['recall', '--ranker', 'verified', '--sealed', 'true']).status, 1)
     assert.equal(raw(['recall', '--ranker', 'unknown']).status, 1)
   })
   test(script, t => {

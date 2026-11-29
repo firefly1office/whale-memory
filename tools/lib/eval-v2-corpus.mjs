@@ -29,7 +29,7 @@ export function rowOf(e) {
     status: 'kept',
     then: {
       text: e.text,
-      scene: '',
+      scene: e.scene || '',
       feeling: e.feeling || [],
       thought: e.thought || '',
       unfinished: e.unfinished || '',

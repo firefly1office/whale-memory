@@ -14,6 +14,7 @@
     "eval": "node tools/whale-eval.mjs",
     "eval:small": "node tools/eval-recall.mjs",
     "eval:v2": "node tools/eval-v2.mjs",
+    "eval:acceptance": "node tools/eval-recall-acceptance.mjs --check",
     "metrics": "node tools/metrics.mjs",
     "sync": "node tools/sync-dsh-core.mjs",
     "types": "npx --yes --package typescript@5.6.3 tsc -p types"

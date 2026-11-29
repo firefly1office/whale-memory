@@ -46,14 +46,38 @@ test('评测集结构：200 条经历、167 条新增、160+ 条用例、类型�
   }
 })
 
-test('负例与边界：literal / hybrid 都不许编，也不许把封存和抽屉漏出来', (t) => {
+test('verified 仅能标记返回给用户的经历，不能通过图扩展和封存选项引入候选', (t) => {
+  const dir = tmpDir('whale-evidence-mark-')
+  t.after(() => safeRemove(dir))
+  const { memoryDir } = buildCorpus(dir, {
+    experiences: [
+      { id: 'desk', at: '2026-01-05T05:00:00Z', text: '木桌上放着一盏煤油灯。' },
+      { id: 'pier', at: '2026-02-06T06:00:00Z', text: '码头的轮船进港了。' }
+    ],
+    operations: [{ op: 'link', from: 'desk', to: 'pier', reason: '同一天整理的记录' }]
+  })
+  const opts = { ranker: 'verified', mark: true }
+  assert.throws(() => exp.recall(memoryDir, '煤油灯', { ...opts, graphExpand: true }), /graphExpand/)
+  assert.throws(() => exp.recall(memoryDir, '煤油灯', { ...opts, includeSealed: true }), /includeSealed/)
+  assert.deepEqual(exp.recall(memoryDir, '煤油灯', { ...opts, mark: false, asOf: '2026-01-01' }), [])
+  const result = exp.recall(memoryDir, '煤油灯', opts)
+  assert.deepEqual(result.map(r => r.id), ['desk'])
+  assert.deepEqual(exp.recall(memoryDir, '煤油灯下的火星空间站', opts), [])
+  const rows = exp.loadAll(memoryDir)
+  assert.equal(rows.find(r => r.id === 'desk').recalls, 1)
+  assert.equal(rows.find(r => r.id === 'pier').recalls || 0, 0)
+})
+
+test('负例与边界：字面和混合检索守住反例，三个公开模式都保护封存和抽屉', (t) => {
   const dir = tmpDir('whale-eval-v2-')
   t.after(() => safeRemove(dir))
   const { corpus, caseFile } = loadEvalV2(root)
   const { memoryDir } = buildCorpus(dir, corpus)
   const checks = caseFile.cases.filter((c) => ['none', 'near', 'sealed', 'drawer'].includes(c.type))
-  for (const ranker of ['literal', 'hybrid']) {
+  for (const ranker of ['literal', 'hybrid', 'verified']) {
     for (const c of checks) {
+      // verified 的误召回指标统一在独立验收命令中评分。
+      if (ranker === 'verified' && (c.type === 'none' || c.type === 'near')) continue
       const got = exp.recall(memoryDir, c.query, { limit: 10, ranker })
       const label = ranker + ' · ' + c.type + ' · ' + c.query
       if (c.type === 'none' || c.type === 'near') {

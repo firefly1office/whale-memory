@@ -25,6 +25,18 @@ export function buildIndex(texts: string[]): HybridIndex
 export function idfOf(index: HybridIndex, token: string): number
 export function bm25Scores(index: HybridIndex, tokens: string[]): number[]
 
+export interface HybridEvidence {
+  field: 'then' | 'quote' | 'later'
+  source: string
+  text: string
+}
+
+export interface HybridAudit {
+  bm25Ids: string[]
+  acceptedIds: string[]
+  candidates: Array<{ id: string; decision: 'accepted' | 'rejected'; reason: string }>
+}
+
 /** 对已经过滤好的 rows 做混合排序；返回值形状和 recall 一致，另带 hybridScore / hybridCover */
 export function hybridRank(opts: {
   rows: unknown[]
@@ -32,4 +44,6 @@ export function hybridRank(opts: {
   context?: string
   limit?: number
   minCover?: number
-}): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' }>
+  verified?: boolean
+  onAudit?: (audit: HybridAudit) => void
+}): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' | 'verified'; hybridEvidence?: HybridEvidence }>

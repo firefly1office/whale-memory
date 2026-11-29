@@ -246,10 +246,14 @@ try {
     const includeSealed = String(arg('sealed', 'false')) === 'true'
     const context = arg('context')
     const ranker = arg('ranker', context ? 'hybrid' : 'literal')
-    if (ranker !== 'literal' && ranker !== 'hybrid') throw new Error('--ranker must be literal or hybrid')
-    if (context && ranker === 'literal') throw new Error('--context requires the hybrid ranker')
+    if (!['literal', 'hybrid', 'verified'].includes(ranker)) throw new Error('--ranker must be literal, hybrid or verified')
+    if (context && ranker === 'literal') throw new Error('--context requires hybrid or verified')
+    if (ranker === 'verified' && includeSealed) throw new Error('--sealed and --ranker verified cannot be combined')
     const rows = n === 0 ? [] : exp.recall(MEM_DIR, q, { limit: n, mark, mode, asOf, includeSealed, ranker, context })
-    out({ ok: true, ...(asOf ? { asOf } : {}), items: rows.map((r) => ({ id: r.id, day: r.day, weight: r.weight, ...(r.sealed ? { sealed: true } : {}), text: exp.renderTwoPart(r, { lang: LANG }) })) })
+    out({ ok: true, ...(asOf ? { asOf } : {}), items: rows.map((r) => ({
+      id: r.id, day: r.day, weight: r.weight, ...(r.sealed ? { sealed: true } : {}),
+      ...(r.hybridEvidence ? { evidence: r.hybridEvidence } : {}), text: exp.renderTwoPart(r, { lang: LANG })
+    })) })
   } else if (cmd === 'read') {
     // --as-of 2026-11-15：翻回那天的自己；--id：只看这一条，并附上两段式全文
     // 她封存了的默认不列；--sealed true 才列，--id 点名要看的那一条照给（带封存标记）
@@ -430,7 +434,7 @@ try {
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD]   recall candidates and check the requested detail（只读，附经历出处与核对结果）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
         'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
-        'recall --query "..." [--limit 3] [--mark true] [--mode strict|loose] [--ranker literal|hybrid] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   literal (default): empty query = latest N, mode controls matching. Hybrid: use synonyms and optional previous topic, empty query returns no matches.（默认字面检索；换说法或接着追问可选 hybrid，封存默认不召回。）',
+        'recall --query "..." [--limit 3] [--mark true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
         'read [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
         'revise --id ... --thought "..." [--reason .. --feeling a,b]   --feeling: how it feels to recall it now; the original feeling is never changed（--feeling：现在再想起的感觉；当时的感觉不会被改）',
         'unfinished --id ... --state done|shelved|reopen [--note ..]   figured it out / set it aside / pick it up again（这件事想通/先放下/再接着想）',

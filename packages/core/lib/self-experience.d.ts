@@ -69,6 +69,8 @@ export interface Experience {
   recalls?: number
   lastRecalledAt?: string
   matchedIn?: Array<'then' | 'quote' | 'later'>
+  /** 支持这次检索命中的可见原文。具体属性由 detail 单独核对。 */
+  hybridEvidence?: { field: 'then' | 'quote' | 'later'; source: string; text: string }
   /** 没弄完的事后来怎么样了：done=想通，shelved=先放下，reopen=又接着想 */
   unfinishedState?: {
     id: string
@@ -182,8 +184,9 @@ export function recall(dir: string, query: string, opts?: {
   /** sqlite 下记「想起」时要不要同时写 JSONL（默认 true） */
   dualWrite?: boolean
   /** 匹配/排序方式：literal（默认，0.23.0 及以前的行为不变；null/undefined 也按 literal）或 hybrid（BM25 + 字符 n-gram + 小同义词表，实验性）。
-   * hybrid 下 mode / minOverlap / minRatio / gate 都不参与，空查询返回空。 */
-  ranker?: 'literal' | 'hybrid' | null
+   * verified 为实验模式，仅查未封存的原文，不能与 graphExpand 或 includeSealed 同用。
+   * hybrid 和 verified 下 mode / minOverlap / minRatio / gate 都不参与，空查询返回空。 */
+  ranker?: 'literal' | 'hybrid' | 'verified' | 'embed' | null
   /** 上一轮查询（字符串或数组），给多轮追问用；字面检索拼到查询前面，混合检索只用它排序 */
   context?: string | string[] | null
   /** 图扩展（1 跳），默认 false：不传时结果与以前逐条相同。打开后只填 limit 剩下的名额，

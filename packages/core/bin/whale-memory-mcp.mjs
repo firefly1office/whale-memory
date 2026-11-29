@@ -80,19 +80,22 @@ export function buildTools(cfg) {
       inputSchema: S({
         query: str('想找什么，一句话'), limit: num('最多几条，默认 3'),
         mode: { type: 'string', enum: ['strict', 'loose'], description: '字面检索的门槛，默认 strict' },
-        ranker: { type: 'string', enum: ['literal', 'hybrid'], description: '默认 literal。换说法时可用 hybrid，空查询在 hybrid 下返回空。' },
-        context: str('可选，同一会话上一轮的话题；提供时使用 hybrid'), asOf: ASOF
+        ranker: { type: 'string', enum: ['literal', 'hybrid', 'verified'], description: '可选 verified 实验模式，用原文核对额外候选。hybrid 和 verified 遇空查询返回空。' },
+        context: str('可选，同一会话上一轮的话题。提供时默认 hybrid。'), asOf: ASOF
       }),
       run: (a) => {
         const mode = a.mode || 'strict'
         if (mode !== 'strict' && mode !== 'loose') throw new Error('mode must be strict or loose（mode 只能是 strict 或 loose）')
         const n = limitOf(a.limit, 3)
         const ranker = a.ranker ?? (a.context ? 'hybrid' : 'literal')
-        if (ranker !== 'literal' && ranker !== 'hybrid') throw new Error('ranker must be literal or hybrid')
+        if (!['literal', 'hybrid', 'verified'].includes(ranker)) throw new Error('ranker must be literal, hybrid or verified')
         if (a.context !== undefined && typeof a.context !== 'string') throw new Error('context must be a string')
-        if (a.context && ranker === 'literal') throw new Error('context requires the hybrid ranker')
+        if (a.context && ranker === 'literal') throw new Error('context requires hybrid or verified')
         const rows = n === 0 ? [] : exp.recall(M, String(a.query || ''), { limit: n, mode, asOf: a.asOf || null, ranker, context: a.context })
-        return { ok: true, ...(a.asOf ? { asOf: a.asOf } : {}), items: rows.map((r) => ({ id: r.id, day: r.day, weight: r.weight, text: exp.renderTwoPart(r, { lang: cfg.lang }) })), ...(rows.length ? {} : { note: '没有找到相关的经历。' }) }
+        return { ok: true, ...(a.asOf ? { asOf: a.asOf } : {}), items: rows.map((r) => ({
+          id: r.id, day: r.day, weight: r.weight, ...(r.hybridEvidence ? { evidence: r.hybridEvidence } : {}),
+          text: exp.renderTwoPart(r, { lang: cfg.lang })
+        })), ...(rows.length ? {} : { note: '没有找到相关的经历。' }) }
       }
     },
     {

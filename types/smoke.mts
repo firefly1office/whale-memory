@@ -10,6 +10,9 @@ const detail = recallDetail('/tmp/whale', '围巾是什么颜色')
 const excerpt: string | undefined = detail.candidates[0]?.evidence[0]?.text
 console.log(detail.status, excerpt)
 const rows = selfExperience.loadAll('/tmp/whale')
+const checked = selfExperience.recall('/tmp/whale', '灯塔', { ranker: 'verified' })
+const passage: string | undefined = checked[0]?.hybridEvidence?.text
+console.log(passage)
 const made = selfExperience.addExperience('/tmp/whale', { text: '灯塔', weight: 'important' })
 selfExperience.reviseExperience('/tmp/whale', { id: made.id, thought: '在等船' })
 
