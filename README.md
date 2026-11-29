@@ -37,14 +37,17 @@ node adapters/cli/memory-cli.mjs read --id <id> --as-of 2026-11-14
 
 ![当时的想法保留，后来的想法接在后面](docs/assets/then-later.png)
 
+每段文字记着自己的来源和记录时间（`then.text` / `then.thought` / `later[0].thought` / `then.unfinished`……）。问「刚贴上时我觉得方便吗」只引当时的想法；问「后来怎么想」才引后来那条。封存沿出处生效：原经历被封存，引用它的后记和未完事项一起退出检索与主动提醒。设计见 [分层记忆与时间分层](docs/layered-recall-zh.md)。
+
 ## 数字
 
 | | |
 |---|---|
 | 编造率 | **0** —— 问不存在的细节，答"没有记录"；开发集与留出集都是 0 |
 | 召回（strict 首位） | 字面 71.1% · 混合 77.6%（452 条用例）；留出集 70.7% · 77.8% |
+| 分层回想（本机 Qwen3-4B，虚构语料） | v3 136/150（90.7%）· 留出集 94/99 · 成对集 24/24 · 分层来源 4/4 · 时间对照 10/10（误召 1/6） |
 | 封存与外露 | 1290 处检查（由 `whale-eval` 按当前语料与出口现算），外露 **0** 次 |
-| 测试 | 946 个，CI 跑 ubuntu / windows × node 20 / 22 |
+| 测试 | 1010 个，CI 跑 ubuntu / windows × node 20 / 22 |
 
 评测语料是 200 条虚构经历 / 452 条用例（另有一条 33 条的快速回归集）——[它测不出的东西](docs/eval.md)也写在文档里，别把这张表当成通用准确率。
 
@@ -74,6 +77,7 @@ node adapters/cli/memory-cli.mjs read --id <id> --as-of 2026-11-14
 | 会变的事实按字段取代 | [事实键](docs/fact-key-zh.md)：同一个 `对象.方面` 只留最新，旧的标 `supersededBy`、能撤销（默认关） |
 | 知道不等于说 | [分寸](docs/manners-zh.md)：场合 × 敏感度 × 来源 → say / paraphrase / withhold（默认关） |
 | 答应了没做、越界、和解 | [四本账与信任分档](docs/ledger-zh.md)：承诺/边界/拒绝/和解 + 六个信任档（默认关） |
+| 分清「当时怎么想」和「后来怎么想」 | [分层记忆与时间分层](docs/layered-recall-zh.md)：`recallDual` 双通道 + 按提问时点取出处；CLI `memory-layers` / `recall-dual`，显式调用才走 |
 | 短问句别被功能词带偏 | [线索表](docs/cue-table-zh.md)：覆盖率门槛 + 频控（默认关） |
 | 顺着联想找回旧事 | [图扩展](docs/graph-expand-zh.md)：`recall({ graphExpand: true })`，1 跳补位、不挤掉基础命中（默认关） |
 | 看一眼记忆的形状 | `node tools/star-map.mjs <目录>` 出一张自包含星图；`node tools/admin.mjs <目录>` 起本地只读管理页 |
@@ -100,6 +104,7 @@ npm run eval:v2 # 检索层评测（阶段 2）：200 条语料上字面检索 v
 ## 更多文档
 
 - [只记事实，不记自述](docs/facts-not-self-report-zh.md)：为什么“她说她做了”不能当证据
+- [分层记忆与时间分层](docs/layered-recall-zh.md)：`recallDual` 双通道、按提问时点取想法、封存沿出处生效；含分批实测与已知漏召
 - [情绪采集：把"她懂"和"她感到"分开](docs/emotion-intake-zh.md)
 - [计划与后果：让她自己定的时间算数](docs/self-plan-zh.md)
 - [接入指南：把"她"接到你自己的宿主](docs/integrate-zh.md)

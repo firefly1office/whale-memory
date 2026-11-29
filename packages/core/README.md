@@ -11,17 +11,19 @@ import * as exp from 'whale-memory-core/self-experience'
 包含：
 
 - `then` / `later` 两层经历，改主意不覆盖旧想法
+- 分层来源：每段文字带自己的来源字段与记录时间；封存沿出处生效（原经历封存，引用它的后记与未完事项一起退出）
+- 双通道回想 `recallDual`（BM25 + 语料共现向量）与按提问时点取想法（「当时」引 `then.*`，「后来」才引 `later[*]`）
 - 召回（相关度 × 重要度）、想起计数、两段式渲染
 - 醒来块、她自己的提示词 overlay、她自己的设置
 
 不包含（完整引擎与具体宿主部署耦合，不随本仓库分发）：
 
 - vault 存储与索引、evidence-policy 取证、consolidator 合并、注入预算
-- 跨会话可见性判断、宿主工具注册
+- 跨会话可见性判断、宿主工具注册（分层读取可传 `allows(row)` 由宿主过滤）
 
 如果你要的是"一个 agent 的自传记忆"，这个包够用；如果你要的是"完整记忆系统"，看 [`docs/architecture.md`](../../docs/archive/architecture.md) 与 [`docs/porting.md`](../../docs/archive/porting.md)。
 
-包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出）以及五个子路径：`/self-experience`、`/self-memory`、`/waking`、`/self-prompt`、`/self-settings`。
+包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的若干子路径（如 `/self-experience`、`/self-memory`、`/waking`、`/self-prompt`、`/self-settings`、`/hybrid-recall`、`/seal-events`）。
 
 | 模块 | 作用 |
 |---|---|
@@ -30,6 +32,10 @@ import * as exp from 'whale-memory-core/self-experience'
 | `waking.js` | 醒来块：每天第一次唤醒给昨天的时间线（是否注入由调用方决定） |
 | `self-prompt.js` | 提示词 overlay：版本只追加、可回退 |
 | `self-settings.js` | 她自己的设置（软限制归她），改动写进她的经历 |
+| `memory-layers.js` | 分层读取与出处：`visibleEvents` / `readLayers`，封存沿出处，`allows` 由宿主传入 |
+| `dual-recall.js` | 双通道回想：BM25 + 语料共现向量，事件级 RRF，层内引用 |
+| `local-recall.js` | 本机模型核对：候选、前提核对、独立动作复核；`premise` 模式与 `deep` 第二机会 |
+| `context-vectors.js` | 语料共现向量（零依赖，进程内） |
 
 ## 安装
 
