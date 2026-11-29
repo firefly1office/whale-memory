@@ -2,6 +2,13 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.29.1] - 2026-11-30
+
+### Docs
+
+- README 补上分层记忆与时间分层：每段文字带来源字段和记录时间；「当时」引 `then.*`、「后来」才引 `later[*]`；封存沿出处生效。数字表加分层回想一行（v3 136/150、留出 94/99、成对 24/24、分层 4/4、时间对照 10/10 误召 1/6），测试数 946 → 1010。
+- `packages/core/README.md` 的包含项与模块表补 `memory-layers` / `dual-recall` / `local-recall` / `context-vectors`，子路径说明改为按 `package.json` 的 `exports` 走。只动文档，代码与 0.29.0 相同。
+
 ## [0.29.0] - 2026-11-30
 
 ### Added
