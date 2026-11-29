@@ -1,4 +1,5 @@
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { makeEventEvidenceCheck } from './event-evidence.js'
 import { makeRoleCheck } from './verified-roles.js'
 
 // These forms normalize lexical identity. Related objects or actions belong in
@@ -84,7 +85,10 @@ function constraintsOf(q) {
     && !/[，,。；;]/u.test(q)) required.add(anchorsOf(leaf)[0])
   const object = /(?:看见|遇见|捡到|找到|带走|取走|借到|归还|买了|卖了)(?:过|了)?(?:那|这|一)?(?:张|只|本|把|件|台|个)?([\p{Script=Han}]{1,5}?)(?:呢|吗|么)?[？?。！!]*$/u.exec(q)?.[1]
   if (object && !/(?:谁|哪|什么|几|多少|没有)/u.test(object) && anchorsOf(object).length === 1) required.add(anchorsOf(object)[0])
-  const values = [...q.matchAll(quantities)].map(m => magnitude(m[0]))
+  // 哪一天 / 哪一张 ask which one; an independent exact count still binds.
+  const values = [...q.matchAll(quantities)]
+    .filter(m => !(m[0].startsWith('一') && q[m.index - 1] === '哪'))
+    .map(m => magnitude(m[0]))
   const questionUnit = /(?:多少|几)(公里|分钟|小时|公斤|厘米|字|页|篇|本|次|张|天|元|块|人|件|米|钱)/u.exec(q)?.[1]
   const asksColor = /(?:什么颜色|什么色|啥色|哪种颜色|颜色是|颜色[？?])/u.test(q)
   return { required: [...required], values, questionUnit, asksColor, requiresRemoval, negated: [...q.matchAll(negatives)].map(m => m[1]) }
@@ -143,6 +147,7 @@ function continuesEvent(first, second) {
 // requested attributes still need textual support somewhere in that event.
 export function explicitEvidenceAllows(query, texts, context = '', guard = 'literal') {
   const q = canonical(query)
+  if (!texts.some(makeEventEvidenceCheck(query))) return false
   const p = canonical(texts.join('。'))
   const rules = constraintsOf(q)
   // The model handles paraphrases of actions and places. Keep hard factual
@@ -176,6 +181,7 @@ export function explicitEvidenceAllows(query, texts, context = '', guard = 'lite
 }
 
 export function makePassageVerifier(query) {
+  const checkEvent = makeEventEvidenceCheck(query)
   const roleCheck = makeRoleCheck(query)
   const q = canonical(query)
   const units = contentUnits(q)
@@ -203,10 +209,10 @@ export function makePassageVerifier(query) {
       if (!present.some(a => normalized[i].includes(a) && !tail.includes(a))
         || !present.some(a => tail.includes(a) && !normalized[i].includes(a))) continue
       const text = passage.text + '。' + second
-      windows.push({ passage: { ...passage, text }, p: canonical(text), pair: true })
+      windows.push({ passage: { ...passage, text, question: passages[i + 1]?.question }, p: canonical(text), pair: true })
     }
     for (const { passage, p, pair } of windows) {
-      if (!roleCheck(passage.text)) continue
+      if (!checkEvent(passage.question ? passage.text + '？' : passage.text) || !roleCheck(passage.text)) continue
       if (!allows(p, rules, q)) continue
       if (!present.every(a => p.includes(a))) continue
       compatible = true

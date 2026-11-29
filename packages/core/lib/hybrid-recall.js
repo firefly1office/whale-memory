@@ -111,7 +111,8 @@ function passagesOf(row, { verified = false } = {}) {
       const next = sentences[i + 1]
       const separator = next && value.slice(match.index + match[0].length, next.index)
       const adjacent = separator === '。' ? next[0] : null
-      return { field, source, text: match[0], note, adjacent }
+      const question = /[？?]/u.test(value.charAt(match.index + match[0].length))
+      return { field, source, text: match[0], note, adjacent, question }
     })
   })
 }

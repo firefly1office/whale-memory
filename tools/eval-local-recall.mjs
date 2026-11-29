@@ -5,7 +5,7 @@ import { buildCorpus, loadEvalV2, ROOT } from './lib/eval-v2-corpus.mjs'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { hybridRank, topicFocus } from '../packages/core/lib/hybrid-recall.js'
 import { explicitEvidenceAllows } from '../packages/core/lib/verified-recall.js'
-import { candidatesFor, judgeCandidates, reviewCandidate, supportsTechnique } from '../packages/core/lib/local-recall.js'
+import { candidatesFor, judgeCandidates, reviewCandidate } from '../packages/core/lib/local-recall.js'
 import { safeRemove, tmpDir } from '../tests/_safety.mjs'
 
 const args = process.argv.slice(2)
@@ -50,7 +50,7 @@ try {
       const explicit = selected && (!focus || focus.has(selected.id))
         ? explicitEvidenceAllows(c.query, selected.fields.map(f => f.text), c.prev, guard) : false
       const lexical = hybridRank({ rows, query: c.query, context: c.prev, verified: true, limit: 10 })
-        .filter(r => review !== 'premise' || supportsTechnique(c.query, [r.hybridEvidence.text])).map(r => r.id)
+        .map(r => r.id)
       let witness = null
       if (review !== 'binary' && selected && !lexical.includes(selected.id) && explicit && Math.min(judged.confirmation, judged.choice) >= 0.9) {
         witness = await reviewCandidate(selected, c.query, c.prev, port, review)

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import test from 'node:test'
 import { eraseExperience, recallLocal, selfExperience as exp } from '../packages/core/index.js'
-import { candidatesFor, supportsTechnique } from '../packages/core/lib/local-recall.js'
+import { candidatesFor } from '../packages/core/lib/local-recall.js'
+import { makeEventEvidenceCheck } from '../packages/core/lib/event-evidence.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
 async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗台上', premise = {}, unsupported = '') {
@@ -73,11 +74,11 @@ test('短问的候选可以由同一条可见经历的两个低频字补足', ()
 
 test('修法是空格时可以找原文，明确连接手段时核对该动作', () => {
   const bamboo = ['他削了一片细竹篾嵌进铁槽。']
-  assert.equal(supportsTechnique('伞骨是怎么修好的？', bamboo), true)
-  assert.equal(supportsTechnique('谁把伞骨焊好了？', bamboo), false)
-  assert.equal(supportsTechnique('谁把支架焊回原处了？', ['师傅把接头熔接在一起。']), true)
-  assert.equal(supportsTechnique('她把裂口缝上了吗？', bamboo), false)
-  assert.equal(supportsTechnique('把裂口缝上还是粘住了？', bamboo), true)
+  assert.equal(bamboo.some(makeEventEvidenceCheck('伞骨是怎么修好的？')), true)
+  assert.equal(bamboo.some(makeEventEvidenceCheck('谁把伞骨焊好了？')), false)
+  assert.equal(['师傅把接头熔接在一起。'].some(makeEventEvidenceCheck('谁把支架焊回原处了？')), true)
+  assert.equal(bamboo.some(makeEventEvidenceCheck('她把裂口缝上了吗？')), false)
+  assert.equal(bamboo.some(makeEventEvidenceCheck('把裂口缝上还是粘住了？')), true)
 })
 
 test('前提核对只返回所选原字段，拒绝越界编号和矛盾', async t => {
