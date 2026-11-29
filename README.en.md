@@ -43,7 +43,7 @@ The last one is **going back to the person she was that day**: only the thoughts
 | | |
 |---|---|
 | Fabrication rate | **0** — ask about a detail that was never recorded and she answers "no record"; same on the dev and held-out sets |
-| Recall (strict, first hit) | literal 71.1% · hybrid 77.6% (452 cases); held-out 70.7% / 77.8% |
+| Basic recall (strict, first hit, no model) | Literal 282/401 (70.3%), hybrid 338/401 (84.3%). Held-out positives: 69/99 and 79/99 respectively. Both abstained on all 34 negative cases. |
 | Sealing vs. leaking | 1290 checks (counted live by `whale-eval`), **0** leaks |
 | Tests | 946, CI runs ubuntu / windows × node 20 / 22 |
 

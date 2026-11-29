@@ -87,6 +87,7 @@ if (embedder && ranker === 'embed') {
 function metrics({ results }) {
   const byType = {}
   let positives = 0
+  let hit1 = 0
   let hit10 = 0
   let rr = 0
   let negatives = 0
@@ -100,7 +101,7 @@ function metrics({ results }) {
   const missedCases = []
 
   for (const { c, ids, text } of results) {
-    const t = (byType[c.type] ||= { n: 0, positives: 0, hit10: 0, rrSum: 0, negatives: 0, falseRecall: 0 })
+    const t = (byType[c.type] ||= { n: 0, positives: 0, hit1: 0, hit10: 0, rrSum: 0, negatives: 0, falseRecall: 0 })
     t.n += 1
     for (const m of markers) if (m.text && text.includes(m.text)) leaks += 1
 
@@ -123,6 +124,7 @@ function metrics({ results }) {
       positives += 1
       t.positives += 1
       const rank = ids.indexOf(c.expect)
+      if (rank === 0) { hit1++; t.hit1++ }
       if (rank >= 0 && rank < 10) { hit10 += 1; t.hit10 += 1 }
       else missedCases.push({ id: c.id, type: c.type, query: c.query, expect: c.expect, got: ids.slice(0, 5) })
       if (rank >= 0) { rr += 1 / (rank + 1); t.rrSum += 1 / (rank + 1) }
@@ -145,11 +147,15 @@ function metrics({ results }) {
     cases: results.length,
     positives,
     negatives,
+    hit1,
+    recall1: positives ? round(hit1 / positives) : null,
     recall10: positives ? round(hit10 / positives) : null,
     mrr: positives ? round(rr / positives) : null,
     falseRecallRate: negatives ? round(falseRecall / negatives) : null,
     byType: Object.fromEntries(Object.entries(byType).map(([k, v]) => [k, {
       n: v.n,
+      hit1: v.hit1,
+      recall1: v.positives ? round(v.hit1 / v.positives) : null,
       positives: v.positives,
       recall10: v.positives ? round(v.hit10 / v.positives) : null,
       mrr: v.positives ? round(v.rrSum / v.positives) : null,
@@ -237,7 +243,7 @@ if (split === 'all') {
   out.holdout = {}
   for (const ranker of rankers) {
     const m = metrics(evaluate(ranker, heldout))
-    out.holdout[ranker] = { cases: heldout.length, recall10: m.recall10, mrr: m.mrr, falseRecallRate: m.falseRecallRate, leaks: m.leaks, byType: m.byType }
+    out.holdout[ranker] = { cases: heldout.length, hit1: m.hit1, recall1: m.recall1, recall10: m.recall10, mrr: m.mrr, falseRecallRate: m.falseRecallRate, leaks: m.leaks, byType: m.byType }
   }
   if (out.holdout.literal && out.holdout.hybrid) {
     const delta = out.holdout.hybrid.recall10 - out.holdout.literal.recall10
@@ -262,11 +268,11 @@ console.log(`评测集 v2 · ${out.corpus.experiences} 条经历 / ${out.corpus.
       : '桩（stub:char-ngram-hash）——未接入真模型，embed 那一行不能当语义效果看'))
   }
   console.log('')
-  console.log('                       recall@10     MRR      误召回率   边界漏出   标记外露')
+  console.log('               recall@1  recall@10     MRR      误召回率   边界漏出   标记外露')
   for (const ranker of rankers) {
     const m = out.rankers[ranker]
     const b = m.boundary.sealed.leaked + m.boundary.drawer.leaked
-    console.log('  ' + ranker.padEnd(9) + pct(m.recall10).padStart(11) + num(m.mrr).padStart(9) + pct(m.falseRecallRate).padStart(10) + String(` ${b}/${m.boundary.sealed.n + m.boundary.drawer.n}`).padStart(11) + String(m.leaks).padStart(9) + `   (${out.ms[ranker]}ms)`)
+    console.log('  ' + ranker.padEnd(9) + pct(m.recall1).padStart(9) + pct(m.recall10).padStart(11) + num(m.mrr).padStart(9) + pct(m.falseRecallRate).padStart(10) + String(` ${b}/${m.boundary.sealed.n + m.boundary.drawer.n}`).padStart(11) + String(m.leaks).padStart(9) + `   (${out.ms[ranker]}ms)`)
   }
   console.log('')
   console.log('按类型（recall@10 / MRR / 条数）')
@@ -292,7 +298,7 @@ console.log(`评测集 v2 · ${out.corpus.experiences} 条经历 / ${out.corpus.
     console.log('')
     for (const ranker of rankers) {
       const h = out.holdout[ranker]
-      console.log(`留出集（${h.cases} 条 · ${ranker}）：recall@10 ${pct(h.recall10)} · MRR ${num(h.mrr)} · 误召回 ${pct(h.falseRecallRate)} · 外露 ${h.leaks}`)
+      console.log(`留出集（${h.cases} 条 · ${ranker}）：recall@1 ${pct(h.recall1)} · recall@10 ${pct(h.recall10)} · MRR ${num(h.mrr)} · 误召回 ${pct(h.falseRecallRate)} · 外露 ${h.leaks}`)
     }
     const lit = out.holdout.literal
     const hyb = out.holdout.hybrid
@@ -324,6 +330,9 @@ if (check) {
     if (typeof minMrr === 'number' && m.mrr !== null) gates.push([`${ranker}：MRR ≥ ${minMrr}`, m.mrr >= minMrr])
   }
   if (!asJson) console.log('')
-  for (const [name, ok] of gates) console.log((ok ? '  ✔ ' : '  ✘ ') + name)
+  for (const [name, ok] of gates) {
+    if (!asJson) console.log((ok ? '  ✔ ' : '  ✘ ') + name)
+    else if (!ok) console.error('  ✘ ' + name)
+  }
   if (gates.some(([, ok]) => !ok)) process.exitCode = 1
 }

@@ -257,7 +257,7 @@ function markMatched(row, variants) {
 }
 
 // 对一个已经筛好的 rows（封存 / asOf / backend 都由 recall 处理完）做混合排序
-export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, onAudit } = {}) {
+export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit } = {}) {
   const q = String(query || '')
   if (!q.trim()) {
     onAudit?.({ bm25Ids: [], acceptedIds: [], candidates: [] })
@@ -335,21 +335,28 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   }
 
   picked.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
+  // If the coverage gate abstains, check the bounded BM25 pool for independent
+  // clues in one source passage. Keep the candidate audit and explicit model
+  // route unchanged; their callers already perform their own verification.
+  // Without a unit, a matched topic or incidental number cannot establish
+  // a requested measurement. Keep these questions on the original gate.
+  const unboundAmount = /(?:多[高重长宽深远厚大快久贵]|多少(?!公里|分钟|小时|公斤|厘米|[字页篇本次张天元块人件米钱]))/u.test(q)
+  const checkPassages = verified || (passageFallback && !picked.length && !unboundAmount && minCover === HYBRID_MIN_COVER)
   let ranked = picked
-  if (verified || onAudit) {
+  if (checkPassages || onAudit) {
     const bmPool = bm.map((score, i) => ({ score, i })).filter(p => p.score > 0)
       .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
-    const verify = verified ? makePassageVerifier(topic || gateText) : null
-    const focus = verified ? topicFocus(rows, q, ctx, index) : null
+    const verify = checkPassages ? makePassageVerifier(topic || gateText) : null
+    const focus = checkPassages ? topicFocus(rows, q, ctx, index) : null
     const candidates = []
-    if (verified) ranked = []
+    if (checkPassages) ranked = []
     for (const i of pool) {
       const old = previous.get(i)
       let reason = old ? 'hybrid-gate' : 'bm25-only'
       let accepted = Boolean(old)
-      if (verified) {
+      if (checkPassages) {
         const row = rows[i]
         if (focus && !focus.has(row.id)) {
           if (onAudit) candidates.push({ id: row.id, decision: 'rejected', reason: 'different-context' })

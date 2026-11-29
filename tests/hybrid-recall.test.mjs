@@ -228,6 +228,22 @@ test('verified 在实际 BM25 候选里核对原文，返回具体字段并保�
   assert.deepEqual(hybridRank({ ...opts, verified: true, limit: 0 }), [])
 })
 
+test('公开 hybrid 入口查空时用同一条可见引文补查，当时点和封存仍有效', t => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '给家里回了电话。' })
+  exp.reviseExperience(dir, { id: row.id, thought: '外婆说嗓子疼。' })
+  const find = options => exp.recall(dir, '外婆喉咙痛', { ranker: 'hybrid', ...options })
+  const [hit] = find()
+  assert.equal(hit.id, row.id)
+  assert.equal(hit.hybridEvidence.source, 'later[0].thought')
+  assert.equal(hit.hybridEvidence.text, '外婆说嗓子疼')
+  assert.deepEqual(find({ asOf: '2000-01-01' }), [])
+  exp.addExperience(dir, { text: '院里的梨树冬天只剩枝，春天会开花。' })
+  assert.deepEqual(exp.recall(dir, '梨树有多高', { ranker: 'hybrid' }), [])
+  exp.setSealed(dir, { id: row.id, sealed: true })
+  assert.deepEqual(find(), [])
+})
+
 test('verified 拦截不同人物、地点、数量、否定、属性及动作方向', () => {
   const rows = [{ id: 'rain', then: { text: '阿岑在东堤站买了三把雨伞。' } }]
   const recall = query => hybridRank({ rows, query, verified: true })

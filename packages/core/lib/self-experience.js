@@ -1099,7 +1099,7 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
 
   // 混合检索：放行门槛仍是防编造那套（覆盖率），BM25 只重排；mark 的行为和字面检索一致
   if (ranker === 'hybrid' || verified) {
-    const found = hybridRank({ rows, query: q0, context: ctxText, limit, verified })
+    const found = hybridRank({ rows, query: q0, context: ctxText, limit, verified, passageFallback: !verified })
     const hits = withExpand(found)
     if (!mark || !found.length) return hits
     const at = new Date().toISOString()

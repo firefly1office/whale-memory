@@ -46,5 +46,6 @@ export function hybridRank(opts: {
   limit?: number
   minCover?: number
   verified?: boolean
+  passageFallback?: boolean
   onAudit?: (audit: HybridAudit) => void
 }): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' | 'verified'; hybridEvidence?: HybridEvidence }>
