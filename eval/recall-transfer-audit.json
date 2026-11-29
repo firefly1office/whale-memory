@@ -1,0 +1,143 @@
+{
+  "description": "最终算法冻结后写成的定向复验。虚构事件八组，每组一正一反。",
+  "experiences": [
+    {
+      "id": "audit0",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "翻修钟楼时我在台阶缝里捡到一枚徽章。我把它递给钟表匠；匠人翻到背面才看见刻字。"
+    },
+    {
+      "id": "audit1",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "溪流调查收尾，志愿者把装着泥样的试管交给了实验员。河道草图一直夹在志愿者的本子里。"
+    },
+    {
+      "id": "audit2",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "排演室断电前，方苹递给场记一张记有灯位的描图纸，音响师还在台边调设备。"
+    },
+    {
+      "id": "audit3",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "石窟导览结束，收音器留在椅背上。我等了半天也没人来签收，只得把它锁在前厅。"
+    },
+    {
+      "id": "audit4",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "罗健把油印的菜单还给掌勺师傅，收银员从罗健手里接过的是写着订金的收据。"
+    },
+    {
+      "id": "audit5",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "灯塔换班，气象员交给卢安一只防水表盒。卢安把盒子塞进胸袋上船了。"
+    },
+    {
+      "id": "audit6",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "布景师拿出一把红伞想借给主唱，结果演出取消，伞没离开过道具箱。"
+    },
+    {
+      "id": "audit7",
+      "at": "2026-02-15T09:00:00Z",
+      "text": "收摊时，阿秀从修鞋师傅手里接过一双黑靴。旁边的哥哥只接过了找回的零钱。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "audit0-p",
+      "type": "positive",
+      "query": "从钟楼台阶里捡出来的徽章，最后是谁收下的？",
+      "expect": "audit0"
+    },
+    {
+      "id": "audit0-n",
+      "type": "negative",
+      "query": "钟表匠把台阶里找到的徽章递给了我吗？",
+      "expect": null
+    },
+    {
+      "id": "audit1-p",
+      "type": "positive",
+      "query": "调查结束后，那支装泥的试管谁接收的？",
+      "expect": "audit1"
+    },
+    {
+      "id": "audit1-n",
+      "type": "negative",
+      "query": "实验员也收下了志愿者的那张河道草图吗？",
+      "expect": null
+    },
+    {
+      "id": "audit2-p",
+      "type": "positive",
+      "query": "记灯位的那张纸到了谁手里？",
+      "expect": "audit2"
+    },
+    {
+      "id": "audit2-n",
+      "type": "negative",
+      "query": "场记把记着灯位的描图纸交给方苹了吗？",
+      "expect": null
+    },
+    {
+      "id": "audit3-p",
+      "type": "positive",
+      "query": "无人签收的收音器后来被放到了哪儿？",
+      "expect": "audit3"
+    },
+    {
+      "id": "audit3-n",
+      "type": "negative",
+      "query": "石窟导览用的收音器最后是谁签收的？",
+      "expect": null
+    },
+    {
+      "id": "audit4-p",
+      "type": "positive",
+      "query": "那张油印菜单在罗健手里待了一晚，后来还给了谁？",
+      "expect": "audit4"
+    },
+    {
+      "id": "audit4-n",
+      "type": "negative",
+      "query": "掌勺师傅从罗健手里收下的是订金收据吗？",
+      "expect": null
+    },
+    {
+      "id": "audit5-p",
+      "type": "positive",
+      "query": "上船的人胸袋里那只防水表盒，是谁接收的？",
+      "expect": "audit5"
+    },
+    {
+      "id": "audit5-n",
+      "type": "negative",
+      "query": "卢安把防水表盒交还给气象员了吗？",
+      "expect": null
+    },
+    {
+      "id": "audit6-p",
+      "type": "positive",
+      "query": "演出取消以后，红伞还在哪儿？",
+      "expect": "audit6"
+    },
+    {
+      "id": "audit6-n",
+      "type": "negative",
+      "query": "演出取消前，布景师的红伞最后借给了谁？",
+      "expect": null
+    },
+    {
+      "id": "audit7-p",
+      "type": "positive",
+      "query": "摊位上修好的黑靴最后是谁接过的？",
+      "expect": "audit7"
+    },
+    {
+      "id": "audit7-n",
+      "type": "negative",
+      "query": "哥哥从修鞋师傅手里拿走了修好的黑靴吗？",
+      "expect": null
+    }
+  ]
+}

@@ -25,8 +25,14 @@ try {
     const v2 = loadEvalV2()
     corpus = v2.corpus
     cases = v2.caseFile.cases.filter(c => c.split === split && (c.expect != null || ['none', 'near'].includes(c.type)))
-  } else if (['v3', 'pairs', 'smoke'].includes(split)) {
-    const name = { v3: 'recall-blind-v3.json', pairs: 'recall-pairs-v4.json', smoke: 'recall-premise-smoke.json' }[split]
+  } else {
+    const fixtures = {
+      v3: 'recall-blind-v3.json', pairs: 'recall-pairs-v4.json', smoke: 'recall-premise-smoke.json',
+      transfer: 'recall-transfer-probe.json', 'transfer-holdout': 'recall-transfer-holdout.json',
+      'transfer-audit': 'recall-transfer-audit.json'
+    }
+    if (!Object.hasOwn(fixtures, split)) throw Error('Unknown split')
+    const name = fixtures[split]
     const raw = fs.readFileSync(path.join(ROOT, 'eval', name), 'utf8').replaceAll('\r\n', '\n')
     const sha = crypto.createHash('sha256').update(raw).digest('hex')
     const frozen = fs.readFileSync(path.join(ROOT, 'eval', name.replace('.json', '.sha256')), 'utf8').trim().split(/\s+/)[0]
@@ -34,7 +40,7 @@ try {
     const data = JSON.parse(raw)
     corpus = { experiences: data.experiences, operations: [] }
     cases = data.cases
-  } else throw Error('Unknown split')
+  }
   const { memoryDir } = buildCorpus(dir, corpus)
   const rows = loadAll(memoryDir).filter(row => !row.sealed)
   const results = []

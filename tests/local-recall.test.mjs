@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import test from 'node:test'
 import { eraseExperience, recallLocal, selfExperience as exp } from '../packages/core/index.js'
-import { candidatesFor } from '../packages/core/lib/local-recall.js'
+import { candidatesFor, reviewCandidate } from '../packages/core/lib/local-recall.js'
 import { makeEventEvidenceCheck } from '../packages/core/lib/event-evidence.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
@@ -114,4 +114,26 @@ test('前提模式在独立动作核对期间也响应撤回', async t => {
   })
   assert.deepEqual((await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })).items, [])
   assert.equal(f.requests.length, 4)
+})
+
+test('模型指出接收人时也要逐字绑定交接物件，撤回后跳过复核', async t => {
+  const text = '我把围裙递给老师，老师把课本交给学生。'
+  const candidate = { fields: [{ source: 'then.text', text }] }
+  const q = '围裙最后是谁收下的？'
+  let receiver = '老师', item = '围裙', calls = 0
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    calls++
+    const format = JSON.parse(options.body).response_format.json_schema
+    if (format.name === 'recipient') assert.deepEqual(format.schema.properties.物件.enum, ['', '围裙', '课本'])
+    const answer = format.name === 'premise' ? { slot: '接收人', claim: '谁收下围裙', actual: '我把围裙递给老师', verdict: '成立', passage: 1 }
+      : { 物件: item, 接收人: receiver, verdict: '支持' }
+    return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] })
+  })
+  const review = current => reviewCandidate(candidate, q, '', 18473, 'premise', current)
+  assert.deepEqual(await review(), candidate.fields[0])
+  receiver = '学生'; item = '课本'
+  assert.equal(await review(), null)
+  calls = 0
+  assert.equal(await review(() => false), null)
+  assert.equal(calls, 1)
 })

@@ -1,0 +1,211 @@
+{
+  "description": "本轮改动前冻结的定向虚构交接题。每条记录一正一反，含未发生交接、换物、反向和代收。",
+  "experiences": [
+    {
+      "id": "transfer-1",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "剧团清场时我在布幕后发现一把音叉。临走前我把它递给坐在门边的舞监。"
+    },
+    {
+      "id": "transfer-2",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "顾妍带了一册虫谱到山庄，在前台把虫谱交给了带队的生物老师。"
+    },
+    {
+      "id": "transfer-3",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "沙盘展收摊，杨秋把散落的微缩路灯捡起来装进信封。信封封好后递给模型师，登记员只在表上签了名。"
+    },
+    {
+      "id": "transfer-4",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "录音棚关门时，陈画拿着一盒空白磁带等快递员。对方没来，她把盒子带回了家。"
+    },
+    {
+      "id": "transfer-5",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "滑冰馆里有人落下护腕。我想递给教练，教练让我放到失物柜；我照做了。"
+    },
+    {
+      "id": "transfer-6",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "游船靠岸，卖茶的人将瓷壶还给船娘，船娘递给她的是一条干布。"
+    },
+    {
+      "id": "transfer-7",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "消防演习结束，秦瀚把记着集合时间的纸递给班长；他手里的秒表则交回了体育委员。"
+    },
+    {
+      "id": "transfer-8",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "校对散会前，我收到副主编递来的灰色校样，夹在里面的绿签交到了装订师傅手里。"
+    },
+    {
+      "id": "transfer-9",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "高原测绘站收工，我把装着海拔记录的卡片亲手送到资料员手中。"
+    },
+    {
+      "id": "transfer-10",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "灯会撤摊，小薇捡到红绸发带。问了三个人也没人认领，她只好把发带挂回原处。"
+    },
+    {
+      "id": "transfer-11",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "我从农技员手里接过一包油菜籽，邻居借走的是放在车筐里的播种手册。"
+    },
+    {
+      "id": "transfer-12",
+      "at": "2026-02-10T10:00:00Z",
+      "text": "雨停后门卫交给乔远一个包着软垫的木匣。乔远拿回房间才发现里面是修好的镜头。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "transfer-1-positive",
+      "type": "positive",
+      "query": "布幕后捡到的音叉后来是谁接收的？",
+      "expect": "transfer-1"
+    },
+    {
+      "id": "transfer-1-negative",
+      "type": "negative",
+      "query": "舞监是把捡到的音叉直接还给观众的人吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-2-positive",
+      "type": "positive",
+      "query": "山庄柜台那册画着虫子的书最终到了谁手里？",
+      "expect": "transfer-2"
+    },
+    {
+      "id": "transfer-2-negative",
+      "type": "negative",
+      "query": "顾妍把山庄的虫谱交回给画这本书的人了吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-3-positive",
+      "type": "positive",
+      "query": "装路灯的信封最后交给了谁？",
+      "expect": "transfer-3"
+    },
+    {
+      "id": "transfer-3-negative",
+      "type": "negative",
+      "query": "那封装了微缩路灯的信是不是由登记员收下了？",
+      "expect": null
+    },
+    {
+      "id": "transfer-4-positive",
+      "type": "positive",
+      "query": "快递员没来时陈画怎么处理那盒空白磁带的？",
+      "expect": "transfer-4"
+    },
+    {
+      "id": "transfer-4-negative",
+      "type": "negative",
+      "query": "录音棚那盒空白磁带是交到谁手里的？",
+      "expect": null
+    },
+    {
+      "id": "transfer-5-positive",
+      "type": "positive",
+      "query": "冰场里被落下的护腕后来放到了哪里？",
+      "expect": "transfer-5"
+    },
+    {
+      "id": "transfer-5-negative",
+      "type": "negative",
+      "query": "冰场里的护腕是谁从我手上接过去的？",
+      "expect": null
+    },
+    {
+      "id": "transfer-6-positive",
+      "type": "positive",
+      "query": "船边卖茶的人归还的那把壶是谁接收的？",
+      "expect": "transfer-6"
+    },
+    {
+      "id": "transfer-6-negative",
+      "type": "negative",
+      "query": "船娘把瓷壶归还给卖茶的人了吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-7-positive",
+      "type": "positive",
+      "query": "演习后，写了集合时间的那张纸是给谁的？",
+      "expect": "transfer-7"
+    },
+    {
+      "id": "transfer-7-negative",
+      "type": "negative",
+      "query": "演习散场时，班长接收了秦瀚交还的秒表吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-8-positive",
+      "type": "positive",
+      "query": "灰色校样里夹着的绿签最后由谁收下？",
+      "expect": "transfer-8"
+    },
+    {
+      "id": "transfer-8-negative",
+      "type": "negative",
+      "query": "装订师傅接过的那叠灰色校样是谁递的？",
+      "expect": null
+    },
+    {
+      "id": "transfer-9-positive",
+      "type": "positive",
+      "query": "收工时测绘卡片的接收人是谁？",
+      "expect": "transfer-9"
+    },
+    {
+      "id": "transfer-9-negative",
+      "type": "negative",
+      "query": "收工时资料员把记录海拔的卡片交回给我了吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-10-positive",
+      "type": "positive",
+      "query": "红绸发带没人认领，小薇最后放在哪里？",
+      "expect": "transfer-10"
+    },
+    {
+      "id": "transfer-10-negative",
+      "type": "negative",
+      "query": "灯会上丢掉的红发带最终被谁领回去了？",
+      "expect": null
+    },
+    {
+      "id": "transfer-11-positive",
+      "type": "positive",
+      "query": "车筐里的播种手册后来借给了谁？",
+      "expect": "transfer-11"
+    },
+    {
+      "id": "transfer-11-negative",
+      "type": "negative",
+      "query": "农技员把油菜籽给邻居了吗？",
+      "expect": null
+    },
+    {
+      "id": "transfer-12-positive",
+      "type": "positive",
+      "query": "装着修好镜头的木匣最终落在谁手里？",
+      "expect": "transfer-12"
+    },
+    {
+      "id": "transfer-12-negative",
+      "type": "negative",
+      "query": "乔远把装镜头的木匣还给门卫了吗？",
+      "expect": null
+    }
+  ]
+}

@@ -62,8 +62,10 @@ function frames(text) {
 
 export function makeRoleCheck(query) {
   const required = frames(query)
-  if (!required.length) return () => true
+  const checkReceiver = checkNamedReceiver(query)
+  if (!required.length) return checkReceiver
   return text => {
+    if (!checkReceiver(text)) return false
     const evidence = frames(text)
     const multiple = [forward, reverse, receipt].reduce((count, re) => count + Array.from(text.matchAll(re)).length, 0) > 1
     return required.every(q => evidence.some(p => {
@@ -77,5 +79,82 @@ export function makeRoleCheck(query) {
       }
       return true
     }))
+  }
+}
+
+// Only a question with an unknown receiver can use an answer from that role.
+export function asksRecipient(query) {
+  if (/打算|计划|准备|本想|想要|想交|原定|该给|应该|将要|本应/u.test(query)) return false
+  return /(?:交|递|还|借|送|发)给(?:了)?谁|(?:交|递|送|落|到)(?:到|在|了)?谁(?:的)?手[里中上]|谁(?:最终|最后|亲手)?(?:接收|接过|收下|领走|领回|签收)|(?:接收人|接手人)是?谁/u.test(query)
+}
+
+// Keep the original receiver and object from each affirmative clause. A
+// demonstrative can refer to a single item acquired immediately beforehand.
+function recipientTransfers(text) {
+  const transfers = []
+  const uncertain = /打算|准备|本想|原计划|本来想|想要|想(?:把|将|交|递|给)|届时|会(?:把|将|交|递)|要求|建议|要不要|计划|如果|假如|应该|将要|即将|尚未|并未|并没|没有|未能|没能|没(?:人|交|给|递|接|领|收)|拒收|拒绝|不肯|不曾|并非|不是|能否|是否|是不是/u
+  let previous = ''
+  for (const sentence of text.match(/[^。；;！？!?\n]+[。；;！？!?]?/gu) || []) {
+    if (/[？?]$/u.test(sentence) || uncertain.test(sentence)) {
+      previous = ''
+      continue
+    }
+    for (const part of sentence.replace(/[。；;！!]$/u, '').split(/[，,]/u)) {
+      const give = /(?:递给|转交给|交回给|交还给|交给|还给|借给|送给)(?:了)?(.+)$/u.exec(part)
+      const hand = /(?:交到|送到)(.{1,20}?)(?:的)?手[中里上]$/u.exec(part)
+      if (give || hand) {
+        const match = give || hand
+        const prefix = part.slice(0, match.index)
+        const marked = /(?:把|将)(.+)$/u.exec(prefix)?.[1]
+        const doubleObject = !marked && give && /^(.{1,12}?)(?:了)?(一[件个根只本张枚把盏卷盒包册条对套支块].+)$/u.exec(give[1])
+        const receiver = doubleObject ? doubleObject[1] : match[1].replace(/(?:保管|签收|收好)$/u, '')
+        let object = doubleObject ? doubleObject[2] : (marked || prefix).replace(/(?:当面|亲手)$/u, '')
+        if (/^(?:它|这个|那件东西)$/u.test(object)) {
+          const acquired = /(?:发现|捡到|取出|拿到|领到|带来)([^。；，,]{1,18})$/u.exec(previous)?.[1]
+          object = acquired && !/[和与及、]|还有/u.test(acquired) ? acquired : ''
+        }
+        transfers.push({ receiver, object })
+      } else {
+        const take = /^(.{1,16}?)(?:从.{1,12}?(?:手中|手里|那里))?(?:接过|收到|收下|借到|签收|领走|领回)(?:了)?(.+)$/u.exec(part)
+        if (take && !/被$|无人|没人/u.test(take[1])) transfers.push({ receiver: take[1], object: take[2] })
+      }
+      previous = part
+    }
+  }
+  return transfers
+}
+
+const sameReceiver = (phrase, who) => phrase === who || phrase.endsWith('的' + who)
+const itemName = phrase => phrase.replace(/^(?:那|这|一)(?:块|张|把|本|根|件|个|只|枚|卷|包|册|支|盏|叠)/u, '')
+
+// Feed the decoder the object forms actually used in the handoff. It may
+// understand a more specific description elsewhere in the story, but that
+// description is not necessarily the spelling in the transfer clause.
+export function recipientObjects(text) {
+  return [...new Set(recipientTransfers(text).map(t => itemName(t.object)).filter(s => s && s.length <= 32))]
+}
+
+export function recipientEvidence(text, receiver = null, item = null, query = '') {
+  const transfers = recipientTransfers(text)
+  const named = transfers.map(t => itemName(t.object)).filter(name => name && query.includes(name))
+  return transfers.some(t => t.receiver && !/^(?:谁|什么|哪)/u.test(t.receiver) &&
+    (!receiver || sameReceiver(t.receiver, receiver)) && (!item || t.object.includes(item)) &&
+    (!named.length || named.includes(itemName(t.object))))
+}
+
+// A question that supplies both the item and a receiver can contradict a
+// record even if one party is a descriptive role outside the name dictionary.
+function checkNamedReceiver(query) {
+  const m = /(?:把|将)([^，,。！？?]{1,18}?)(?:归还给|交还给|交回给|交给|递给|借给|送给|还给|给)([^，,。！？?]{1,10}?)(?:了吗|了么|的吗|吗|么)[？?。]*$/u.exec(query)
+  const taken = /^([^，,。！？?]{1,10}?)(?:接过|收到|收下)的([^，,。！？?]{1,18}?)是?谁(?:递|交|送)/u.exec(query)
+  if ((!m && !taken) || /没有|并未|是不是没|还是|或者/u.test(query)) return () => true
+  const receiver = m ? m[2] : taken[1]
+  const object = m ? m[1] : taken[2]
+  if (/谁|哪|什么/u.test(receiver + object)) return () => true
+  const item = itemName(object).split('的').at(-1)
+  if (!item || item.length < 2) return () => true
+  return text => {
+    const relevant = recipientTransfers(text).filter(t => t.object.includes(item))
+    return !relevant.length || relevant.some(t => sameReceiver(t.receiver, receiver))
   }
 }

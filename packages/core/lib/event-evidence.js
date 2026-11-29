@@ -1,3 +1,5 @@
+import { asksRecipient, recipientEvidence } from './verified-roles.js'
+
 // Compile explicit relations once per query. Each predicate is checked against
 // one source passage. A different field cannot supply a missing action.
 const adhesive = /(?:粘|黏|糊)(?:合|上|牢|住|好|紧|回|在|到|了)|胶合|用胶(?:水)?(?:把|将)/u
@@ -37,6 +39,7 @@ function sequence(text) {
 
 export function makeEventEvidenceCheck(query) {
   const checks = []
+  if (asksRecipient(query)) checks.push(sentence => recipientEvidence(sentence))
   const alternative = /或者|抑或|是.+还是|还是.+[？?]/u.test(query)
   const verb = /(?:把|将)[^，。！？?]{1,36}?(焊|缝|粘|黏|胶|铆)(?:接|合)?(?:牢|上|好|回|到|住|紧|在)/u.exec(query)?.[1]
   if (verb && !alternative && !/没有|并非|不是|没用|不用|除了|没把/u.test(query)) {
