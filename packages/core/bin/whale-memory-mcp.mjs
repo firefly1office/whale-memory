@@ -238,7 +238,7 @@ export function buildTools(cfg) {
     name: 'memory_recall_local', title: '用本地模型找相关原文', annotations: READ,
     description: 'Experimental read-only local model search. A related item is a lead. Check its passages before answering.',
     inputSchema: S({ query: str('要查找的经历'), context: str('同一会话上一轮话题'), limit: num('最多 10 条'),
-      review: { type: 'string', enum: ['grounded', 'contrast'] }, asOf: ASOF }, ['query']),
+      review: { type: 'string', enum: ['grounded', 'contrast', 'premise'] }, asOf: ASOF }, ['query']),
     run: a => recallLocal(M, a.query, { port, context: a.context, asOf: a.asOf, limit: a.limit, review: a.review })
   })
   return tools

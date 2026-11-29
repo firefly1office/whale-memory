@@ -1,0 +1,89 @@
+{
+  "description": "修法、已指定的动作、脱困、代词和交接方向。四条虚构经历，十道小样本复查题。",
+  "experiences": [
+    {
+      "id": "stand",
+      "text": "巡演前，沈意发现谱架支脚脱落。维修员用氩弧焊把支脚接回底座。",
+      "at": "2026-02-01T08:00:00Z"
+    },
+    {
+      "id": "pouch",
+      "text": "齐音的布套开了线。她找来蓝线，穿针，沿旧针脚把边缝紧。",
+      "at": "2026-02-01T08:00:00Z"
+    },
+    {
+      "id": "hatch",
+      "text": "许笛排练后被反锁在道具间。她踩上木凳，从高处的气窗翻到了走廊。",
+      "at": "2026-02-01T08:00:00Z"
+    },
+    {
+      "id": "map",
+      "text": "余澈把手绘的航线图借给孟凡，孟凡展开图给同伴看。",
+      "at": "2026-02-01T08:00:00Z"
+    }
+  ],
+  "cases": [
+    {
+      "id": "probe-1",
+      "type": "positive",
+      "query": "谱架支脚是怎么修好的？",
+      "expect": "stand"
+    },
+    {
+      "id": "probe-2",
+      "type": "positive",
+      "query": "谁把谱架支脚焊回底座了？",
+      "expect": "stand"
+    },
+    {
+      "id": "probe-3",
+      "type": "negative",
+      "query": "谁把布套边缘焊好了？",
+      "expect": null
+    },
+    {
+      "id": "probe-4",
+      "type": "positive",
+      "query": "布套的边是怎样补牢的？",
+      "expect": "pouch"
+    },
+    {
+      "id": "probe-5",
+      "type": "negative",
+      "query": "齐音把布套焊好后用了什么给焊缝上色？",
+      "expect": null
+    },
+    {
+      "id": "probe-6",
+      "type": "positive",
+      "query": "道具间那次许笛是怎样脱困的？",
+      "expect": "hatch"
+    },
+    {
+      "id": "probe-7",
+      "type": "positive",
+      "query": "她最后从哪儿出来的？",
+      "prev": "说到许笛被锁在道具间那次。",
+      "expect": "hatch"
+    },
+    {
+      "id": "probe-8",
+      "type": "negative",
+      "query": "是等管理员开了门才出来的吗？",
+      "prev": "许笛被锁进道具间。",
+      "expect": null
+    },
+    {
+      "id": "probe-9",
+      "type": "positive",
+      "query": "当时是谁把航线图借给孟凡的？",
+      "expect": "map"
+    },
+    {
+      "id": "probe-10",
+      "type": "negative",
+      "query": "孟凡把航线图借给余澈了吗？",
+      "expect": null
+    }
+  ]
+}

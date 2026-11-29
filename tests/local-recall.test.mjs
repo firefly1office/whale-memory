@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import test from 'node:test'
-import { recallLocal, selfExperience as exp } from '../packages/core/index.js'
+import { eraseExperience, recallLocal, selfExperience as exp } from '../packages/core/index.js'
+import { candidatesFor, supportsTechnique } from '../packages/core/lib/local-recall.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
-async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗台上') {
+async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗台上', premise = {}, unsupported = '') {
   const dir = tmpDir('whale-local-recall-')
   const open = exp.addExperience(dir, { text: '阿秋把一个铜铃放在窗台上。' })
   const hidden = exp.addExperience(dir, { text: '秘密花纹禁止公开。' })
@@ -16,8 +17,10 @@ async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗�
     requests.push(raw)
     onRequest(requests.length, dir, open)
     const tokens = ['1', 'B', JSON.stringify({ quote, verdict: '支持' }),
-      JSON.stringify({ actual: '阿秋把铜铃放在窗台', unsupported: '', verdict: '一致' })]
-    const token = tokens[requests.length - 1]
+      JSON.stringify({ actual: '阿秋把铜铃放在窗台', unsupported, verdict: unsupported ? '拒绝' : '一致' })]
+    const schema = JSON.parse(raw).response_format?.json_schema.name
+    const token = schema === 'premise' ? JSON.stringify({ slot: '动手的人', claim: '谁留下铜铃',
+      actual: '阿秋把铜铃放在窗台', verdict: '成立', passage: 1, ...premise }) : tokens[requests.length - 1]
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       choices: [{ message: { content: token }, logprobs: { content: [{ logprob: 0 }] } }]
     }))
@@ -56,4 +59,58 @@ for (const phase of [1, 2, 3, 4]) test('推理期间封存，第 ' + phase + ' �
   const f = await fixture(t, (n, dir, row) => { if (n === phase) exp.setSealed(dir, { id: row.id, sealed: true }) })
   assert.deepEqual((await recallLocal(f.dir, paraphrase, { port: f.port, review: 'contrast' })).items, [])
   assert.equal(f.requests.length, phase)
+})
+
+test('短问的候选可以由同一条可见经历的两个低频字补足', () => {
+  const row = (id, text) => ({ id, then: { text }, later: [] })
+  const rows = [row('umbrella', '旧伞有根筋折了。修理摊的人拿竹篾补上。'),
+    row('bell', '旧铃掉了。'), row('book', '翻开旧书。'), row('car', '换个轮子。'), row('rain', '下雨了。')]
+  const ids = (review, query) => candidatesFor(rows, query, '', review).map(c => c.id)
+  assert.ok(!ids('grounded', '伞骨是怎么修好的？').includes('umbrella'))
+  assert.ok(ids('premise', '伞骨是怎么修好的？').includes('umbrella'))
+  assert.ok(!ids('premise', '伞骨呢？').includes('umbrella'))
+})
+
+test('修法是空格时可以找原文，明确连接手段时核对该动作', () => {
+  const bamboo = ['他削了一片细竹篾嵌进铁槽。']
+  assert.equal(supportsTechnique('伞骨是怎么修好的？', bamboo), true)
+  assert.equal(supportsTechnique('谁把伞骨焊好了？', bamboo), false)
+  assert.equal(supportsTechnique('谁把支架焊回原处了？', ['师傅把接头熔接在一起。']), true)
+  assert.equal(supportsTechnique('她把裂口缝上了吗？', bamboo), false)
+  assert.equal(supportsTechnique('把裂口缝上还是粘住了？', bamboo), true)
+})
+
+test('前提核对只返回所选原字段，拒绝越界编号和矛盾', async t => {
+  for (const [reply, accepted] of [[{}, true], [{ passage: 9 }, false], [{ verdict: '冲突' }, false]]) {
+    const f = await fixture(t, undefined, undefined, reply)
+    const answer = await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })
+    assert.deepEqual(answer.items.map(item => item.passages), accepted ? [[{ source: 'then.text', text: f.open.then.text }]] : [])
+  }
+})
+
+for (const change of ['revise', 'erase', 'seal']) test('前提核对时可见记录改变：' + change, async t => {
+  const f = await fixture(t, (n, dir, row) => {
+    if (n !== 3) return
+    if (change === 'revise') exp.reviseExperience(dir, { id: row.id, thought: '又想起铜铃的来历' })
+    if (change === 'erase') eraseExperience(dir, { id: row.id, reason: '撤回', actor: 'self' })
+    if (change === 'seal') exp.setSealed(dir, { id: row.id, sealed: true })
+  })
+  assert.deepEqual((await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })).items, [])
+  assert.equal(f.requests.length, 3)
+})
+
+test('能答出人名也须单独核对这个动作', async t => {
+  const f = await fixture(t, undefined, undefined, {}, '原文没有这个动作')
+  const answer = await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })
+  assert.deepEqual(answer.items, [])
+  assert.deepEqual(f.requests.slice(2).map(raw => JSON.parse(raw).response_format.json_schema.name),
+    ['premise', 'comparison'])
+})
+
+test('前提模式在独立动作核对期间也响应撤回', async t => {
+  const f = await fixture(t, (n, dir, row) => {
+    if (n === 4) eraseExperience(dir, { id: row.id, reason: '撤回', actor: 'self' })
+  })
+  assert.deepEqual((await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })).items, [])
+  assert.equal(f.requests.length, 4)
 })

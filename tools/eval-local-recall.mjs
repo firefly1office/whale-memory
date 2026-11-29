@@ -5,7 +5,7 @@ import { buildCorpus, loadEvalV2, ROOT } from './lib/eval-v2-corpus.mjs'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { hybridRank, topicFocus } from '../packages/core/lib/hybrid-recall.js'
 import { explicitEvidenceAllows } from '../packages/core/lib/verified-recall.js'
-import { candidatesFor, judgeCandidates, quoteDecision, checkPremise } from '../packages/core/lib/local-recall.js'
+import { candidatesFor, judgeCandidates, reviewCandidate, supportsTechnique } from '../packages/core/lib/local-recall.js'
 import { safeRemove, tmpDir } from '../tests/_safety.mjs'
 
 const args = process.argv.slice(2)
@@ -16,8 +16,8 @@ const guard = arg('guard', 'semantic')
 if (!['literal', 'semantic'].includes(guard)) throw Error('unknown guard')
 const check = args.includes('--check')
 const review = arg('review', check ? 'grounded' : 'binary')
-if (check && review === 'binary') throw Error('--check requires grounded or contrast review')
-if (!['contrast', 'grounded', 'binary'].includes(review)) throw Error('unknown review mode')
+if (check && review === 'binary') throw Error('--check requires an evidence review')
+if (!['contrast', 'grounded', 'premise', 'binary'].includes(review)) throw Error('unknown review mode')
 const dir = tmpDir('whale-local-judge-')
 try {
   let corpus, cases
@@ -25,8 +25,8 @@ try {
     const v2 = loadEvalV2()
     corpus = v2.corpus
     cases = v2.caseFile.cases.filter(c => c.split === split && (c.expect != null || ['none', 'near'].includes(c.type)))
-  } else if (['v3', 'pairs'].includes(split)) {
-    const name = split === 'v3' ? 'recall-blind-v3.json' : 'recall-pairs-v4.json'
+  } else if (['v3', 'pairs', 'smoke'].includes(split)) {
+    const name = { v3: 'recall-blind-v3.json', pairs: 'recall-pairs-v4.json', smoke: 'recall-premise-smoke.json' }[split]
     const raw = fs.readFileSync(path.join(ROOT, 'eval', name), 'utf8').replaceAll('\r\n', '\n')
     const sha = crypto.createHash('sha256').update(raw).digest('hex')
     const frozen = fs.readFileSync(path.join(ROOT, 'eval', name.replace('.json', '.sha256')), 'utf8').trim().split(/\s+/)[0]
@@ -42,19 +42,20 @@ try {
   async function worker() {
     while (index < cases.length) {
       const c = cases[index++]
-      const candidates = candidatesFor(rows, c.query, c.prev)
+      const start = performance.now()
+      const candidates = candidatesFor(rows, c.query, c.prev, review)
       const judged = await judgeCandidates(candidates, c.query, c.prev, port)
       const selected = candidates.find(candidate => candidate.id === judged.id)
       const focus = topicFocus(rows, c.query, c.prev)
       const explicit = selected && (!focus || focus.has(selected.id))
         ? explicitEvidenceAllows(c.query, selected.fields.map(f => f.text), c.prev, guard) : false
-      const lexical = hybridRank({ rows, query: c.query, context: c.prev, verified: true, limit: 10 }).map(r => r.id)
+      const lexical = hybridRank({ rows, query: c.query, context: c.prev, verified: true, limit: 10 })
+        .filter(r => review !== 'premise' || supportsTechnique(c.query, [r.hybridEvidence.text])).map(r => r.id)
       let witness = null
       if (review !== 'binary' && selected && !lexical.includes(selected.id) && explicit && Math.min(judged.confirmation, judged.choice) >= 0.9) {
-        witness = await quoteDecision(selected, c.query, c.prev, port)
-        if (witness && review === 'contrast' && !await checkPremise(selected, witness, c.query, c.prev, port)) witness = null
+        witness = await reviewCandidate(selected, c.query, c.prev, port, review)
       }
-      results.push({ case: c.id, expected: c.expect, pool: candidates.map(x => x.id), explicit, lexical, ...judged, witness })
+      results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect, pool: candidates.map(x => x.id), explicit, lexical, ...judged, witness })
     }
   }
   // Let all outstanding requests finish before disposing of the fixture on failure.
@@ -82,14 +83,17 @@ try {
   }
   if (review !== 'binary') {
     const ids = r => [...new Set([...r.lexical, ...(r.witness ? [r.id] : [])])].slice(0, 10)
-    stages.grounded = { correct: positives.filter(r => ids(r).includes(r.expected)).length,
+    const reviewed = { correct: positives.filter(r => ids(r).includes(r.expected)).length,
       wrongEvent: positives.filter(r => ids(r).length && !ids(r).includes(r.expected)).length,
       withOtherIds: positives.filter(r => ids(r).some(id => id !== r.expected)).length,
       falseRecall: negatives.filter(r => ids(r).length).length, top1: positives.filter(r => ids(r)[0] === r.expected).length,
       top3: positives.filter(r => ids(r).slice(0, 3).includes(r.expected)).length }
-    if (check && (stages.grounded.correct < Math.ceil(positives.length * 0.9) || stages.grounded.falseRecall > 0)) process.exitCode = 1
+    stages[review === 'premise' ? 'premise' : 'grounded'] = reviewed
+    if (check && (reviewed.correct < Math.ceil(positives.length * 0.9) || reviewed.falseRecall > 0)) process.exitCode = 1
   }
-  console.log(JSON.stringify({ split, review, guard, positives: positives.length, negatives: negatives.length,
+  const durations = results.map(r => r.elapsedMs).sort((a, b) => a - b)
+  const percentile = p => durations[Math.ceil(durations.length * p) - 1]
+  console.log(JSON.stringify({ latencyMs: { p50: percentile(0.5), p95: percentile(0.95) }, split, review, guard, positives: positives.length, negatives: negatives.length,
     candidateHits: positives.filter(r => r.pool.includes(r.expected)).length, stages }, null, 2))
 } finally {
   safeRemove(dir)
