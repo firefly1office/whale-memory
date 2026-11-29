@@ -2,6 +2,13 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.28.2] - 2026-11-29
+
+### Fixed
+
+- **恢复备份时的孤儿事件行**：`importArchive` 剔掉已撤回的记录之后，同批 id 的 `later` / `recall` / `unfinished` / `seal` 行也一并剔；`link-events` 按 `from` / `to` 判。坏行原样留给 `doctor`。返回值新增 `skippedOrphanEvents`，调用方可以报数。
+- 复现自 N4 演练的 finding：恢复只剔记录、不剔事件，会留下含正文的孤儿行；`tests/import-orphan-events.test.mjs` 守着（撤回→恢复后后记 0 条、计数 1；未撤回时照常带回）。
+
 ## [0.28.1] - 2026-11-27
 
 ### Fixed
