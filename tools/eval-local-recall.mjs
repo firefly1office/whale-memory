@@ -5,7 +5,7 @@ import { buildCorpus, loadEvalV2, ROOT } from './lib/eval-v2-corpus.mjs'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { hybridRank, topicFocus } from '../packages/core/lib/hybrid-recall.js'
 import { explicitEvidenceAllows } from '../packages/core/lib/verified-recall.js'
-import { candidatesFor, judgeCandidates, reviewCandidate } from '../packages/core/lib/local-recall.js'
+import { candidatesFor, judgeCandidates, reviewCandidate, recallLocal } from '../packages/core/lib/local-recall.js'
 import { safeRemove, tmpDir } from '../tests/_safety.mjs'
 
 const args = process.argv.slice(2)
@@ -15,6 +15,7 @@ const trace = arg('trace', '')
 const guard = arg('guard', 'semantic')
 if (!['literal', 'semantic'].includes(guard)) throw Error('unknown guard')
 const check = args.includes('--check')
+const prod = args.includes('--prod')   // 用生产入口 recallLocal 计分，而不是在评测里重写一遍判定
 const review = arg('review', check ? 'grounded' : 'binary')
 if (check && review === 'binary') throw Error('--check requires an evidence review')
 if (!['contrast', 'grounded', 'premise', 'binary'].includes(review)) throw Error('unknown review mode')
@@ -43,6 +44,11 @@ try {
     while (index < cases.length) {
       const c = cases[index++]
       const start = performance.now()
+      if (prod) {
+        const out = await recallLocal(memoryDir, c.query, { port, context: c.prev || '', review, limit: 10, deep: true })
+        results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect, prod: { ids: out.items.map(i => i.id), status: out.status } })
+        continue
+      }
       const candidates = candidatesFor(rows, c.query, c.prev, review)
       const judged = await judgeCandidates(candidates, c.query, c.prev, port)
       const selected = candidates.find(candidate => candidate.id === judged.id)
@@ -55,25 +61,30 @@ try {
       if (review !== 'binary' && selected && !lexical.includes(selected.id) && explicit && Math.min(judged.confirmation, judged.choice) >= 0.9) {
         witness = await reviewCandidate(selected, c.query, c.prev, port, review)
       }
-      results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect, pool: candidates.map(x => x.id), explicit, lexical, ...judged, witness })
+      let prodRecall = null
+      if (prod) {
+        const out = await recallLocal(() => rows.filter(r => !r.sealed), c.query, { port, context: c.prev || '', review, limit: 10 })
+        prodRecall = { ids: out.items.map(i => i.id), status: out.status }
+      }
+      results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect, pool: candidates.map(x => x.id), explicit, lexical, ...judged, witness, ...(prodRecall ? { prod: prodRecall } : {}) })
     }
   }
   // Let all outstanding requests finish before disposing of the fixture on failure.
-  const workers = await Promise.allSettled(Array.from({ length: 4 }, worker))
+  const workers = await Promise.allSettled(Array.from({ length: Math.max(1, Number(process.env.WHALE_EVAL_WORKERS) || 4) }, worker))
   const failure = workers.find(w => w.status === 'rejected')
   if (failure) throw failure.reason
   if (trace) fs.writeFileSync(trace, JSON.stringify(results), { flag: 'wx' })
   const positives = results.filter(r => r.expected != null)
   const negatives = results.filter(r => r.expected == null)
   const stages = {}
-  for (const threshold of [-1, 0, 0.9, 0.99]) {
+  for (const threshold of (prod ? [] : [-1, 0, 0.9, 0.99])) {
     const take = r => r.id != null && (threshold === -1 || (r.confirmation > 0 && r.confirmation >= threshold && r.choice >= threshold))
     stages[threshold === -1 ? 'selection' : 'confirmed-' + threshold] = {
       correct: positives.filter(r => take(r) && r.id === r.expected).length,
       wrongEvent: positives.filter(r => take(r) && r.id !== r.expected).length,
       falseRecall: negatives.filter(take).length }
   }
-  for (const threshold of [0, 0.9, 0.99]) {
+  for (const threshold of (prod ? [] : [0, 0.9, 0.99])) {
     const ids = r => [...new Set([...r.lexical, ...(r.id && r.explicit && r.confirmation > 0 && Math.min(r.choice, r.confirmation) >= threshold ? [r.id] : [])])].slice(0, 10)
     stages['combined-' + threshold] = {
       correct: positives.filter(r => ids(r).includes(r.expected)).length,
@@ -81,7 +92,7 @@ try {
       falseRecall: negatives.filter(r => ids(r).length).length,
       top1: positives.filter(r => ids(r)[0] === r.expected).length }
   }
-  if (review !== 'binary') {
+  if (!prod && review !== 'binary') {
     const ids = r => [...new Set([...r.lexical, ...(r.witness ? [r.id] : [])])].slice(0, 10)
     const reviewed = { correct: positives.filter(r => ids(r).includes(r.expected)).length,
       wrongEvent: positives.filter(r => ids(r).length && !ids(r).includes(r.expected)).length,
@@ -91,10 +102,18 @@ try {
     stages[review === 'premise' ? 'premise' : 'grounded'] = reviewed
     if (check && (reviewed.correct < Math.ceil(positives.length * 0.9) || reviewed.falseRecall > 0)) process.exitCode = 1
   }
+  if (prod) {
+    const ids = r => (r.prod ? r.prod.ids : [])
+    stages.prod = { correct: positives.filter(r => ids(r).includes(r.expected)).length,
+      top1: positives.filter(r => ids(r)[0] === r.expected).length,
+      top3: positives.filter(r => ids(r).slice(0, 3).includes(r.expected)).length,
+      falseRecall: negatives.filter(r => ids(r).length).length }
+    if (check && (stages.prod.correct < Math.ceil(positives.length * 0.9) || stages.prod.falseRecall > 0)) process.exitCode = 1
+  }
   const durations = results.map(r => r.elapsedMs).sort((a, b) => a - b)
   const percentile = p => durations[Math.ceil(durations.length * p) - 1]
   console.log(JSON.stringify({ latencyMs: { p50: percentile(0.5), p95: percentile(0.95) }, split, review, guard, positives: positives.length, negatives: negatives.length,
-    candidateHits: positives.filter(r => r.pool.includes(r.expected)).length, stages }, null, 2))
+    candidateHits: prod ? null : positives.filter(r => r.pool.includes(r.expected)).length, stages }, null, 2))
 } finally {
   safeRemove(dir)
 }
