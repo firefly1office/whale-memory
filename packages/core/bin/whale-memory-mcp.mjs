@@ -20,6 +20,10 @@ import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
 import { recallDetail } from '../lib/detail-recall.js'
 import { recallLocal } from '../lib/local-recall.js'
+import { localEmbedder, recallDual } from '../lib/dual-recall.js'
+import { createActiveMemory } from '../lib/active-memory.js'
+import { layers } from '../lib/memory-layers.js'
+import { recordInScope } from '../lib/scope-key.js'
 import * as waking from '../lib/waking.js'
 import * as chapterEvents from '../lib/chapter-events.js'
 import * as recapLib from '../lib/recap.js'
@@ -241,6 +245,23 @@ export function buildTools(cfg) {
       review: { type: 'string', enum: ['grounded', 'contrast', 'premise'] }, asOf: ASOF }, ['query']),
     run: a => recallLocal(M, a.query, { port, context: a.context, asOf: a.asOf, limit: a.limit, review: a.review })
   })
+  if (cfg.owner && Number.isInteger(port) && port > 0 && port <= 65535) {
+    const embed = localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL)
+    // An owner MCP server is bound to one private data root for its lifetime.
+    const options = { port, embed, allows: row => !row.chatKey || recordInScope(row.chatKey, OWNER_KEY) }
+    const onEvent = createActiveMemory(M, { ...options, chatKey: OWNER_KEY })
+    tools.push({
+      name: 'memory_recall_dual', title: '查找可以核对的原文', annotations: READ,
+      description: 'Find an event by wording and semantic similarity, then verify its source passage.（从词面和向量两路找经历，再核对原文。）',
+      inputSchema: S({ query: str('当前问题'), layer: { type: 'string', enum: ['all', ...layers] }, context: str('上轮话题'), asOf: ASOF }, ['query']),
+      run: a => recallDual(M, need(a.query, 'query'), { ...options, layer: a.layer, context: a.context, asOf: a.asOf })
+    }, {
+      name: 'memory_attention', title: '当前回合可以想起的经历或未完事项', annotations: READ,
+      description: 'Host turn hook. Call on wake or incoming owner messages with a monotonically increasing turn number. An empty block means stay quiet.（主人私聊来消息或唤醒时由宿主调用，每次传入递增回合号。空结果表示这一轮无需提醒。）',
+      inputSchema: S({ turn: num('本会话递增回合号'), trigger: { type: 'string', enum: ['wake', 'message'] }, text: str('新消息'), context: str('上一轮话题') }, ['turn', 'trigger']),
+      run: a => onEvent(a)
+    })
+  }
   return tools
 }
 

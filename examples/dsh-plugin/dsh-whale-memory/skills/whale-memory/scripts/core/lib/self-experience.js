@@ -180,6 +180,7 @@ function normalize(r) {
     day: r.day || String(r.at || '').slice(0, 10),
     author: 'self',
     source: r.source || 'own-time',
+    ...(r.chatKey ? { chatKey: r.chatKey } : {}),
     kind: r.kind || '其它',
     weight: WEIGHTS.has(r.weight) ? r.weight : 'normal',
     then: {

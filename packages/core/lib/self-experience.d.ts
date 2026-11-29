@@ -30,6 +30,7 @@ export type AsOf = string | Date | null
 
 export interface Experience {
   id: string
+  chatKey?: string
   at: string
   day: string
   author?: string

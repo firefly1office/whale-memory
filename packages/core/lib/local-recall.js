@@ -47,8 +47,12 @@ export function candidatesFor(rows, query, context, review = 'grounded') {
 
 async function chat(port, system, input, decoding) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('invalid loopback port')
+  const headers = { 'Content-Type': 'application/json' }
+  if (Number(process.env.WHALE_LOCAL_RECALL_PORT) === port && process.env.WHALE_LOCAL_RECALL_TOKEN) {
+    headers.Authorization = 'Bearer ' + process.env.WHALE_LOCAL_RECALL_TOKEN
+  }
   const res = await fetch('http://127.0.0.1:' + port + '/v1/chat/completions', {
-    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000), headers: { 'Content-Type': 'application/json' },
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(120000), headers,
     body: JSON.stringify({ messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }],
       temperature: 0, seed: 42, ...decoding, chat_template_kwargs: { enable_thinking: false } })
   })

@@ -1,0 +1,63 @@
+import { loadAll } from './self-experience.js'
+
+export const layers = ['working', 'episodic', 'reflective']
+
+// A reflection may cite another event. Admit it only after every cited
+// source is visible. Missing sources and cycles cannot establish provenance.
+function sourcedRows(rows, allows) {
+  const available = rows.filter(row => !row.sealed && !row.duplicateOf && allows(row))
+  const aliases = new Map()
+  for (const row of available) {
+    aliases.set(row.id, row.id)
+    if (row.formerId) aliases.set(row.formerId, row.id)
+  }
+  const ready = []
+  const waiting = new Map()
+  const children = new Map()
+  for (const row of available) {
+    const refs = new Set(row.then.refs || [])
+    if (!refs.size) ready.push(row.id)
+    waiting.set(row.id, refs.size)
+    for (const ref of refs) {
+      const parent = aliases.get(ref)
+      if (!parent) continue
+      if (!children.has(parent)) children.set(parent, [])
+      children.get(parent).push(row.id)
+    }
+  }
+  for (let i = 0; i < ready.length; i++) for (const child of children.get(ready[i]) || []) {
+    const remaining = waiting.get(child) - 1
+    waiting.set(child, remaining)
+    if (!remaining) ready.push(child)
+  }
+  const admitted = new Set(ready)
+  return available.filter(row => admitted.has(row.id))
+}
+
+// Views share an event id and its seal. Keep original field paths for citations.
+export function readLayers(dir, { layer = 'all', asOf = null, backend = 'file', allows = () => true } = {}) {
+  if (layer !== 'all' && !layers.includes(layer)) throw Error('unknown memory layer')
+  const entries = []
+  for (const row of sourcedRows(loadAll(dir, { asOf, backend }), allows)) {
+    const fields = []
+    const add = (kind, source, text, at = row.at) => {
+      if ((layer === 'all' || layer === kind) && typeof text === 'string' && text.trim()) {
+        fields.push({ layer: kind, source, text, at })
+      }
+    }
+    const t = row.then
+    if (!['done', 'shelved'].includes(row.unfinishedState?.choice)) add('working', 'then.unfinished', t.unfinished)
+    add('episodic', 'then.text', t.text)
+    add('episodic', 'then.scene', t.scene)
+    add('episodic', 'then.quote.text', t.quote?.text)
+    add('episodic', 'then.quote.source', t.quote?.source)
+    add('reflective', 'then.thought', t.thought)
+    for (const [i, word] of (t.feeling || []).entries()) add('reflective', 'then.feeling[' + i + ']', word)
+    for (const [i, note] of row.later.entries()) {
+      add('reflective', 'later[' + i + '].thought', note.thought, note.at)
+      for (const [j, word] of (note.feeling || []).entries()) add('reflective', 'later[' + i + '].feeling[' + j + ']', word, note.at)
+    }
+    if (fields.length) entries.push({ id: row.id, sourceIds: row.then.refs || [], fields })
+  }
+  return entries
+}

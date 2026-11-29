@@ -1,0 +1,118 @@
+import { bm25Scores, buildIndex, tokensOf, variantsOf } from './hybrid-recall.js'
+import { readLayers } from './memory-layers.js'
+import { corpusEmbedder } from './context-vectors.js'
+import { judgeCandidates, reviewCandidate } from './local-recall.js'
+
+const CHUNK = 160
+const BATCH = 8
+
+function normalize(vector, allowEmpty) {
+  if (!Array.isArray(vector) || !vector.length || !vector.every(Number.isFinite)) throw Error('invalid embedding')
+  const length = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0))
+  if (!length && allowEmpty) return vector
+  if (!Number.isFinite(length) || !length) throw Error('invalid embedding norm')
+  return vector.map(v => v / length)
+}
+
+// OpenAI-compatible local embeddings. Response indices can be out of order.
+export function localEmbedder(port, model) {
+  if ((port === 0 || Number.isNaN(port)) && !model) return undefined
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !model?.trim()) throw Error('set a local embedding port and model')
+  return async input => {
+    const res = await fetch('http://127.0.0.1:' + port + '/v1/embeddings', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input, encoding_format: 'float' })
+    })
+    if (!res.ok) throw Error('local embedding service returned HTTP ' + res.status)
+    const { data } = await res.json()
+    if (!Array.isArray(data) || data.length !== input.length) throw Error('incomplete embedding batch')
+    return data.sort((a, b) => a.index - b.index).map((v, i) => {
+      if (v.index !== i) throw Error('invalid embedding index')
+      return v.embedding
+    })
+  }
+}
+
+function passages(entries) {
+  const out = []
+  for (const event of entries) for (const field of event.fields) {
+    const chars = Array.from(field.text)
+    for (let start = 0; start < chars.length; start += CHUNK - 24) {
+      out.push({ id: event.id, source: field.source, layer: field.layer, at: field.at, fullText: field.text,
+        text: chars.slice(start, start + CHUNK).join('') })
+      if (start + CHUNK >= chars.length) break
+    }
+  }
+  return out
+}
+
+function ranked(scores) {
+  return scores.map((score, i) => ({ score, i })).filter(hit => hit.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+}
+
+function eventOrder(hits, docs) {
+  return [...new Set(hits.map(hit => docs[hit.i].id))].slice(0, 20)
+}
+
+export async function recallDual(dir, query, options) {
+  const { port, context = '' } = options
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('expected local judge port')
+  if (typeof query !== 'string' || typeof context !== 'string' || query.length > 500 || context.length > 500) throw Error('expected query and context of up to 500 characters')
+  const empty = { status: 'unmatched', items: [] }
+  if (!query.trim()) return empty
+  const read = () => readLayers(dir, options)
+  const docs = passages(read())
+  if (!docs.length) return empty
+  const corpusMode = options.embed === undefined
+  const embed = corpusMode ? corpusEmbedder(docs.map(p => p.text)) : options.embed
+
+  // Recheck the exact field at each asynchronous boundary, including deletion,
+  // a changed permission, or a working-memory item that was resolved mid-turn.
+  const snapshot = () => new Map(read().map(row => [row.id, row.fields]))
+  const visible = (p, current) => current.get(p.id)?.some(f => f.source === p.source && f.text === p.fullText && f.at === p.at)
+  const subject = context ? context + '\n' + query : query
+  const lex = ranked(bm25Scores(buildIndex(docs.map(p => p.text)), tokensOf(variantsOf(subject).join(' '))))
+  const response = await embed([subject])
+  if (response.length !== 1) throw Error('missing query embedding')
+  const q = normalize(response[0], corpusMode)
+  const sims = new Array(docs.length).fill(0)
+  for (let offset = 0; offset < docs.length; offset += BATCH) {
+    // The in-process corpus encoder receives no outbound requests. External
+    // model batches must check current visibility immediately before sending.
+    const current = corpusMode ? null : snapshot()
+    const batch = docs.slice(offset, offset + BATCH).map((p, i) => ({ p, i })).filter(({ p }) => !current || visible(p, current))
+    if (!batch.length) continue
+    const vectors = await embed(batch.map(({ p }) => p.text))
+    if (vectors.length !== batch.length) throw Error('incomplete embedding batch')
+    for (const [j, vector] of vectors.entries()) {
+      const unit = normalize(vector, corpusMode)
+      if (unit.length !== q.length) throw Error('embedding dimensions changed')
+      sims[offset + batch[j].i] = unit.reduce((sum, v, k) => sum + v * q[k], 0)
+    }
+  }
+  const dense = ranked(sims)
+  const current = snapshot()
+  const orders = [lex, dense].map(list => list.filter(hit => visible(docs[hit.i], current)))
+  // Reciprocal rank fusion at event level keeps a long event from winning by chunk count.
+  const scores = new Map()
+  for (const order of orders) eventOrder(order, docs).forEach((id, i) => scores.set(id, (scores.get(id) || 0) + 1 / (61 + i)))
+  const candidates = [...scores.keys()].sort((a, b) => scores.get(b) - scores.get(a)).slice(0, 5).map(id => {
+    const lists = orders.map(order => order.filter(hit => docs[hit.i].id === id).slice(0, 3))
+    const indices = new Set()
+    for (let i = 0; i < 3; i++) for (const list of lists) if (list[i]) indices.add(list[i].i)
+    return { id, fields: [...indices].slice(0, 3).map(i => docs[i]) }
+  })
+  const live = cand => {
+    const latest = snapshot()
+    return cand && cand.fields.every(field => visible(field, latest))
+  }
+  const judged = await judgeCandidates(candidates, query, context, port, live)
+  const selected = candidates.find(c => c.id === judged.id)
+  if (!selected || Math.min(judged.choice, judged.confirmation) < 0.9 || !live(selected)) return empty
+  const witness = await reviewCandidate(selected, query, context, port, 'premise', () => live(selected))
+  if (!witness || !live(selected)) return empty
+  const field = selected.fields.find(f => f.source === witness.source && f.text.includes(witness.text))
+  if (!field) return empty
+  return { status: 'related', items: [{ id: selected.id, layer: field.layer, passages: [{ ...witness, at: field.at }] }] }
+}

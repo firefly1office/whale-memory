@@ -8,24 +8,32 @@ import { addExperience, loadAll } from '../../packages/core/lib/self-experience.
 import { changedSince, renderChanged } from '../../packages/core/lib/changed.js'
 import { surface } from '../../packages/core/lib/injection.js'
 import { isPrivateKey } from '../../packages/core/lib/waking.js'
+import { createActiveMemory } from '../../packages/core/lib/active-memory.js'
+import { localEmbedder } from '../../packages/core/lib/dual-recall.js'
+import { recordInScope } from '../../packages/core/lib/scope-key.js'
 
-const { values } = parseArgs({ options: { data: { type: 'string', default: './xiaozhou' }, chat: { type: 'string', default: 'local:owner' } } })
+const { values } = parseArgs({ options: { data: { type: 'string', default: './xiaozhou' }, chat: { type: 'string', default: 'local:owner' }, active: { type: 'boolean' } } })
 const dir = values.data + '/plugin-data/biomimetic-memory'
 const chatKey = values.chat
+let turn = 0
+const attention = values.active ? createActiveMemory(dir, {
+  chatKey, port: Number(process.env.WHALE_LOCAL_RECALL_PORT),
+  embed: localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL),
+  allows: row => row.chatKey ? recordInScope(row.chatKey, chatKey) : chatKey === 'local:owner'
+}) : null
 const seen = {}   // 宿主自己保存：这条 24 小时内递过没有
 
 console.log(`参考宿主 · 数据 ${dir} · 会话 ${chatKey}`)
-console.log('输入一句话（会先看她的记忆），或用 /write、/changed、/quit\n')
+console.log(attention ? '主动记忆演示：输入消息，或用 /quit 退出。\n' : '输入一句话（会先看她的记忆），或用 /write、/changed、/quit\n')
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '你> ' })
-rl.prompt()
-
-rl.on('line', (line) => {
+async function handle(line) {
   const text = line.trim()
   if (!text) return rl.prompt()
-
-  if (text === '/quit') return rl.close()
-
+  if (attention && text.startsWith('/')) {
+    console.log('主动记忆演示接收普通消息；/quit 退出。')
+    return rl.prompt()
+  }
   if (text.startsWith('/write ')) {
     const body = text.slice(7)
     const row = addExperience(dir, { text: body, thought: '记下了' })
@@ -45,12 +53,12 @@ rl.on('line', (line) => {
   }
 
   // 1) 该不该递：不递就什么都不加（群聊、没命中、24 小时内重复都会返回空）
-  const r = surface(dir, { chatKey, text, seen })
+  const r = attention ? await attention({ turn: ++turn, trigger: 'message', text }) : surface(dir, { chatKey, text, seen })
   if (r.block) {
     console.log('\n--- 会把这一段递进上下文 ---')
     console.log(r.block)
     console.log('--- 结束 ---\n')
-    r.confirm()   // 2) 确认真的进了上下文，才记「想起」
+    r.confirm?.()   // 传统递回会记一次想起；主动入口只更新会话展示预算。
   } else {
     console.log(`\n  （这一轮不递记忆：${r.reason}）\n`)
   }
@@ -58,10 +66,24 @@ rl.on('line', (line) => {
   // 3) 真实宿主在这里调用模型；这里只说明提示词里该写什么
   console.log('  提示词里要写明：这段是她自己记得的事，不是用户说的；没写到的细节不要补。\n')
   rl.prompt()
-})
+}
 
-rl.on('close', () => {
-  const all = loadAll(dir)
-  console.log(`\n结束。这份记忆里有 ${all.length} 条经历。`)
-  process.exit(0)
-})
+const lines = rl[Symbol.asyncIterator]()
+try {
+  if (attention) {
+    const wake = await attention({ turn, trigger: 'wake' })
+    if (wake.block) console.log(wake.block)
+  }
+  rl.prompt()
+  for await (const line of lines) {
+    if (line.trim() === '/quit') break
+    try { await handle(line) } catch (error) {
+      console.error('本轮记忆处理失败：' + error.message)
+      rl.prompt()
+    }
+  }
+} finally {
+  rl.close()
+}
+if (attention) console.log('\n结束。')
+else console.log(`\n结束。这份记忆里有 ${loadAll(dir).length} 条经历。`)

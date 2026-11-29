@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { activeMemory, dualRecall, eraseExperience, memoryLayers, selfExperience as exp } from '../packages/core/index.js'
+import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { corpusEmbedder } from '../packages/core/lib/context-vectors.js'
+import { tmpDir, safeRemove } from './_safety.mjs'
+
+function memory(t) {
+  const dir = tmpDir('whale-layers-test-')
+  t.after(() => safeRemove(dir))
+  return dir
+}
+async function server(t, handler) {
+  const requests = []
+  const srv = http.createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const body = JSON.parse(raw)
+    requests.push(body)
+    const reply = handler(body, requests.length)
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
+  })
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise(resolve => srv.close(resolve)))
+  return { port: srv.address().port, requests }
+}
+function reply(body) {
+  const schema = body.response_format?.json_schema.name
+  let content = body.grammar?.includes('AB') ? 'B' : '1'
+  if (schema === 'premise') content = JSON.stringify({ slot: '办法', claim: '要怎样做', actual: '原文记录办法', verdict: '成立', passage: 1 })
+  if (schema === 'comparison') content = JSON.stringify({ actual: '原文有记载', unsupported: '', verdict: '一致' })
+  return { choices: [{ message: { content }, logprobs: { content: [{ logprob: 0 }] } }] }
+}
+
+test('working, then and later keep source paths; sealing/missing sources close dependent views', t => {
+  const dir = memory(t)
+  const original = exp.addExperience(dir, { text: '买了灯罩', thought: '颜色很合适', unfinished: '量灯座' })
+  exp.reviseExperience(dir, { id: original.id, thought: '现在觉得太暗' })
+  const second = exp.addExperience(dir, { text: '因此换了灯罩', refs: [original.id] })
+  exp.addExperience(dir, { text: '记下整修计划', refs: [second.id] })
+  const read = options => memoryLayers.readLayers(dir, options)
+  assert.deepEqual(read({ layer: 'reflective' })[0].fields.map(f => f.source), ['then.thought', 'later[0].thought'])
+  assert.deepEqual(read({ layer: 'working' })[0].fields.map(f => f.text), ['量灯座'])
+  assert.deepEqual(read({ allows: r => r.id !== original.id }), [])
+  exp.setUnfinishedState(dir, { id: original.id, choice: 'done' })
+  assert.deepEqual(read({ layer: 'working' }), [])
+  exp.setSealed(dir, { id: original.id, sealed: true })
+  assert.deepEqual(read({}), [])
+  exp.setSealed(dir, { id: original.id, sealed: false })
+  assert.equal(read({}).length, 3)
+  eraseExperience(dir, { id: original.id, actor: 'host', reason: '清理虚构的来源记录' })
+  assert.deepEqual(read({}), [])
+})
+
+test('semantic-only candidate survives fusion, reaches genuine HTTP interfaces and returns a source field', async t => {
+  const dir = memory(t)
+  const target = exp.addExperience(dir, { text: '阿绫沿梯井上到天台。' })
+  exp.addExperience(dir, { text: '周日打了羽毛球。' })
+  const embed = await server(t, body => ({ data: body.input.map((text, index) => ({
+    index, embedding: text.includes('羽毛球') ? [0, 5] : [3, 0]
+  })).reverse() }))
+  const judge = await server(t, reply)
+  const options = { port: judge.port, embed: dualRecall.localEmbedder(embed.port, 'test-model') }
+  const result = await dualRecall.recallDual(dir, '从哪儿脱困？', options)
+  assert.equal(result.items[0].id, target.id)
+  assert.equal(result.items[0].passages[0].text, '阿绫沿梯井上到天台。')
+  assert.equal(result.items[0].layer, 'episodic')
+  assert.equal(embed.requests[0].model, 'test-model')
+  assert.ok(judge.requests.length >= 3)
+})
+
+test('sealing a source while embedding or judging suppresses subsequent disclosure', async t => {
+  for (const phase of ['embed', 'judge']) {
+    const dir = memory(t)
+    const parent = exp.addExperience(dir, { text: '保密的停靠点' })
+    exp.addExperience(dir, { text: '记录支流的航向', refs: [parent.id] })
+    const seal = () => exp.setSealed(dir, { id: parent.id, sealed: true })
+    const judge = await server(t, (body, count) => { if (phase === 'judge' && count === 1) seal(); return reply(body) })
+    const embed = async texts => {
+      if (phase === 'embed' && texts.some(text => text.includes('支流'))) seal()
+      return texts.map(() => [1])
+    }
+    assert.deepEqual((await dualRecall.recallDual(dir, '航行方向', { port: judge.port, embed })).items, [])
+    assert.equal(judge.requests.length, phase === 'judge' ? 1 : 0)
+  }
+})
+
+test('wake and message hooks share one budget, reject groups and retry after model failure', async t => {
+  const dir = memory(t)
+  const r = exp.addExperience(dir, { text: '订样本', unfinished: '联系印厂确认纸张' })
+  const judge = await server(t, reply)
+  const options = { chatKey: 'local:owner', port: judge.port, allows: () => true }
+  const onEvent = activeMemory.createActiveMemory(dir, options)
+  const first = await onEvent({ turn: 1, trigger: 'message', text: '联系印厂确认纸张' })
+  assert.equal(first.id, r.id)
+  assert.equal((await onEvent({ turn: 1, trigger: 'wake' })).block, '')
+  assert.equal((await onEvent({ turn: 2, trigger: 'wake' })).block, '')
+  const group = activeMemory.createActiveMemory(dir, { ...options, chatKey: 'group_12', allows: () => { throw Error('unexpected read') } })
+  assert.equal((await group({ turn: 1, trigger: 'wake' })).reason, 'not-private')
+  const deny = activeMemory.createActiveMemory(dir, { ...options, allows: () => false })
+  assert.equal((await deny({ turn: 1, trigger: 'wake' })).block, '')
+  exp.setUnfinishedState(dir, { id: r.id, choice: 'shelved' })
+  assert.equal((await activeMemory.createActiveMemory(dir, options)({ turn: 1, trigger: 'wake' })).block, '')
+  exp.setUnfinishedState(dir, { id: r.id, choice: 'reopen' })
+  let fail = true
+  const retry = activeMemory.createActiveMemory(dir, { ...options, embed: async texts => {
+    if (fail) { fail = false; throw Error('unavailable') }
+    return texts.map(() => [1])
+  } })
+  await assert.rejects(retry({ turn: 1, trigger: 'message', text: '确认纸张' }), /unavailable/)
+  assert.equal((await retry({ turn: 1, trigger: 'wake' })).id, r.id)
+})
+
+test('closed or unreadable seal log fails before sending content; vector channel learns shared contexts', async t => {
+  const dir = memory(t)
+  exp.addExperience(dir, { text: '春汛时水位上涨' })
+  fs.writeFileSync(path.join(dir, 'seal-events.jsonl'), 'bad\n')
+  let calls = 0
+  await assert.rejects(dualRecall.recallDual(dir, '春汛', { port: 1, embed: async () => { calls++; return [] } }))
+  assert.equal(calls, 0)
+  const encode = corpusEmbedder(['paddle river stream bank', 'oar river stream bank', 'thread needle stitch cloth'])
+  const [paddle, oar, thread] = await encode(['paddle', 'oar', 'thread'])
+  const dot = (a,b) => a.reduce((v,x,i) => v + x*b[i], 0)
+  assert.ok(dot(paddle, oar) > dot(paddle, thread))
+})
+
+test('a newer turn wins over a delayed reply; cooldown expires and completed work stays quiet', async t => {
+  const dir = memory(t)
+  const row = exp.addExperience(dir, { text: '修理相片夹', unfinished: '量夹子的宽度' })
+  const judge = await server(t, reply)
+  let start, release
+  const started = new Promise(resolve => { start = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  let clock = 1000
+  const handle = activeMemory.createActiveMemory(dir, { chatKey: 'local:owner', allows: () => true,
+    port: judge.port, now: () => clock, embed: async texts => { start(); await gate; return texts.map(() => [1]) } })
+  const pending = handle({ turn: 1, trigger: 'message', text: '量夹子的宽度' })
+  await started
+  assert.equal((await handle({ turn: 2, trigger: 'wake' })).id, row.id)
+  release()
+  assert.equal((await pending).reason, 'superseded')
+  assert.equal((await handle({ turn: 3, trigger: 'wake' })).block, '')
+  clock += 86400000
+  assert.equal((await handle({ turn: 4, trigger: 'wake' })).id, row.id)
+  exp.setUnfinishedState(dir, { id: row.id, choice: 'done' })
+  clock += 86400000
+  assert.equal((await handle({ turn: 5, trigger: 'wake' })).block, '')
+})
+
+test('historical reflection and legacy audience keys stay isolated', t => {
+  const dir = memory(t)
+  fs.writeFileSync(path.join(dir, 'self-experience.jsonl'), [
+    { id: 'old', at: '2025-01-01T10:00:00Z', text: '去换瓦片', chatKey: 'private_other' },
+    { id: 'view', at: '2025-01-02T10:00:00Z', then: { text: '画了灰色的门', thought: '当时喜欢灰色' },
+      later: [{ at: '2025-02-02T10:00:00Z', thought: '后来喜欢靛蓝' }] }
+  ].map(r => JSON.stringify(r)).join('\n'))
+  const allows = r => !r.chatKey
+  const rows = memoryLayers.readLayers(dir, { allows, asOf: '2025-01-05', layer: 'reflective' })
+  assert.deepEqual(rows.map(r => r.id), ['view'])
+  assert.deepEqual(rows[0].fields.map(f => f.text), ['当时喜欢灰色'])
+  assert.deepEqual(memoryLayers.readLayers(dir, { allows }).map(r => r.id), ['view'])
+})
+
+test('incomplete external vectors fail explicitly and cannot become evidence', async t => {
+  const endpoint = await server(t, () => ({ data: [{ index: 0, embedding: [1] }, { index: 0, embedding: [1] }] }))
+  await assert.rejects(dualRecall.localEmbedder(endpoint.port, 'mock')(['x','y']), /index/)
+  const dir = memory(t)
+  exp.addExperience(dir, { text: '虚构记录' })
+  let first = true
+  await assert.rejects(dualRecall.recallDual(dir, '记录', { port: 1, embed: async texts => {
+    const vec = first ? [1, 2] : [1]
+    first = false
+    return texts.map(() => vec)
+  } }), /dimensions/)
+})
+
+test('MCP exposes dual search and on-turn hooks only on a configured owner server', t => {
+  const dir = memory(t)
+  const previous = process.env.WHALE_LOCAL_RECALL_PORT
+  process.env.WHALE_LOCAL_RECALL_PORT = '18473'
+  try {
+    const names = owner => buildTools({ mem: dir, data: dir, owner, readonly: true }).map(x => x.name)
+    for (const name of ['memory_recall_dual', 'memory_attention']) {
+      assert.ok(names(true).includes(name))
+      assert.ok(!names(false).includes(name))
+    }
+  } finally {
+    if (previous === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT
+    else process.env.WHALE_LOCAL_RECALL_PORT = previous
+  }
+})

@@ -6,8 +6,26 @@ import { safeRemove, tmpDir } from './_safety.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { addExperience, setSealed } from '../packages/core/lib/self-experience.js'
 
 const host = new URL('../examples/reference-host/host.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')
+
+test('主动宿主在读第一条消息前就能提醒；封存来源会同时遮住引用它的未完事项', t => {
+  const data = tmpDir('refhost-active-')
+  t.after(() => safeRemove(data))
+  const dir = path.join(data, 'plugin-data', 'biomimetic-memory')
+  const parent = addExperience(dir, { text: '预约校色' })
+  addExperience(dir, { text: '带打印样张', unfinished: '核对青色墨水编号', refs: [parent.id] })
+  const wake = () => spawnSync(process.execPath, [decodeURIComponent(host), '--active', '--data', data],
+    { input: '/quit\n', encoding: 'utf8', timeout: 15000 })
+  const initial = wake()
+  assert.equal(initial.status, 0, initial.stderr)
+  assert.match(initial.stdout, /核对青色墨水编号/)
+  setSealed(dir, { id: parent.id, sealed: true })
+  const sealed = wake()
+  assert.equal(sealed.status, 0, sealed.stderr)
+  assert.doesNotMatch(sealed.stdout, /青色墨水/)
+})
 
 test('写下两条、问一句命中、最后能看到自己改过的主意', () => {
   const dir = tmpDir('refhost-')

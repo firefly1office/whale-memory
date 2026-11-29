@@ -7,6 +7,8 @@ import path from 'node:path'
 import * as exp from '../../packages/core/lib/self-experience.js'
 import { recallDetail } from '../../packages/core/lib/detail-recall.js'
 import { recallLocal } from '../../packages/core/lib/local-recall.js'
+import { readLayers } from '../../packages/core/lib/memory-layers.js'
+import { localEmbedder, recallDual } from '../../packages/core/lib/dual-recall.js'
 import * as mem from '../../packages/core/lib/self-memory.js'
 import * as waking from '../../packages/core/lib/waking.js'
 import * as prompt from '../../packages/core/lib/self-prompt.js'
@@ -234,6 +236,16 @@ try {
       refs: arg('refs', '') || ''
     })
     out({ ok: true, id: row.id, day: row.day, ...(row.then.refs ? { refs: row.then.refs } : {}) })
+  } else if (cmd === 'memory-layers') {
+    const rows = readLayers(MEM_DIR, { layer: arg('layer', 'all'), asOf: arg('as-of') })
+    const limit = limitArg('limit', 8)
+    out({ ok: true, items: limit ? rows.slice(-limit) : [] })
+  } else if (cmd === 'recall-dual') {
+    const embed = localEmbedder(Number(arg('embed-port', process.env.WHALE_EMBED_PORT)), arg('embed-model', process.env.WHALE_EMBED_MODEL))
+    out(await recallDual(MEM_DIR, arg('query', ''), {
+      port: Number(arg('port', process.env.WHALE_LOCAL_RECALL_PORT)), embed,
+      layer: arg('layer', 'all'), context: arg('context', ''), asOf: arg('as-of')
+    }))
   } else if (cmd === 'recall-local') {
     const result = await recallLocal(MEM_DIR, arg('query', ''), {
       port: Number(arg('port', process.env.WHALE_LOCAL_RECALL_PORT)), context: arg('context', ''), review: arg('review', 'grounded'),
@@ -438,6 +450,8 @@ try {
     out({
       ok: false,
       usage: [
+        'memory-layers [--layer working|episodic|reflective|all] [--limit 8] [--as-of YYYY-MM-DD]',
+        'recall-dual --port PORT --query "..." [--embed-port PORT --embed-model NAME] [--layer working|episodic|reflective|all] [--context "..."] [--as-of YYYY-MM-DD]',
         'recall-local --port 18473 --query "..." [--review grounded|contrast|premise] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',

@@ -39,6 +39,11 @@ node scripts/memory-cli.mjs recall --ranker hybrid --query "姥姥的相片"
 node scripts/memory-cli.mjs recall --ranker verified --query "姥姥的相片"
 node scripts/memory-cli.mjs recall --ranker hybrid --context "外婆的照片" --query "后来呢？"
 
+# 读仍然开放的未完事项。查过去的想法时选 reflective，查经过时选 episodic。
+node scripts/memory-cli.mjs memory-layers --layer working --limit 3
+# 宿主已配置本机复核模型后，可以用双通道查原文。
+node scripts/memory-cli.mjs recall-dual --query "我后来为什么改了主意？" --layer reflective
+
 # 问某个具体细节时查原文。supported 提供有依据的值；related 只找到相关经历；
 # ambiguous 需区分候选，unmatched 表示本次没找到。追问当时的想法可按上轮 id 翻读。
 node scripts/memory-cli.mjs detail --query "那盏灯是什么颜色？"
