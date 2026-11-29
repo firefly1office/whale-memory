@@ -1,0 +1,433 @@
+{
+  "judge": "Qwen3-4B",
+  "baseline": "9e97f4f",
+  "checksums": {
+    "recall-temporal-sources": "2b99cde94d91f04cd677c27913931a30f6afe9ab1a881074b7d978ec8545126b",
+    "recall-layer-sources": "b6fe22b12679aa6eefeb4de90128f5af44454d559e43fa17a070158c80317599",
+    "recall-pairs-v4": "c106cb172140334aef6ec40e58d9d04d24e1c4f9195771254a3334ca5585f303"
+  },
+  "before": {
+    "summary": {
+      "split": "temporal",
+      "workers": 1,
+      "vectors": "corpus-ppmi",
+      "hits": 9,
+      "positives": 10,
+      "falseRecall": 5,
+      "negatives": 6,
+      "retries": 0,
+      "errors": 0
+    },
+    "rows": [
+      {
+        "case": "nursery-first",
+        "expected": "fern",
+        "got": "fern",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "nursery-revised",
+        "expected": "fern",
+        "got": "fern",
+        "route": "event",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "maps-first",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "then.thought",
+        "returnedSource": "later[0].thought",
+        "supported": false
+      },
+      {
+        "case": "maps-revised",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "nursery-feeling",
+        "expected": "fern",
+        "got": "fern",
+        "route": "event",
+        "expectedSource": "then.feeling[0]",
+        "returnedSource": "then.feeling[0]",
+        "supported": true
+      },
+      {
+        "case": "maps-feeling",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "later[0].feeling[0]",
+        "returnedSource": "later[0].feeling[0]",
+        "supported": true
+      },
+      {
+        "case": "gauge-revised",
+        "expected": "gauge",
+        "got": "gauge",
+        "route": "event",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "chime-first",
+        "expected": "chime",
+        "got": "chime",
+        "route": "event",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "anchored-fact",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "then.text",
+        "returnedSource": "then.text",
+        "supported": true
+      },
+      {
+        "case": "followup-first",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "gauge-missing-first",
+        "expected": null,
+        "got": "gauge",
+        "route": "event"
+      },
+      {
+        "case": "chime-missing-later",
+        "expected": null,
+        "got": "chime",
+        "route": "event"
+      },
+      {
+        "case": "maps-missing-feeling",
+        "expected": null,
+        "got": "map",
+        "route": "event"
+      },
+      {
+        "case": "revised-after-cutoff",
+        "expected": null,
+        "got": "fern",
+        "route": "event"
+      },
+      {
+        "case": "swapped-room",
+        "expected": null,
+        "got": "chime",
+        "route": "event"
+      },
+      {
+        "case": "anchored-missing-fact",
+        "expected": null,
+        "got": null
+      }
+    ]
+  },
+  "after": {
+    "summary": {
+      "split": "temporal",
+      "workers": 1,
+      "vectors": "corpus-ppmi",
+      "hits": 10,
+      "positives": 10,
+      "falseRecall": 1,
+      "negatives": 6,
+      "retries": 0,
+      "errors": 0
+    },
+    "rows": [
+      {
+        "case": "nursery-first",
+        "expected": "fern",
+        "got": "fern",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "nursery-revised",
+        "expected": "fern",
+        "got": "fern",
+        "route": "fusion",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "maps-first",
+        "expected": "map",
+        "got": "map",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "maps-revised",
+        "expected": "map",
+        "got": "map",
+        "route": "fusion",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "nursery-feeling",
+        "expected": "fern",
+        "got": "fern",
+        "route": "fusion",
+        "expectedSource": "then.feeling[0]",
+        "returnedSource": "then.feeling[0]",
+        "supported": true
+      },
+      {
+        "case": "maps-feeling",
+        "expected": "map",
+        "got": "map",
+        "route": "fusion",
+        "expectedSource": "later[0].feeling[0]",
+        "returnedSource": "later[0].feeling[0]",
+        "supported": true
+      },
+      {
+        "case": "gauge-revised",
+        "expected": "gauge",
+        "got": "gauge",
+        "route": "fusion",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "chime-first",
+        "expected": "chime",
+        "got": "chime",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "anchored-fact",
+        "expected": "map",
+        "got": "map",
+        "route": "event",
+        "expectedSource": "then.text",
+        "returnedSource": "then.text",
+        "supported": true
+      },
+      {
+        "case": "followup-first",
+        "expected": "map",
+        "got": "map",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "gauge-missing-first",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "chime-missing-later",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "maps-missing-feeling",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "revised-after-cutoff",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "swapped-room",
+        "expected": null,
+        "got": "chime",
+        "route": "fusion"
+      },
+      {
+        "case": "anchored-missing-fact",
+        "expected": null,
+        "got": null
+      }
+    ]
+  },
+  "repeat": {
+    "summary": {
+      "split": "temporal",
+      "workers": 1,
+      "vectors": "corpus-ppmi",
+      "hits": 10,
+      "positives": 10,
+      "falseRecall": 1,
+      "negatives": 6,
+      "retries": 0,
+      "errors": 0
+    },
+    "identicalCaseResults": true
+  },
+  "layers": {
+    "summary": {
+      "split": "layers",
+      "workers": 1,
+      "vectors": "corpus-ppmi",
+      "hits": 4,
+      "positives": 4,
+      "falseRecall": 0,
+      "negatives": 4,
+      "retries": 0,
+      "errors": 0
+    },
+    "rows": [
+      {
+        "case": "then",
+        "expected": "tide",
+        "got": "tide",
+        "route": "fusion",
+        "expectedSource": "then.text",
+        "returnedSource": "then.text",
+        "supported": true
+      },
+      {
+        "case": "changed",
+        "expected": "tide",
+        "got": "tide",
+        "route": "fusion",
+        "expectedSource": "later[0].thought",
+        "returnedSource": "later[0].thought",
+        "supported": true
+      },
+      {
+        "case": "past",
+        "expected": "tide",
+        "got": "tide",
+        "route": "fusion",
+        "expectedSource": "then.thought",
+        "returnedSource": "then.thought",
+        "supported": true
+      },
+      {
+        "case": "todo",
+        "expected": "tide",
+        "got": "tide",
+        "route": "fusion",
+        "expectedSource": "then.unfinished",
+        "returnedSource": "then.unfinished",
+        "supported": true
+      },
+      {
+        "case": "closed",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "sealed",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "derived",
+        "expected": null,
+        "got": null
+      },
+      {
+        "case": "false",
+        "expected": null,
+        "got": null
+      }
+    ]
+  },
+  "v4": {
+    "summary": {
+      "split": "v4",
+      "workers": 2,
+      "vectors": "corpus-ppmi",
+      "hits": 24,
+      "positives": 24,
+      "falseRecall": 0,
+      "negatives": 24,
+      "retries": 0,
+      "errors": 0
+    },
+    "matchingCaseIds": [
+      "pair1a",
+      "pair1b",
+      "pair1n",
+      "pair1m",
+      "pair2a",
+      "pair2b",
+      "pair2n",
+      "pair2m",
+      "pair3a",
+      "pair3b",
+      "pair3n",
+      "pair3m",
+      "pair4a",
+      "pair4b",
+      "pair4n",
+      "pair4m",
+      "pair5a",
+      "pair5b",
+      "pair5n",
+      "pair5m",
+      "pair6a",
+      "pair6b",
+      "pair6n",
+      "pair6m",
+      "pair7a",
+      "pair7b",
+      "pair7n",
+      "pair7m",
+      "pair8a",
+      "pair8b",
+      "pair8n",
+      "pair8m",
+      "pair9a",
+      "pair9b",
+      "pair9n",
+      "pair9m",
+      "pair10a",
+      "pair10b",
+      "pair10n",
+      "pair10m",
+      "pair11a",
+      "pair11b",
+      "pair11n",
+      "pair11m",
+      "pair12a",
+      "pair12b",
+      "pair12n",
+      "pair12m"
+    ]
+  }
+}

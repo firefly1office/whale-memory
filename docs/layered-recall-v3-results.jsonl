@@ -224,7 +224,7 @@
 {"case":"b45-near","expected":null,"got":null,"prior":null}
 {"case":"b45-none","expected":null,"got":null,"prior":null}
 {"case":"b46-paraphrase","expected":"b46","got":"b46","route":"event","prior":"b46"}
-{"case":"b46-combo","expected":"b46","got":null,"prior":null}
+{"case":"b46-combo","expected":"b46","got":null,"prior":"b46"}
 {"case":"b46-multiturn","expected":"b46","got":"b46","route":"event","prior":"b46"}
 {"case":"b46-near","expected":null,"got":null,"prior":null}
 {"case":"b46-none","expected":null,"got":null,"prior":null}
@@ -234,7 +234,7 @@
 {"case":"b47-near","expected":null,"got":null,"prior":null}
 {"case":"b47-none","expected":null,"got":null,"prior":null}
 {"case":"b48-paraphrase","expected":"b48","got":"b48","route":"event","prior":"b48"}
-{"case":"b48-combo","expected":"b48","got":null,"prior":null}
+{"case":"b48-combo","expected":"b48","got":null,"prior":"b48"}
 {"case":"b48-multiturn","expected":"b48","got":"b48","route":"event","prior":"b48"}
 {"case":"b48-near","expected":null,"got":null,"prior":null}
 {"case":"b48-none","expected":null,"got":null,"prior":null}
@@ -248,4 +248,4 @@
 {"case":"b50-multiturn","expected":"b50","got":"b50","route":"event","prior":"b50"}
 {"case":"b50-near","expected":null,"got":null,"prior":null}
 {"case":"b50-none","expected":null,"got":null,"prior":null}
-{"split":"v3","workers":3,"vectors":"corpus-ppmi","hits":138,"positives":150,"falseRecall":0,"negatives":100,"errors":0,"hitRoutes":{"event":138},"baselineHits":136,"baselineFalseRecall":0,"gained":["b01-combo","b04-combo"],"lost":[],"judge":"Qwen3-4B","fixtureSha256":"ce9e692e65cf47a70cbc98a14b29070943917c951105eb098ba0abdf226efa99","wrongEvent":4,"positiveAbstentions":8}
+{"split":"v3","workers":3,"vectors":"corpus-ppmi","hits":138,"positives":150,"falseRecall":0,"negatives":100,"errors":0,"hitRoutes":{"event":138},"baselineHits":138,"baselineFalseRecall":0,"gained":["b01-combo","b04-combo"],"lost":["b46-combo","b48-combo"],"judge":"Qwen3-4B","fixtureSha256":"ce9e692e65cf47a70cbc98a14b29070943917c951105eb098ba0abdf226efa99","wrongEvent":4,"positiveAbstentions":8,"baselineSource":"v3-final.json","baselineSha256":"412993dc34b1b301fe852b4f13a0d47c0f38e11c190853692d191769d087dfdd","intermediateComparison":{"source":"v3-prod-second2.json","sha256":"1d4e1d393205ae69dce35d0d8db96fddae5a66ea77a5ab8a1bbdd399d570f0d0","hits":136,"falseRecall":0,"gained":["b01-combo","b04-combo"],"lost":[]}}

@@ -1,5 +1,5 @@
 import type { Experience, AsOf } from './self-experience.js'
-export type Layer = 'working' | 'episodic' | 'reflective'
+export type Layer = 'working' | 'episodic' | 'reflective' | 'then' | 'later'
 export interface LayerOptions {
   layer?: Layer | 'all'
   backend?: 'file' | 'sqlite'
@@ -7,6 +7,7 @@ export interface LayerOptions {
   allows?: (row: Experience) => boolean
 }
 export const layers: Layer[]
+export function resolveRecallLayer(query: string, layer?: Layer | 'all', context?: string): Layer | 'all'
 export function visibleEvents(dir: string, options?: LayerOptions): Experience[]
 export function readLayers(dir: string, options?: LayerOptions): Array<{
   id: string

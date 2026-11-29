@@ -1,7 +1,7 @@
 import { bm25Scores, buildIndex, tokensOf, variantsOf } from './hybrid-recall.js'
-import { readLayers, visibleEvents } from './memory-layers.js'
+import { readRecallLayers, resolveRecallLayer, visibleEvents } from './memory-layers.js'
 import { corpusEmbedder } from './context-vectors.js'
-import { judgeCandidates, recallLocal, reviewCandidate } from './local-recall.js'
+import { judgeCandidates, judgeReflection, recallLocal, reviewCandidate } from './local-recall.js'
 
 const CHUNK = 160
 const BATCH = 8
@@ -37,12 +37,21 @@ export function localEmbedder(port, model) {
 
 function passages(entries) {
   const out = []
-  for (const event of entries) for (const field of event.fields) {
-    const chars = Array.from(field.text)
-    for (let start = 0; start < chars.length; start += CHUNK - 24) {
-      out.push({ id: event.id, source: field.source, layer: field.layer, at: field.at, fullText: field.text,
-        text: chars.slice(start, start + CHUNK).join('') })
-      if (start + CHUNK >= chars.length) break
+  for (const event of entries) {
+    if (!event.fields.length) {
+      out.push({ id: event.id, background: event.background, searchText: event.background.map(f => f.text).join('\n') })
+      continue
+    }
+    for (const field of event.fields) {
+      const chars = Array.from(field.text)
+      for (let start = 0; start < chars.length; start += CHUNK - 24) {
+        const text = chars.slice(start, start + CHUNK).join('')
+        const background = event.background
+        const searchText = background ? [...background.map(f => f.text), text].join('\n') : text
+        out.push({ id: event.id, source: field.source, layer: field.layer, at: field.at, fullText: field.text,
+          text, searchText, background })
+        if (start + CHUNK >= chars.length) break
+      }
     }
   }
   return out
@@ -63,11 +72,12 @@ export async function recallDual(dir, query, options) {
   if (typeof query !== 'string' || typeof context !== 'string' || query.length > 500 || context.length > 500) throw Error('expected query and context of up to 500 characters')
   const empty = { status: 'unmatched', items: [] }
   if (!query.trim()) return empty
-  const read = () => readLayers(dir, options)
+  const layer = resolveRecallLayer(query, options.layer, context)
+  const read = () => readRecallLayers(dir, { ...options, layer })
   // Preserve the established event verifier for unrestricted questions. Each
   // snapshot enforces the same source closure as the dual-channel search.
-  // A layer-specific question never sends fields from other layers.
-  if (options.deep !== false && (!options.layer || options.layer === 'all')) {
+  // A question about a specified time must select evidence from that time.
+  if (options.deep !== false && layer === 'all') {
     const anchored = await recallLocal(() => visibleEvents(dir, options), query, {
       port, context, review: 'premise', deep: true, limit: 10
     })
@@ -81,16 +91,22 @@ export async function recallDual(dir, query, options) {
     }
   }
   const docs = passages(read())
-  if (!docs.length) return empty
+  if (!docs.some(p => p.source)) return empty
   const corpusMode = options.embed === undefined
-  const embed = corpusMode ? corpusEmbedder(docs.map(p => p.text)) : options.embed
+  const texts = docs.map(p => p.searchText)
+  const embed = corpusMode ? corpusEmbedder(texts) : options.embed
 
   // Recheck the exact field at each asynchronous boundary, including deletion,
   // a changed permission, or a working-memory item that was resolved mid-turn.
-  const snapshot = () => new Map(read().map(row => [row.id, row.fields]))
-  const visible = (p, current) => current.get(p.id)?.some(f => f.source === p.source && f.text === p.fullText && f.at === p.at)
+  const snapshot = () => new Map(read().map(row => [row.id, row]))
+  const visible = (p, current) => {
+    const row = current.get(p.id)
+    if (!row || (p.background && JSON.stringify(p.background) !== JSON.stringify(row.background))) return false
+    if (!p.source) return row.fields.length === 0
+    return row.fields.some(f => f.source === p.source && f.text === p.fullText && f.at === p.at)
+  }
   const subject = context ? context + '\n' + query : query
-  const lex = ranked(bm25Scores(buildIndex(docs.map(p => p.text)), tokensOf(variantsOf(subject).join(' '))))
+  const lex = ranked(bm25Scores(buildIndex(texts), tokensOf(variantsOf(subject).join(' '))))
   const response = await embed([subject])
   if (response.length !== 1) throw Error('missing query embedding')
   const q = normalize(response[0], corpusMode)
@@ -101,7 +117,7 @@ export async function recallDual(dir, query, options) {
     const current = corpusMode ? null : snapshot()
     const batch = docs.slice(offset, offset + BATCH).map((p, i) => ({ p, i })).filter(({ p }) => !current || visible(p, current))
     if (!batch.length) continue
-    const vectors = await embed(batch.map(({ p }) => p.text))
+    const vectors = await embed(batch.map(({ p }) => p.searchText))
     if (vectors.length !== batch.length) throw Error('incomplete embedding batch')
     for (const [j, vector] of vectors.entries()) {
       const unit = normalize(vector, corpusMode)
@@ -119,11 +135,18 @@ export async function recallDual(dir, query, options) {
     const lists = orders.map(order => order.filter(hit => docs[hit.i].id === id).slice(0, 3))
     const indices = new Set()
     for (let i = 0; i < 3; i++) for (const list of lists) if (list[i]) indices.add(list[i].i)
-    return { id, fields: [...indices].slice(0, 3).map(i => docs[i]) }
+    const matched = [...indices].slice(0, 3).map(i => docs[i])
+    return { id, fields: matched.filter(p => p.source), background: matched[0].background }
   })
   const live = cand => {
     const latest = snapshot()
-    return cand && cand.fields.every(field => visible(field, latest))
+    return cand && cand.fields.length > 0 && cand.fields.every(field => visible(field, latest))
+  }
+  if (layer === 'then' || layer === 'later') {
+    if (!candidates.some(c => c.fields.length)) return empty
+    const item = await judgeReflection(candidates, layer === 'then' ? '当时' : '后来', query, context, port, live)
+    if (!item || !live(candidates.find(c => c.id === item.id))) return empty
+    return { status: 'related', route: 'fusion', items: [item] }
   }
   const judged = await judgeCandidates(candidates, query, context, port, live)
   const selected = candidates.find(c => c.id === judged.id)

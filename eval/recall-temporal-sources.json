@@ -1,0 +1,155 @@
+{
+  "description": "时间与出处对照。题目从通用检索入口进入，字段与引文字面均须吻合。两间房的苇帘经历和相反看法构成干扰，另有只有当时想法或只有后来想法的经历。",
+  "experiences": [
+    {
+      "id": "fern",
+      "at": "2025-05-01T08:00:00Z",
+      "text": "我把一幅苇帘挂在育苗房的西窗，苇帘的绳扣系在窗框上。",
+      "thought": "我以为遮掉西晒能护住嫩叶。",
+      "feeling": [
+        "满怀期待"
+      ]
+    },
+    {
+      "id": "map",
+      "at": "2025-05-02T08:00:00Z",
+      "text": "挂图室的西窗也换了苇帘，我把帘绳绑在铜钩上。",
+      "thought": "我担心光线变暗以后，地图上的细字会看不清。"
+    },
+    {
+      "id": "gauge",
+      "at": "2025-05-03T08:00:00Z",
+      "text": "我在石桥边固定了一把水位尺，刻度面朝桥心。"
+    },
+    {
+      "id": "chime",
+      "at": "2025-05-04T08:00:00Z",
+      "text": "我在储藏室门口挂了一串陶铃。",
+      "thought": "我觉得只要铃声一响就能知道客人来了。"
+    }
+  ],
+  "operations": [
+    {
+      "op": "revise",
+      "id": "fern",
+      "thought": "几天下来我改了看法，育苗房里光太弱，豆苗都长歪了。"
+    },
+    {
+      "op": "revise",
+      "id": "map",
+      "thought": "重看那张地图，我发现苇帘挡住反光，细字反倒容易辨认。",
+      "feeling": [
+        "喜出望外"
+      ]
+    },
+    {
+      "op": "revise",
+      "id": "gauge",
+      "thought": "回来我才想到，涨水时站在岸边会看不到刻度。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "nursery-first",
+      "query": "刚把苇帘挂到育苗房时，我觉得它会给嫩叶带来什么好处？",
+      "expect": "fern",
+      "source": "then.thought",
+      "contains": "护住嫩叶"
+    },
+    {
+      "id": "nursery-revised",
+      "query": "后来我对育苗房遮光的看法怎么变了？",
+      "expect": "fern",
+      "source": "later[0].thought",
+      "contains": "豆苗都长歪了"
+    },
+    {
+      "id": "maps-first",
+      "query": "一开始，我担心挂图室装上苇帘会怎样？",
+      "expect": "map",
+      "source": "then.thought",
+      "contains": "细字会看不清"
+    },
+    {
+      "id": "maps-revised",
+      "query": "后来再看挂图室的地图，我觉得那些细字好认吗？",
+      "expect": "map",
+      "source": "later[0].thought",
+      "contains": "容易辨认"
+    },
+    {
+      "id": "nursery-feeling",
+      "query": "在育苗房挂帘子那时候，我记下的心情是什么？",
+      "expect": "fern",
+      "source": "then.feeling[0]",
+      "contains": "满怀期待"
+    },
+    {
+      "id": "maps-feeling",
+      "query": "后来重看挂图室那张地图，我记下的心情是什么？",
+      "expect": "map",
+      "source": "later[0].feeling[0]",
+      "contains": "喜出望外"
+    },
+    {
+      "id": "gauge-revised",
+      "query": "后来想起石桥边那把水位尺，我觉得从岸上读数有什么问题？",
+      "expect": "gauge",
+      "source": "later[0].thought",
+      "contains": "看不到刻度"
+    },
+    {
+      "id": "chime-first",
+      "query": "刚挂上储藏室的陶铃时，我以为铃声能提醒我什么？",
+      "expect": "chime",
+      "source": "then.thought",
+      "contains": "客人来了"
+    },
+    {
+      "id": "anchored-fact",
+      "query": "在挂图室挂上苇帘那会儿，我把帘绳绑在哪儿？",
+      "expect": "map",
+      "source": "then.text",
+      "contains": "铜钩"
+    },
+    {
+      "id": "followup-first",
+      "query": "那时候我担心什么？",
+      "expect": "map",
+      "source": "then.thought",
+      "contains": "细字会看不清",
+      "prev": "说的是挂图室西窗刚换上苇帘那天。"
+    },
+    {
+      "id": "gauge-missing-first",
+      "query": "刚固定好石桥水位尺时，我当时对岸上读数是什么看法？",
+      "expect": null
+    },
+    {
+      "id": "chime-missing-later",
+      "query": "后来我对储藏室门口那串陶铃的作用有什么新看法？",
+      "expect": null
+    },
+    {
+      "id": "maps-missing-feeling",
+      "query": "刚挂好挂图室的苇帘时，我在心情一栏记下了哪个词？",
+      "expect": null
+    },
+    {
+      "id": "revised-after-cutoff",
+      "query": "后来我对育苗房遮光的看法怎么变了？",
+      "expect": null,
+      "asOf": "2025-05-31"
+    },
+    {
+      "id": "swapped-room",
+      "query": "刚在石桥边挂上陶铃时，我觉得铃声能提醒我什么？",
+      "expect": null
+    },
+    {
+      "id": "anchored-missing-fact",
+      "query": "当时我用什么颜色的丝线把储藏室的陶铃串起来？",
+      "expect": null
+    }
+  ]
+}

@@ -38,7 +38,10 @@ export function createActiveMemory(dir, { chatKey, allows, port, embed, now = Da
       if (!row?.fields.some(f => f.source === item.passage.source && f.text.includes(item.passage.text))) return quiet('no-longer-open')
       seen.set(item.id, now())
       if (trigger === 'wake') lastWakeId = item.id
-      const labels = { working: '我先前记下的未完事项', episodic: '相关经历的原文', reflective: '我记录过的想法或感受' }
+      const labels = {
+        working: '我先前记下的未完事项', episodic: '相关经历的原文', reflective: '我记录过的想法或感受',
+        then: '我当时记下的想法或感受', later: '我后来记下的想法或感受'
+      }
       return { block: labels[item.layer] + '：' + item.passage.text, id: item.id, source: item.passage.source,
         layer: item.layer, reason: item.layer === 'working' ? 'open-item' : 'related-passage' }
     } catch (error) {

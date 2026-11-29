@@ -253,7 +253,8 @@ export function buildTools(cfg) {
     tools.push({
       name: 'memory_recall_dual', title: '查找可以核对的原文', annotations: READ,
       description: 'Find an event by wording and semantic similarity, then verify its source passage.（从词面和向量两路找经历，再核对原文。）',
-      inputSchema: S({ query: str('当前问题'), layer: { type: 'string', enum: ['all', ...layers] }, context: str('上轮话题'), asOf: ASOF }, ['query']),
+      inputSchema: S({ query: str('当前问题'), layer: { type: 'string', enum: ['all', ...layers],
+        description: 'then searches original thoughts and feelings, later searches subsequent notes, reflective includes both.' }, context: str('上轮话题'), asOf: ASOF }, ['query']),
       run: a => recallDual(M, need(a.query, 'query'), { ...options, layer: a.layer, context: a.context, asOf: a.asOf })
     }, {
       name: 'memory_attention', title: '当前回合可以想起的经历或未完事项', annotations: READ,

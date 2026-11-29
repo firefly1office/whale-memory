@@ -1,7 +1,41 @@
 import { loadAll } from './self-experience.js'
 import { readAll as readTombstones } from './tombstones.js'
 
-export const layers = ['working', 'episodic', 'reflective']
+export const layers = ['working', 'episodic', 'reflective', 'then', 'later']
+
+const initialAnchor = /当时|那(?:个?时候|时|会儿?)|起初|最初|一开始|最开始|刚[^，。！？；\n]{0,28}?(?:时(?:候)?|那会儿)/
+const laterAnchor = /后来|事后|过后|之后|再回(?:想|看)|回头(?:看|想)|如今|现在/
+const mental = /觉得|觉着|感觉|感受|想法|看法|心(?:里|情|境)|认为|以为|意识到|我(?:才)?发现|喜欢|担心|害怕|紧张|安心|开心|难过|高兴|激动|失望|放[心松]|松了?口气|(?:怎么|怎样|如何)(?:想|看待)|想(?:的是什么|些什么|什么)/
+const elliptical = /^(?:那|所以|那么)?(?:当时|那时(?:候)?|后来|之后|现在)(?:呢|怎么样)?[呀啊呢？?。\s]*$/
+const factSlot = /谁|何(?:人|时|处)|哪(?:里|儿|个|天|位|一|种|张)|几(?:点|个|位)|什么/
+
+function asksAboutReflection(focus) {
+  // A feeling can describe the object of a factual question. In “我喜欢的
+  // 那本书是谁写的”, the relative clause identifies the book; the slot asks
+  // for its author. Keep nominalized predicates such as “我担心的是谁”.
+  const relative = /的(?!是|有|[吗呢呀啊？?]|$)(.+)/.exec(focus)
+  if (relative && factSlot.test(relative[1])) focus = relative[1]
+  if (/^(?:当时|那时候?|后来)?(?:究竟|到底)?(?:是)?(?:谁|哪[个位]人?)(?:当时|后来)?(?:觉得|感到|感觉|认为|喜欢|担心)/.test(focus)) return false
+  return mental.test(focus)
+}
+
+function anchor(text) {
+  const then = initialAnchor.test(text)
+  const later = laterAnchor.test(text)
+  return then === later ? null : then ? 'then' : 'later'
+}
+
+// Time words also occur in questions about repairs, places and people. Only
+// restrict an all-layer query if the requested answer is a thought or feeling.
+export function resolveRecallLayer(query, layer = 'all', context = '') {
+  if (layer !== 'all' && layer !== 'reflective') return layer
+  const clauses = query.trim().split(/[，,。；;！!？?\n]+/).map(s => s.trim()).filter(Boolean)
+  const focus = clauses.at(-1) || ''
+  const asksReflection = layer === 'reflective' || asksAboutReflection(focus) ||
+    (elliptical.test(query.trim()) && asksAboutReflection(context))
+  if (!asksReflection) return layer
+  return anchor(query) || layer
+}
 
 // A reflection may cite another event. Admit it only after every cited
 // source is visible. Missing sources and cycles cannot establish provenance.
@@ -61,7 +95,7 @@ export function visibleEvents(dir, { asOf = null, backend = 'file', allows = () 
   })
 }
 
-export function readLayers(dir, options = {}) {
+function projectLayers(dir, options, includeBackground) {
   const { layer = 'all' } = options
   if (layer !== 'all' && !layers.includes(layer)) throw Error('unknown memory layer')
   const entries = []
@@ -78,13 +112,39 @@ export function readLayers(dir, options = {}) {
     add('episodic', 'then.scene', t.scene)
     add('episodic', 'then.quote.text', t.quote?.text)
     add('episodic', 'then.quote.source', t.quote?.source)
-    add('reflective', 'then.thought', t.thought)
-    for (const [i, word] of (t.feeling || []).entries()) add('reflective', 'then.feeling[' + i + ']', word)
+    const then = layer === 'then' ? 'then' : 'reflective'
+    const later = layer === 'later' ? 'later' : 'reflective'
+    add(then, 'then.thought', t.thought)
+    for (const [i, word] of (t.feeling || []).entries()) add(then, 'then.feeling[' + i + ']', word)
     for (const [i, note] of row.later.entries()) {
-      add('reflective', 'later[' + i + '].thought', note.thought, note.at)
-      for (const [j, word] of (note.feeling || []).entries()) add('reflective', 'later[' + i + '].feeling[' + j + ']', word, note.at)
+      add(later, 'later[' + i + '].thought', note.thought, note.at)
+      for (const [j, word] of (note.feeling || []).entries()) add(later, 'later[' + i + '].feeling[' + j + ']', word, note.at)
     }
-    if (fields.length) entries.push({ id: row.id, sourceIds: row.then.refs || [], fields })
+    const contextual = includeBackground && (layer === 'then' || layer === 'later')
+    // A named event without a thought at this time is a legitimate reason to
+    // abstain. Let it compete for event identity without supplying an answer.
+    if (!fields.length && !contextual) continue
+    const entry = { id: row.id, sourceIds: row.then.refs || [], fields }
+    if (contextual) {
+      entry.background = []
+      for (const key of ['text', 'scene']) {
+        if (typeof t[key] === 'string' && t[key].trim()) {
+          entry.background.push({ source: 'then.' + key, text: Array.from(t[key]).slice(0, 160).join(''), at: row.at })
+        }
+      }
+      if (!fields.length && !entry.background.length) continue
+    }
+    entries.push(entry)
   }
   return entries
+}
+
+export function readLayers(dir, options = {}) {
+  return projectLayers(dir, options, false)
+}
+
+// Background helps resolve a pronoun in a short thought. It is never one of
+// the answer fields in this view, and the public layer reader omits it.
+export function readRecallLayers(dir, options = {}) {
+  return projectLayers(dir, options, true)
 }

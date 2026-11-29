@@ -224,6 +224,36 @@ test('incomplete external vectors fail explicitly and cannot become evidence', a
   } }), /dimensions/)
 })
 
+test('temporal recall uses event context to identify a thought but can only cite a live answer field', async t => {
+  for (const mode of ['valid', 'bad-index', 'seal', 'edit-background']) {
+    const dir = memory(t)
+    const row = exp.addExperience(dir, { text: '木夹卡在舷窗右侧。', thought: '我当时觉得这样通风。' })
+    exp.reviseExperience(dir, { id: row.id, thought: '复查后才知道气流被堵住。' })
+    const judge = await server(t, (body, count) => {
+      if (count === 1) return reply(body)
+      if (mode === 'seal') exp.setSealed(dir, { id: row.id, sealed: true })
+      if (mode === 'edit-background') {
+        const file = path.join(dir, 'self-experience.jsonl')
+        fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('舷窗右侧', '画框背后'))
+      }
+      const verdict = { answer: '觉得通风', passage: mode === 'bad-index' ? 2 : 1 }
+      return { choices: [{ message: { content: JSON.stringify(verdict) } }] }
+    })
+    const out = await dualRecall.recallDual(dir, '卡上木夹时，我当时觉得通风吗？', { port: judge.port })
+    assert.equal(judge.requests.length, 2)
+    for (const request of judge.requests) {
+      assert.ok(request.messages[1].content.includes('木夹卡在舷窗右侧'))
+      assert.ok(!request.messages[1].content.includes('复查后'))
+    }
+    assert.equal(judge.requests[1].response_format.json_schema.name, 'reflection_source')
+    assert.equal(JSON.parse(judge.requests[1].messages[1].content).可引用字段.length, 1)
+    if (mode === 'valid') {
+      assert.equal(out.items[0].passages[0].source, 'then.thought')
+      assert.equal(out.items[0].passages[0].text, '我当时觉得这样通风。')
+    } else assert.deepEqual(out.items, [])
+  }
+})
+
 test('malformed model output does not echo a sealed passage through the error channel', async t => {
   const dir = memory(t)
   const row = exp.addExperience(dir, { text: '原文中的隐私标记' })
@@ -235,6 +265,24 @@ test('malformed model output does not echo a sealed passage through the error ch
   await assert.rejects(dualRecall.recallDual(dir, '想起那件事', {
     layer: 'episodic', port: judge.port, embed: async list => list.map(() => [1])
   }), e => e.message === 'Malformed local judge response')
+})
+
+test('selecting the named event with an empty time layer stops without borrowing another event’s note', async t => {
+  const dir = memory(t)
+  exp.addExperience(dir, { text: '我把彩色布条挂在码头。' })
+  const other = exp.addExperience(dir, { text: '我把彩色布条挂在窗口。' })
+  exp.reviseExperience(dir, { id: other.id, thought: '外面的人很容易看见。' })
+  const judge = await server(t, body => {
+    const records = JSON.parse(body.messages[1].content).经历 || []
+    const target = records.find(r => r.经历背景.some(text => text.includes('码头')))
+    return { choices: [{ message: { content: String(target?.编号 || 0) }, logprobs: { content: [{ logprob: 0 }] } }] }
+  })
+  const out = await dualRecall.recallDual(dir, '后来我对码头挂的布条有什么看法？', { port: judge.port })
+  assert.equal(judge.requests.length, 1)
+  const records = JSON.parse(judge.requests[0].messages[1].content).经历
+  assert.deepEqual(records.find(r => r.经历背景.some(text => text.includes('码头'))).可引用字段, [])
+  assert.ok(records.some(r => r.可引用字段.length))
+  assert.deepEqual(out.items, [])
 })
 
 test('MCP exposes dual search and on-turn hooks only on a configured owner server', t => {

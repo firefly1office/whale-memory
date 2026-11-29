@@ -7,7 +7,7 @@ import path from 'node:path'
 import * as exp from '../../packages/core/lib/self-experience.js'
 import { recallDetail } from '../../packages/core/lib/detail-recall.js'
 import { recallLocal } from '../../packages/core/lib/local-recall.js'
-import { readLayers } from '../../packages/core/lib/memory-layers.js'
+import { layers, readLayers } from '../../packages/core/lib/memory-layers.js'
 import { localEmbedder, recallDual } from '../../packages/core/lib/dual-recall.js'
 import * as mem from '../../packages/core/lib/self-memory.js'
 import * as waking from '../../packages/core/lib/waking.js'
@@ -450,8 +450,8 @@ try {
     out({
       ok: false,
       usage: [
-        'memory-layers [--layer working|episodic|reflective|all] [--limit 8] [--as-of YYYY-MM-DD]',
-        'recall-dual --port PORT --query "..." [--embed-port PORT --embed-model NAME] [--layer working|episodic|reflective|all] [--context "..."] [--as-of YYYY-MM-DD]',
+        `memory-layers [--layer all|${layers.join('|')}] [--limit 8] [--as-of YYYY-MM-DD]`,
+        `recall-dual --port PORT --query "..." [--embed-port PORT --embed-model NAME] [--layer all|${layers.join('|')}] [--context "..."] [--as-of YYYY-MM-DD]`,
         'recall-local --port 18473 --query "..." [--review grounded|contrast|premise] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
