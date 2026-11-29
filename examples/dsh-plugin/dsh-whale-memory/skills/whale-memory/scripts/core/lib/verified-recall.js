@@ -54,6 +54,16 @@ function magnitude(text) {
 
 function constraintsOf(q) {
   const required = new Set(q.match(facets) || [])
+  // “X 的 Y 有什么用” specifically asks about Y, even if X identifies the memory.
+  const purpose = /(?:^|的)([\p{Script=Han}]{1,8})(?:有什么用(?:途)?|用来做什么|能做什么用)[？?。!！]*$/u.exec(q)
+  if (purpose) required.add(purpose[1])
+  // A short possessive noun phrase can have a compound head split by the tokenizer.
+  const compound = /^[\p{Script=Han}]{0,10}(?:市场|集市|花市|书店|车站|校园|公园|茶馆|广场)的([\p{Script=Han}]{2,6})[？?。!！]*$/u.exec(q)
+  if (compound && !/[过了着没是否谁哪几怎么]/u.test(compound[1])) {
+    for (const word of anchorsOf(compound[1])) required.add(word)
+  }
+  // Removing a part and using it on another object is a two-action premise.
+  const requiresRemoval = /(?:拆下|卸下|拆掉|拆走|卸掉).*(?:拿去|用来|装到|换到|装在)/u.test(q)
   for (const m of q.matchAll(/《([^》]+)》|[“「]([^”」]+)[”」]/gu)) required.add(m[1] || m[2])
   for (const m of q.matchAll(/阿[\p{Script=Han}]|星期[一二三四五六日天]|[红黄绿蓝紫白黑橙灰粉]色/gu)) required.add(m[0])
   for (const m of q.matchAll(/爸爸|妈妈|姐姐|妹妹|哥哥|弟弟|外公|外婆|爷爷|奶奶|[东西南北][门岸堤桥]|[上中下]旬|去年|前年|明年/gu)) required.add(m[0])
@@ -77,11 +87,12 @@ function constraintsOf(q) {
   const values = [...q.matchAll(quantities)].map(m => magnitude(m[0]))
   const questionUnit = /(?:多少|几)(公里|分钟|小时|公斤|厘米|字|页|篇|本|次|张|天|元|块|人|件|米|钱)/u.exec(q)?.[1]
   const asksColor = /(?:什么颜色|什么色|啥色|哪种颜色|颜色是|颜色[？?])/u.test(q)
-  return { required: [...required], values, questionUnit, asksColor, negated: [...q.matchAll(negatives)].map(m => m[1]) }
+  return { required: [...required], values, questionUnit, asksColor, requiresRemoval, negated: [...q.matchAll(negatives)].map(m => m[1]) }
 }
 
 function allows(p, rules, question) {
   if (rules.required.some(term => !p.includes(term))) return false
+  if (rules.requiresRemoval && !/(?:拆|卸|取下|取出|摘下)/u.test(p)) return false
   if (rules.asksColor && !/[红黄蓝绿青紫黑白橙灰粉棕褐金银]/u.test(p)) return false
   if (rules.values.length || rules.questionUnit) {
     const numberText = magnitude(p)
@@ -125,6 +136,42 @@ function continuesEvent(first, second) {
   if ((pronoun === '我') !== /^\s*我/u.test(first)) return false
   if ((pronoun === '他' && /妈妈|姐姐|妹妹|外婆|奶奶/u.test(first))
     || (pronoun === '她' && /爸爸|哥哥|弟弟|爷爷|外公/u.test(first))) return false
+  return true
+}
+
+// A semantic reviewer may span sentences, while explicitly named people and
+// requested attributes still need textual support somewhere in that event.
+export function explicitEvidenceAllows(query, texts, context = '', guard = 'literal') {
+  const q = canonical(query)
+  const p = canonical(texts.join('。'))
+  const rules = constraintsOf(q)
+  // The model handles paraphrases of actions and places. Keep hard factual
+  // constraints (named people, values, requested attributes) as independent vetoes.
+  if (!makeRoleCheck(q)(p)) return false
+  const people = q.match(/男朋友|女朋友|前夫|前妻|儿子|女儿|堂兄|表姐|岳父|岳母/gu) || []
+  if (people.some(role => !p.includes(role))) return false
+  const requestedFacets = new Set(q.match(facets) || [])
+  const strictTerms = rules.required.filter(term => requestedFacets.has(term)
+    || /^(?:阿.|[小老].|星期.|爸爸|妈妈|姐姐|妹妹|哥哥|弟弟|外公|外婆|爷爷|奶奶|[红黄绿蓝紫白黑橙灰粉]色|[a-z\d].*)$/u.test(term))
+  if (guard === 'semantic') {
+    // A paraphrase can express polarity with a different verb. A direct
+    // contradiction about the same verb remains a veto.
+    const negated = rules.negated.filter(verb => p.includes(verb))
+    if (!allows(p, { ...rules, required: strictTerms, negated }, q)) return false
+    const head = /(?:里|中)的([^的，。！？?\s]{1,5}?)(?:说了什么|写了什么|讲了什么|[？?。!！]*$)/u.exec(q)?.[1]
+    if (head && !p.includes(head)) return false
+    const bare = anchorsOf(q)
+    if (!context && /^[\p{Script=Han}]{4,6}$/u.test(q) && !/[这那有没不在把用从去来进出取做买写读听说学算交还变看过了着]/u.test(q)
+      && bare.length === 2 && bare.every(a => a.length >= 2) && !p.includes(bare[1])) return false
+    return true
+  }
+  const required = q.includes('的') ? rules.required : strictTerms
+  if (!allows(p, { ...rules, required }, q)) return false
+  const askedHead = /(?:里|中)的([\p{Script=Han}]{1,6}?)(?:说了什么|讲了什么|写了什么)/u.exec(q)?.[1]
+  if (askedHead && !p.includes(askedHead)) return false
+  if (!context && q.replace(/[\s\p{P}]/gu, '').length <= 7 && !/[谁几怎哪什了着过把不没去来再做买算听看读烧吃挣钱收放写寄送]/u.test(q)) {
+    return anchorsOf(q).every(anchor => p.includes(anchor))
+  }
   return true
 }
 

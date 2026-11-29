@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import * as exp from './core/lib/self-experience.js'
 import { recallDetail } from './core/lib/detail-recall.js'
+import { recallLocal } from './core/lib/local-recall.js'
 import * as mem from './core/lib/self-memory.js'
 import * as waking from './core/lib/waking.js'
 import * as prompt from './core/lib/self-prompt.js'
@@ -233,6 +234,12 @@ try {
       refs: arg('refs', '') || ''
     })
     out({ ok: true, id: row.id, day: row.day, ...(row.then.refs ? { refs: row.then.refs } : {}) })
+  } else if (cmd === 'recall-local') {
+    const result = await recallLocal(MEM_DIR, arg('query', ''), {
+      port: Number(arg('port', process.env.WHALE_LOCAL_RECALL_PORT)), context: arg('context', ''), review: arg('review', 'grounded'),
+      limit: limitArg('limit', 3), asOf: arg('as-of') || null
+    })
+    out({ ok: true, ...result })
   } else if (cmd === 'detail') {
     out(recallDetail(MEM_DIR, arg('query'), { asOf: arg('as-of') || null, context: arg('context') }))
   } else if (cmd === 'recall') {
@@ -431,6 +438,7 @@ try {
     out({
       ok: false,
       usage: [
+        'recall-local --port 18473 --query "..." [--review grounded|contrast] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
         'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',

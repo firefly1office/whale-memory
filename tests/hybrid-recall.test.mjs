@@ -240,6 +240,30 @@ test('verified 拦截不同人物、地点、数量、否定、属性及动作�
   assert.deepEqual(ids(recall('阿岑买了3把雨伞')), ['rain'])
 })
 
+test('verified 按上一轮限定代词所指，主动换话题仍能检索新事件', () => {
+  const rows = [
+    { id: 'clock', then: { text: '修理钟表，姐姐用细针挑出齿轮里的纤维。' } },
+    { id: 'lamp', then: { text: '修理台灯，妹妹用胶布固定了裂开的灯座。' } }
+  ]
+  const search = q => ids(hybridRank({ rows, query: q, context: '妹妹那盏台灯的灯座',
+    verified: true }))
+  assert.deepEqual(search('她当时用细针挑出纤维了吗'), [])
+  assert.deepEqual(search('她后来用细针挑出纤维了吗'), [])
+  assert.deepEqual(search('她用胶布固定灯座'), ['lamp'])
+  assert.deepEqual(search('姐姐用细针挑出齿轮里的纤维'), ['clock'])
+})
+
+test('verified 核对所问部件、用途和拆取动作，不能只认出场景', () => {
+  const rows = [
+    { id: 'market', then: { text: '陪朋友逛花市，摊主送了一把花。' } },
+    { id: 'bamboo', then: { text: '小时候在门口种过一丛竹子。' } },
+    { id: 'cart', then: { text: '我借来手推车，把折叠椅和背篓送回库房。' } }]
+  const check = query => ids(hybridRank({ rows, query, verified: true }))
+  for (const q of ['花市的香料摊', '竹子的根茎有什么用', '谁拆下折叠椅的靠背拿去装在手推车上']) assert.deepEqual(check(q), [])
+  rows.push({ id: 'spice', then: { text: '花市的香料摊在东门。' } })
+  assert.deepEqual(check('花市的香料摊'), ['spice'])
+})
+
 test('verified 引用连续原句，换人、换物、隔段和明确更正均不拼接', () => {
   const first = '阿岑在窗边修理一盏台灯'
   const continuation = '她用铜丝把它固定好了'

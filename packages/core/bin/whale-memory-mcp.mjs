@@ -19,6 +19,7 @@ import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
 import { recallDetail } from '../lib/detail-recall.js'
+import { recallLocal } from '../lib/local-recall.js'
 import * as waking from '../lib/waking.js'
 import * as chapterEvents from '../lib/chapter-events.js'
 import * as recapLib from '../lib/recap.js'
@@ -232,6 +233,14 @@ export function buildTools(cfg) {
       throw new Error('action must be leave / list / spoken / discard（action 只能是 leave / list / spoken / discard）')
     }
   })
+  const port = Number(process.env.WHALE_LOCAL_RECALL_PORT)
+  if (Number.isInteger(port) && port > 0 && port <= 65535) tools.push({
+    name: 'memory_recall_local', title: '用本地模型找相关原文', annotations: READ,
+    description: 'Experimental read-only local model search. A related item is a lead. Check its passages before answering.',
+    inputSchema: S({ query: str('要查找的经历'), context: str('同一会话上一轮话题'), limit: num('最多 10 条'),
+      review: { type: 'string', enum: ['grounded', 'contrast'] }, asOf: ASOF }, ['query']),
+    run: a => recallLocal(M, a.query, { port, context: a.context, asOf: a.asOf, limit: a.limit, review: a.review })
+  })
   return tools
 }
 
@@ -271,13 +280,15 @@ export function createServer(cfg) {
       const tool = byName.get(params?.name)
       if (!tool) return err(id, -32602, 'No such tool: ' + params?.name + '（没有这个工具：' + params?.name + '）')
       const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}
-      try {
-        const res = tool.run(args)
-        return ok(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 1) }], structuredContent: res, isError: res && res.ok === false })
-      } catch (e) {
+      const success = res => ok(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 1) }], structuredContent: res, isError: res && res.ok === false })
+      const failure = e => {
         const message = String(e && e.message ? e.message : e)
         return ok(id, { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: message }) }], structuredContent: { ok: false, error: message }, isError: true })
       }
+      try {
+        const res = tool.run(args)
+        return res instanceof Promise ? res.then(success, failure) : success(res)
+      } catch (e) { return failure(e) }
     }
     return err(id, -32601, 'Unsupported method: ' + method + '（不支持的方法：' + method + '）')
   }
@@ -292,7 +303,9 @@ export function serve(cfg, input = process.stdin, output = process.stdout) {
     try { msg = JSON.parse(line) } catch { output.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not valid JSON（不是合法的 JSON）' } }) + '\n'); return }
     let reply
     try { reply = handle(msg) } catch (e) { reply = { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: String(e?.message || e) } } }
-    if (reply) output.write(JSON.stringify(reply) + '\n')
+    const write = message => { if (message) output.write(JSON.stringify(message) + '\n') }
+    if (reply instanceof Promise) reply.then(write)
+    else write(reply)
   })
   return rl
 }

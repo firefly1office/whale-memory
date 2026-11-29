@@ -21,9 +21,14 @@ function relation(verb) {
 
 function actor(fragment, side) {
   const clean = fragment.trim().replace(/(?:当时|后来|最后|曾经|又|曾|先|亲手)$/u, '')
-  const match = (side === 'left' ? before : after).exec(clean)
-  if (!match) return null
-  const name = match[1]
+  const known = (side === 'left' ? before : after).exec(clean)
+  // In a fully delimited transfer slot, a two- or three-character personal
+  // name need not start with a surname from the common-name list.
+  const slot = side === 'left'
+    ? /(?:^|当初是|原来是|当时是|就是|是不是)([\p{Script=Han}]{2,3})$/u
+    : /^([\p{Script=Han}]{2,3}?)(?:$|的吗|了[吗么]?|[，。])/u
+  const name = known?.[1] ?? slot.exec(clean)?.[1]
+  if (!name || /谁|哪个|有人|当时|后来|那里|当初|地方|东西|一起/u.test(name)) return null
   // Exclude punctuation-free fragments where a grammatical word looks like part of a name.
   if (/[把给借递在将的那这过到从向]/u.test(name)) return null
   return roleAliases[name] || name

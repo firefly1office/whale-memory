@@ -230,6 +230,17 @@ function partsOf(row) {
   }
 }
 
+// An explicit follow-up can only refer to an event supported by the previous
+// topic. A new self-contained query keeps the usual ranking.
+export function topicFocus(rows, query, context, index) {
+  if (!context?.trim() || !/^\s*(?:[他她它](?!人|乡|国|处)|当时|后来|最后|那(?:天|回|时|封|盏|根|个|件|里)|换进去的)/u.test(query)) return null
+  const corpusIndex = index ?? buildIndex(rows.map(r => Object.values(partsOf(r)).join(' ')))
+  const scores = bm25Scores(corpusIndex, tokensOf(variantsOf(context).join(' ')))
+  let best = 0
+  for (const score of scores) best = Math.max(best, score)
+  return new Set(rows.filter((_, i) => scores[i] > 0 && scores[i] >= best * 0.65).map(row => row.id))
+}
+
 function markMatched(row, variants) {
   const parts = partsOf(row)
   const matchedIn = []
@@ -330,6 +341,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
     const verify = verified ? makePassageVerifier(topic || gateText) : null
+    const focus = verified ? topicFocus(rows, q, ctx, index) : null
     const candidates = []
     if (verified) ranked = []
     for (const i of pool) {
@@ -338,6 +350,10 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       let accepted = Boolean(old)
       if (verified) {
         const row = rows[i]
+        if (focus && !focus.has(row.id)) {
+          if (onAudit) candidates.push({ id: row.id, decision: 'rejected', reason: 'different-context' })
+          continue
+        }
         const allowNew = minCover === HYBRID_MIN_COVER && (!ctx || ownUnits.length !== 1 || coverage(ownUnits, texts[i]) > 0)
         let passages = passagesOf(row, { verified: true })
         if (topic) passages = row.kind === '读书' ? passages.filter(p => p.source === 'then.text' || p.source === 'then.quote.text') : []

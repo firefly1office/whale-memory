@@ -17,8 +17,8 @@ function tmp(t) {
 }
 
 // 一个最小的 MCP 客户端：真起子进程，一行一条 JSON-RPC
-function client(t, entry, args) {
-  const child = spawn(process.execPath, [path.join(root, entry), ...args], { stdio: ['pipe', 'pipe', 'pipe'] })
+function client(t, entry, args, env = process.env) {
+  const child = spawn(process.execPath, [path.join(root, entry), ...args], { stdio: ['pipe', 'pipe', 'pipe'], env })
   t.after(() => child.kill())
   const waiting = new Map(), stray = []
   let buf = '', nextId = 1
@@ -43,12 +43,21 @@ function client(t, entry, args) {
   return { request, call, notify, raw, stray }
 }
 
-async function connect(t, entry, args) {
-  const c = client(t, entry, args)
+async function connect(t, entry, args, env) {
+  const c = client(t, entry, args, env)
   const init = await c.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } })
   c.notify('notifications/initialized')
   return { ...c, init }
 }
+
+test('本地语义 MCP 工具由宿主启用，异步只读查询返回完整协议回复', async t => {
+  const c = await connect(t, ENTRIES[0], ['--data', tmp(t), '--readonly', 'true'],
+    { ...process.env, WHALE_LOCAL_RECALL_PORT: '18473' })
+  const found = await c.call('memory_recall_local', { query: '空库里的铜铃' })
+  assert.deepEqual(found.data, { status: 'unmatched', items: [] })
+  const bad = await c.call('memory_recall_local', { query: '铜铃', limit: -2 })
+  assert.equal(bad.isError, true)
+})
 
 for (const entry of ENTRIES) {
   test('MCP：握手、工具列表、默认不开抽屉（' + entry + '）', async (t) => {

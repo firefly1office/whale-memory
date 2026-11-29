@@ -7,6 +7,9 @@ test('交接方向从两方的视角都能核对，互换名字或改成归还�
   assert.ok(makeRoleCheck('林琪向周鸣借了门卡')(evidence))
   assert.ok(makeRoleCheck('周鸣把门卡借给林琪')(evidence))
   assert.equal(makeRoleCheck('周鸣向林琪借了门卡')(evidence), false)
+  const seal = '漆棠把图章借给翟朔。'
+  assert.ok(makeRoleCheck('当初是漆棠把图章借给翟朔的吗')(seal))
+  assert.equal(makeRoleCheck('当初是翟朔把图章借给漆棠的吗')(seal), false)
   assert.equal(makeRoleCheck('林琪把门卡借给周鸣')(evidence), false)
   assert.equal(makeRoleCheck('周鸣把门卡还给林琪')(evidence), false)
 })

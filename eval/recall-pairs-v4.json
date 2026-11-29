@@ -1,0 +1,427 @@
+{
+  "description": "同一开发者为本轮构造的 12 组虚构易混事件。每组两道正例、两道反例。包含 12 道带上文的反例，补充 v3 对这一类查询的覆盖。不能视为独立用户样本。",
+  "experiences": [
+    {
+      "id": "pair1-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "档案室的扫描仪把借书条扫成了斜的。邵宁塞了一小片软木，把松动的导轨顶回去。"
+    },
+    {
+      "id": "pair1-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "隔壁打字机的走纸轮空转。罗贞剪下自行车内胎上的橡胶，套在轮面上。"
+    },
+    {
+      "id": "pair2-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "邹怡把黄铜印章借给段航，约好展览结束再取。"
+    },
+    {
+      "id": "pair2-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "散场前段航把红泥印台还给邹怡，印章仍在展柜里。"
+    },
+    {
+      "id": "pair3-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "晨班轮渡因为木栈桥结冰推迟了半小时。候船的人领到了姜茶。"
+    },
+    {
+      "id": "pair3-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "晚班轮渡准点离岸。风把检票处的牌子吹翻了，值班员用沙袋压住底脚。"
+    },
+    {
+      "id": "pair4-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "陆瑛摸到琴弓的毛松了，转动尾端的螺丝，重新拉紧。"
+    },
+    {
+      "id": "pair4-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "一根琴弦突然断掉。冉柏拿来备用弦装上，尾端缠了两圈。"
+    },
+    {
+      "id": "pair5-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "展板靠窗的一面反光。卢默把展板向左转了一点，玻璃留在原处。"
+    },
+    {
+      "id": "pair5-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "展柜的玻璃出现裂纹。韩贝用瓦楞纸盖住裂口，等搬运车来。"
+    },
+    {
+      "id": "pair6-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "裴舟去果园记录初霜，温度计掉进泥里。他改读墙上的备用表。"
+    },
+    {
+      "id": "pair6-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "同一天严苏在温室查湿度。仪表没电，她在记录格里画了一道横线。"
+    },
+    {
+      "id": "pair7-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "樊桐看见白鹭的脚缠着细线，用小剪刀剪开后退到了芦苇后。"
+    },
+    {
+      "id": "pair7-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "车棚的风筝线挂在高处。田路把长柄扫帚倒过来，挑下了线。"
+    },
+    {
+      "id": "pair8-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "苏琬往面糊里掺了荞麦粉，想让薄饼带点坚果味。"
+    },
+    {
+      "id": "pair8-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "迟远用米浆给裂开的纸灯罩上浆。裂缝干后挺住了。"
+    },
+    {
+      "id": "pair9-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "乔桑把两枚旧纽扣缝在手套腕口，小满因此能摸出哪只是左手。"
+    },
+    {
+      "id": "pair9-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "小满在书脊上贴了一片凸起的布标，闭着眼也能摸到词典。"
+    },
+    {
+      "id": "pair10-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "布景升起前，场务发现蓝绳打滑，便换成一条粗麻绳。"
+    },
+    {
+      "id": "pair10-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "幕间换景时金禾看到滑轮吱响，只在轴心滴了几滴油。"
+    },
+    {
+      "id": "pair11-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "姚芃把周一的讲座录音寄给在外地的艾洵。"
+    },
+    {
+      "id": "pair11-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "周三艾洵回寄一封手写信，信封里还夹着一张江边的明信片。"
+    },
+    {
+      "id": "pair12-1",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "车间样布泡过盐水后褪了色。章雯剪下一角，贴进试验本。"
+    },
+    {
+      "id": "pair12-2",
+      "at": "2026-02-03T08:00:00Z",
+      "text": "洗衣房的床单是被墨水弄脏的。柳平用冷水冲到水色转淡。"
+    }
+  ],
+  "cases": [
+    {
+      "id": "pair1a",
+      "type": "positive",
+      "query": "是谁拿软木片处理扫描时纸张跑偏的毛病？",
+      "expect": "pair1-1"
+    },
+    {
+      "id": "pair1b",
+      "type": "positive",
+      "query": "打字机不肯吃纸那回，拿什么裹住了送纸的轮子？",
+      "expect": "pair1-2"
+    },
+    {
+      "id": "pair1n",
+      "type": "negative",
+      "query": "找一下罗贞用内胎给扫描仪顶导轨那回。",
+      "expect": null
+    },
+    {
+      "id": "pair1m",
+      "type": "negative",
+      "query": "她是不是把走纸轮直接换成了软木？",
+      "expect": null,
+      "prev": "说回那台打字机的走纸轮。"
+    },
+    {
+      "id": "pair2a",
+      "type": "positive",
+      "query": "展览用的黄铜章原先在谁手上，是谁借走的？",
+      "expect": "pair2-1"
+    },
+    {
+      "id": "pair2b",
+      "type": "positive",
+      "query": "散场那会儿段航已经还回去了什么？",
+      "expect": "pair2-2"
+    },
+    {
+      "id": "pair2n",
+      "type": "negative",
+      "query": "当初是段航把黄铜印章借给邹怡的吗？",
+      "expect": null
+    },
+    {
+      "id": "pair2m",
+      "type": "negative",
+      "query": "那天他把黄铜章和印台一起还了吗？",
+      "expect": null,
+      "prev": "说回散场前那次归还。"
+    },
+    {
+      "id": "pair3a",
+      "type": "positive",
+      "query": "早上没能准时开船，等船的人拿到什么喝的？",
+      "expect": "pair3-1"
+    },
+    {
+      "id": "pair3b",
+      "type": "positive",
+      "query": "风把检票牌吹倒后值班员拿什么压住了它？",
+      "expect": "pair3-2"
+    },
+    {
+      "id": "pair3n",
+      "type": "negative",
+      "query": "晚班轮渡是不是也因为栈桥结冰迟开了半小时？",
+      "expect": null
+    },
+    {
+      "id": "pair3m",
+      "type": "negative",
+      "query": "当时是用装姜茶的桶压住牌子的吗？",
+      "expect": null,
+      "prev": "聊回傍晚检票处那块被吹倒的牌子。"
+    },
+    {
+      "id": "pair4a",
+      "type": "positive",
+      "query": "陆瑛转弓尾的螺丝是为了解决什么问题？",
+      "expect": "pair4-1"
+    },
+    {
+      "id": "pair4b",
+      "type": "positive",
+      "query": "谁拿来备用的琴弦救场？",
+      "expect": "pair4-2"
+    },
+    {
+      "id": "pair4n",
+      "type": "negative",
+      "query": "是不是冉柏拿备用弦替陆瑛换了琴弓的毛？",
+      "expect": null
+    },
+    {
+      "id": "pair4m",
+      "type": "negative",
+      "query": "当时装的是从琴弓上拆下来的毛吗？",
+      "expect": null,
+      "prev": "说的是冉柏处理断弦那回。"
+    },
+    {
+      "id": "pair5a",
+      "type": "positive",
+      "query": "靠窗那块板太晃眼，卢默怎么挪的？",
+      "expect": "pair5-1"
+    },
+    {
+      "id": "pair5b",
+      "type": "positive",
+      "query": "韩贝等搬运车时先用哪样东西遮了裂口？",
+      "expect": "pair5-2"
+    },
+    {
+      "id": "pair5n",
+      "type": "negative",
+      "query": "谁把展板的玻璃拆下来用瓦楞纸换上了？",
+      "expect": null
+    },
+    {
+      "id": "pair5m",
+      "type": "negative",
+      "query": "她用的是从靠窗展板拆下来的玻璃吗？",
+      "expect": null,
+      "prev": "说的是韩贝给破损展柜做临时处理。"
+    },
+    {
+      "id": "pair6a",
+      "type": "positive",
+      "query": "裴舟那支表掉进泥里以后，温度数据从哪儿读的？",
+      "expect": "pair6-1"
+    },
+    {
+      "id": "pair6b",
+      "type": "positive",
+      "query": "温室缺了一项数据，严苏在格子里留下什么标记？",
+      "expect": "pair6-2"
+    },
+    {
+      "id": "pair6n",
+      "type": "negative",
+      "query": "严苏是不是拿果园墙上的备用表补录了湿度？",
+      "expect": null
+    },
+    {
+      "id": "pair6m",
+      "type": "negative",
+      "query": "她当时抄了温度计的数来填这一格吗？",
+      "expect": null,
+      "prev": "我们刚说的是温室里仪表没电那一格。"
+    },
+    {
+      "id": "pair7a",
+      "type": "positive",
+      "query": "那只白鹭是怎么脱开脚上细线的？",
+      "expect": "pair7-1"
+    },
+    {
+      "id": "pair7b",
+      "type": "positive",
+      "query": "车棚里那根够不着的线，田路用了什么工具？",
+      "expect": "pair7-2"
+    },
+    {
+      "id": "pair7n",
+      "type": "negative",
+      "query": "樊桐用长柄扫帚挑开白鹭脚上的线了吗？",
+      "expect": null
+    },
+    {
+      "id": "pair7m",
+      "type": "negative",
+      "query": "他当时用小剪刀爬上去把风筝线剪了吗？",
+      "expect": null,
+      "prev": "说回田路处理车棚风筝线的事。"
+    },
+    {
+      "id": "pair8a",
+      "type": "positive",
+      "query": "苏琬想让饼有坚果香，在面糊里添了什么？",
+      "expect": "pair8-1"
+    },
+    {
+      "id": "pair8b",
+      "type": "positive",
+      "query": "修复纸灯罩那道裂缝的人用什么上浆？",
+      "expect": "pair8-2"
+    },
+    {
+      "id": "pair8n",
+      "type": "negative",
+      "query": "苏琬是不是用米浆把薄饼贴到灯罩上了？",
+      "expect": null
+    },
+    {
+      "id": "pair8m",
+      "type": "negative",
+      "query": "他当时用掺荞麦的面糊封了灯罩裂缝吗？",
+      "expect": null,
+      "prev": "说的是迟远修灯罩。"
+    },
+    {
+      "id": "pair9a",
+      "type": "positive",
+      "query": "谁帮小满想了个摸一下就能分辨左右手套的办法？",
+      "expect": "pair9-1"
+    },
+    {
+      "id": "pair9b",
+      "type": "positive",
+      "query": "小满摸书架时靠什么找到词典？",
+      "expect": "pair9-2"
+    },
+    {
+      "id": "pair9n",
+      "type": "negative",
+      "query": "小满是不是把旧纽扣缝到了词典书脊上？",
+      "expect": null
+    },
+    {
+      "id": "pair9m",
+      "type": "negative",
+      "query": "她用的是从手套腕口剪下的纽扣吗？",
+      "expect": null,
+      "prev": "说的是小满给词典做的标记。"
+    },
+    {
+      "id": "pair10a",
+      "type": "positive",
+      "query": "蓝绳拉布景时不吃力，场务换了什么？",
+      "expect": "pair10-1"
+    },
+    {
+      "id": "pair10b",
+      "type": "positive",
+      "query": "幕间金禾给滑轮的哪个部位滴了油？",
+      "expect": "pair10-2"
+    },
+    {
+      "id": "pair10n",
+      "type": "negative",
+      "query": "金禾是不是给打滑的蓝绳涂油后继续用了？",
+      "expect": null
+    },
+    {
+      "id": "pair10m",
+      "type": "negative",
+      "query": "她把整个滑轮换成粗麻绳了吗？",
+      "expect": null,
+      "prev": "刚才说的是幕间那个会吱响的滑轮。"
+    },
+    {
+      "id": "pair11a",
+      "type": "positive",
+      "query": "谁把讲座的声音记录寄给了外地的朋友？",
+      "expect": "pair11-1"
+    },
+    {
+      "id": "pair11b",
+      "type": "positive",
+      "query": "艾洵的回信里夹着什么？",
+      "expect": "pair11-2"
+    },
+    {
+      "id": "pair11n",
+      "type": "negative",
+      "query": "周一是不是艾洵把讲座录音寄给姚芃？",
+      "expect": null
+    },
+    {
+      "id": "pair11m",
+      "type": "negative",
+      "query": "那封回信里寄回的是讲座录音而不是明信片吗？",
+      "expect": null,
+      "prev": "我们说的是艾洵周三寄的信。"
+    },
+    {
+      "id": "pair12a",
+      "type": "positive",
+      "query": "章雯从褪色的样布上剪一角去了哪里？",
+      "expect": "pair12-1"
+    },
+    {
+      "id": "pair12b",
+      "type": "positive",
+      "query": "床单沾上墨水后柳平用了什么温度的水？",
+      "expect": "pair12-2"
+    },
+    {
+      "id": "pair12n",
+      "type": "negative",
+      "query": "柳平用盐水洗床单，结果样布掉色了吗？",
+      "expect": null
+    },
+    {
+      "id": "pair12m",
+      "type": "negative",
+      "query": "他把沾墨床单剪下来贴进了试验本吗？",
+      "expect": null,
+      "prev": "刚提到柳平处理床单上的墨水。"
+    }
+  ]
+}

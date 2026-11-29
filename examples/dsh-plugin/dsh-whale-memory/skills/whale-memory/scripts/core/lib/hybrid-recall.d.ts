@@ -24,6 +24,7 @@ export interface HybridIndex {
 export function buildIndex(texts: string[]): HybridIndex
 export function idfOf(index: HybridIndex, token: string): number
 export function bm25Scores(index: HybridIndex, tokens: string[]): number[]
+export function topicFocus(rows: Experience[], query: string, context?: string, index?: HybridIndex): Set<string> | null
 
 export interface HybridEvidence {
   field: 'then' | 'quote' | 'later'

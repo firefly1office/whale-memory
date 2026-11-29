@@ -10,6 +10,10 @@ const detail = recallDetail('/tmp/whale', '围巾是什么颜色')
 const excerpt: string | undefined = detail.candidates[0]?.evidence[0]?.text
 console.log(detail.status, excerpt)
 const rows = selfExperience.loadAll('/tmp/whale')
+const localResult = import('../packages/core/index.js').then(core =>
+  core.recallLocal('/tmp/whale', '灯塔', { port: 18473, review: 'contrast', limit: 0 }))
+const relatedText: Promise<string | undefined> = localResult.then(r => r.items[0]?.passages[0]?.text)
+console.log(relatedText)
 const checked = selfExperience.recall('/tmp/whale', '灯塔', { ranker: 'verified' })
 const passage: string | undefined = checked[0]?.hybridEvidence?.text
 console.log(passage)
