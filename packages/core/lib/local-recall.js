@@ -56,8 +56,18 @@ async function chat(port, system, input, decoding) {
       temperature: 0, seed: 42, ...decoding, chat_template_kwargs: { enable_thinking: false } })
   })
   if (!res.ok) throw Error('local judge returned HTTP ' + res.status)
-  const { choices } = await res.json()
+  const { choices } = parseModelJSON(await res.text())
   return choices?.[0]
+}
+
+function parseModelJSON(text) {
+  // SyntaxError may quote the response, including memory text. The caller
+  // needs a service error, never an excerpt from an unverified model reply.
+  try {
+    const data = JSON.parse(text)
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data
+  } catch { /* report a content-free error below */ }
+  throw Error('Malformed local judge response')
 }
 
 async function decision(port, system, input, alphabet) {
@@ -103,7 +113,7 @@ export async function quoteDecision(candidate, query, context, port) {
       required: ['quote', 'verdict'], additionalProperties: false } } }
   })
   if (choice?.finish_reason === 'length') return null
-  const result = JSON.parse(choice.message.content)
+  const result = parseModelJSON(choice?.message?.content)
   if (result.verdict !== '支持' || typeof result.quote !== 'string' || result.quote.trim().length < 3) return null
   const check = makeEventEvidenceCheck(query)
   const quote = result.quote
@@ -133,7 +143,7 @@ export async function premiseDecision(candidate, query, context, port) {
       required: ['slot', 'claim', 'actual', 'verdict', 'passage'], additionalProperties: false } } }
   })
   if (reply?.finish_reason === 'length') return null
-  const r = JSON.parse(reply.message.content)
+  const r = parseModelJSON(reply?.message?.content)
   if (r.verdict !== '成立' || !Number.isInteger(r.passage) ||
     ![r.slot, r.claim, r.actual].every(value => typeof value === 'string' && value.trim())) return null
   const witness = passages[r.passage - 1]
@@ -159,7 +169,7 @@ export async function checkPremise(candidate, witness, query, context, port, rev
         verdict: { type: 'string', enum: ['一致', '拒绝'] } }, required: ['actual', 'unsupported', 'verdict'], additionalProperties: false } } }
   })
   if (reply?.finish_reason === 'length') return false
-  const r = JSON.parse(reply.message.content)
+  const r = parseModelJSON(reply?.message?.content)
   if (strict) {
     return r.verdict === '一致' && typeof r.actual === 'string' && r.actual.trim().length > 0
       && typeof r.unsupported === 'string' && /^(?:无|没有|无。)?$/u.test(r.unsupported.trim())

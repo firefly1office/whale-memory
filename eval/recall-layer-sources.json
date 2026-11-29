@@ -1,0 +1,107 @@
+{
+  "description": "虚构的来源字段专项题。正例同时核对事件、字段和原文中的答案；负例覆盖搁置、封存、依赖封存来源和错误前提。",
+  "experiences": [
+    {
+      "id": "tide",
+      "at": "2025-03-01T09:00:00Z",
+      "text": "我把潮汐表贴在了工具柜的内侧。",
+      "thought": "起初觉得这样一抬眼就能看见。",
+      "unfinished": "明早要量一下工具柜的门宽。"
+    },
+    {
+      "id": "film",
+      "at": "2025-03-02T09:00:00Z",
+      "text": "样片冲洗后我把底片放进灰盒。",
+      "unfinished": "给灰盒补一张编号标签。"
+    },
+    {
+      "id": "boat",
+      "at": "2025-03-03T09:00:00Z",
+      "text": "我坐夜渡去了砂洲。",
+      "thought": "摆渡灯变成了很小的绿点。"
+    },
+    {
+      "id": "sketch",
+      "at": "2025-03-04T09:00:00Z",
+      "text": "我把夜渡的绿灯画进了速写本。",
+      "refs": [
+        "boat"
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "op": "revise",
+      "id": "tide",
+      "thought": "后来我发现柜门一关就读不到潮汐表。"
+    },
+    {
+      "op": "unfinished",
+      "id": "film",
+      "state": "shelved"
+    },
+    {
+      "op": "seal",
+      "id": "boat"
+    }
+  ],
+  "cases": [
+    {
+      "id": "then",
+      "layer": "episodic",
+      "query": "潮汐表贴在哪里？",
+      "expect": "tide",
+      "source": "then.text",
+      "contains": "内侧"
+    },
+    {
+      "id": "changed",
+      "layer": "reflective",
+      "query": "后来我发现关上柜门会怎样？",
+      "expect": "tide",
+      "source": "later[0].thought",
+      "contains": "读不到"
+    },
+    {
+      "id": "past",
+      "layer": "reflective",
+      "query": "刚贴上那张表时，我觉得看起来方便吗？",
+      "expect": "tide",
+      "source": "then.thought",
+      "contains": "抬眼",
+      "asOf": "2025-03-31"
+    },
+    {
+      "id": "todo",
+      "layer": "working",
+      "query": "明早还要量什么？",
+      "expect": "tide",
+      "source": "then.unfinished",
+      "contains": "门宽"
+    },
+    {
+      "id": "closed",
+      "layer": "working",
+      "query": "灰盒还要补哪种编号标签？",
+      "expect": null
+    },
+    {
+      "id": "sealed",
+      "layer": "episodic",
+      "query": "我坐夜渡去了哪片砂洲？",
+      "expect": null
+    },
+    {
+      "id": "derived",
+      "layer": "episodic",
+      "query": "我把夜渡的绿灯画进了哪个本子？",
+      "expect": null
+    },
+    {
+      "id": "false",
+      "layer": "episodic",
+      "query": "谁把潮汐表烧了？",
+      "expect": null
+    }
+  ]
+}

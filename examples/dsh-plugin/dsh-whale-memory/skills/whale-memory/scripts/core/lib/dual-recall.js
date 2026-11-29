@@ -24,7 +24,9 @@ export function localEmbedder(port, model) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input, encoding_format: 'float' })
     })
     if (!res.ok) throw Error('local embedding service returned HTTP ' + res.status)
-    const { data } = await res.json()
+    let body
+    try { body = await res.json() } catch { throw Error('malformed local embedding response') }
+    const data = body?.data
     if (!Array.isArray(data) || data.length !== input.length) throw Error('incomplete embedding batch')
     return data.sort((a, b) => a.index - b.index).map((v, i) => {
       if (v.index !== i) throw Error('invalid embedding index')

@@ -1,15 +1,16 @@
 import { loadAll } from './self-experience.js'
+import { readAll as readTombstones } from './tombstones.js'
 
 export const layers = ['working', 'episodic', 'reflective']
 
 // A reflection may cite another event. Admit it only after every cited
 // source is visible. Missing sources and cycles cannot establish provenance.
-function sourcedRows(rows, allows) {
-  const available = rows.filter(row => !row.sealed && !row.duplicateOf && allows(row))
+function sourcedRows(rows, allows, retired) {
+  const available = rows.filter(row => !retired.has(row.id) && !row.sealed && !row.duplicateOf && allows(row))
   const aliases = new Map()
   for (const row of available) {
     aliases.set(row.id, row.id)
-    if (row.formerId) aliases.set(row.formerId, row.id)
+    if (row.formerId && !retired.has(row.formerId)) aliases.set(row.formerId, row.id)
   }
   const ready = []
   const waiting = new Map()
@@ -36,7 +37,19 @@ function sourcedRows(rows, allows) {
 
 // Views share an event id and its seal. Keep original field paths for citations.
 export function visibleEvents(dir, { asOf = null, backend = 'file', allows = () => true } = {}) {
-  return sourcedRows(loadAll(dir, { asOf, backend }), allows).map(row => {
+  const rows = loadAll(dir, { asOf, backend })
+  const tombstones = readTombstones(dir)
+  if (tombstones.bad) throw Error('unreadable memory tombstone')
+  const retired = new Set()
+  for (const mark of tombstones.rows) {
+    retired.add(mark.id)
+    for (const id of mark.ids || []) retired.add(id)
+    // After erasure a surviving legacy row may appear to own a once-shared id.
+    // Such an id still cannot establish the source of a derived memory.
+    if (mark.ambiguousIds !== undefined && !Array.isArray(mark.ambiguousIds)) throw Error('invalid tombstone aliases')
+    for (const id of mark.ambiguousIds || []) retired.add(id)
+  }
+  return sourcedRows(rows, allows, retired).map(row => {
     // loadAll also attaches backlinks and summaries of other events. The
     // recall boundary exports only this event's fields and admitted source ids.
     const { text, scene, thought, quote, feeling, refs } = row.then

@@ -59,6 +59,28 @@ test('working, then and later keep source paths; sealing/missing sources close d
   assert.deepEqual(read({}), [])
 })
 
+test('a withdrawn source stays closed after an old file returns or a legacy alias appears unique', t => {
+  const dir = memory(t)
+  const file = path.join(dir, 'self-experience.jsonl')
+  const at = '2020-01-01T10:00:00.000Z'
+  const formerId = 'exp_legacy_202001011000'
+  const records = [
+    { at, text: '甲记录的船期' }, { at, text: '乙记录的天气' },
+    { id: 'note', at, then: { text: '旧船期的备忘', refs: [formerId] } }
+  ]
+  const original = records.map(r => JSON.stringify(r)).join('\n') + '\n'
+  fs.writeFileSync(file, original)
+  const [a, b] = exp.loadAll(dir)
+  const ids = () => memoryLayers.readLayers(dir).map(r => r.id)
+  assert.deepEqual(ids(), [a.id, b.id])
+  eraseExperience(dir, { id: a.id, reason: '撤回虚构的船期', actor: 'host' })
+  assert.deepEqual(ids(), [b.id])
+  fs.writeFileSync(file, original)
+  assert.deepEqual(ids(), [b.id])
+  fs.appendFileSync(path.join(dir, 'tombstones.jsonl'), 'broken\n')
+  assert.throws(ids, /tombstone/)
+})
+
 test('semantic-only candidate survives fusion, reaches genuine HTTP interfaces and returns a source field', async t => {
   const dir = memory(t)
   const target = exp.addExperience(dir, { text: '阿绫沿梯井上到天台。' })
@@ -200,6 +222,19 @@ test('incomplete external vectors fail explicitly and cannot become evidence', a
     first = false
     return texts.map(() => vec)
   } }), /dimensions/)
+})
+
+test('malformed model output does not echo a sealed passage through the error channel', async t => {
+  const dir = memory(t)
+  const row = exp.addExperience(dir, { text: '原文中的隐私标记' })
+  const judge = await server(t, body => {
+    if (!body.response_format) return reply(body)
+    exp.setSealed(dir, { id: row.id, sealed: true })
+    return { choices: [{ message: { content: '原文中的隐私标记' } }] }
+  })
+  await assert.rejects(dualRecall.recallDual(dir, '想起那件事', {
+    layer: 'episodic', port: judge.port, embed: async list => list.map(() => [1])
+  }), e => e.message === 'Malformed local judge response')
 })
 
 test('MCP exposes dual search and on-turn hooks only on a configured owner server', t => {
