@@ -35,13 +35,12 @@ export const SYNONYMS = [
 
 // 一条查询最多派生出几个变体：表大了以后别让它组合爆炸
 const MAX_VARIANTS = 8
+const COMPOSABLE_NAMES = new Set(['外婆', '外公', '照片', '拍照', '志愿者', '宿舍', '食堂', '工资', '橘子'])
 // 混合检索的覆盖率门槛（字面检索是 0.7）。0.65 仍然拦得住「灯塔里的猫」（0.57）和
 // 「明信片的邮资」（0.6）这类沾边句。这个数是看开发集定的；留出集只在最后跑一次（见 docs/eval-v2-zh.md）。
 export const HYBRID_MIN_COVER = 0.65
 const K1 = 1.2
 const B = 0.75
-// 上一轮查询在排序里的分量（只影响排序，不影响放行）
-const CONTEXT_WEIGHT = 0.35
 // 重要度只做轻微加权：字面检索是 3 倍乘，BM25 分数量纲不同，照搬会把排序压扁
 const WEIGHT_FACTOR = { important: 1.5, normal: 1, minor: 0.75 }
 
@@ -85,11 +84,24 @@ export function tokensOf(text) {
 export function variantsOf(query) {
   const q = String(query || '')
   const out = [q]
+  const composable = []
   for (const [a, b] of SYNONYMS) {
     for (const [from, to] of [[a, b], [b, a]]) {
       if (!from || !q.includes(from)) continue
       const v = q.split(from).join(to)
       if (v !== q && !out.includes(v)) out.push(v)
+      // Only combine alternate names for the same thing. Pairs such as
+      // 买花/花店 are retrieval clues and must not chain into further guesses.
+      if (COMPOSABLE_NAMES.has(a)) composable.push([from, to])
+      if (out.length >= MAX_VARIANTS) return out
+    }
+  }
+  for (let i = 0; i < composable.length; i++) {
+    const [from, to] = composable[i]
+    for (const [other, replacement] of composable.slice(i + 1)) {
+      if (other === to) continue
+      const combined = q.replaceAll(from, to).replaceAll(other, replacement)
+      if (!out.includes(combined)) out.push(combined)
       if (out.length >= MAX_VARIANTS) return out
     }
   }
@@ -163,6 +175,7 @@ function markMatched(row, variants) {
 // 对一个已经筛好的 rows（封存 / asOf / backend 都由 recall 处理完）做混合排序
 export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER } = {}) {
   const q = String(query || '')
+  if (!q.trim()) return []
   const ctx = String(context || '')
   const texts = rows.map((row) => {
     const p = partsOf(row)
@@ -178,6 +191,9 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const gateCover = ownUnits.length <= 3 ? Math.max(minCover, 0.7) : minCover
   const gateText = ownUnits.length <= 1 && ctx ? ctx + ' ' + q : q
   const gateVariants = variantsOf(gateText)
+  const prepared = gateVariants.map(variant => ({
+    variant, units: contentUnits(variant), terms: queryTerms(variant).terms
+  }))
   const rankTokens = [...tokensOf(gateVariants.join(' ')), ...tokensOf(ctx)]
   const bm = bm25Scores(index, rankTokens)
   let maxBm = 1e-9
@@ -185,11 +201,12 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
 
   const picked = []
   for (let i = 0; i < rows.length; i++) {
+    // “猫呢？” still asks about a cat, even when the previous topic matches perfectly.
+    if (ctx && ownUnits.length === 1 && !coverage(ownUnits, texts[i])) continue
     let best = { cover: 0, hits: 0, variant: gateText }
-    for (const variant of gateVariants) {
-      const units = contentUnits(variant)
+    for (const { variant, units, terms } of prepared) {
       const cover = coverage(units, texts[i])
-      const hits = matchedTerms(queryTerms(variant).terms, texts[i]).size
+      const hits = matchedTerms(terms, texts[i]).size
       if (cover > best.cover || (cover === best.cover && hits > best.hits)) best = { cover, hits, variant }
     }
     if (best.hits < 1 || best.cover < gateCover) continue

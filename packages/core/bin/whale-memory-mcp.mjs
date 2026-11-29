@@ -76,13 +76,22 @@ export function buildTools(cfg) {
     },
     {
       name: 'memory_recall', title: '想起', annotations: READ,
-      description: 'Recall your own experiences related to this. If nothing is found, an empty list comes back: none means none, do not make anything up. Sealed experiences are never recalled. Empty query = the latest few.（从自己的经历里想起和这件事有关的。召回不到就返回空列表——没有就是没有，不要编。封存了的不会被想起。空 query = 最近几条。）',
-      inputSchema: S({ query: str('想找什么，一句话'), limit: num('最多几条，默认 3'), mode: { type: 'string', enum: ['strict', 'loose'], description: 'strict（默认）宁可不召回；loose 放宽一点' }, asOf: ASOF }),
+      description: 'Recall your own experiences. For paraphrases choose hybrid. For follow-ups supply the previous topic as context. An empty result means this search found nothing: none means none, do not make anything up. Sealed experiences are never recalled. Empty queries list recent experiences only with the literal ranker.（从自己的经历里回想。换说法可用 hybrid，追问可带上一轮的话题。查空不要编。封存的经历不召回。字面检索时空查询列出最近几条。）',
+      inputSchema: S({
+        query: str('想找什么，一句话'), limit: num('最多几条，默认 3'),
+        mode: { type: 'string', enum: ['strict', 'loose'], description: '字面检索的门槛，默认 strict' },
+        ranker: { type: 'string', enum: ['literal', 'hybrid'], description: '默认 literal。换说法时可用 hybrid，空查询在 hybrid 下返回空。' },
+        context: str('可选，同一会话上一轮的话题；提供时使用 hybrid'), asOf: ASOF
+      }),
       run: (a) => {
         const mode = a.mode || 'strict'
         if (mode !== 'strict' && mode !== 'loose') throw new Error('mode must be strict or loose（mode 只能是 strict 或 loose）')
         const n = limitOf(a.limit, 3)
-        const rows = n === 0 ? [] : exp.recall(M, String(a.query || ''), { limit: n, mode, asOf: a.asOf || null })
+        const ranker = a.ranker ?? (a.context ? 'hybrid' : 'literal')
+        if (ranker !== 'literal' && ranker !== 'hybrid') throw new Error('ranker must be literal or hybrid')
+        if (a.context !== undefined && typeof a.context !== 'string') throw new Error('context must be a string')
+        if (a.context && ranker === 'literal') throw new Error('context requires the hybrid ranker')
+        const rows = n === 0 ? [] : exp.recall(M, String(a.query || ''), { limit: n, mode, asOf: a.asOf || null, ranker, context: a.context })
         return { ok: true, ...(a.asOf ? { asOf: a.asOf } : {}), items: rows.map((r) => ({ id: r.id, day: r.day, weight: r.weight, text: exp.renderTwoPart(r, { lang: cfg.lang }) })), ...(rows.length ? {} : { note: '没有找到相关的经历。' }) }
       }
     },

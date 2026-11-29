@@ -22,6 +22,29 @@ function makeRunner(dir, script) {
 }
 
 for (const script of CLIS) {
+  test('换说法、承接话题、核对缺失细节：' + script, (t) => {
+    const dir = tmpDir('whale-recall-cli-')
+    t.after(() => safeRemove(dir))
+    const raw = makeRunner(dir, script)
+    const run = (...args) => {
+      const result = raw(args)
+      assert.equal(result.status, 0, result.stderr || result.stdout)
+      return JSON.parse(result.stdout)
+    }
+    const { id } = run('write', '--text', '宿舍食堂里亮着一盏灯。', '--thought', '有人在等船。')
+    run('revise', '--id', id, '--thought', '后来才知道是给夜班留的。')
+    assert.equal(run('recall', '--ranker', 'hybrid', '--query', '寝室饭堂').items[0].id, id)
+    const follow = run('recall', '--query', '后来呢？', '--context', '寝室饭堂').items[0]
+    assert.equal(follow.id, id)
+    assert.match(follow.text, /有人在等船/)
+    assert.match(follow.text, /给夜班留的/)
+    assert.deepEqual(run('recall', '--query', '猫呢？', '--context', '宿舍食堂').items, [])
+    const detail = run('detail', '--query', '那盏灯是什么颜色？')
+    assert.equal(detail.status, 'related')
+    assert.equal(detail.candidates[0].id, id)
+    assert.equal(detail.value, null)
+    assert.equal(raw(['recall', '--ranker', 'unknown']).status, 1)
+  })
   test(script, t => {
     const dir = tmpDir('whale-cli-test-')
     t.after(() => safeRemove(dir))

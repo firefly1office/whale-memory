@@ -17,8 +17,9 @@ function splitQuestion(query) {
   for (const [attribute, suffix] of questions) {
     const match = suffix.exec(plain)
     if (!match) continue
-    const topic = plain.slice(0, match.index).replace(/^[那这](?:条|支|本|个|双|件|把|台|盏|张)/u, '').trim()
-    if (topic.length >= 2) return { attribute, topic }
+    const subject = plain.slice(0, match.index).trim()
+    const topic = subject.replace(/^[那这](?:条|支|本|个|双|件|把|台|盏|张)/u, '').trim()
+    if (topic.length >= 2 || (topic !== subject && /^\p{Script=Han}$/u.test(topic))) return { attribute, topic }
   }
   return { attribute: null, topic: plain }
 }
@@ -161,7 +162,12 @@ export function recallDetail(dir, query, { asOf = null } = {}) {
   // 带定语的说法（“我织的那条围巾”）先在原句里找；找不到再退到中心词。
   if (!scan.candidates.length) {
     const head = headTopic(topic)
-    if (head && head !== topic) scan = collect(head)
+    if (head && head !== topic) {
+      scan = collect(head)
+      // Matching only 围巾 does not establish it was the one the speaker knitted.
+      scan.value = null
+      for (const lead of scan.candidates) lead.match = 'terms'
+    }
   }
 
   result.candidates = scan.candidates

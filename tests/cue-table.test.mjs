@@ -66,6 +66,8 @@ test('S7：查表给覆盖率——沾边的给部分，无关的是 0', (t) => 
 test('S7：默认关——不传 cueTable 时 block 与老路径一个字都不多', (t) => {
   const dir = NEW(t)
   library(dir)
+  // Both blocks include the current time to the second.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const plain = surface(dir, { chatKey: OWNER_DM, text: '灯塔守灯人整晚没睡' })
   const withTableOff = surface(dir, { chatKey: OWNER_DM, text: '灯塔守灯人整晚没睡', cueTable: null })
   assert.equal(withTableOff.block, plain.block)

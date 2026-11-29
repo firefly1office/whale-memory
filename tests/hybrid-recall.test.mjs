@@ -128,3 +128,33 @@ test('n-gram 与 BM25：中文按 2–3 字滑窗，整词才算', () => {
   assert.ok(scores[0] > 0 && scores[1] === 0)
   assert.ok(HYBRID_MIN_COVER > 0 && HYBRID_MIN_COVER < 1)
 })
+
+test('两处换说法时找回对应经历，不组合仅仅相关的线索', (t) => {
+  const dir = tmp(t)
+  const examples = [
+    ['午饭后把外公的照片放进钱包。', '姥爷的相片'],
+    ['大雨过后，宿舍里的志愿者来帮忙。', '寝室里的义工'],
+    ['今天在食堂领了工资。', '饭堂的薪水'],
+    ['外婆挑出几只橘子。', '姥姥的桔子'],
+    ['出门之前给外公拍照。', '给姥爷照相'],
+    ['翻箱子找到了宿舍的照片。', '寝室的相片']
+  ]
+  const expected = examples.map(([text]) => exp.addExperience(dir, { text }).id)
+  for (const [i, [, query]] of examples.entries()) {
+    assert.deepEqual(ids(exp.recall(dir, query, { ranker: 'hybrid', limit: 1 })), [expected[i]], query)
+  }
+  assert.ok(variantsOf('寝室饭堂').includes('宿舍食堂'))
+  assert.ok(!variantsOf('姥姥买花').includes('外婆花店'))
+})
+
+test('追问可以承接话题，新提的对象必须在候选经历中', (t) => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '在宿舍食堂看见一盏灯。' })
+  const opts = { ranker: 'hybrid', context: '宿舍食堂' }
+  assert.deepEqual(ids(exp.recall(dir, '后来呢？', opts)), [row.id])
+  assert.deepEqual(ids(exp.recall(dir, '猫呢？', opts)), [])
+  assert.deepEqual(ids(exp.recall(dir, '  ', opts)), [])
+  exp.setSealed(dir, { id: row.id, sealed: true })
+  assert.deepEqual(ids(exp.recall(dir, '寝室饭堂', opts)), [])
+  assert.deepEqual(ids(exp.recall(dir, '后来呢？', opts)), [])
+})

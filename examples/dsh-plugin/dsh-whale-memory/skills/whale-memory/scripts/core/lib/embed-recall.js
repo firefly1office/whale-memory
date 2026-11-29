@@ -73,6 +73,7 @@ export function embedRank({ rows = [], query = '', context = '', limit = 3, minC
 
   const picked = []
   for (let i = 0; i < rows.length; i += 1) {
+    if (ctx && ownUnits.length === 1 && !coverage(ownUnits, texts[i])) continue
     let best = { cover: 0, hits: 0 }
     for (const variant of gateVariants) {
       const cover = coverage(contentUnits(variant), texts[i])

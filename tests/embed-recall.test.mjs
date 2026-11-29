@@ -68,5 +68,6 @@ test('embedRank：没有候选（rows 空）时返回空数组', () => {
 test('embedRank：覆盖率不够的不放行（防编造口径不变）', () => {
   const rows = [{ id: 'e1', at: '2026-01-01', then: { text: '外婆在院子里晒橘子皮' } }]
   assert.equal(embedRank({ rows, query: '灯塔里的猫' }).length, 0)
+  assert.equal(embedRank({ rows, query: '猫呢？', context: '外婆晒橘子皮' }).length, 0)
   assert.equal(embedRank({ rows, query: '橘子皮' }).length, 1)
 })

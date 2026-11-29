@@ -31,6 +31,9 @@ node adapters/cli/memory-cli.mjs <命令> [参数]
 |---|---|
 | 她做了一件事/读到什么/有了想法，想留下 | `write` |
 | 想不起某件事，先翻自己的记录 | `recall --query "..."` |
+| 换个说法找同一件事 | `recall --ranker hybrid --query "..."` |
+| 在同一会话里接着问 | `recall --context "上一轮话题" --query "后来呢？"`，提供话题时默认用 hybrid |
+| 核对颜色、价格等细节 | `detail --query "..."`，只有 supported 提供确定值；related 带回相关原文 |
 | 列出最近的经历 | `read --limit 8` |
 | 想法变了，改主意（旧的不删） | `revise --id ... --thought "..."` |
 | 再想起时感觉变了（当时的感觉不改） | `revise --id ... --thought "..." --feeling "释然"` |

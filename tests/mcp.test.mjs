@@ -94,6 +94,16 @@ test('MCP：写下 → 想起 → 翻读；then 不改，改主意只追加', as
   assert.match(none.data.note, /没有找到/)
 })
 
+test('MCP：组合改写和追问使用可见经历', async (t) => {
+  const c = await connect(t, ENTRIES[0], ['--data', tmp(t)])
+  const written = await c.call('memory_write', { text: '宿舍食堂里有盏灯。' })
+  const found = await c.call('memory_recall', { query: '寝室饭堂', ranker: 'hybrid' })
+  assert.equal(found.data.items[0].id, written.data.id)
+  const follow = await c.call('memory_recall', { query: '后来呢？', context: '寝室饭堂' })
+  assert.equal(follow.data.items[0].id, written.data.id)
+  assert.deepEqual((await c.call('memory_recall', { query: '猫呢？', context: '宿舍食堂' })).data.items, [])
+})
+
 test('MCP：想通了醒来就不再提；封存后想起、翻读、书里都没有，点名还在', async (t) => {
   const data = tmp(t)
   const c = await connect(t, ENTRIES[0], ['--data', data])

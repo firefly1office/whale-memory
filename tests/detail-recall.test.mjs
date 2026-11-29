@@ -99,7 +99,10 @@ test('detail recall / 中心词回退：带定语的说法也能找到', (t) => 
   for (const query of ['我织的那条围巾是什么颜色', '去年冬天织的围巾是什么颜色']) {
     check(t, { query, records: ['我织完了一条围巾。'], status: 'related', id: 'r0' })
   }
-  check(t, { query: '我织的那条围巾是什么颜色', records: ['围巾是蓝色。'], status: 'supported', value: '蓝色', id: 'r0' })
+  const lead = check(t, { query: '我织的那条围巾是什么颜色', records: ['围巾是蓝色。'], status: 'related', id: 'r0' })
+  assert.equal(lead.result.candidates[0].match, 'terms')
+  check(t, { query: '那盏灯是什么颜色？', records: ['修好了船上的灯。'], status: 'related', id: 'r0' })
+  check(t, { query: '那盏灯是什么颜色？', records: ['灯是红色。'], status: 'supported', value: '红色', id: 'r0' })
 })
 
 test('detail CLI agrees with the public API in both distributions', (t) => {
