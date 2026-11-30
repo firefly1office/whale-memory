@@ -270,6 +270,47 @@ test('同样的词属于不同动作时，关键词顺序可以分辨两次经�
   assert.deepEqual(ids(exp.recall(dir, '茶亭 取 钥匙 车棚 还 雨披', opts)), [second.id])
 })
 
+test('追问收纳动作须在同一句中指向所问物件', t => {
+  const dir = tmp(t)
+  const opts = { ranker: 'hybrid', context: '画展落选' }
+  exp.addExperience(dir, { text: '画展落选，把信封收进抽屉。' })
+  exp.addExperience(dir, { text: '画展落选。把画稿收进抽屉。' })
+  const find = () => exp.recall(dir, '画稿收起来了吗', opts)
+  assert.deepEqual(find(), [])
+  const record = exp.addExperience(dir, { text: '画展落选，把画稿收进抽屉。' })
+  const [hit] = find()
+  assert.equal(hit.id, record.id)
+  assert.equal(hit.hybridEvidence.text, '画展落选，把画稿收进抽屉')
+})
+
+test('哪张只占选择槽，量词和承接的物件必须在现场', t => {
+  const dir = tmp(t)
+  const opts = { ranker: 'hybrid', context: '整理剪纸' }
+  exp.addExperience(dir, { text: '整理剪纸，把照片从纸盒里拿出来，挑了一张。' })
+  exp.addExperience(dir, { text: '把剪纸从纸盒里拿出来，挑了一本。' })
+  exp.addExperience(dir, { text: '把剪纸从纸盒里拿出来，挑了一张海报。' })
+  const find = () => exp.recall(dir, '挑了哪张', opts)
+  assert.deepEqual(find(), [])
+  const record = exp.addExperience(dir, { text: '把剪纸从纸盒里拿出来，挑了一张送人。' })
+  assert.deepEqual(ids(find()), [record.id])
+  exp.setSealed(dir, { id: record.id, sealed: true })
+  assert.deepEqual(find(), [])
+})
+
+test('数量追问同时锚定上一轮事件、收费项目与货币单位', t => {
+  const dir = tmp(t)
+  const opts = { ranker: 'hybrid', context: '去还展柜钥匙' }
+  exp.addExperience(dir, { text: '去还展柜钥匙，登记费待定，押金十元。' })
+  exp.addExperience(dir, { text: '出门买邮票，登记费五元。' })
+  const find = () => exp.recall(dir, '登记费交了多少', opts)
+  assert.deepEqual(find(), [])
+  const record = exp.addExperience(dir, { text: '去还展柜钥匙，登记费八元。' })
+  assert.deepEqual(ids(find()), [record.id])
+  assert.deepEqual(find()[0].hybridEvidence.text, '去还展柜钥匙，登记费八元')
+  exp.addExperience(dir, { text: '最后去了海边。' })
+  assert.deepEqual(exp.recall(dir, '最后去了吗', { ranker: 'hybrid', context: '报名插画展' }), [])
+})
+
 test('verified 拦截不同人物、地点、数量、否定、属性及动作方向', () => {
   const rows = [{ id: 'rain', then: { text: '阿岑在东堤站买了三把雨伞。' } }]
   const recall = query => hybridRank({ rows, query, verified: true })
