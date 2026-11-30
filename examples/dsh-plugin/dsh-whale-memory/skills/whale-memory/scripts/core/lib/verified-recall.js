@@ -220,7 +220,9 @@ const opposingActions = [
 // 只看双方明写的词；原句两边都写到（借来又还了）时不算相反。
 export function directionConflict(question, text) {
   const q = canonical(String(question || '')), p = canonical(String(text || ''))
+  // 买/卖有视角（“他买走了”就是“我卖给他”），不按字面相反处理，交给 reversedTransfer 按交接方向判断
   for (const [a, b] of opposingActions) {
+    if (a === '买') continue
     if ((q.includes(a) && !p.includes(a) && p.includes(b)) || (q.includes(b) && !p.includes(b) && p.includes(a))) return true
   }
   return reversedTransfer(q, p)

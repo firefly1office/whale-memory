@@ -62,41 +62,97 @@ function frames(text) {
 
 // 只给 reversedTransfer 用的补充句式。经历是第一人称叙述，省略的主语就是“我”。
 // 这些句式不进 makeRoleCheck，免得改变原文核对与本地模型路径的行为。
-const plainPeople = /^(?:我|他|她|爸妈|我妈|我爸|家里人)$/u
+// 人：沿用上面的 person，再补“X姐/X叔/X老板”这类称呼、亲属称呼、更宽的姓和代词。
+const broadSurname = '[王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤季葛常温康施文牛樊邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤阳时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝]'
+const kin = '爸妈|我妈|我爸|家里人|姑姑|姑父|舅舅|舅妈|姨妈|姨父|婶婶|伯伯|堂[哥姐弟妹]|表[哥姐弟妹]|室友|同学'
+const titled = '\\p{Script=Han}(?:姐|叔|哥|姨|婶|伯|老板|师傅|老师|阿姨)'
+const looseHan = '(?:(?![的那这把将借给递从向用使过到手以了吗呢两几半个本台件只张些来去])\\p{Script=Han})'
+const loosePerson = '(?:' + kin + '|' + titled + '|' + person + '|' + broadSurname + looseHan + '{1,2}|他|她)'
+// 代词消解只用较稳的人名（亲属、X叔/X姐、常见姓），避免把“管子”当成姓管的人
+const reliablePerson = new RegExp('(?:' + kin + '|' + titled + '|' + person + ')', 'gu')
+const personAnywhere = new RegExp(loosePerson, 'u')
+const personAtEnd = new RegExp('(' + loosePerson + ')$', 'u')
+const personAtStart = new RegExp('^(' + loosePerson + ')(?=$|[的那这一两几半个本把台件只张些了吗呢给去来过拿带在到也就又被将向时问手用寄送借还递捎塞卖买，。])', 'u')
 const cleanName = name => name && name.replace(/[了吗呢么]+$/u, '')
 function who(fragment, side) {
-  const raw = String(fragment || '').trim()
+  let text = String(fragment || '').trim()
+  if (side === 'left') text = text.replace(/(?:跑来|过来|来|去|又|也|就|还|先|都|当时|后来|然后|最后|临上车|直接|已经|顺便|亲手)+$/u, '')
   // 接收人前面的修饰（寄给在外地的艾洵、交给楼下的保安）去掉再认
-  const text = side === 'right' ? raw.replace(/^(?:在)?[^的，。]{1,6}的(?=\p{Script=Han})/u, '') : raw
-  const name = actor(text, side) ?? (plainPeople.test(text) ? text : null)
-  if (name) return cleanName(name)
-  return side === 'left' && /^(?:我|也|就|又|还|先|后来|然后|最后)?$/u.test(raw) ? '我' : null
+  else text = text.replace(/^(?:在)?[^的，。]{1,6}的(?=\p{Script=Han})/u, '')
+  const hit = (side === 'left' ? personAtEnd : personAtStart).exec(text)
+  if (hit) return cleanName(hit[1])
+  // 主语省略：左边找不到任何人（去快递点、直接），按第一人称“我”
+  return side === 'left' && !personAnywhere.test(text) ? '我' : null
+}
+function looseRelation(verb) {
+  return /[买卖]|淘|入手|收走/u.test(verb) ? 'sale' : relation(verb)
 }
 function looseFrames(text) {
   const result = frames(text).map(f => ({ ...f, giver: cleanName(f.giver), receiver: cleanName(f.receiver) }))
-  const add = (giver, receiver, verb) => { if (giver && receiver && giver !== receiver) result.push({ giver, receiver, action: relation(verb) }) }
+  const add = (giver, receiver, verb) => { if (giver && receiver && giver !== receiver) result.push({ giver, receiver, action: looseRelation(verb) }) }
   for (const c of clauses(text)) {
+    // “我把 X 借给 Y”：交出人在第一个把/将之前（后面的“一把伞”是量词）
+    const subject = n => c.slice(0, n).replace(/[把将].*$/u, '')
+    // A 给 B 寄/送/借：我给爸妈寄了海苔
     for (const m of c.matchAll(/给([^给，。]{1,4}?)(寄|送|借|还|带|递|捎)/gu)) add(who(c.slice(0, m.index), 'left'), who(m[1], 'right'), m[2])
-    for (const m of c.matchAll(/(借给|还给|送给|寄给|交给|递给)/gu)) {
-      const before = c.slice(0, m.index).replace(/[把将][^把将]*$/u, '')
-      add(who(before, 'left'), who(c.slice(m.index + m[0].length).replace(/^了/u, ''), 'right'), m[0])
-    }
-    for (const m of c.matchAll(/(?:从|向|跟|找)([^从向跟找，。]{1,4}?)(?:那里|那儿|那)?(借|要|拿)/gu)) add(who(m[1], 'right'), who(c.slice(0, m.index), 'left'), m[2])
+    // A 把 X 借给/卖给/给了 B
+    for (const m of c.matchAll(/(借给|还给|送给|寄给|交给|递给|卖给|给了)/gu)) add(who(subject(m.index), 'left'), who(c.slice(m.index + m[0].length).replace(/^了/u, ''), 'right'), m[0])
+    // 从/向/跟/找/问 B（那）借/要/拿/买：接收人是左边的人
+    for (const m of c.matchAll(/(?:从|向|跟|找|问)([^从向跟找问，。]{1,4}?)(?:那里|那儿|那)?(借|要|拿|买)/gu)) add(who(m[1], 'right'), who(c.slice(0, m.index), 'left'), m[2])
+    // 在 B 的店/琴行买：卖家是 B
+    for (const m of c.matchAll(/在([^，。的]{1,4}?)的[^，。]{0,8}?(?:店|行|铺|摊|馆)[^，。]{0,10}?(买|淘)/gu)) add(who(m[1], 'right'), who(c.slice(0, m.index), 'left'), m[2])
+    // X 把 Y 还/送/寄回来：交回给我
     for (const m of c.matchAll(/([^，。]{0,6}?)把[^，。]{1,10}?(还|送|寄|带|拿)回来/gu)) add(who(m[1], 'left'), '我', m[2])
     // 寄到老家给爸妈、送到楼下给保安
-    for (const m of c.matchAll(/(寄|送|带|捎)到[^，。给]{0,8}给([^，。]{1,4}?)(?=$|[了的，。])/gu)) add(who(c.slice(0, m.index).replace(/[把将][^把将]*$/u, '').replace(/(?:直接|已经|顺便|先)$/u, ''), 'left'), who(m[2], 'right'), m[1])
+    for (const m of c.matchAll(/(寄|送|带|捎)到[^，。给]{0,8}给([^，。]{1,4}?)(?=$|[了的，。])/gu)) add(who(subject(m.index), 'left'), who(m[2], 'right'), m[1])
+    // 我妈寄来的腊肠、他送来了一筐橘子：X 给我
+    for (const m of c.matchAll(/(寄|送|带|捎)来/gu)) {
+      const giver = who(c.slice(0, m.index), 'left')
+      if (giver && giver !== '我') add(giver, '我', m[1])
+    }
+    // 双宾语：白苓送了我一把尤克里里、我送了白苓一本摄影册
+    for (const m of c.matchAll(/(送|借|还|寄|递|塞)了?([^，。]{1,4}?)(?=[一两三几半这那][\p{Script=Han}])/gu)) add(who(c.slice(0, m.index), 'left'), who(m[2], 'right'), m[1])
+    // 借/买了 B 的 X：物主是交出人
+    for (const m of c.matchAll(/(借|买)了?([^，。的]{1,4}?)的/gu)) add(who(m[2], 'right'), who(c.slice(0, m.index), 'left'), m[1])
+    // B 买走/买下/收走（我的东西）：在第一人称叙述里，卖出的是我
+    for (const m of c.matchAll(/(买走|买下|买去|收走)/gu)) {
+      const head = c.slice(0, m.index).replace(/[\s零〇一二两三四五六七八九十百千万\d块元]+$/u, '')
+      const buyer = personAtEnd.exec(head)?.[1]
+      if (buyer && !/^(?:我|他|她)$/u.test(buyer)) add('我', cleanName(buyer), m[1])
+    }
+    // 我买了/淘到 X，卖家没写：交出人未知，记为“?”
+    const self = /^(.*?)(?:买了|买到|买进|淘到|入手)/u.exec(c)
+    const seller = self && (/(?:从|向|跟|找|问)([^，。]{1,6}?)(?:那里|那儿|那)?$/u.exec(self[1]) || /在([^，。的]{1,4}?)的[^，。]*$/u.exec(self[1]))
+    if (self && !(seller && personAnywhere.test(seller[1])) && (/^我/u.test(c) || who(self[1], 'left') === '我')) {
+      result.push({ giver: '?', receiver: '我', action: 'sale' })
+    }
+    // 我卖掉/卖了 X，买家没写：接收人未知，记为“?”
+    const sold = /^(.*?)(?:卖掉|卖了|卖出|出手|转手)/u.exec(c)
+    if (sold && !/卖给/u.test(c) && (/^我/u.test(c) || who(sold[1], 'left') === '我')) result.push({ giver: '我', receiver: '?', action: 'sale' })
   }
   return result
 }
 
+// 代词只在原文里恰好提到一个别人时才落到那个人（隔壁的吴叔来借……我把枪给了他）
+function resolvePronouns(list, text) {
+  const others = new Set([...String(text).matchAll(reliablePerson)].map(m => cleanName(m[0])).filter(n => n !== '我'))
+  if (others.size !== 1) return list
+  const [only] = others
+  const fix = n => /^[他她]$/u.test(n) ? only : n
+  return list.map(f => ({ ...f, giver: fix(f.giver), receiver: fix(f.receiver) }))
+}
+
 // 只在交接明确反过来时报冲突：原句里同一类交接的交出人、接收人正好是问句的对调
-// （问“韩青借给我”，记的是“我借给韩青”）。任何一边解析不出人时不判，留给别的核对。
+// （问“韩青借给我”，记的是“我借给韩青”）。“?”是没写出来的那一方，只能对上另一方以外的人。
+// 原句里也有同方向的交接时不判；任何一边解析不出人时不判，留给别的核对。
 export function reversedTransfer(query, text) {
   const asked = looseFrames(query)
   if (!asked.length) return false
-  const told = looseFrames(text)
-  return asked.some(q => told.some(p => p.giver === q.receiver && p.receiver === q.giver
-    && (q.action === 'transfer' || p.action === 'transfer' || q.action === p.action)))
+  const told = resolvePronouns(looseFrames(text), text)
+  const fits = (want, got, other) => want === got || (got === '?' && want !== '?' && want !== other) || (want === '?' && got !== '?' && got !== other)
+  const action = (q, p) => q.action === 'transfer' || p.action === 'transfer' || q.action === p.action
+  if (asked.some(q => told.some(p => action(q, p) && q.giver === p.giver && q.receiver === p.receiver))) return false
+  return asked.some(q => told.some(p => action(q, p) && fits(q.receiver, p.giver, q.giver) && fits(q.giver, p.receiver, q.receiver)))
 }
 
 export function makeRoleCheck(query) {

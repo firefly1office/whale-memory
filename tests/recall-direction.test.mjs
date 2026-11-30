@@ -43,3 +43,25 @@ test('召回时不返回方向相反的经历，同向的照常返回', (t) => {
   assert.deepEqual(ids(exp.recall(dir, '沈禾把画板借给我', { ranker: 'hybrid' })), [])
   assert.equal(exp.recall(dir, '我把画板借给沈禾', { ranker: 'hybrid' })[0]?.id, lent.id)
 })
+
+test('买/卖按视角判断：“他买走了”就是“我卖给他”', () => {
+  assert.equal(directionConflict('二胡八百卖给了贺叔', '贺叔八百块买走了我那把二胡'), false)
+  assert.equal(directionConflict('我从贺叔那买了把二胡', '把二胡卖给了贺叔'), true)
+  assert.equal(directionConflict('我在网上从外地买了台二胡', '把修好的二胡挂到网上，外地一位叫沈禾的老师八百买走了'), true)
+  assert.equal(directionConflict('卖掉旧书架', '在二手群里买了个旧书架'), true)
+  assert.equal(directionConflict('卖掉旧书架', '把旧书架卖给了收废品的'), false)
+})
+
+test('常见交接句式：寄来、双宾语、物主、代词、找我借', () => {
+  const cases = [
+    ['我给我妈寄了笋干', '用我妈寄来的笋干炒了肉', true],
+    ['我妈寄来的笋干', '用我妈寄来的笋干炒了肉', false],
+    ['沈禾送了我一本画册', '把一本旧画册送给了沈禾', true],
+    ['我送了沈禾一本画册', '沈禾送了我一本她自己印的画册', true],
+    ['我借了贺叔的梯子', '贺叔来敲门，问我借梯子。我把梯子扛过去给了他', true],
+    ['贺叔问我借梯子', '贺叔来敲门，问我借梯子。我把梯子扛过去给了他', false],
+    ['梅姐来找我借推车', '我向梅姐借了她家的推车', true],
+    ['向梅姐借推车', '我向梅姐借了她家的推车', false]
+  ]
+  for (const [q, p, want] of cases) assert.equal(directionConflict(q, p), want, q + ' | ' + p)
+})
