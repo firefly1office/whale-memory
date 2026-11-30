@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -133,6 +133,12 @@ function readingTopic(query) {
   const plain = query.trim().replace(/[？?。！!]+$/u, '')
   return /^书[里中](?:写|讲|提)(?:到的|到|的)?(.+)$/u.exec(plain)?.[1]
     || /^(?:读(?:了)?(?:一本|那本)?|一本|那本)(?:讲述|关于|讲|写)(.+)的书$/u.exec(plain)?.[1]
+    || /^(?:(?:开始|重新)?[读看](?:完|了)?(?:一本|那本)|那本)(?:讲述|关于|讲|写)(.+?)的书(?:[读看](?:完|了一半)了?)?$/u.exec(plain)?.[1]
+}
+
+// 读书题里问的阶段（读完 / 开始读 / 读到一半）也是要在原句里核对的条件。
+function readingStage(query) {
+  return /[读看]完/u.test(query) ? '读完' : /开始[读看]/u.test(query) ? '开始读' : /一半/u.test(query) ? '一半' : ''
 }
 
 // Keep fields and dated notes separate: two different revisions cannot
@@ -418,6 +424,11 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       }
     }
   }
+  // 问句明写了阶段（再试一次 / 读完 / 修好），原句明写相反阶段的候选不是问的那一回。
+  // 全部冲突时按查空处理，交给下面有原文核对的补查。
+  for (let k = picked.length - 1; k >= 0; k--) {
+    if (stageConflict(q, picked[k].row.then?.text)) picked.splice(k, 1)
+  }
   picked.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
   // If the coverage gate abstains, check the bounded BM25 pool for independent
   // clues in one source passage. Keep the candidate audit and explicit model
@@ -439,7 +450,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
-    const verify = checkPassages ? makePassageVerifier(topic || gateText) : null
+    const verify = checkPassages ? makePassageVerifier(topic ? [topic, readingStage(q)].filter(Boolean).join(' ') : gateText) : null
     const focus = checkPassages ? topicFocus(rows, q, ctx, index) : null
     const candidates = []
     if (checkPassages) ranked = []
@@ -456,7 +467,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
         const allowNew = minCover === HYBRID_MIN_COVER && (!ctx || ownUnits.length !== 1 || coverage(ownUnits, texts[i]) > 0)
         let passages = passagesOf(row, { verified: true })
         if (topic) passages = row.kind === '读书' ? passages.filter(p => p.source === 'then.text' || p.source === 'then.quote.text') : []
-        const hit = (old || allowNew) && verify(passages, old)
+        const hit = (old || allowNew) && !stageConflict(q, row.then?.text) && verify(passages, old)
         accepted = Boolean(hit?.passage)
         if (accepted) {
           const base = old || { i, row, variant: gateText, cover: hit.cover,

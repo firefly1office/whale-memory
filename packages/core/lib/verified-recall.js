@@ -32,11 +32,24 @@ export function aliasTokensText(query) {
 }
 
 const words = new Intl.Segmenter('zh', { granularity: 'word' })
-const stop = new Set('我 你 他 她 它 我们 你们 他们 的 地 得 了 吗 呢 吧 啊 呀 是 在 里 那 这 把 被 给 和 跟 与 很 太 挺 真 就 又 也 都 还 有 有没有 是不是 后来 当时 时候 时 之后 之前 然后 什么 怎么 多少 怎么样 记得 上次 那次 那天 那个 那件 事情 请问 说说 提到 过 着 一个 一下 已经 终于'.split(' '))
+const stop = new Set('我 你 他 她 它 我们 你们 他们 的 地 得 了 吗 呢 吧 啊 呀 是 在 里 那 这 把 被 给 和 跟 与 很 太 挺 真 就 又 也 都 还 有 有没有 是不是 后来 当时 时候 时 之后 之前 然后 什么 怎么 多少 怎么样 记得 上次 那次 那天 那个 那件 事情 请问 说说 提到 过 着 一个 一下 已经 终于 下来 下去 起来 上来 上去 出来 出去 进来 进去 过来 过去'.split(' '))
 
 function anchorsOf(text) {
   return [...new Set(Array.from(words.segment(text), s => s.isWordLike ? s.segment : '')
-    .map(w => w.replace(/(?<=.)[了的着]$/u, '')).filter(w => w && !stop.has(w)))]
+    .map(w => w.replace(/(?<=.)[了的着]$/u, ''))
+    .filter(w => w && !stop.has(w)))]
+}
+
+// “那本书”“那个故事”指着一样具体的东西，引用的原句得说到它（书名号也算说到了书）。
+function deicticHead(q) {
+  const m = /[那这](?:本|盆|个|张|封|件|台|把|只|条|盏|颗|段|篇|枚|首|部)/u.exec(q)
+  if (!m) return null
+  const rest = q.slice(m.index + m[0].length)
+  if (/^(?:讲|写|关于|叫|是)/u.test(rest)) return null
+  const head = [...words.segment(rest)].find(s => s.isWordLike)?.segment
+  if (!head || /[谁哪什么几多]/u.test(head)) return null
+  // ICU 有时把动词粘在名词后（书看）；只取到第一个常见动词前。
+  return head.replace(/[看读写做买拿送寄收放吃喝听说去来是被了的].*$/u, '') || null
 }
 
 // Typed values, named places/people and requested attributes must occur in the
@@ -92,16 +105,47 @@ function constraintsOf(q) {
   const object = /(?:看见|遇见|捡到|找到|带走|取走|借到|归还|买了|卖了)(?:过|了)?(?:那|这|一)?(?:张|只|本|把|件|台|个)?([\p{Script=Han}]{1,5}?)(?:呢|吗|么)?[？?。！!]*$/u.exec(q)?.[1]
   if (object && !/(?:谁|哪|什么|几|多少|没有)/u.test(object) && anchorsOf(object).length === 1) required.add(anchorsOf(object)[0])
   // 哪一天 / 哪一张 ask which one; an independent exact count still binds.
+  // “再试一次”“又做一次”说的是又做了一回，不是一个要核对的次数。
   const values = [...q.matchAll(quantities)]
     .filter(m => !(m[0].startsWith('一') && q[m.index - 1] === '哪'))
+    .filter(m => !(m[0] === '一次' && /(?:再|又|重新)[\p{Script=Han}]?$/u.test(q.slice(0, m.index))))
     .map(m => magnitude(m[0]))
   const questionUnit = /(?:多少|几)(公里|分钟|小时|公斤|厘米|字|页|篇|本|次|张|天|元|块|人|件|米|钱)/u.exec(q)?.[1]
   const asksColor = /(?:什么颜色|什么色|啥色|哪种颜色|颜色是|颜色[？?])/u.test(q)
   return { required: [...required], values, questionUnit, asksColor, requiresRemoval, negated: [...q.matchAll(negatives)].map(m => m[1]) }
 }
 
+// 书名号本身就说明那是一本书：“那本书”可以由“读完《候鸟旅馆》”支撑。
+const satisfies = (p, term) => p.includes(term) || (term === '书' && /《[^》]+》/u.test(p))
+
+// 同一件事常有几个阶段的记录（开始读 / 读到一半 / 读完，第一次 / 第二次，坏了 / 修好）。
+// 问句明说了阶段，原句明说的是相反阶段，就不是问的那一回。只看双方明写的词，不做推断。
+const stageWords = {
+  start: /开始|第一次|头一回|初次|学做|学着做/u,
+  again: /第二次|再(?:试|做|来|去|读|写|看|次)|重新|又(?:试|做|去|读)|又一次/u,
+  end: /[读看写织做画抄]完|修好|做好|完成了?|结束了?/u
+}
+export function stageConflict(question, text) {
+  const q = String(question || ''), p = String(text || '')
+  const has = (s, kind) => stageWords[kind].test(s)
+  if (has(q, 'start') && !has(q, 'again') && !has(p, 'start') && (has(p, 'again') || has(p, 'end'))) return true
+  if (has(q, 'again') && !has(q, 'start') && has(p, 'start') && !has(p, 'again')) return true
+  if (has(q, 'end') && !has(q, 'start') && has(p, 'start') && !has(p, 'end')) return true
+  if (/修好/u.test(q) && !/修好/u.test(p) && /坏/u.test(p)) return true
+  return false
+}
+// 问句和原句写了同一个阶段词（都说“第二次”“读完”），这本身是一条线索。
+// 只认同一个词：“织完”和“修好”同属完成，但不是同一件事的线索。
+// 已经作为线索数过的词（“修好”本身就是锚点）不再重复计数。
+function stageAgrees(question, text, counted = []) {
+  return Object.values(stageWords).some(re => {
+    const word = re.exec(question)?.[0]
+    return Boolean(word) && text.includes(word) && !counted.some(a => a.includes(word) || word.includes(a))
+  })
+}
+
 function allows(p, rules, question) {
-  if (rules.required.some(term => !p.includes(term))) return false
+  if (rules.required.some(term => !satisfies(p, term))) return false
   if (rules.requiresRemoval && !/(?:拆|卸|取下|取出|摘下)/u.test(p)) return false
   if (rules.asksColor && !/[红黄蓝绿青紫黑白橙灰粉棕褐金银]/u.test(p)) return false
   if (rules.values.length || rules.questionUnit) {
@@ -194,6 +238,7 @@ export function makePassageVerifier(query) {
   const terms = queryTerms(q).terms
   const anchors = anchorsOf(q)
   const rules = constraintsOf(q)
+  const head = deicticHead(q)
   return (passages, previous) => {
     let best
     let compatible = false
@@ -220,6 +265,8 @@ export function makePassageVerifier(query) {
     for (const { passage, p, pair } of windows) {
       if (!checkEvent(passage.question ? passage.text + '？' : passage.text) || !roleCheck(passage.text)) continue
       if (!allows(p, rules, q)) continue
+      if (stageConflict(q, p)) continue
+      if (head && !satisfies(p, head)) continue
       if (!present.every(a => p.includes(a))) continue
       compatible = true
       const cover = coverage(units, p)
@@ -228,9 +275,10 @@ export function makePassageVerifier(query) {
         ? (p.match(/[a-z]+/gu) || []).includes(a) : p.includes(a))
       // One long noun with many overlapping bigrams is still only one clue.
       const independent = anchorsHit.filter(a => !anchorsHit.some(b => b !== a && b.includes(a)))
+      const clues = independent.length + (stageAgrees(q, p, independent) ? 1 : 0)
       const meaningful = independent.some(a => a.length >= 2)
-      const lexical = hits > 0 && independent.length >= 2 && (meaningful || independent.length >= 3)
-        && cover >= 0.36 && independent.length >= Math.ceil(anchors.length * 0.45)
+      const lexical = hits > 0 && clues >= 2 && (meaningful || clues >= 3)
+        && cover >= 0.36 && clues >= Math.ceil(anchors.length * 0.45)
       const oldEvidence = previous?.evidence && previous.evidence.field === passage.field
         && (!previous.evidence.text || previous.evidence.text === passage.text)
       if (pair ? !lexical : !(lexical || oldEvidence || (previous && (hits > 0 || meaningful)))) continue
