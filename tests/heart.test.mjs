@@ -1931,3 +1931,31 @@ test('实验脚本 · 重放：下一拍 revise 拿到的是这一遍的 exp_ id
     assert.equal(String(said.user).includes(thenExp), false, '不该出现原来那一轮的 exp_ id')
   }
 })
+
+// ── 第七轮复核（2026-11-30）──────────────────────────────────────────────
+// 交接（`交接/鲸鲸-heart与情绪插件-交接-20261130.md` §2）把「手里握着的那句跨不过没人想的一拍」
+// 记成 `context.self.carried === []`。那是看错了字段：`self.carried` 是「关于自己的话带在身上」
+// （self-model 的 carry-claim），手里那句在 `context.hand`。两个名字很像，下一个人还会踩。
+// 这条把两样各钉一次（都在连着六拍没人想之后），谁以后又把字段或一处接错，它会红。
+test('第七轮复核 · 手里那句在 context.hand、带在身上的话在 self.carried；两样都跨得过六拍没人想', async (t) => {
+  const dir = room(t)
+  const first = recorder([{ acts: [{ type: 'claim', text: '我读得慢', hold: 'think' }, { type: 'carry', text: '手里这句' }] }])
+  await beat(dir, { think: first.think, percepts: [said('早')], now: T0 })
+  // 六拍没人想：没有人接过那句，也没有人放下它
+  for (let i = 1; i <= 6; i += 1) await beat(dir, { think: BOOM, percepts: [said('挂掉第 ' + i + ' 拍')], now: T0 + i * MIN })
+  const held = recorder([(c) => ({ acts: [{ type: 'carry-claim', of: selfModel.current(dir).claims[0].id }] })])
+  const eighth = await beat(dir, { think: held.think, percepts: [said('后来')], now: T0 + 7 * MIN })
+  assert.equal(held.seen[0].hand && held.seen[0].hand.text, '手里这句', '手里那句跨过了六拍没人想')
+  assert.equal(held.seen[0].since, 1, '「没有收」的句数从第 #1 拍算起')
+  assert.deepEqual(held.seen[0].self.carried, [], '这时候还没有哪句关于自己的话被带在身上')
+  assert.match(held.texts[0].user, /手里握着的（第 #1 拍握住、带到这一拍的那句）：手里这句/)
+  assert.equal(held.texts[0].user.includes('上一拍握住带过来的那句'), false, 'base 不是上一拍时不能这么说')
+  assert.equal(eighth.acts[0].ok, true, JSON.stringify(eighth.acts))
+  // 再过六拍没人想：带在身上的那句关于自己的话也跨得过去；手里那句已经在这一拍被接过，不再跟着
+  for (let i = 1; i <= 6; i += 1) await beat(dir, { think: BOOM, percepts: [said('又挂第 ' + i + ' 拍')], now: T0 + (7 + i) * MIN })
+  const last = recorder([{ acts: [] }])
+  await beat(dir, { think: last.think, percepts: [said('最后')], now: T0 + 14 * MIN })
+  assert.deepEqual(last.seen[0].self.carried.map((x) => x.text), ['我读得慢'], '带在身上的那句跨过了六拍没人想——它不是 hand')
+  assert.equal(last.seen[0].hand, null, '手里那句是「带到下一拍」的，不是一直挂在手上')
+  assert.deepEqual(prompt.lint(last.texts[0].fixed), [])
+})
