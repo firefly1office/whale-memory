@@ -1099,7 +1099,8 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
 
   // 混合检索：放行门槛仍是防编造那套（覆盖率），BM25 只重排；mark 的行为和字面检索一致
   if (ranker === 'hybrid' || verified) {
-    const found = hybridRank({ rows, query: q0, context: ctxText, limit, verified, passageFallback: !verified })
+    // 注入 embed 时，hybrid 在字面与原文核对都查空后做一次语义补查（见 hybrid-recall.js）；不注入时行为不变
+    const found = hybridRank({ rows, query: q0, context: ctxText, limit, verified, passageFallback: !verified, ...(ranker === 'hybrid' && embed ? { embed } : {}) })
     const hits = withExpand(found)
     if (!mark || !found.length) return hits
     const at = new Date().toISOString()

@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, stageConflict } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, namedPeople, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -309,7 +309,53 @@ function markMatched(row, variants) {
 }
 
 // 对一个已经筛好的 rows（封存 / asOf / backend 都由 recall 处理完）做混合排序
-export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit } = {}) {
+// 语义补查（可选）：只有调用方注入 embed（文本 → 单位向量，同步）时才启用。
+// 字面门槛和原文核对都查空以后，才按句子向量找最像的一句；要过三道关：
+// 相似度够高、明显领先第二名、问句里的人名/数值/否定/阶段等硬约束在这条经历里有原文支撑。
+// 不传 embed 时这一段不执行，结果与之前逐字相同。
+// 阈值按 bge-m3（gpustack Q8_0，CLS 池化、单位向量）在已公开的 v2/v3/v4/smoke 上校准：零新增误召、零答错。
+// 换模型必须重新校准；相似度量纲在模型之间不通用。
+export const SEMANTIC_MIN = 0.81
+export const SEMANTIC_MARGIN = 0.07
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0
+}
+function semanticPick({ rows, texts, query, context, embed, min, margin, onScores }) {
+  const own = embed(query)
+  const joint = context ? embed(context + '，' + query) : own
+  const scored = []
+  for (let i = 0; i < rows.length; i++) {
+    let best = null
+    for (const passage of passagesOf(rows[i], { verified: true })) {
+      if (passage.question || !passage.text?.trim()) continue
+      const v = embed(passage.text)
+      const sim = cosine(joint, v)
+      // 追问时问句本身也得和这句沾边，不能全靠上一轮话题把它带进来。
+      const self = context ? cosine(own, v) : sim
+      if (!best || sim > best.sim) best = { sim, self, passage }
+    }
+    if (best) scored.push({ i, ...best })
+  }
+  scored.sort((a, b) => b.sim - a.sim)
+  onScores?.(scored.slice(0, 3).map(x => ({ id: rows[x.i].id, sim: Number(x.sim.toFixed(4)), self: Number(x.self.toFixed(4)), text: x.passage.text, thenText: rows[x.i].then?.text })))
+  const [top, second] = scored
+  if (!top || top.sim < min || (second && top.sim - second.sim < margin)) return null
+  if (context && top.self < min - 0.1) return null
+  const row = rows[top.i]
+  if (stageConflict(query, row.then?.text) || missingPerson(namedPeople(query), texts[top.i])) return null
+  const support = [...new Set([row.then?.text, top.passage.text].filter(Boolean))]
+  if (!explicitEvidenceAllows(query, support, context, 'semantic')) return null
+  return { i: top.i, row, score: top.sim, cover: 0, witness: top.passage, semantic: true }
+}
+
+// 问句点了谁的名，这条经历里就得有这个人；写的是别人的事，不是问的那件。
+function missingPerson(names, text) {
+  return names.some(name => !text.includes(name))
+}
+
+export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit, embed = null, semanticMin = SEMANTIC_MIN, semanticMargin = SEMANTIC_MARGIN, onSemantic } = {}) {
   const q = String(query || '')
   if (!q.trim()) {
     onAudit?.({ bm25Ids: [], acceptedIds: [], candidates: [] })
@@ -491,11 +537,19 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     if (fallback) ranked.sort((a, b) => b.score - a.score || bm[b.i] - bm[a.i])
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
   }
+  if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) {
+    const names = namedPeople(q)
+    if (names.length) ranked = ranked.filter(p => !missingPerson(names, texts[p.i]))
+  }
+  if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {
+    const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic })
+    if (hit) ranked = [hit]
+  }
   return ranked.slice(0, limit).map((p) => {
     if (p.witness) {
       const { field, text, source, note } = p.witness
       return { ...p.row, matchedIn: [field], matchedLater: note ? [note] : [],
-        ...(p.supplemental ? { hybridMatch: 'verified' } : p.evidence ? { hybridMatch: 'passage' } : {}),
+        ...(p.semantic ? { hybridMatch: 'semantic' } : p.supplemental ? { hybridMatch: 'verified' } : p.evidence ? { hybridMatch: 'passage' } : {}),
         hybridEvidence: { field, text, source },
         hybridScore: Number(p.score.toFixed(6)), hybridCover: Number(p.cover.toFixed(6)) }
     }

@@ -115,23 +115,58 @@ function constraintsOf(q) {
   return { required: [...required], values, questionUnit, asksColor, requiresRemoval, negated: [...q.matchAll(negatives)].map(m => m[1]) }
 }
 
+// 问句点名的人。中文人名在 ICU 分词里通常切成“姓 + 单字”（季/远、侯/一/鸣），常用词则整词切出
+// （高兴、黄色、白天），据此识别，不依赖人名表。只取姓加一字或姓加称谓，避免把后面的动词并进来。
+// 只收单独成字时几乎不作别的意思的姓。张（那张）、周（考试周）、车、时、和、管、费、陶、金、方、白、江、高……
+// 常作量词、名词或连词，单字起名时不认；“老/小 + 姓”仍按 BROAD_SURNAMES 认。
+const SURNAMES = new Set([...'王李刘陈杨赵吴徐孙朱胡郭何罗梁宋谢许韩唐冯邓曹彭曾肖田董袁潘蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪廖贾夏韦邹孟熊秦邱尹薛闫段雷侯黎贺顾郝龚邵严覃武戴莫孔汤季葛倪聂殷詹耿俞阮翁骆靳祁蒲饶牟缪褚窦戚岑晏瞿佟臧闵苟邬姬栾隋甄邝佘'])
+const BROAD_SURNAMES = new Set([...'王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤季葛常温康施文牛樊葛邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单季裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤阳时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝'])
+const TITLES = /^(?:老师|阿姨|叔叔|师傅|大爷|大妈|奶奶|爷爷|同学|医生|大夫|姐姐|哥哥|姐|哥|叔|姨|伯|婶|总|经理|教练)$/u
+const NOT_NAME_TAIL = new Set([...'的了是在和说也都就又把被给让跟去来到个些里上下中边们'])
+export function namedPeople(text) {
+  const segs = [...words.segment(String(text || ''))].filter(s => s.isWordLike)
+  const names = new Set()
+  for (let i = 0; i < segs.length; i++) {
+    const a = segs[i], b = segs[i + 1]
+    if (!b || b.index !== a.index + a.segment.length) continue
+    if (/^[老小]$/u.test(a.segment) && b.segment.length === 1 && BROAD_SURNAMES.has(b.segment)) { names.add('老' + b.segment); continue }
+    if (a.segment.length !== 1 || !SURNAMES.has(a.segment)) continue
+    if (TITLES.test(b.segment)) names.add(a.segment + b.segment)
+    else if (b.segment.length === 1 && !NOT_NAME_TAIL.has(b.segment)) names.add(a.segment + b.segment)
+  }
+  return [...names]
+}
+
 // 书名号本身就说明那是一本书：“那本书”可以由“读完《候鸟旅馆》”支撑。
 const satisfies = (p, term) => p.includes(term) || (term === '书' && /《[^》]+》/u.test(p))
 
 // 同一件事常有几个阶段的记录（开始读 / 读到一半 / 读完，第一次 / 第二次，坏了 / 修好）。
 // 问句明说了阶段，原句明说的是相反阶段，就不是问的那一回。只看双方明写的词，不做推断。
 const stageWords = {
-  start: /开始|第一次|头一回|初次|学做|学着做/u,
-  again: /第二次|再(?:试|做|来|去|读|写|看|次)|重新|又(?:试|做|去|读)|又一次/u,
+  start: /开始|第一次|头一回|初次/u,
+  // 按句式认“又一回”：第 N 次、再 + 动词 + 一次/一回、又 + 动词 + 了一跤/一次……
+  again: /第[二两三四五六七八九十\d]+(?:次|回)|再次|再[\p{Script=Han}]{1,2}(?:一次|一回|一遍|一趟)|再(?:试|做|来|去|读|写|看)|重新|又一次|又[\p{Script=Han}]{1,2}了(?:一|个)?[次跤回遍趟]|又(?:去|做|读|试|摔|买|借|来)/u,
   end: /[读看写织做画抄]完|修好|做好|完成了?|结束了?/u
+}
+// “学”单独成词、后面紧跟一个动作（学/包/饺子、学/骑车）是刚开始学；数学、同学、开学、学会都整词切出。
+function startsLearning(text) {
+  const segs = [...words.segment(text)].filter(x => x.isWordLike)
+  return segs.some((x, i) => (x.segment === '学' || x.segment === '学着') && segs[i + 1] && segs[i + 1].segment !== '着')
 }
 export function stageConflict(question, text) {
   const q = String(question || ''), p = String(text || '')
-  const has = (s, kind) => stageWords[kind].test(s)
+  const has = (s, kind) => stageWords[kind].test(s) || (kind === 'start' && startsLearning(s))
   if (has(q, 'start') && !has(q, 'again') && !has(p, 'start') && (has(p, 'again') || has(p, 'end'))) return true
   if (has(q, 'again') && !has(q, 'start') && has(p, 'start') && !has(p, 'again')) return true
   if (has(q, 'end') && !has(q, 'start') && has(p, 'start') && !has(p, 'end')) return true
   if (/修好/u.test(q) && !/修好/u.test(p) && /坏/u.test(p)) return true
+  // 序数写明且不同（第三次 / 第二次）就是另一回。
+  const nth = s => /第([一二两三四五六七八九十\d]+)(?:次|回)/u.exec(s)?.[1]?.replace('两', '二')
+  if (nth(q) && nth(p) && nth(q) !== nth(p)) return true
+  // 问“又/再/第 N 次”而原句没写这是又一回，原句说的是唯一或头一回那次。
+  const repeatAsked = stageWords.again
+  const repeatTold = /第[二两三四五六七八九十\d]+(?:次|回)|再|又|重新|还是|跟上次|和上次/u
+  if (repeatAsked.test(q) && !repeatTold.test(p)) return true
   return false
 }
 // 问句和原句写了同一个阶段词（都说“第二次”“读完”），这本身是一条线索。
