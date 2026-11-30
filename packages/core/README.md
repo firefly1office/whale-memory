@@ -6,6 +6,8 @@
 import * as exp from 'whale-memory-core/self-experience'
 ```
 
+npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文件格式和错误形状列在[随包分发的 v1 契约 §0.1](./contract-v1-zh.md)。`exports` 列出可导入的路径，兼容承诺以契约点名的接口为准。
+
 ## 包含什么、不包含什么
 
 包含：

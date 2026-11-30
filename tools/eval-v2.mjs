@@ -74,9 +74,11 @@ if (embedder && ranker === 'embed') {
     }
     if (graphExpand) opts.graphExpand = true
     if (useContext && c.prev) opts.context = [c.prev]
+    const queryStart = performance.now()
     const hits = exp.recall(memoryDir, c.query, opts)
+    const latencyMs = performance.now() - queryStart
     return {
-      c,
+      c, latencyMs,
       ids: hits.map((h) => h.id),
       text: hits.map((h) => [h.then.text, h.then.thought, (h.then.feeling || []).join(' ')].join(' ')).join('\n')
     }
@@ -142,9 +144,12 @@ function metrics({ results }) {
     }
   }
 
+  const timings = results.map(r => r.latencyMs).sort((a, b) => a - b)
+  const percentile = p => timings.length ? Number(timings[Math.ceil(timings.length * p) - 1].toFixed(2)) : null
   const round = (x) => Number(x.toFixed(4))
   return {
     cases: results.length,
+    latencyMs: { p50: percentile(0.5), p95: percentile(0.95) },
     positives,
     negatives,
     hit1,

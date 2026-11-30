@@ -389,19 +389,15 @@ try {
     } else throw new Error('chapter subcommands: open --name .. [--from 2026-11-01 --to ..] / rename --id .. --name .. / close --id .. [--to ..] / list [--as-of ..]（chapter 子命令：open --name .. [--from 2026-11-01 --to ..] / rename --id .. --name .. / close --id .. [--to ..] / list [--as-of ..]）')
     if (res) out({ ok: true, noop: res.noop, ...(res.row ? { chapter: res.row } : {}) })
   } else if (cmd === 'unsaid') {
-    // 没说出口的抽屉：只在一对一会话里打开（--chat 默认 local:owner）；永不自动注入
     const sub = SUB
-    // --chat= 这种空值不能被当成默认的一对一（P2-5）：抽屉的门不能靠"空串"打开。
-    const chatProvided = process.argv.some((a) => a === '--chat' || a.startsWith('--chat='))
-    const chatRaw = arg('chat', '')
-    if (chatProvided && !String(chatRaw || '').trim()) throw new Error('--chat cannot be empty（--chat 不能是空值）')
-    const chatKey = String(chatRaw || '').trim() || 'local:owner'
+    const chatKey = arg('chat', '').trim()
+    if (!chatKey) throw new Error('--chat is required（打开抽屉需要明确的会话）')
     let res
     if (sub === 'leave') res = unsaid.leaveUnsaid(MEM_DIR, { chatKey, kind: arg('kind', 'draft') || 'draft', text: arg('text', '') || '', reason: arg('reason', '') || '' })
     else if (sub === 'list') res = unsaid.listUnsaid(MEM_DIR, { chatKey, all: String(arg('all', 'false')) === 'true' })
     else if (sub === 'spoken') res = unsaid.markUnsaidSpoken(MEM_DIR, { chatKey, id: arg('id', '') || '' })
     else if (sub === 'discard') res = unsaid.discardUnsaid(MEM_DIR, { chatKey, id: arg('id', '') || '' })
-    else throw new Error('unsaid subcommands: leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id .. (all accept --chat, default local:owner)（unsaid 子命令：leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id ..（都可带 --chat，默认 local:owner））')
+    else throw new Error('unsaid subcommands: leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id .. (all require --chat)（unsaid 子命令：leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id ..（均须提供 --chat））')
     out(res)
     if (!res.ok) process.exitCode = 1
   } else if (cmd === 'book') {
@@ -465,7 +461,7 @@ try {
         'link --from .. --to .. --reason "..."   link two experiences she later sees as related (a reason is required; each pair is linked once)（事后联想：她发现两件事有关，亲手连起来（必须说为什么；同一对只连一次））',
         'chapter open --name ".." [--from 2026-11-01 --to ..] | rename --id .. --name .. | close --id .. [--to ..] | list [--as-of ..]   life chapters: give a stretch of days a name（人生章节：给一段日子起名字）',
         'book [--out her-book.md] [--as-of ..] [--sealed true] [--title ..]   export a human-readable autobiography (by chapter; sealed ones are left out by default)（导出人能读的自传（按章节；封存的默认不收））',
-        'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat defaults to local:owner)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（--chat 默认 local:owner））',
+        'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat required)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（必须传 --chat））',
         'export --out <dir>   pack the whole memory (with manifest and checksums)（把整份记忆打包（含 manifest 与校验和））',
         'import --from <export-dir> [--force true]   restore; --force backs up the existing directory first（恢复；--force 会先备份现有目录）',
         'purge [--yes true]   list / delete the memory directory, pre-import backups and migration backups (list only by default)（列出/删除记忆目录、导入前备份、迁移备份（默认只列不删））',

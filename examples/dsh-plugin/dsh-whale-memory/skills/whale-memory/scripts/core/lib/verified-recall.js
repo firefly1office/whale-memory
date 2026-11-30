@@ -25,6 +25,11 @@ const dictionary = new Map(aliases.flatMap(([key, ...forms]) => forms.map(form =
 const aliasPattern = new RegExp([...dictionary.keys()].sort((a, b) => b.length - a.length).join('|'), 'gu')
 const canonical = text => text.normalize('NFKC').toLowerCase().replace(aliasPattern, form => dictionary.get(form))
   .replace(/周(?=[一二三四五六日天])/gu, '星期')
+// Search the original BM25 index with equivalent names in either direction.
+export function aliasTokensText(query) {
+  return aliases.filter(forms => forms.some(form => query.includes(form))).flat().join(' ')
+}
+
 const words = new Intl.Segmenter('zh', { granularity: 'word' })
 const stop = new Set('我 你 他 她 它 我们 你们 他们 的 地 得 了 吗 呢 吧 啊 呀 是 在 里 那 这 把 被 给 和 跟 与 很 太 挺 真 就 又 也 都 还 有 有没有 是不是 后来 当时 时候 时 之后 之前 然后 什么 怎么 多少 怎么样 记得 上次 那次 那天 那个 那件 事情 请问 说说 提到 过 着 一个 一下 已经 终于'.split(' '))
 

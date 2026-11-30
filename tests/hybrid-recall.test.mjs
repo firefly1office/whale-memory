@@ -244,6 +244,15 @@ test('公开 hybrid 入口查空时用同一条可见引文补查，当时点和
   assert.deepEqual(find(), [])
 })
 
+test('hybrid 能用同义词找到没有共同二元词的引文', t => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '妈妈说嗓子疼。' })
+  exp.addExperience(dir, { text: '妈妈昨天来散步。' })
+  const hits = exp.recall(dir, '母亲喉咙痛', { ranker: 'hybrid' })
+  assert.deepEqual(ids(hits), [row.id])
+  assert.equal(hits[0].hybridEvidence.text, '妈妈说嗓子疼')
+})
+
 test('verified 拦截不同人物、地点、数量、否定、属性及动作方向', () => {
   const rows = [{ id: 'rain', then: { text: '阿岑在东堤站买了三把雨伞。' } }]
   const recall = query => hybridRank({ rows, query, verified: true })

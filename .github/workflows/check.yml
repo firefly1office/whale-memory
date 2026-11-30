@@ -29,6 +29,23 @@ jobs:
           cp -R . /tmp/whale-shadow
           cd /tmp/whale-shadow
           node tools/run-tests.mjs
+      - name: install and verify the current core tarball
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$PWD"
+          consumer="$(mktemp -d)"
+          (cd packages/core && npm pack --pack-destination "$consumer")
+          cd "$consumer"
+          echo '{"name":"core-consumer","private":true}' > package.json
+          npm install --offline --no-audit --no-fund ./whale-memory-core-*.tgz
+          pkg=node_modules/whale-memory-core
+          cmp "$repo/schemas/record.v1.json" "$pkg/schemas/record.v1.json"
+          cmp "$repo/docs/contract-v1-zh.md" "$pkg/contract-v1-zh.md"
+          echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' |
+            ./node_modules/.bin/whale-memory-mcp --data "$consumer/data" > response.json
+          node -e "const a=require('node:assert/strict'), r=require('./response.json'); a.equal(r.id,1); a.equal(r.result.protocolVersion,'2025-06-18'); a.equal(r.result.serverInfo.version,require('./$pkg/package.json').version)"
       - name: privacy canary
         run: node tools/privacy-canary.mjs
       - name: recall eval

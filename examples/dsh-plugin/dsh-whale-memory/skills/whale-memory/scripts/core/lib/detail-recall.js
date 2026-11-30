@@ -10,6 +10,8 @@ const questions = [
   ['detail', /(?:是什么(?:材料|品种|口味)|的(?:型号|重量|工资)|叫什么(?:名字)?|有多[重长高宽]|好吃|会不会[\p{Script=Han}]{1,6})$/u]
 ]
 
+const demonstrative = /^[那这](?:条|支|本|个|双|件|把|台|盏|张)/u
+
 function splitQuestion(query) {
   const plain = query.trim().replace(/[？?。！!]+$/u, '').trim()
     .replace(/^(?:你还记得|还记得|请问)/u, '').replace(/吗$/u, '')
@@ -18,8 +20,8 @@ function splitQuestion(query) {
     const match = suffix.exec(plain)
     if (!match) continue
     const subject = plain.slice(0, match.index).trim()
-    const topic = subject.replace(/^[那这](?:条|支|本|个|双|件|把|台|盏|张)/u, '').trim()
-    if (topic.length >= 2 || (topic !== subject && /^\p{Script=Han}$/u.test(topic))) return { attribute, topic }
+    const topic = subject.replace(demonstrative, '').trim()
+    if (topic.length >= 2 || (topic !== subject && /^\p{Script=Han}$/u.test(topic))) return { attribute, topic, prefix: subject.match(demonstrative)?.[0] }
   }
   return { attribute: null, topic: plain }
 }
@@ -34,8 +36,13 @@ const statements = {
 }
 const uncertainBrand = /不|没|未知|忘|可能|或|好像|大概|似乎|据说|听说|也许|应该|记得|猜|待定|待查|待确认|保密|个谜|什么|无名|无牌|无品牌|^无$|^(?:unknown|none|null|tbd)$/iu
 
-function directValue(row, topic, attribute) {
-  const text = String(row.then.text || '').trim()
+function directValue(row, topic, attribute, prefix) {
+  let text = String(row.then.text || '').trim()
+  const statedPrefix = text.match(demonstrative)?.[0]
+  if (statedPrefix && !text.startsWith(topic)) {
+    if (prefix && prefix !== statedPrefix) return null
+    text = text.slice(statedPrefix.length)
+  }
   if (row.later.length || row.then.thought || row.then.scene || row.then.quote || !text.startsWith(topic)) return null
   const value = statements[attribute]?.exec(text.slice(topic.length))?.[1]
   if (!value || (attribute === 'brand' && uncertainBrand.test(value))) return null
@@ -163,7 +170,7 @@ export function recallDetail(dir, query, { asOf = null, context = null } = {}) {
         continue
       }
       candidates.push(item)
-      if (candidates.length === 1 && attribute) value = directValue(row, subject, attribute)
+      if (candidates.length === 1 && attribute) value = directValue(row, subject, attribute, parsed.prefix)
       if (candidates.length === 3) break
     }
     if (!candidates.length) candidates.push(...leads)

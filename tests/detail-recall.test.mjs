@@ -69,6 +69,16 @@ function check(t, spec) {
   return { result, baseline: strict(dir, spec.query, args).some(r => r.id === 'r0') }
 }
 
+test('口语主语可取颜色，旁边物件的颜色只作引文', t => {
+  const query = '那盏灯是什么颜色？'
+  for (const record of ['那盏灯是红色。', '那盏灯的颜色是红色。']) {
+    check(t, { query, records: [record], id: 'r0', status: 'supported', value: '红色' })
+  }
+  for (const record of ['那盏灯旁边的杯子是红色。', '灯旁边的杯子是红色。', '这盏灯是红色。']) {
+    check(t, { query, records: [record], id: 'r0', status: 'related' })
+  }
+})
+
 for (const [group, entries] of Object.entries(cases)) {
   test('detail recall / ' + group, (t) => {
     let baseline = 0

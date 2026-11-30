@@ -207,17 +207,20 @@ for (const script of CLIS) {
       return { code: r.status, json: JSON.parse(r.stdout) }
     }
     run(['write', '--text', '今天读完了灯塔'])
-    const id = run(['unsaid', 'leave', '--kind', 'question', '--text', '你那天为什么不说话', '--reason', '怕他为难']).json.id
+    assert.equal(run(['unsaid', 'list']).code, 1)
+    assert.equal(run(['unsaid', 'list', '--chat=']).code, 1)
+    const drawer = (...args) => run(['unsaid', ...args, '--chat', 'local:owner'])
+    const id = drawer('leave', '--kind', 'question', '--text', '你那天为什么不说话', '--reason', '怕他为难').json.id
     assert.match(id, /^unsaid_/)
     assert.equal(run(['unsaid', 'list', '--chat', 'group_123']).code, 1)
-    assert.equal(run(['unsaid', 'list']).json.items[0].kind, 'question')
+    assert.equal(drawer('list').json.items[0].kind, 'question')
     assert.ok(!JSON.stringify(run(['read']).json).includes('为什么不说话'))
     assert.ok(!JSON.stringify(run(['recall', '--query', '为什么不说话', '--mode', 'loose']).json).includes('为什么不说话'))
-    assert.equal(run(['unsaid', 'spoken', '--id', id]).json.noop, false)
-    assert.equal(run(['unsaid', 'spoken', '--id', id]).json.noop, true)
-    assert.equal(run(['unsaid', 'list', '--all', 'true']).json.items[0].status, 'spoken')
-    assert.equal(run(['unsaid', 'discard', '--id', id]).json.noop, false)
-    assert.deepEqual(run(['unsaid', 'list', '--all', 'true']).json.items, [])
+    assert.equal(drawer('spoken', '--id', id).json.noop, false)
+    assert.equal(drawer('spoken', '--id', id).json.noop, true)
+    assert.equal(drawer('list', '--all', 'true').json.items[0].status, 'spoken')
+    assert.equal(drawer('discard', '--id', id).json.noop, false)
+    assert.deepEqual(drawer('list', '--all', 'true').json.items, [])
     const doc = run(['doctor']).json
     assert.equal(doc.ok, true, JSON.stringify(doc.checks))
     assert.ok(doc.checks.some((c) => c.name.startsWith('抽屉不外露')))

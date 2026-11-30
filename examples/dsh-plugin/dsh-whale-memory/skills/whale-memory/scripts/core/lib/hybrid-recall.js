@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { makePassageVerifier } from './verified-recall.js'
+import { aliasTokensText, makePassageVerifier } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -341,10 +341,16 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   // Without a unit, a matched topic or incidental number cannot establish
   // a requested measurement. Keep these questions on the original gate.
   const unboundAmount = /(?:多[高重长宽深远厚大快久贵]|多少(?!公里|分钟|小时|公斤|厘米|[字页篇本次张天元块人件米钱]))/u.test(q)
-  const checkPassages = verified || (passageFallback && !picked.length && !unboundAmount && minCover === HYBRID_MIN_COVER)
+  const fallback = !verified && passageFallback && !picked.length && !unboundAmount && minCover === HYBRID_MIN_COVER
+  const checkPassages = verified || fallback
   let ranked = picked
   if (checkPassages || onAudit) {
-    const bmPool = bm.map((score, i) => ({ score, i })).filter(p => p.score > 0)
+    let poolScores = bm
+    if (fallback) {
+      const alternate = aliasTokensText(gateText)
+      if (alternate) poolScores = bm25Scores(index, [...rankTokens, ...tokensOf(alternate)])
+    }
+    const bmPool = poolScores.map((score, i) => ({ score, i })).filter(p => p.score > 0)
       .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
@@ -368,13 +374,15 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
         const hit = (old || allowNew) && verify(passages, old)
         accepted = Boolean(hit?.passage)
         if (accepted) {
-          const base = old || { row, variant: gateText, cover: hit.cover, score: bm[i] / maxBm, supplemental: true }
+          const base = old || { i, row, variant: gateText, cover: hit.cover,
+            score: fallback ? hit.quality : bm[i] / maxBm, supplemental: true }
           ranked.push({ ...base, witness: hit.passage })
           reason = old ? 'hybrid-with-passage' : 'bm25-with-passage'
         } else reason = hit?.reason || 'hybrid-gate'
       }
       if (onAudit) candidates.push({ id: rows[i].id, decision: accepted ? 'accepted' : 'rejected', reason })
     }
+    if (fallback) ranked.sort((a, b) => b.score - a.score || bm[b.i] - bm[a.i])
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
   }
   return ranked.slice(0, limit).map((p) => {
