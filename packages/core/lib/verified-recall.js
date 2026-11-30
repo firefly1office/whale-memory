@@ -215,17 +215,11 @@ const opposingActions = [
   ['同意', '拒绝'], ['加入', '退出'], ['出发', '抵达']
 ]
 
-// 基础准入用的方向核对：问句里的动作在原句里换成了相反的那个（借↔还、买↔卖……），
-// 或者显式的交接方向正好反过来（“他借给我”对“我借给他”），这条经历不是问的那件事。
-// 只看双方明写的词；原句两边都写到（借来又还了）时不算相反。
+// 基础准入用的方向核对：显式交接的方向正好反过来（“他借给我”对“我借给他”），这条经历不是问的那件事。
+// 不用字面相反表：借→还、寄出→收到、出发→抵达是同一过程的前后两步，“没同意”就是“拒绝”，
+// “还”还常作副词——对抗测试里这些都会把正确记忆拦掉（2026-11-30，681 对新编例句）。
 export function directionConflict(question, text) {
-  const q = canonical(String(question || '')), p = canonical(String(text || ''))
-  // 买/卖有视角（“他买走了”就是“我卖给他”），不按字面相反处理，交给 reversedTransfer 按交接方向判断
-  for (const [a, b] of opposingActions) {
-    if (a === '买') continue
-    if ((q.includes(a) && !p.includes(a) && p.includes(b)) || (q.includes(b) && !p.includes(b) && p.includes(a))) return true
-  }
-  return reversedTransfer(q, p)
+  return reversedTransfer(canonical(String(question || '')), canonical(String(text || '')))
 }
 
 const correction = /^\s*(?:更正(?:一下)?[：:，,]|纠正一下|(?:我)?(?:记错|说错|弄错)了|其实(?:不是|并非|没有))/u
