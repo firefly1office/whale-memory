@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, canonicalRecallText, makePassageVerifier } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -86,6 +86,38 @@ function containsOrderedClues(text, words) {
     offset = start + word.length
   }
   return true
+}
+
+// These elliptical questions identify an event. The cited sentence is the
+// result; it need not identify which individual card was chosen, for example.
+function followUpEvidence(query, context) {
+  const q = query.trim().replace(/[。？?！!]+$/u, '')
+  const stored = /^([\p{Script=Han}]{1,12})收(?:起来|好)(?:了[吗么]|了没)$/u.exec(q)
+  const choice = /^(挑|选)(?:了)?哪(?:一)?([张本件支枚幅把])$/u.exec(q)
+  const amount = /^([\p{Script=Han}]{0,8}(?:款|费|押金|租金|定金))(?:交|缴|付)(?:了)?多少(?:钱)?$/u.exec(q)
+  let slot
+  if (stored) {
+    slot = new RegExp('(?:^|[，,])(?:我)?(?:已经|已)?(?:把|将)?' + stored[1] +
+      '收(?:起来了?|好了?|进(?:了)?[\\p{Script=Han}]{1,10}(?:里|中|内)?)(?=$|[，,])', 'u')
+  } else if (choice) {
+    const object = context.trim().replace(/^(?:收拾|整理|翻找|翻看)/u, '')
+    if (!/^[\p{Script=Han}]{2,10}$/u.test(object)) return null
+    // Bind the classifier to the object in this clause or its direct antecedent.
+    const pickedOne = choice[1] + '(?:了)?一' + choice[2]
+    const antecedent = '(?:从' + object + '(?:中|里)|把' + object + '从[^，,和与]{1,12}(?:拿|取|翻)出来[，,])'
+    slot = new RegExp('(?:^|[，,])(?:我)?(?:' + pickedOne + object + '|' + antecedent + pickedOne +
+      '(?:' + object + '|(?=$|[，,]|寄给|送给|留给|带走|收藏|送人|装进|放进|贴在)))', 'u')
+  } else if (amount) {
+    slot = new RegExp('(?:^|[，,])(?:我)?(?:交了|缴了|付了)?' + amount[1] +
+      '(?:是|为|交了|缴了|付了)?[零〇一二两三四五六七八九十百千万半\\d]+(?:\\.\\d{1,2})?(?:元|块钱?|角)(?:钱)?(?=$|[，,])', 'u')
+  } else return null
+
+  const units = contentUnits(context)
+  const terms = queryTerms(context).terms
+  return p => !p.question && slot.test(p.text) &&
+    !/(?:如果|假如|打算|计划|可能|也许|(?:还没|没有|尚未|未|没|待)(?:交|缴|付)|免缴|更正|记错|别把|不要把)/u.test(p.text) &&
+    (Boolean(choice) || (coverage(units, p.text) >= HYBRID_MIN_COVER && matchedTerms(terms, p.text).size > 0 &&
+      explicitEvidenceAllows(context, [p.text], '', 'literal')))
 }
 
 function requestedQuantity(query) {
@@ -309,8 +341,13 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   let maxBm = 1e-9
   for (const score of bm) if (score > maxBm) maxBm = score
 
+  // “最后去了吗” has no destination of its own. Require the previous event
+  // even on the direct path; a different record mentioning 去 cannot answer.
+  const attendanceFocus = passageFallback && !verified && ctx && /^(?:最后|后来)去了吗[？?]?$/u.test(q.trim())
+    ? topicFocus(rows, q, ctx, index) : null
   const picked = []
   for (let i = 0; i < rows.length; i++) {
+    if (attendanceFocus && !attendanceFocus.has(rows[i].id)) continue
     // “猫呢？” still asks about a cat, even when the previous topic matches perfectly.
     if (ctx && ownUnits.length === 1 && !coverage(ownUnits, texts[i])) continue
     let best = { cover: 0, hits: 0, variant: gateText }
@@ -390,7 +427,9 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const fallback = !verified && passageFallback && !picked.length && !unboundAmount && minCover === HYBRID_MIN_COVER
   const checkPassages = verified || fallback
   let ranked = picked
-  if (checkPassages || onAudit) {
+  const followUp = passageFallback && !verified && ctx.trim() && !picked.length && minCover === HYBRID_MIN_COVER
+    ? followUpEvidence(q, ctx) : null
+  if (checkPassages || followUp || onAudit) {
     let poolScores = bm
     if (fallback) {
       const alternate = aliasTokensText(gateText)
@@ -427,6 +466,16 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
         } else reason = hit?.reason || 'hybrid-gate'
       }
       if (onAudit) candidates.push({ id: rows[i].id, decision: accepted ? 'accepted' : 'rejected', reason })
+    }
+    if (followUp && !ranked.length) {
+      for (const { i } of bmPool) {
+        const witness = passagesOf(rows[i], { verified: true }).find(followUp)
+        if (!witness) continue
+        ranked.push({ row: rows[i], variant: q, cover: coverage(ownUnits, witness.text),
+          score: bm[i] / maxBm, evidence: witness, witness, i })
+        if (onAudit) Object.assign(candidates.find(c => c.id === rows[i].id),
+          { decision: 'accepted', reason: 'context-with-passage' })
+      }
     }
     if (fallback) ranked.sort((a, b) => b.score - a.score || bm[b.i] - bm[a.i])
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
