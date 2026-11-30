@@ -65,3 +65,15 @@ test('常见交接句式：寄来、双宾语、物主、代词、找我借', ()
   ]
   for (const [q, p, want] of cases) assert.equal(directionConflict(q, p), want, q + ' | ' + p)
 })
+
+// DeepSeek 复审 P1：裸“借了 + 人 + 物”有两种读法，不判方向
+test('“他借了我那本书”有歧义，不当作明确方向', (t) => {
+  assert.equal(directionConflict('我把《灯塔》借给他了吗', '他借了我那本《灯塔》，说月底还'), false)
+  assert.equal(directionConflict('他把《灯塔》借给我了吗', '我借了他那本《灯塔》，说月底还'), false)
+  // 写了方向词的照判
+  assert.equal(directionConflict('他把《灯塔》借给我了吗', '我把《灯塔》借给了他'), true)
+  assert.equal(directionConflict('我借了沈禾的《灯塔》', '沈禾问我借《灯塔》，我给了她'), true)
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '他借了我那本《灯塔》，说月底还' })
+  assert.equal(exp.recall(dir, '我把《灯塔》借给他了吗', { ranker: 'hybrid' })[0]?.id, row.id)
+})

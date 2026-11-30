@@ -110,8 +110,9 @@ function looseFrames(text) {
       const giver = who(c.slice(0, m.index), 'left')
       if (giver && giver !== '我') add(giver, '我', m[1])
     }
-    // 双宾语：白苓送了我一把尤克里里、我送了白苓一本摄影册
-    for (const m of c.matchAll(/(送|借|还|寄|递|塞)了?([^，。]{1,4}?)(?=[一两三几半这那][\p{Script=Han}])/gu)) add(who(c.slice(0, m.index), 'left'), who(m[2], 'right'), m[1])
+    // 双宾语：白苓送了我一把尤克里里、我送了白苓一本摄影册。
+    // 不收“借”：“他借了我一本书”既可以是他借给我，也可以是他向我借，没有方向词就不判（DeepSeek 复审 P1）
+    for (const m of c.matchAll(/(送|还|寄|递|塞)了?([^，。]{1,4}?)(?=[一两三几半这那][\p{Script=Han}])/gu)) add(who(c.slice(0, m.index), 'left'), who(m[2], 'right'), m[1])
     // 借/买了 B 的 X：物主是交出人
     for (const m of c.matchAll(/(借|买)了?([^，。的]{1,4}?)的/gu)) add(who(m[2], 'right'), who(c.slice(0, m.index), 'left'), m[1])
     // B 买走/买下/收走（我的东西）：在第一人称叙述里，卖出的是我
