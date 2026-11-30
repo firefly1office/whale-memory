@@ -5,6 +5,7 @@
 //   MRR         第一条命中的倒数排名（没命中算 0）
 //   多轮比例    追问轮能召回的比例（带上下文 / 裸问 分开算）
 //   误召回率    none / near 负例返回了东西的比例（越小越好，0 才算没编）
+//   首位错      正例里给了答案、但第一条不是那件事的条数（记错比想不起来更糟，单独数）
 //   边界        封存 / 抽屉用例返回非空的次数，以及标记在召回结果里出现的次数（必须是 0）
 //
 // 用法：
@@ -91,6 +92,8 @@ function metrics({ results }) {
   let positives = 0
   let hit1 = 0
   let hit10 = 0
+  let answered = 0
+  let wrongTop = 0
   let rr = 0
   let negatives = 0
   let falseRecall = 0
@@ -126,6 +129,7 @@ function metrics({ results }) {
       positives += 1
       t.positives += 1
       const rank = ids.indexOf(c.expect)
+      if (ids.length) { answered += 1; if (rank !== 0) wrongTop += 1 }
       if (rank === 0) { hit1++; t.hit1++ }
       if (rank >= 0 && rank < 10) { hit10 += 1; t.hit10 += 1 }
       else missedCases.push({ id: c.id, type: c.type, query: c.query, expect: c.expect, got: ids.slice(0, 5) })
@@ -154,6 +158,8 @@ function metrics({ results }) {
     negatives,
     hit1,
     recall1: positives ? round(hit1 / positives) : null,
+    answered,
+    wrongTop,
     recall10: positives ? round(hit10 / positives) : null,
     mrr: positives ? round(rr / positives) : null,
     falseRecallRate: negatives ? round(falseRecall / negatives) : null,
@@ -248,7 +254,7 @@ if (split === 'all') {
   out.holdout = {}
   for (const ranker of rankers) {
     const m = metrics(evaluate(ranker, heldout))
-    out.holdout[ranker] = { cases: heldout.length, hit1: m.hit1, recall1: m.recall1, recall10: m.recall10, mrr: m.mrr, falseRecallRate: m.falseRecallRate, leaks: m.leaks, byType: m.byType }
+    out.holdout[ranker] = { cases: heldout.length, hit1: m.hit1, recall1: m.recall1, answered: m.answered, wrongTop: m.wrongTop, recall10: m.recall10, mrr: m.mrr, falseRecallRate: m.falseRecallRate, leaks: m.leaks, byType: m.byType }
   }
   if (out.holdout.literal && out.holdout.hybrid) {
     const delta = out.holdout.hybrid.recall10 - out.holdout.literal.recall10
@@ -303,7 +309,7 @@ console.log(`评测集 v2 · ${out.corpus.experiences} 条经历 / ${out.corpus.
     console.log('')
     for (const ranker of rankers) {
       const h = out.holdout[ranker]
-      console.log(`留出集（${h.cases} 条 · ${ranker}）：recall@1 ${pct(h.recall1)} · recall@10 ${pct(h.recall10)} · MRR ${num(h.mrr)} · 误召回 ${pct(h.falseRecallRate)} · 外露 ${h.leaks}`)
+      console.log(`留出集（${h.cases} 条 · ${ranker}）：首位错 ${h.wrongTop}/${h.answered} · recall@1 ${pct(h.recall1)} · recall@10 ${pct(h.recall10)} · MRR ${num(h.mrr)} · 误召回 ${pct(h.falseRecallRate)} · 外露 ${h.leaks}`)
     }
     const lit = out.holdout.literal
     const hyb = out.holdout.hybrid

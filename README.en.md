@@ -43,7 +43,7 @@ The last one is **going back to the person she was that day**: only the thoughts
 | | |
 |---|---|
 | Fabrication rate | **0** — ask about a detail that was never recorded and she answers "no record"; same on the dev and held-out sets |
-| Basic recall (strict, first hit, no model) | Literal 282/401 (70.3%), hybrid 348/401 (86.8%, P50/P95 8.90/13.58 ms on 200 records). Held-out positives: 69/99 and 81/99 respectively. Both abstained on all 34 negative cases. |
+| Basic recall (strict, first hit, no model) | Literal 282/401 (70.3%), hybrid 352/401 (87.8%, P50/P95 7.87/11.81 ms on 200 records). Held-out positives: 69/99 and 81/99 respectively. Both abstained on all 34 negative cases; hybrid answered with a wrong first hit on 7/359. **On two independently written blind sets, hybrid got 88/150 and 93/150 first hits but falsely recalled 25/100 and 44/100 negatives**, mostly near-miss events (right person, different action, direction or stage); see [the evaluation log](docs/eval-v2-zh.md). |
 | Layered explicit recall (local Qwen3-4B) | v3 first hit 136/150 (90.7%), false recalls 0/100, single-worker P50/P95 1.970/5.836 s. |
 | Sealing vs. leaking | 1290 checks (counted live by `whale-eval`), **0** leaks |
 | Tests | 1018, CI runs ubuntu / windows × node 20 / 22 |

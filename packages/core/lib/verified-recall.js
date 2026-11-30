@@ -129,7 +129,7 @@ export function namedPeople(text) {
   for (let i = 0; i < segs.length; i++) {
     const a = segs[i], b = segs[i + 1]
     if (!b || b.index !== a.index + a.segment.length) continue
-    if (/^[老小]$/u.test(a.segment) && b.segment.length === 1 && BROAD_SURNAMES.has(b.segment)) { names.add('老' + b.segment); continue }
+    if (/^[老小]$/u.test(a.segment) && b.segment.length === 1 && BROAD_SURNAMES.has(b.segment)) { names.add(a.segment + b.segment); continue }
     if (a.segment.length !== 1 || !SURNAMES.has(a.segment)) continue
     if (TITLES.test(b.segment)) names.add(a.segment + b.segment)
     else if (b.segment.length === 1 && !NOT_NAME_TAIL.has(b.segment)) names.add(a.segment + b.segment)
