@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, makePassageVerifier } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, makePassageVerifier } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -72,6 +72,20 @@ function wordAnchors(query) {
       : null
     return { word, splitVerb }
   })
+}
+
+// Additional ranking signals only corroborate affirmative event descriptions.
+const tentativeOrNegative = /没|未|不|拒绝|取消|假如|如果|原计划|打算|可能/u
+
+function containsOrderedClues(text, words) {
+  const normalized = canonicalRecallText(text)
+  let offset = 0
+  for (const word of words) {
+    const start = normalized.indexOf(word, offset)
+    if (start < 0) return false
+    offset = start + word.length
+  }
+  return true
 }
 
 function requestedQuantity(query) {
@@ -275,6 +289,12 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const gateCover = ownUnits.length <= 3 ? Math.max(minCover, 0.7) : minCover
   const gateText = ownUnits.length <= 1 && ctx ? ctx + ' ' + q : q
   const gateVariants = variantsOf(gateText)
+  const canonicalQuery = passageFallback && !verified ? canonicalRecallText(gateText) : gateText
+  const unboundAmount = /(?:多[高重长宽深远厚大快久贵]|多少(?!公里|分钟|小时|公斤|厘米|[字页篇本次张天元块人件米钱]))/u.test(q)
+  const alternate = minCover !== HYBRID_MIN_COVER || unboundAmount || gateVariants.includes(canonicalQuery) ? null : {
+    units: contentUnits(canonicalQuery), terms: queryTerms(canonicalQuery).terms,
+    verify: makePassageVerifier(gateText)
+  }
   const prepared = gateVariants.map(variant => {
     const anchors = wordAnchors(variant)
     return { variant, units: contentUnits(variant), terms: queryTerms(variant).terms, anchors }
@@ -284,7 +304,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const quantity = requestedQuantity(q)
   const topic = readingTopic(q)
   const readingWords = topic ? wordAnchors(topic) : []
-  const rankTokens = [...tokensOf(gateVariants.join(' ')), ...tokensOf(ctx)]
+  const rankTokens = [...tokensOf(gateVariants.join(' ')), ...(alternate ? tokensOf(canonicalQuery) : []), ...tokensOf(ctx)]
   const bm = bm25Scores(index, rankTokens)
   let maxBm = 1e-9
   for (const score of bm) if (score > maxBm) maxBm = score
@@ -299,8 +319,18 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       const hits = matchedTerms(terms, texts[i]).size
       if (cover > best.cover || (cover === best.cover && hits > best.hits)) best = { cover, hits, variant }
     }
-    const direct = best.hits >= 1 && best.cover >= gateCover
+    let direct = best.hits >= 1 && best.cover >= gateCover
     let evidence
+    if (!direct && alternate && matchedTerms(alternate.terms, texts[i]).size && coverage(alternate.units, texts[i]) >= gateCover) {
+      const hit = alternate.verify(passagesOf(rows[i], { verified: true }), { direct: true })
+      if (hit?.passage && !hit.passage.question && (!quantity || quantity.test(hit.passage.text))
+        && !tentativeOrNegative.test(hit.passage.text)
+        && matchedTerms(alternate.terms, hit.passage.text).size && coverage(alternate.units, hit.passage.text) >= gateCover) {
+        direct = true
+        evidence = hit.passage
+        best = { variant: canonicalQuery, cover: coverage(alternate.units, evidence.text) }
+      }
+    }
     if (!direct) {
       if (minCover !== HYBRID_MIN_COVER) continue
       const hasContext = Boolean(ctx && coverage(contextUnits, texts[i]) >= gateCover && matchedTerms(contextTerms, texts[i]).size)
@@ -331,16 +361,32 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       if (!evidence) continue
     }
     const score = (0.75 * (bm[i] / maxBm) + 0.25 * best.cover) * (WEIGHT_FACTOR[rows[i].weight] || 1)
-    picked.push({ i, row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence })
+    picked.push({ i, row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence,
+      ...(direct && evidence ? { witness: evidence } : {}) })
   }
 
+  // A remembered quotation or a short list of clues in their original order
+  // can distinguish two candidates with similar bag-of-words scores.
+  if (passageFallback && !verified && picked.length > 1 && !ctx) {
+    const words = (canonicalQuery === q ? prepared[0].anchors : wordAnchors(canonicalQuery)).map(a => a.word)
+    if (words.length >= 2) {
+      let verify = alternate?.verify
+      for (const hit of picked) {
+        const samePassage = passagesOf(hit.row, { verified: true }).some(p => {
+          if (p.question || !containsOrderedClues(p.text, words)) return false
+          verify ??= makePassageVerifier(q)
+          return Boolean(verify([p], hit).passage)
+        })
+        if (samePassage) hit.score += 0.25
+      }
+    }
+  }
   picked.sort((a, b) => Number(b.direct) - Number(a.direct) || b.score - a.score || String(b.row.at).localeCompare(String(a.row.at)))
   // If the coverage gate abstains, check the bounded BM25 pool for independent
   // clues in one source passage. Keep the candidate audit and explicit model
   // route unchanged; their callers already perform their own verification.
   // Without a unit, a matched topic or incidental number cannot establish
   // a requested measurement. Keep these questions on the original gate.
-  const unboundAmount = /(?:多[高重长宽深远厚大快久贵]|多少(?!公里|分钟|小时|公斤|厘米|[字页篇本次张天元块人件米钱]))/u.test(q)
   const fallback = !verified && passageFallback && !picked.length && !unboundAmount && minCover === HYBRID_MIN_COVER
   const checkPassages = verified || fallback
   let ranked = picked

@@ -25,6 +25,7 @@ const dictionary = new Map(aliases.flatMap(([key, ...forms]) => forms.map(form =
 const aliasPattern = new RegExp([...dictionary.keys()].sort((a, b) => b.length - a.length).join('|'), 'gu')
 const canonical = text => text.normalize('NFKC').toLowerCase().replace(aliasPattern, form => dictionary.get(form))
   .replace(/周(?=[一二三四五六日天])/gu, '星期')
+export { canonical as canonicalRecallText }
 // Search the original BM25 index with equivalent names in either direction.
 export function aliasTokensText(query) {
   return aliases.filter(forms => forms.some(form => query.includes(form))).flat().join(' ')

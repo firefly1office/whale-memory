@@ -253,6 +253,23 @@ test('hybrid 能用同义词找到没有共同二元词的引文', t => {
   assert.equal(hits[0].hybridEvidence.text, '妈妈说嗓子疼')
 })
 
+test('hybrid 用同句陈述核对同义词，保留原文引文', () => {
+  const rows = ['工坊聚餐。', '工坊没有聚餐。', '工坊聚餐了吗？', '工坊开会。隔壁聚餐。']
+    .map((text, i) => ({ id: String(i), then: { text } }))
+  const hits = hybridRank({ rows, query: '工坊一起吃饭', passageFallback: true })
+  assert.deepEqual(ids(hits), ['0'])
+  assert.deepEqual(hits[0].hybridEvidence, { field: 'then', source: 'then.text', text: '工坊聚餐' })
+})
+
+test('同样的词属于不同动作时，关键词顺序可以分辨两次经历', t => {
+  const dir = tmp(t)
+  const first = exp.addExperience(dir, { text: '我去车棚取雨披，再去茶亭还钥匙。' })
+  const second = exp.addExperience(dir, { text: '我去茶亭取钥匙，再到车棚还雨披。' })
+  const opts = { ranker: 'hybrid', limit: 1 }
+  assert.deepEqual(ids(exp.recall(dir, '车棚 取 雨披 茶亭 还 钥匙', opts)), [first.id])
+  assert.deepEqual(ids(exp.recall(dir, '茶亭 取 钥匙 车棚 还 雨披', opts)), [second.id])
+})
+
 test('verified 拦截不同人物、地点、数量、否定、属性及动作方向', () => {
   const rows = [{ id: 'rain', then: { text: '阿岑在东堤站买了三把雨伞。' } }]
   const recall = query => hybridRank({ rows, query, verified: true })
