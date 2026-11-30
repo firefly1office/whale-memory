@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, namedPeople, stageConflict } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -344,7 +344,8 @@ function semanticPick({ rows, texts, query, context, embed, min, margin, onScore
   if (!top || top.sim < min || (second && top.sim - second.sim < margin)) return null
   if (context && top.self < min - 0.1) return null
   const row = rows[top.i]
-  if (stageConflict(query, row.then?.text) || missingPerson(namedPeople(query), texts[top.i])) return null
+  const known = term => texts.some(t => mentionedIn(t, term))
+  if (stageConflict(query, row.then?.text) || missingPerson(namedPeople(query, { known }), texts[top.i])) return null
   const support = [...new Set([row.then?.text, top.passage.text].filter(Boolean))]
   if (!explicitEvidenceAllows(query, support, context, 'semantic')) return null
   return { i: top.i, row, score: top.sim, cover: 0, witness: top.passage, semantic: true }
@@ -364,6 +365,8 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const ctx = String(context || '')
   const texts = rows.map((row) => Object.values(partsOf(row)).filter(Boolean).join(' '))
   const index = buildIndex(texts)
+  // 她记忆里有没有这个词（人名、那盆X 的 X 是否真能对上什么）
+  const known = term => texts.some(t => mentionedIn(t, term))
 
   // 门禁：查询本身内容词太少（纯代词 / 省略式追问）时，用「上下文 + 追问」补足；
   // 否则只按这一轮问的话算覆盖率 —— 上下文不替它放行。
@@ -377,7 +380,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const unboundAmount = /(?:多[高重长宽深远厚大快久贵]|多少(?!公里|分钟|小时|公斤|厘米|[字页篇本次张天元块人件米钱]))/u.test(q)
   const alternate = minCover !== HYBRID_MIN_COVER || unboundAmount || gateVariants.includes(canonicalQuery) ? null : {
     units: contentUnits(canonicalQuery), terms: queryTerms(canonicalQuery).terms,
-    verify: makePassageVerifier(gateText)
+    verify: makePassageVerifier(gateText, { headKnown: known })
   }
   const prepared = gateVariants.map(variant => {
     const anchors = wordAnchors(variant)
@@ -463,7 +466,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       for (const hit of picked) {
         const samePassage = passagesOf(hit.row, { verified: true }).some(p => {
           if (p.question || !containsOrderedClues(p.text, words)) return false
-          verify ??= makePassageVerifier(q)
+          verify ??= makePassageVerifier(q, { headKnown: known })
           return Boolean(verify([p], hit).passage)
         })
         if (samePassage) hit.score += 0.25
@@ -496,7 +499,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
       .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
-    const verify = checkPassages ? makePassageVerifier(topic ? [topic, readingStage(q)].filter(Boolean).join(' ') : gateText) : null
+    const verify = checkPassages ? makePassageVerifier(topic ? [topic, readingStage(q)].filter(Boolean).join(' ') : gateText, { headKnown: known }) : null
     const focus = checkPassages ? topicFocus(rows, q, ctx, index) : null
     const candidates = []
     if (checkPassages) ranked = []
@@ -538,7 +541,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
   }
   if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) {
-    const names = namedPeople(q)
+    const names = namedPeople(q, { known })
     if (names.length) ranked = ranked.filter(p => !missingPerson(names, texts[p.i]))
   }
   if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {

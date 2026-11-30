@@ -123,7 +123,12 @@ const SURNAMES = new Set([...'王李刘陈杨赵吴徐孙朱胡郭何罗梁宋�
 const BROAD_SURNAMES = new Set([...'王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤季葛常温康施文牛樊葛邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单季裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤阳时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝'])
 const TITLES = /^(?:老师|阿姨|叔叔|师傅|大爷|大妈|奶奶|爷爷|同学|医生|大夫|姐姐|哥哥|姐|哥|叔|姨|伯|婶|总|经理|教练)$/u
 const NOT_NAME_TAIL = new Set([...'的了是在和说也都就又把被给让跟去来到个些里上下中边们'])
-export function namedPeople(text) {
+// known（可选）：判断一个词在她的记忆里出现过没有。传入时，“姓 + 单字”要么在记忆里出现过（认识的人），
+// 要么处在人的位置上（句首或“和/跟/帮/给/陪/被……”之后，后面不是“那/的/了”），才算人名。
+// 这样“韩青教我”“帮唐蔓搬家”照样要求有这个人，“宋词那首词”“青岑看我”的误认不拿来卡。姓 + 称谓、老/小 + 姓照常认。
+const PERSON_BEFORE = /^(?:和|跟|给|帮|陪|找|请|被|让|向|问|对|与|同|替|叫|是|等|见|送|带|接|告诉|跟着)$/u
+const NOT_PERSON_AFTER = /^(?:那|这|的|了|吗|呢|吧|啊|里|们)/u
+export function namedPeople(text, { known = null } = {}) {
   const segs = [...words.segment(String(text || ''))].filter(s => s.isWordLike)
   const names = new Set()
   for (let i = 0; i < segs.length; i++) {
@@ -132,13 +137,18 @@ export function namedPeople(text) {
     if (/^[老小]$/u.test(a.segment) && b.segment.length === 1 && BROAD_SURNAMES.has(b.segment)) { names.add(a.segment + b.segment); continue }
     if (a.segment.length !== 1 || !SURNAMES.has(a.segment)) continue
     if (TITLES.test(b.segment)) names.add(a.segment + b.segment)
-    else if (b.segment.length === 1 && !NOT_NAME_TAIL.has(b.segment)) names.add(a.segment + b.segment)
+    else if (b.segment.length === 1 && !NOT_NAME_TAIL.has(b.segment)) {
+      const after = segs[i + 2]
+      const personSlot = (i === 0 || PERSON_BEFORE.test(segs[i - 1].segment)) && !(after && NOT_PERSON_AFTER.test(after.segment))
+      if (!known || personSlot || known(a.segment + b.segment)) names.add(a.segment + b.segment)
+    }
   }
   return [...names]
 }
 
 // 书名号本身就说明那是一本书：“那本书”可以由“读完《候鸟旅馆》”支撑。
 const satisfies = (p, term) => p.includes(term) || (term === '书' && /《[^》]+》/u.test(p))
+export { satisfies as mentionedIn }
 
 // 同一件事常有几个阶段的记录（开始读 / 读到一半 / 读完，第一次 / 第二次，坏了 / 修好）。
 // 问句明说了阶段，原句明说的是相反阶段，就不是问的那一回。只看双方明写的词，不做推断。
@@ -165,7 +175,8 @@ export function stageConflict(question, text) {
   if (nth(q) && nth(p) && nth(q) !== nth(p)) return true
   // 问“又/再/第 N 次”而原句没写这是又一回，原句说的是唯一或头一回那次。
   const repeatAsked = stageWords.again
-  const repeatTold = /第[二两三四五六七八九十\d]+(?:次|回)|再|又|重新|还是|跟上次|和上次/u
+  // “去过两次”“来了三回”也写明了不止一回。
+  const repeatTold = /第[二两三四五六七八九十\d]+(?:次|回)|再|又|重新|还是|跟上次|和上次|[过了][两二三四五六七八九几十]+(?:次|回|趟|遍)/u
   if (repeatAsked.test(q) && !repeatTold.test(p)) return true
   return false
 }
@@ -265,7 +276,9 @@ export function explicitEvidenceAllows(query, texts, context = '', guard = 'lite
   return true
 }
 
-export function makePassageVerifier(query) {
+// headKnown（可选）：“那盆植物”里的“植物”如果在她记忆里哪儿都对不上，说明问句用的是上位词或泛称，
+// 不拿它当硬约束；记忆里确实有这样东西时才要求引文说到它。
+export function makePassageVerifier(query, { headKnown = null } = {}) {
   const checkEvent = makeEventEvidenceCheck(query)
   const roleCheck = makeRoleCheck(query)
   const q = canonical(query)
@@ -273,7 +286,8 @@ export function makePassageVerifier(query) {
   const terms = queryTerms(q).terms
   const anchors = anchorsOf(q)
   const rules = constraintsOf(q)
-  const head = deicticHead(q)
+  const named = deicticHead(q)
+  const head = named && (!headKnown || headKnown(named)) ? named : null
   return (passages, previous) => {
     let best
     let compatible = false

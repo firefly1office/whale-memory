@@ -91,3 +91,29 @@ test('语义补查过不了的：相似度不够、领先不够、点名的人�
   const named = fakeEmbed([['跑了', [1, 0, 0]], ['走了', [0, 1, 0]], ['韩青陪我绕圈', [1, 0, 0]]])
   assert.deepEqual(hybridRank({ rows, query: '韩青陪我绕圈', limit: 3, passageFallback: true, embed: named }), [], '经历里没有韩青')
 })
+
+// DeepSeek 复审（2026-11-30）找到的三处误伤：误认的人名、上位词指称、“去过两次”
+test('误认成人名的词（宋词）记忆里没有时不拿来卡', (t) => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '那首词背完了。' })
+  assert.equal(exp.recall(dir, '宋词那首词背完了吗', { ranker: 'hybrid' })[0]?.id, row.id)
+})
+
+test('“那盆植物”在记忆里对不上任何东西时按上位词处理，不当硬约束', (t) => {
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '早上拉开阳台门，那盆薄荷的叶子全耷拉着，摸了摸土是干的' })
+  assert.equal(exp.recall(dir, '阳台上那盆植物叶子全耷拉下来那次', { ranker: 'hybrid' })[0]?.id, row.id)
+})
+
+test('“去过两次”写明了不止一回，问“第二次”不算冲突', (t) => {
+  assert.equal(stageConflict('第二次去北京是什么时候', '他去过两次北京。'), false)
+  const dir = tmp(t)
+  const row = exp.addExperience(dir, { text: '他去过两次北京。' })
+  assert.equal(exp.recall(dir, '第二次去北京是什么时候', { ranker: 'hybrid' })[0]?.id, row.id)
+})
+
+test('已知代价：只有一条记录时问“又…了吗”，宁可不答', (t) => {
+  const dir = tmp(t)
+  exp.addExperience(dir, { text: '周末去爬山了。' })
+  assert.deepEqual(ids(exp.recall(dir, '周末又去爬山了吗', { ranker: 'hybrid' })), [])
+})
