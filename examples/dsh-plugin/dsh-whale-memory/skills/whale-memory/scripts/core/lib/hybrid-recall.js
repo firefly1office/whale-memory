@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { aliasTokensText, canonicalRecallText, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, directionConflict, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -543,6 +543,8 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) {
     const names = namedPeople(q, { known })
     if (names.length) ranked = ranked.filter(p => !missingPerson(names, texts[p.i]))
+    // 不管候选从哪条路径来，动作或交接方向与问句相反的都不返回（只比“当时”这段叙述，不看后记）
+    ranked = ranked.filter(p => !directionConflict(q, [p.row.then?.text, p.row.then?.scene].filter(Boolean).join('。')))
   }
   if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {
     const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic })

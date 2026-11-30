@@ -1,6 +1,6 @@
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
 import { makeEventEvidenceCheck } from './event-evidence.js'
-import { makeRoleCheck } from './verified-roles.js'
+import { makeRoleCheck, reversedTransfer } from './verified-roles.js'
 
 // These forms normalize lexical identity. Related objects or actions belong in
 // candidate generation, where they cannot silently satisfy a missing premise.
@@ -214,6 +214,17 @@ const opposingActions = [
   ['签收', '拒收'], ['取消', '举行'], ['通过', '落选'], ['获胜', '落败'],
   ['同意', '拒绝'], ['加入', '退出'], ['出发', '抵达']
 ]
+
+// 基础准入用的方向核对：问句里的动作在原句里换成了相反的那个（借↔还、买↔卖……），
+// 或者显式的交接方向正好反过来（“他借给我”对“我借给他”），这条经历不是问的那件事。
+// 只看双方明写的词；原句两边都写到（借来又还了）时不算相反。
+export function directionConflict(question, text) {
+  const q = canonical(String(question || '')), p = canonical(String(text || ''))
+  for (const [a, b] of opposingActions) {
+    if ((q.includes(a) && !p.includes(a) && p.includes(b)) || (q.includes(b) && !p.includes(b) && p.includes(a))) return true
+  }
+  return reversedTransfer(q, p)
+}
 
 const correction = /^\s*(?:更正(?:一下)?[：:，,]|纠正一下|(?:我)?(?:记错|说错|弄错)了|其实(?:不是|并非|没有))/u
 

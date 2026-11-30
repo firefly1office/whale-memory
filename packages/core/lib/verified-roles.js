@@ -60,6 +60,45 @@ function frames(text) {
   return result
 }
 
+// 只给 reversedTransfer 用的补充句式。经历是第一人称叙述，省略的主语就是“我”。
+// 这些句式不进 makeRoleCheck，免得改变原文核对与本地模型路径的行为。
+const plainPeople = /^(?:我|他|她|爸妈|我妈|我爸|家里人)$/u
+const cleanName = name => name && name.replace(/[了吗呢么]+$/u, '')
+function who(fragment, side) {
+  const raw = String(fragment || '').trim()
+  // 接收人前面的修饰（寄给在外地的艾洵、交给楼下的保安）去掉再认
+  const text = side === 'right' ? raw.replace(/^(?:在)?[^的，。]{1,6}的(?=\p{Script=Han})/u, '') : raw
+  const name = actor(text, side) ?? (plainPeople.test(text) ? text : null)
+  if (name) return cleanName(name)
+  return side === 'left' && /^(?:我|也|就|又|还|先|后来|然后|最后)?$/u.test(raw) ? '我' : null
+}
+function looseFrames(text) {
+  const result = frames(text).map(f => ({ ...f, giver: cleanName(f.giver), receiver: cleanName(f.receiver) }))
+  const add = (giver, receiver, verb) => { if (giver && receiver && giver !== receiver) result.push({ giver, receiver, action: relation(verb) }) }
+  for (const c of clauses(text)) {
+    for (const m of c.matchAll(/给([^给，。]{1,4}?)(寄|送|借|还|带|递|捎)/gu)) add(who(c.slice(0, m.index), 'left'), who(m[1], 'right'), m[2])
+    for (const m of c.matchAll(/(借给|还给|送给|寄给|交给|递给)/gu)) {
+      const before = c.slice(0, m.index).replace(/[把将][^把将]*$/u, '')
+      add(who(before, 'left'), who(c.slice(m.index + m[0].length).replace(/^了/u, ''), 'right'), m[0])
+    }
+    for (const m of c.matchAll(/(?:从|向|跟|找)([^从向跟找，。]{1,4}?)(?:那里|那儿|那)?(借|要|拿)/gu)) add(who(m[1], 'right'), who(c.slice(0, m.index), 'left'), m[2])
+    for (const m of c.matchAll(/([^，。]{0,6}?)把[^，。]{1,10}?(还|送|寄|带|拿)回来/gu)) add(who(m[1], 'left'), '我', m[2])
+    // 寄到老家给爸妈、送到楼下给保安
+    for (const m of c.matchAll(/(寄|送|带|捎)到[^，。给]{0,8}给([^，。]{1,4}?)(?=$|[了的，。])/gu)) add(who(c.slice(0, m.index).replace(/[把将][^把将]*$/u, '').replace(/(?:直接|已经|顺便|先)$/u, ''), 'left'), who(m[2], 'right'), m[1])
+  }
+  return result
+}
+
+// 只在交接明确反过来时报冲突：原句里同一类交接的交出人、接收人正好是问句的对调
+// （问“韩青借给我”，记的是“我借给韩青”）。任何一边解析不出人时不判，留给别的核对。
+export function reversedTransfer(query, text) {
+  const asked = looseFrames(query)
+  if (!asked.length) return false
+  const told = looseFrames(text)
+  return asked.some(q => told.some(p => p.giver === q.receiver && p.receiver === q.giver
+    && (q.action === 'transfer' || p.action === 'transfer' || q.action === p.action)))
+}
+
 export function makeRoleCheck(query) {
   const required = frames(query)
   if (!required.length) return () => true
