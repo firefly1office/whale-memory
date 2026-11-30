@@ -2,6 +2,17 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.32.0] - 2026-11-30
+
+### Added
+
+- **一条命令看第一眼：`npx -p whale-memory-core whale-demo`**。不用 clone、不用建目录、不需要密钥。它会在临时目录里写一条经历、过两天改一次主意，然后让「现在的她」和「翻回那天的她」各回答一次；结束自动删掉临时数据。新增 `bin/whale-demo.mjs`（`whale-demo` bin），演示里的日期是固定的示例时钟，不是伪造真实时间。
+- README 顶部加了「30 秒」一节，把这条命令放在「十分钟」之前。原来那条要 clone 的十分钟路径保留。
+
+### 说明
+
+- 只加了一颗入口，没有改存储、召回或任何既有 API；`npm run check` 与全量测试通过。
+
 ## [0.31.0] - 2026-11-30
 
 ### Added

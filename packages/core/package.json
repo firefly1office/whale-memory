@@ -1,12 +1,13 @@
 {
   "name": "whale-memory-core",
-  "version": "0.31.0",
+  "version": "0.32.0",
   "description": "Self-layer autobiographical memory core: then / later, append-only. Vault, evidence and consolidation live in the QQ Agent plugin.",
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
   "bin": {
-    "whale-memory-mcp": "./bin/whale-memory-mcp.mjs"
+    "whale-memory-mcp": "./bin/whale-memory-mcp.mjs",
+    "whale-demo": "./bin/whale-demo.mjs"
   },
   "exports": {
     ".": {

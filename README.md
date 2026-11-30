@@ -8,6 +8,16 @@
 
 [![Public examples](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml/badge.svg)](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml)
 
+## 30 秒
+
+Node.js 20 或更新版本，不需要 clone、不需要密钥：
+
+```sh
+npx -p whale-memory-core whale-demo
+```
+
+它会当场写一条经历、过两天改主意，然后让「现在的她」和「翻回那天的她」各回答一次。演示只用一个临时目录，结束就删掉。
+
 ## 十分钟
 
 Node.js 20 或更新版本。离线、不需要密钥，数据写在 `./data`：
