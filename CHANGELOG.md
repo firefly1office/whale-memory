@@ -2,6 +2,42 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Added
+
+- **本机服务 `whale-memory-serve`（默认不运行）**：`packages/core/bin/whale-memory-serve.mjs`，HTTP/JSON，只绑回环地址，
+  除 `GET /healthz` 外一律要 `Authorization: Bearer <令牌>`（`--token-file` 不存在会生成；没有令牌不启动）。
+  工具表就是 MCP 那一张（`buildTools`），**不提供导入、导出、删除、改提示词、改设置**。传输层多做的事：
+  带 `Origin` 的请求与 `Host` 非本机的请求一律 403；参数按工具的 `inputSchema` 先验（多余字段直接 400，
+  `asOf` 拼错不会被悄悄当成「现在」）；写工具认 `Idempotency-Key`（进程内 10 分钟，同键异参 409）；
+  `/v1/info` `/v1/tools` `/v1/doctor` `/v1/metrics`；日志只有方法、路由、状态、耗时。契约 §6-4「这是库，不是服务」没变：
+  单进程、同步、无 SLA。文档 `adapters/http/README.md`、`docs/en/service.md`。
+  按独立安全复审修了 16 条（改动都在服务层；库 / CLI / MCP 的默认行为不变）：库把等锁超时吞成 `ok:false` 时回 503 +
+  `Retry-After`，`ok:false` 不再进幂等缓存；命令行启动时等写锁最多 3 秒（`file-lock` 新增 `setWriteLockTimeout`，不调就是 30 秒）；
+  字符串参数有上限（`query` 500 字，其余 2000 字）；单横线 / 长破折号 / 全角 / 多余参数 / 重复开关一律拒绝启动；
+  Windows 上新建令牌文件用 `icacls` 收紧、POSIX 上已有文件权限太宽拒绝启动；令牌文件不能放在数据根里；`asOf` 只认
+  `YYYY-MM-DD` 或带时区的完整 ISO；没令牌却带请求体的连接回完即断；`import` 不再因 `argv[1]` 不存在而抛；幂等缓存先查再淘汰、
+  命中再核对有效期、改用单调时钟；500 类错误不回原始消息（写 stderr），`/v1/doctor` 不带绝对路径；新增
+  `--exit-on-stdin-close true`；超时每秒检查、最多 64 条连接；Host 整串匹配；请求体去 BOM、`handle()` 也查大小；
+  `localhost` 按 `127.0.0.1` 监听、监听后核对是回环。
+- **统一入口 `whale-memory`（npm 包里带着）**：`whale-memory doctor <记忆目录>` / `backup` / `restore-check` / `selftest` /
+  `mcp` / `serve`，以及全部记忆命令（`whale-memory write …`）。记忆 CLI 与三个运维工具的实现搬进了包
+  （`bin/memory-cli.mjs`、`lib/ops/*`，新增导出 `whale-memory-core/ops/doctor` 等），仓库原路径留薄包装，
+  所有旧命令、旧 import 照常。装了包不用克隆仓库就能体检、备份、演练。
+- 记忆 CLI 搬进包（`packages/core/bin/memory-cli.mjs`）时，带上了 0.29–0.31 新增的 `memory-layers` / `recall-dual` / `recall-local` 子命令，以及 `recall --ranker / --context`、`detail --context`、`unsaid` 必须给 `--chat`；仓库里的 `adapters/cli/memory-cli.mjs` 现在只是薄包装，参数和输出不变。
+- **Python HTTP 客户端**：`adapters/python/whale_memory_http.py`（零依赖，`urllib`）与自查 `smoke_http.py`。
+- **N1 真向量适配器**：`tools/ollama-embed.mjs` 的 `probe()` 量出维度、内容哈希缓存、维度/归一化校验 fail closed；
+  `eval-v2 --embed-live / --embed-cache`。本机没有 Ollama，**真模型数字仍然欠着**，报告里写的是「未接入真模型」。
+- **N3 并发写**：file 后端所有「读-算-写」走同一把目录写锁 `.write.lock`；sqlite `busy_timeout` 5000 +
+  `BEGIN IMMEDIATE` 有限重试，仍不行报 `STORE_BUSY`。4 进程 × 200 次写一条不丢。契约 §6-2 未改（这是加固，不是承诺）。
+- **N2 增长曲线** `tools/bench-growth.mjs`（1k → 20 万，五档无拐点，内存线性）与 **N4 运维演练** `tools/ops-drill.mjs`
+  （造数 → 备份 → 撤回 → 恢复 → 体检 → 擦除 → 按字节搜残留 → 截断备份必须被拒）。
+
+### Fixed
+
+- 等锁超时的错误带上 `code: 'LOCK_TIMEOUT'`（消息原文不变），上层可以据此分辨「稍后重试」。
+
 ## [0.32.0] - 2026-11-30
 
 ### Added

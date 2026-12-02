@@ -17,7 +17,45 @@ const OWNER_FILE = 'owner.json'
 const DEFAULT_TIMEOUT_MS = 3000
 const DEFAULT_STALE_MS = 10000
 const DEFAULT_POLL_MS = 20
-const LOCKED_MESSAGE = 'The file is locked by another process; try again shortly.（文件被另一个进程锁着，稍后再试。）'
+// 等锁超时抛出的消息原文。有些库函数把异常吞成 { ok:false, error: <消息> }，上层只剩这句话可比，
+// 所以把它和判定函数一起导出，别处不要再抄一遍字符串。
+export const LOCKED_MESSAGE = 'The file is locked by another process; try again shortly.（文件被另一个进程锁着，稍后再试。）'
+
+/** 这是不是「等锁超时」：给 Error（看 code 或消息），或者库吞成 {ok:false} 之后剩下的那句消息字符串。 */
+export function isLockTimeout(value) {
+  if (value && typeof value === 'object' && value.code === 'LOCK_TIMEOUT') return true
+  const message = typeof value === 'string' ? value : value && typeof value.message === 'string' ? value.message : ''
+  return message === LOCKED_MESSAGE
+}
+
+// N3：目录级写锁。同一个记忆目录里的所有"读-算-写"（记录、后记、封存、想起、撤回）共用这一把：
+// 单写者假设（"不会有别人同时写"）到这里结束。锁里只做本地文件/库操作，不联网、不做长任务。
+// 默认等 30 秒、每 5ms 探一次：写入本身很短，真等这么久只有一种可能——有人拿着锁卡住了（那就报错）。
+export const WRITE_LOCK = '.write.lock'
+const DEFAULT_WRITE_LOCK_TIMEOUT_MS = 30000
+let writeLockTimeoutMs = DEFAULT_WRITE_LOCK_TIMEOUT_MS
+
+/**
+ * 进程级：withWriteLock 不传 timeoutMs 时等多久。不调用就是 30 秒，行为不变。
+ * 给常驻进程用（本机服务设成 3 秒：同步忙等期间整个进程不应答，等太久宿主会以为它死了）。
+ * 传 undefined / null 恢复默认。返回之前的值，方便调用方还原。
+ */
+export function setWriteLockTimeout(ms) {
+  const previous = writeLockTimeoutMs
+  if (ms === undefined || ms === null) writeLockTimeoutMs = DEFAULT_WRITE_LOCK_TIMEOUT_MS
+  else if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) writeLockTimeoutMs = ms
+  else throw new TypeError('setWriteLockTimeout needs a non-negative number of milliseconds（等锁时长要是非负的毫秒数）')
+  return previous
+}
+
+export function withWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs = 5, ...rest } = {}) {
+  const base = String(dir)
+  // 目录还不存在时没有"别人正在这里写"这回事，直接跑；也不为了一次必然失败的"找不到这条"
+  // 先把空目录建出来（tests/mkdir-behavior.test.mjs 钉着这条）。真要写的入口（addExperience）
+  // 自己在拿锁之前建目录，所以"从零开始写"仍然会被锁住。
+  if (!fs.existsSync(base)) return fn()
+  return withFileLock(path.join(base, WRITE_LOCK), fn, { timeoutMs, pollMs, ...rest })
+}
 
 // 临时文件 + fsync + rename 原子替换。中途崩了只会留下 <file>.tmp-*，正式文件保持旧内容。
 export function writeFileAtomic(file, data) {
@@ -73,7 +111,8 @@ export function withFileLock(lockPath, fn, { timeoutMs = DEFAULT_TIMEOUT_MS, sta
     if (acquire(lockPath, owner)) break
     // 过时锁只在持有者已退出（或跨机心跳过期）时回收；活着就继续等。
     tryReclaimIfStale(lockPath, staleAfter)
-    if (Date.now() - start >= waitMs) throw new Error(LOCKED_MESSAGE)
+    // code 是给上层分辨「稍后重试」用的（本机服务据此回 503）；消息原文不变，按消息判断的旧代码照常工作
+    if (Date.now() - start >= waitMs) throw Object.assign(new Error(LOCKED_MESSAGE), { code: 'LOCK_TIMEOUT' })
     sleep(interval)
   }
   try { return fn() } finally { release(lockPath, token) }

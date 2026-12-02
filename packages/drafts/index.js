@@ -11,14 +11,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 
-import { withFileLock } from './lib/file-lock.js'
+import { withFileLock, isLockTimeout } from './lib/file-lock.js'
 
 export const MAX_TEXT_BYTES = 16384
 export const MAX_VERSIONS_PER_ITEM = 2000
 export const MAX_ID_LENGTH = 200
 
 const DEFAULT_LOCK_TIMEOUT_MS = 3000
-const LOCKED_MESSAGE = 'The file is locked by another process; try again shortly.（文件被另一个进程锁着，稍后再试。）'
 
 function fail(code, extra = {}) {
   return { ok: false, code, ...extra }
@@ -177,7 +176,8 @@ export function saveDraft(dir, {
       return { ok: true, itemId: id, revision: row.revision, at }
     }, { timeoutMs: Number.isFinite(Number(lockTimeoutMs)) ? Math.max(0, Number(lockTimeoutMs)) : DEFAULT_LOCK_TIMEOUT_MS })
   } catch (error) {
-    if (String(error && error.message || '') === LOCKED_MESSAGE) return fail('busy')
+    // 等锁超时怎么认，只有 file-lock.js 那一处说了算（以前这里另抄着一份消息原文）
+    if (isLockTimeout(error)) return fail('busy')
     return fail('storage_error', { error })
   }
 }

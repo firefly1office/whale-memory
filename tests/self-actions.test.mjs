@@ -200,3 +200,20 @@ test('不存触发原文：只留长度和调用方给的摘要', () => {
   assert.ok(raw.includes('"triggerDigest":"hmac-abc"'))
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+// 等锁超时怎么认，只有 file-lock.js 那一处说了算（isLockTimeout）。以前这里另抄着一份消息原文，而且这条路没有测试守着。
+test('锁被活着的进程占着：返回 busy，不抢锁；锁放开之后照常记', () => {
+  const dir = fresh('busy')
+  const log = createSelfActionLog({ dir, actions: ACTIONS })
+  assert.equal(log.record({ action: 'draft_save', source: 'self' }).ok, true)
+  const lock = path.join(dir, 'self-actions.jsonl.lock')
+  fs.mkdirSync(lock)
+  fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: 'x', acquiredAt: Date.now(), heartbeatAt: Date.now() }), 'utf8')
+  const res = log.record({ action: 'draft_read', source: 'self' })
+  assert.deepEqual([res.ok, res.code], [false, 'busy'])
+  assert.equal(fs.existsSync(lock), true, '活着的进程拿着的锁不抢')
+  fs.rmSync(lock, { recursive: true, force: true })
+  assert.equal(log.record({ action: 'draft_read', source: 'self' }).ok, true)
+  assert.equal(fs.readFileSync(path.join(dir, 'self-actions.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).length, 2, '被挡的那一次没有落盘')
+  fs.rmSync(dir, { recursive: true, force: true })
+})

@@ -35,6 +35,16 @@ npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 
 stdio、只在本机、零依赖。抽屉默认不开（`--owner true` 才开），`--readonly true` 只给读的工具；导入、导出、删除、改提示词这些留在 CLI。配置写法和工具表见 [`mcp/README.md`](mcp/README.md)。
 
+## 2b. 本机服务（HTTP/JSON：常驻宿主、非 Node 宿主）
+
+```
+npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
+```
+
+只听回环地址、必须带令牌、零依赖。工具表与 MCP 同一张，守的边界一条不少（不提供导入、导出、删除、改提示词、改设置）；
+多出来的是传输层该管的事：探活、参数校验（拼错的字段直接 400）、写入幂等键、不含正文的日志与指标。
+路由、错误码、安全模型见 [`http/README.md`](http/README.md)。
+
 ## 3. 直接 import（有 JS 运行时的宿主）
 
 ```js
@@ -60,6 +70,16 @@ mem = WhaleMemory('/path/to/data')          # 库在 <数据根>/plugin-data/bio
 made = mem.write('今天把柜子修好了', weight='important')
 hits = mem.recall('柜子', limit=3)
 mem.seal(made['id'], note='先不提这件事')
+```
+
+走 HTTP 的版本在 `adapters/python/whale_memory_http.py`（同样零依赖，用 `urllib`）：不起子进程，对着本机服务说话；
+自查：先不用起服务，`python adapters/python/smoke_http.py` 会自己起一个临时的。
+
+```python
+from whale_memory_http import WhaleMemoryHTTP
+mem = WhaleMemoryHTTP('http://127.0.0.1:7411', token_file='/path/to/serve.token')
+made = mem.write('今天把柜子修好了', idempotency_key=True)   # 超时重试不会多写一条
+hits = mem.recall('柜子', limit=3)
 ```
 
 ## 还没有的适配

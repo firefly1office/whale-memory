@@ -332,7 +332,10 @@ export function serve(cfg, input = process.stdin, output = process.stdout) {
   return rl
 }
 
-const isMain = process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url))
+// argv[1] 可能是一个开关或不存在的路径（被别的宿主 import 时）：判断不了就当不是直接运行
+const isMain = (() => {
+  try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
+})()
 if (isMain) {
   let cfg
   try {

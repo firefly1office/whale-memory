@@ -1,0 +1,147 @@
+// whale-memory-core 的 npm 包真的带上了统一入口、记忆 CLI 和运维工具，而且解包后不靠仓库其余部分就能跑。
+//
+// npm pack 一律加 --ignore-scripts：core 的 prepack 会把 docs/ 下的契约与 schema 复制回 packages/core，
+// 测试不该往仓库工作区里写东西（那两份是已提交的文件，打包内容不受影响）。tarball 只写到系统临时目录。
+// 解包用下面几十行的 tar 读取（零依赖，不靠系统 tar），数据也只在临时目录里造。
+// 跑不了 npm 的环境（没装 npm）整组跳过并写明原因。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import zlib from 'node:zlib'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { safeRemove, tmpDir } from './_safety.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const pkgDir = path.join(root, 'packages/core')
+const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'))
+
+// Windows 上 npm 是 npm.cmd，得走 shell；拼成一条命令（带空格的参数加引号），免得 Node 对「shell + 参数数组」报弃用警告
+const npm = (args, cwd) => spawnSync(['npm', ...args.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a))].join(' '), { cwd, encoding: 'utf8', shell: true, timeout: 180000 })
+const npmMissing = (() => {
+  const r = npm(['--version'], root)
+  return r.status === 0 ? false : '当前环境跑不了 npm（npm --version 退出码 ' + r.status + '），跳过打包检查'
+})()
+
+const { WHALE_DATA_DIR: _drop, ...baseEnv } = process.env
+const ENV = { ...baseEnv, WHALE_LANG: 'zh' }
+
+const MUST_SHIP = [
+  'bin/whale-memory.mjs',
+  'bin/memory-cli.mjs',
+  'bin/whale-memory-mcp.mjs',
+  'lib/ops/doctor.js', 'lib/ops/doctor.d.ts',
+  'lib/ops/backup.js', 'lib/ops/backup.d.ts',
+  'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts'
+]
+
+function packJson(args) {
+  const r = npm(['pack', '--json', '--ignore-scripts', ...args], pkgDir)
+  assert.equal(r.status, 0, r.stderr)
+  // npm 偶尔在 JSON 前面打一行提示；从第一个 [ 开始解析
+  const out = r.stdout.slice(r.stdout.indexOf('['))
+  return JSON.parse(out)[0]
+}
+
+// 读 npm pack 出的 .tgz：ustar 头 + pax 长路径；只认普通文件和目录，越界路径直接报错
+function untar(tgz, dest) {
+  const buf = zlib.gunzipSync(fs.readFileSync(tgz))
+  const base = path.resolve(dest)
+  let off = 0
+  let paxPath = null
+  while (off + 512 <= buf.length) {
+    const h = buf.subarray(off, off + 512)
+    if (h.every((b) => b === 0)) break
+    const field = (start, len) => h.subarray(start, start + len).toString('utf8').split('\0')[0]
+    const size = parseInt(field(124, 12).trim() || '0', 8)
+    const type = String.fromCharCode(h[156] || 48)
+    const prefix = field(345, 155)
+    let name = prefix ? prefix + '/' + field(0, 100) : field(0, 100)
+    const body = buf.subarray(off + 512, off + 512 + size)
+    off += 512 + Math.ceil(size / 512) * 512
+    if (type === 'x') { const m = /\d+ path=([^\n]*)\n/.exec(body.toString('utf8')); paxPath = m ? m[1] : null; continue }
+    if (type === 'g') continue
+    if (paxPath) { name = paxPath; paxPath = null }
+    const target = path.resolve(base, name)
+    if (!target.startsWith(base + path.sep)) throw new Error('tar 条目越界：' + name)
+    if (type === '5') { fs.mkdirSync(target, { recursive: true }); continue }
+    if (type !== '0') continue
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, body)
+  }
+}
+
+test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与三个运维工具；bin 与 exports 指向的文件都在包里', { skip: npmMissing }, () => {
+  const info = packJson(['--dry-run'])
+  const files = new Set(info.files.map((f) => f.path.replace(/\\/g, '/')))
+  for (const f of MUST_SHIP) assert.ok(files.has(f), '包里缺：' + f)
+
+  assert.equal(pkgJson.bin['whale-memory'], './bin/whale-memory.mjs')
+  assert.equal(pkgJson.bin['whale-memory-mcp'], './bin/whale-memory-mcp.mjs')
+  const targets = [...Object.values(pkgJson.bin)]
+  for (const v of Object.values(pkgJson.exports)) {
+    if (typeof v === 'string') targets.push(v)
+    else targets.push(...Object.values(v))
+  }
+  for (const t of targets) assert.ok(files.has(t.replace(/^\.\//, '')), 'package.json 指向的文件没进包：' + t)
+  for (const sub of ['./ops/doctor', './ops/backup', './ops/restore-check']) {
+    assert.ok(pkgJson.exports[sub] && pkgJson.exports[sub].types && pkgJson.exports[sub].default, 'exports 缺 ' + sub)
+  }
+  // 统一入口要带 shebang，npm 才能把它链成命令
+  assert.match(fs.readFileSync(path.join(pkgDir, 'bin/whale-memory.mjs'), 'utf8'), /^#!\/usr\/bin\/env node\r?\n/)
+})
+
+test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与 write / read 都能跑通', { skip: npmMissing }, (t) => {
+  const tmp = tmpDir('whale-core-pack-')
+  t.after(() => safeRemove(tmp))
+  const info = packJson(['--pack-destination', tmp])
+  const tgz = path.join(tmp, info.filename)
+  assert.ok(fs.existsSync(tgz), 'tarball 应当在临时目录里：' + tgz)
+  assert.ok(!fs.existsSync(path.join(pkgDir, info.filename)), 'tarball 不能留在仓库里')
+
+  const unpacked = path.join(tmp, 'unpacked')
+  untar(tgz, unpacked)
+  const pkg = path.join(unpacked, 'package')
+  for (const f of MUST_SHIP) assert.ok(fs.existsSync(path.join(pkg, f)), '解包后缺：' + f)
+
+  // 包里每个相对 import 都要落在包目录里、而且文件存在（防止还有 ../../packages/... 这种指回仓库的路径）
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)])
+  for (const file of walk(pkg).filter((f) => /\.(m?js)$/.test(f))) {
+    const src = fs.readFileSync(file, 'utf8')
+    for (const m of src.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.{1,2}\/[^']+)'/g)) {
+      const target = path.resolve(path.dirname(file), m[1])
+      assert.ok(target.startsWith(pkg + path.sep), path.relative(pkg, file) + ' 引到包外：' + m[1])
+      // bin/whale-memory-serve.mjs 由别处提供，没有时统一入口会说明并退出码 2
+      if (!m[1].endsWith('whale-memory-serve.mjs')) assert.ok(fs.existsSync(target), path.relative(pkg, file) + ' 引的文件不在包里：' + m[1])
+    }
+  }
+
+  const bin = path.join(pkg, 'bin', 'whale-memory.mjs')
+  const data = path.join(tmp, 'data')
+  fs.mkdirSync(data)
+  const wm = (args) => spawnSync(process.execPath, [bin, ...args], { cwd: tmp, env: ENV, encoding: 'utf8', timeout: 60000 })
+
+  const version = wm(['--version'])
+  assert.equal(version.status, 0, version.stderr)
+  assert.equal(version.stdout.trim(), pkgJson.version)
+
+  const w = wm(['write', '--data', data, '--text', '从解包的包里写下的一条', '--feeling', '闷'])
+  assert.equal(w.status, 0, w.stderr)
+  const { id } = JSON.parse(w.stdout)
+  const r = wm(['read', '--data', data, '--id', id])
+  assert.equal(r.status, 0, r.stderr)
+  const item = JSON.parse(r.stdout).items[0]
+  assert.equal(item.text, '从解包的包里写下的一条')
+  assert.deepEqual(item.feeling, ['闷'])
+
+  const doc = wm(['doctor', path.join(data, 'plugin-data', 'biomimetic-memory'), '--json'])
+  assert.equal(doc.status, 0, doc.stdout + doc.stderr)
+  const report = JSON.parse(doc.stdout)
+  assert.equal(report.ok, true)
+  assert.equal(report.checks.length, 6)
+
+  const self = wm(['selftest', '--data', data])
+  assert.equal(self.status, 0, self.stderr)
+  assert.equal(JSON.parse(self.stdout).ok, true)
+})

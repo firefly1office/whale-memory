@@ -122,6 +122,7 @@ Therefore: **stop the host before export, import or purge**, or accept that the 
 - An MCP client counts as a "trusted local process": a connected client can read and write all memories (except the drawer, unless `--owner true`). Do not connect it to anywhere other people can send messages to, unless the host verifies the caller first.
 - Import, export, delete, prompt changes and settings changes are deliberately not provided; these are CLI-only.
 - stdio transport only; no port is opened. For remote use, handle authentication on the host side yourself; this project does not provide an HTTP service.
+- A separate [local service](service.md) exists for long-running hosts: loopback only, bearer token required, not started unless you start it. It is still not meant to face the network; put your own proxy or SSH tunnel in front if you need remote access.
 
 ## Non-guarantees
 

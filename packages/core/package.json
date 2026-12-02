@@ -6,7 +6,9 @@
   "main": "./index.js",
   "types": "./index.d.ts",
   "bin": {
+    "whale-memory": "./bin/whale-memory.mjs",
     "whale-memory-mcp": "./bin/whale-memory-mcp.mjs",
+    "whale-memory-serve": "./bin/whale-memory-serve.mjs",
     "whale-demo": "./bin/whale-demo.mjs"
   },
   "exports": {
@@ -158,9 +160,22 @@
       "types": "./lib/export-memory.d.ts",
       "default": "./lib/export-memory.js"
     },
+    "./ops/doctor": {
+      "types": "./lib/ops/doctor.d.ts",
+      "default": "./lib/ops/doctor.js"
+    },
+    "./ops/backup": {
+      "types": "./lib/ops/backup.d.ts",
+      "default": "./lib/ops/backup.js"
+    },
+    "./ops/restore-check": {
+      "types": "./lib/ops/restore-check.d.ts",
+      "default": "./lib/ops/restore-check.js"
+    },
     "./storage/backend": "./lib/storage/backend.js",
     "./storage/file-backend": "./lib/storage/file-backend.js",
-    "./storage/sqlite-backend": "./lib/storage/sqlite-backend.js"
+    "./storage/sqlite-backend": "./lib/storage/sqlite-backend.js",
+    "./serve": "./bin/whale-memory-serve.mjs"
   },
   "files": [
     "index.js",
