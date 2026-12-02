@@ -20,8 +20,10 @@ async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗�
     const tokens = ['1', 'B', JSON.stringify({ quote, verdict: '支持' }),
       JSON.stringify({ actual: '阿秋把铜铃放在窗台', unsupported, verdict: unsupported ? '拒绝' : '一致' })]
     const schema = JSON.parse(raw).response_format?.json_schema.name
-    const token = schema === 'premise' ? JSON.stringify({ slot: '动手的人', claim: '谁留下铜铃',
+    let token = schema === 'premise' ? JSON.stringify({ slot: '动手的人', claim: '谁留下铜铃',
       actual: '阿秋把铜铃放在窗台', verdict: '成立', passage: 1, ...premise }) : tokens[requests.length - 1]
+    if (schema === 'event_lookup') token = JSON.stringify({ answer: '模型回答', event: 1 })
+    if (schema === 'event_witness') token = JSON.stringify({ written: '在窗台', comparison: '位置相符', verdict: '支持', passage: 1, ...premise })
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       choices: [{ message: { content: token }, logprobs: { content: [{ logprob: 0 }] } }]
     }))
@@ -30,6 +32,30 @@ async function fixture(t, onRequest = () => {}, quote = '一个铜铃放在窗�
   t.after(async () => { await new Promise(resolve => server.close(resolve)); safeRemove(dir) })
   return { dir, port: server.address().port, open, requests }
 }
+
+test('事件定位只返回可见的原文，并在模型返回后复核可见性', async t => {
+  const f = await fixture(t)
+  const run = () => recallLocal(f.dir, '窗台上的铜铃', { port: f.port, review: 'event' })
+  const result = await run()
+  assert.deepEqual(result.items, [{ id: f.open.id, method: 'local-model',
+    passages: [{ source: 'then.text', text: f.open.then.text }] }])
+  assert.doesNotMatch(f.requests.join(''), /秘密花纹/)
+  const changing = await fixture(t, (n, dir, row) => {
+    if (n === 2) exp.setSealed(dir, { id: row.id, sealed: true })
+  })
+  assert.equal((await recallLocal(changing.dir, '窗台上的铜铃', { port: changing.port, review: 'event' })).status, 'unmatched')
+})
+
+test('事件定位没有合法原文编号就返回空', async t => {
+  const f = await fixture(t, undefined, undefined, { passage: 8 })
+  const answer = await recallLocal(f.dir, '窗台上的铜铃', { port: f.port, review: 'event' })
+  assert.deepEqual(answer.items, [])
+})
+
+test('事件定位有原文但模型指出前提缺失，仍然查空', async t => {
+  const f = await fixture(t, undefined, undefined, { verdict: '缺少依据' })
+  assert.deepEqual((await recallLocal(f.dir, '窗台上的铜铃', { port: f.port, review: 'event' })).items, [])
+})
 
 test('本地模型只看可见片段，查找保持只读，模型猜的 ID 无法创建经历', async t => {
   const { dir, open, port, requests } = await fixture(t)

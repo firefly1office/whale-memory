@@ -448,7 +448,7 @@ try {
       usage: [
         `memory-layers [--layer all|${layers.join('|')}] [--limit 8] [--as-of YYYY-MM-DD]`,
         `recall-dual --port PORT --query "..." [--embed-port PORT --embed-model NAME] [--layer all|${layers.join('|')}] [--context "..."] [--as-of YYYY-MM-DD]`,
-        'recall-local --port 18473 --query "..." [--review grounded|contrast|premise] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
+        'recall-local --port 18473 --query "..." [--review grounded|contrast|premise|event] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
         'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',

@@ -15,6 +15,16 @@ function tmp(t) {
 }
 const ids = (rows) => rows.map((r) => r.id)
 
+test('月份和事件线索一起匹配，只借出不能证明后来归还', () => {
+  const make = (id, day, text) => ({ id, day, at: day, weight: 'normal', later: [], then: { text } })
+  const rows = [make('winter', '2025-12-03', '和姐姐一起整理票根'), make('spring', '2026-04-12', '和姐姐一起整理票根')]
+  const find = (query, records = rows) => ids(hybridRank({ rows: records, query, passageFallback: true }))
+  assert.deepEqual(find('十二月和姐姐一起整理票根'), ['winter'])
+  assert.deepEqual(find('十二月办理护照'), [])
+  const borrowed = make('loan', '2026-02-02', '把我的旧唱片借给了同学')
+  assert.deepEqual(find('把旧唱片还给了同学', [borrowed]), [])
+})
+
 test('默认还是字面检索：换个说法不会硬凑', (t) => {
   const dir = tmp(t)
   const flower = exp.addExperience(dir, { text: '去花店买了一束小雏菊，插在窗台的玻璃瓶里' })

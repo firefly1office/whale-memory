@@ -363,6 +363,20 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     return []
   }
   const ctx = String(context || '')
+  // A leading calendar month can be supplied by the record's date. Keep the
+  // event words as a separate requirement: matching a date alone proves little.
+  if (passageFallback && !verified && !onAudit && !ctx) {
+    const match = /^(?:在)?(1[0-2]|0?[1-9]|十一|十二|十|[一二三四五六七八九])月(?:份)?(?:的)?[，,\s]*(.+)$/u.exec(q)
+    if (match && !/^(?:以前|以后|之前|之后|以来|[前后初中末底上下到至一二三四五六七八九十\d])/u.test(match[2]) && !match[2].includes('月')) {
+      const months = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+      const month = Number(match[1]) || months.indexOf(match[1]) + 1
+      const dated = rows.filter(row => Number(row.day?.slice(5, 7)) === month)
+      if (dated.length && contentUnits(match[2]).length >= 2) {
+        const hits = hybridRank({ rows: dated, query: match[2], limit, minCover, passageFallback })
+        if (hits.length) return hits
+      }
+    }
+  }
   const texts = rows.map((row) => Object.values(partsOf(row)).filter(Boolean).join(' '))
   const index = buildIndex(texts)
   // 她记忆里有没有这个词（人名、那盆X 的 X 是否真能对上什么）
@@ -545,6 +559,11 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     if (names.length) ranked = ranked.filter(p => !missingPerson(names, texts[p.i]))
     // 不管候选从哪条路径来，动作或交接方向与问句相反的都不返回（只比“当时”这段叙述，不看后记）
     ranked = ranked.filter(p => !directionConflict(q, [p.row.then?.text, p.row.then?.scene].filter(Boolean).join('。')))
+    // Lending establishes possession, but does not establish a later return.
+    if (/(?:还给|还了回去|归还|退还|还回去|还回来)/u.test(q)) {
+      ranked = ranked.filter(p => !/借给|借出|借走|借来|借了/u.test(p.row.then?.text || '') ||
+        /还给|归还|退还|还[了回到]|送回|交回|拿回|收回|取回/u.test(texts[p.i]))
+    }
   }
   if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {
     const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic })

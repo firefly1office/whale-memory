@@ -1,5 +1,23 @@
 # 本地模型回想实验
 
+## 按具体事件查找原文
+
+`whale-memory recall-local --port 19562 --review event --query "当时是谁去领回样品的？" --context "上轮讨论的送检经历"` 使用显式指定的本机模型服务。库接口对应 `recallLocal(dir, query, { port, context, review: 'event' })`；MCP 的 `memory_recall_local` 也接受这个模式。
+
+此模式最多返回一条经历，即使请求更高的 limit 也只返回通过复核的首位。它把可见记录的日期和节选交给模型区分相似事件，再单独核对选中记录能否支持当前问句。缺少必要条件时返回 `unmatched`。成功时 `passages` 来自可见原文，保留来源字段；调用方可以逐字核对。服务报错会传给调用方。耗时取决于本机硬件、模型和排队情况。
+
+本次事件检索评测使用 Qwen3.5-9B-Q4_K_S.gguf，SHA-256 为 `023713a5240bf58a84d2890a30deb2e0485abb5b9b9c33ba67596e9248b35f80`，llama.cpp 为 b12843 的 Windows CUDA 构建。模型和推理程序需单独安装。仓库中的较早实验使用另一套模型配置。[量化模型](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/tree/3885219b6810b007914f3a7950a8d1b469d598a5) · [推理程序](https://github.com/ggml-org/llama.cpp/releases/tag/b12843)
+
+```sh
+llama-server -m Qwen3.5-9B-Q4_K_S.gguf --device CUDA0 --split-mode none --host 127.0.0.1 --port 19562 --no-webui --reasoning off -ngl all --fit off -c 12288 -np 4 -ctk q8_0 -ctv q8_0 --flash-attn on
+```
+
+用外部冻结题集复跑时，先记录实现提交和模型文件哈希，再用以下命令核验题集文件的原始字节并调用同一个库入口。标准输出分别列出正负例分母、首位命中数和误召数。
+
+```sh
+node tools/eval-local-recall.mjs --prod --review=event --port=19562 --split=external --fixture=<题集路径> --sha256=<题集SHA-256>
+```
+
 `recall-local` 在本机的可见经历里定位一件事，返回 `related` 或 `unmatched`。返回的片段可供核对，对具体属性的回答仍须由原文支持。此入口不会记“想起”次数，也不改写经历。一般的 `recall` 和宿主自动注入继续使用已有配置。
 
 ## 检索内核的证据核对
