@@ -46,7 +46,7 @@ The last one is **going back to the person she was that day**: only the thoughts
 | Basic recall (strict, first hit, no model) | Literal 282/401 (70.3%), hybrid 352/401 (87.8%, P50/P95 7.87/11.81 ms on 200 records). Held-out positives: 69/99 and 81/99 respectively. Both abstained on all 34 negative cases; hybrid answered with a wrong first hit on 7/359. **On three independently written blind sets (v5–v7), hybrid got 89/150, 93/150 and 97/150 first hits but falsely recalled 24/100, 41/100 and 38/100 negatives** (v7 on its single blind run: 97/150, 45/100), mostly events that never happened, plans reported as done, or near misses with the right person but a different action or stage; see [the evaluation log](docs/eval-v2-zh.md). |
 | Layered explicit recall (local Qwen3-4B) | v3 first hit 136/150 (90.7%), false recalls 0/100, single-worker P50/P95 1.970/5.836 s. |
 | Sealing vs. leaking | 1290 checks (counted live by `whale-eval`), **0** leaks |
-| Tests | 1018, CI runs ubuntu / windows × node 20 / 22 |
+| Tests | 1103, CI runs ubuntu / windows × node 20 / 22 |
 
 The corpus is 200 fictional experiences / 452 cases (plus a 33-case quick regression set) — [what it cannot measure](docs/eval.md) is written down too. Do not read this table as general accuracy.
 
@@ -62,6 +62,8 @@ The corpus is 200 fictional experiences / 452 cases (plus a 33-case quick regres
 | --- | --- |
 | Let DSH read and write experiences via commands | [A self-contained DSH skill](examples/dsh-plugin/dsh-whale-memory/README.md) |
 | Connect to Claude Desktop / Claude Code / Cursor | [MCP adapter](adapters/mcp/README.md): `npx -y -p whale-memory-core whale-memory-mcp --data <dir>` |
+| Call it over local HTTP (Python or any long-running process) | [Local service](docs/en/service.md): `node packages/core/bin/whale-memory-serve.mjs --data <dir> --token-file <file>`. Loopback only, bearer token required, the same tool table as MCP, no import / export / delete. A zero-dependency Python client is in [adapters/python/whale_memory_http.py](adapters/python/whale_memory_http.py). **Not in the published 0.32.0 package yet**; from the next release on, `npx -p whale-memory-core whale-memory-serve` will work |
+| Check, back up, and rehearse a restore | `node tools/doctor.mjs <dir> --json`, `node tools/backup.mjs --data <root> --out <dir>`, `node tools/restore-check.mjs --from <backup>`; `node tools/ops-drill.mjs` runs the whole chain (seed → back up → retract → restore → check → erase → scan bytes for leftovers → a truncated backup must be rejected) in a temp directory. The same tools sit behind the unified entry `whale-memory doctor / backup / restore-check` (in the repo: `node packages/core/bin/whale-memory.mjs`; shipped with the npm package from the next release) |
 | Run a working host first | [80-line reference host](examples/reference-host/host.mjs): `node examples/reference-host/host.mjs --data ./xiaozhou` |
 | Read and write it from JavaScript | `npm install whale-memory-core`. Note the `-core`: the `whale-memory` package on npm is somebody else's and has nothing to do with this project |
 

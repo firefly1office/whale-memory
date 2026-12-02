@@ -12,7 +12,7 @@
 ## 启动
 
 ```sh
-# npm 包里带着它
+# npm 包里带着它（npm 上的 0.32.0 及更早版本还没有，下一版发布后可用）
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
 
 # 或者在仓库里直接跑
