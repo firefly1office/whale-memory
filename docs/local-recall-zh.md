@@ -9,10 +9,10 @@
 本次事件检索评测使用 Qwen3.5-9B-Q4_K_S.gguf，SHA-256 为 `023713a5240bf58a84d2890a30deb2e0485abb5b9b9c33ba67596e9248b35f80`，llama.cpp 为 b12843 的 Windows CUDA 构建。模型和推理程序需单独安装。仓库中的较早实验使用另一套模型配置。[量化模型](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/tree/3885219b6810b007914f3a7950a8d1b469d598a5) · [推理程序](https://github.com/ggml-org/llama.cpp/releases/tag/b12843)
 
 ```sh
-llama-server -m Qwen3.5-9B-Q4_K_S.gguf --device CUDA0 --split-mode none --host 127.0.0.1 --port 19562 --no-webui --reasoning off -ngl all --fit off -c 12288 -np 4 -ctk q8_0 -ctv q8_0 --flash-attn on
+llama-server -m Qwen3.5-9B-Q4_K_S.gguf --device CUDA0 --split-mode none --host 127.0.0.1 --port 19562 --no-webui --reasoning off -ngl all --fit off -c 6144 -np 2 --cache-ram 0 -ctk q8_0 -ctv q8_0 --flash-attn on
 ```
 
-用外部冻结题集复跑时，先记录实现提交和模型文件哈希，再用以下命令核验题集文件的原始字节并调用同一个库入口。标准输出分别列出正负例分母、首位命中数和误召数。
+本次评测将环境变量 `WHALE_EVAL_WORKERS` 设为 `2`，与服务的推理槽数一致。用外部冻结题集复跑时，先记录实现提交和模型文件哈希，再用以下命令核验题集文件的原始字节并调用同一个库入口。标准输出分别列出正负例分母、首位命中数和误召数。
 
 ```sh
 node tools/eval-local-recall.mjs --prod --review=event --port=19562 --split=external --fixture=<题集路径> --sha256=<题集SHA-256>
