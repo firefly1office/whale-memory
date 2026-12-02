@@ -207,34 +207,60 @@ test('落盘格式：一行一版，正文原样（不裁切、不改写）', ()
   fs.rmSync(dir, { recursive: true, force: true })
 })
 
-test('八个进程同时抢同一个基线：只有一个成功，其余 conflict（有起跑栅栏）', async () => {
+test('八个进程同时抢同一个基线：只有一个成功，结束后旧基线不能再写', async (t) => {
   const dir = freshDir('race')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   saveDraft(dir, { scopeKey: SCOPE, itemId: ITEM, baseRevision: 0, text: '起点' })
-  const gate = path.join(dir, 'go')
-  const code = (label) => `
-    import fs from 'node:fs'
+  const code = `
     import { saveDraft } from ${JSON.stringify(PKG)}
-    while (!fs.existsSync(${JSON.stringify(gate)})) { /* 等大家一起起跑 */ }
-    const res = saveDraft(${JSON.stringify(dir)}, { scopeKey: ${JSON.stringify(SCOPE)}, itemId: ${JSON.stringify(ITEM)}, baseRevision: 1, text: ${JSON.stringify(label)} })
-    process.stdout.write(JSON.stringify(res))
+    process.once('message', () => {
+      const [dir, scopeKey, itemId, text] = process.argv.slice(1)
+      const result = saveDraft(dir, { scopeKey, itemId, baseRevision: 1, text })
+      process.send(result)
+      process.disconnect()
+    })
+    process.send('ready')
   `
-  const run = (label) => new Promise((resolve) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', code(label)], { stdio: ['ignore', 'pipe', 'ignore'] })
-    let out = ''
-    child.stdout.on('data', (chunk) => { out += String(chunk) })
-    child.on('close', () => resolve(JSON.parse(out || '{}')))
-  })
-  const pending = Array.from({ length: 8 }, (_, i) => run(`第 ${i + 1} 个`))
-  // 等子进程都起来了再放行
-  await new Promise((r) => setTimeout(r, 400))
-  fs.writeFileSync(gate, 'go', 'utf8')
-  const results = await Promise.all(pending)
-  const oks = results.filter((r) => r && r.ok === true)
-  const conflicts = results.filter((r) => r && r.code === 'conflict')
-  assert.equal(oks.length, 1, JSON.stringify(results))
-  assert.equal(conflicts.length, 7, JSON.stringify(results))
-  assert.equal(readDraft(dir, { scopeKey: SCOPE, itemId: ITEM }).revision, 2)
-  fs.rmSync(dir, { recursive: true, force: true })
+  const peers = []
+  let ready = 0
+  const results = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve, reject) => {
+    const text = `第 ${i + 1} 个`
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code, dir, SCOPE, ITEM, text], {
+      stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+    })
+    peers.push(child)
+    t.after(() => { if (child.exitCode === null) child.kill() })
+    let result
+    child.on('error', reject)
+    child.on('message', (message) => {
+      if (message !== 'ready') {
+        result = message
+        return
+      }
+      ready += 1
+      if (ready === 8) for (const peer of peers) peer.send('go')
+    })
+    child.on('close', (status) => {
+      if (status === 0 && result) resolve({ text, result })
+      else reject(new Error(`草稿子进程退出，状态 ${status}，没有正常完成`))
+    })
+  })))
+  const winners = results.filter(({ result }) => result.ok)
+  assert.equal(winners.length, 1, JSON.stringify(results))
+  for (const { result } of results) {
+    if (result.ok) continue
+    // 只有拿到锁的写者才能检查基线。有效等待期内没拿到锁，接口返回 busy。
+    if (result.code === 'busy') continue
+    assert.equal(result.code, 'conflict')
+    assert.equal(result.currentRevision, 2)
+  }
+  assert.ok(!fs.existsSync(onlyDraftFile(dir) + '.lock'), '所有子进程退出后必须释放锁')
+  const stale = saveDraft(dir, { scopeKey: SCOPE, itemId: ITEM, baseRevision: 1, text: '旧基线' })
+  assert.equal(stale.code, 'conflict')
+  assert.equal(stale.currentRevision, 2)
+  const current = readDraft(dir, { scopeKey: SCOPE, itemId: ITEM })
+  assert.equal(current.revision, 2)
+  assert.equal(current.text, winners[0].text)
 })
 
 test('itemId 里带路径也不会写到数据目录外面', () => {

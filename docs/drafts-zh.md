@@ -82,4 +82,4 @@ listHistory(dir, { scopeKey, itemId, before?, limit? })
 
 `tests/drafts.test.mjs`（28 项）：版本递增、旧基线冲突、旧版可读、幂等重放、幂等冲突、
 作用域隔离、as-of、历史分页、坏行跳过、整份坏掉不装空、正文原样落盘、**八个进程同时抢同一基线
-（有起跑栅栏，一个成功七个 conflict）**。
+（就绪后同时起跑，只有一个写入成功；拿到锁的旧基线返回 conflict，等锁超时返回 busy）**。
