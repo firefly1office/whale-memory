@@ -37,7 +37,7 @@
 ### Fixed
 
 - 等锁超时的错误带上 `code: 'LOCK_TIMEOUT'`（消息原文不变），上层可以据此分辨「稍后重试」。
-- Windows 上令牌文件权限的测试改为按 SID 判断：去掉继承之后，只允许当前账户、SYSTEM、Administrators 三类（与 Windows 版 OpenSSH 对私钥的要求相同），其他账户一条都不许有。以前要求「只剩一条」，在以提权管理员身份运行的 GitHub Windows runner 上必然失败（SYSTEM 与 Administrators 会作为显式权限留下），合并后 Windows CI 因此变红。代码行为没变，文档与注释里「只留当前账户」的说法改准。
+- Windows 上令牌文件权限的测试改为按 SID 判断：去掉继承之后，只允许当前账户、SYSTEM、Administrators 三类（与 Windows 版 OpenSSH 对私钥的要求相同），其他账户一条都不许有（SDDL 把本机内置的 Administrator 写成 LA，GitHub runner 的 runneradmin 正是它，也按当前账户认）。以前要求「只剩一条」，在以提权管理员身份运行的 GitHub Windows runner 上必然失败（SYSTEM 与 Administrators 会作为显式权限留下），合并后 Windows CI 因此变红。代码行为没变，文档与注释里「只留当前账户」的说法改准。
 
 ### Changed
 

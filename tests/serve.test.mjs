@@ -709,12 +709,15 @@ test('复审 4.5：令牌文件的权限——Windows 上新建后去掉继承�
   // 允许的只有当前账户、SYSTEM（SY）、Administrators（BA），与 Windows 版 OpenSSH 对私钥文件的要求相同。
   // 以提权的管理员身份新建文件时（GitHub 的 Windows runner 就是这样），后两条会作为显式权限留下，
   // 「去掉继承」去不掉它们；它们本来也能接管任何文件。要防的是其他普通账户，那些一条都不许有。
-  const allowed = new Set([me, 'SY', 'BA', 'S-1-5-18', 'S-1-5-32-544'])
+  // SDDL 对本机内置的 Administrator（RID 500）写 LA、Guest（RID 501）写 LG，不写完整 SID；
+  // GitHub runner 的 runneradmin 就是 RID 500，导出来是 D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;LA)
+  const isMe = (sid) => sid === me || (sid === 'LA' && /-500$/.test(me)) || (sid === 'LG' && /-501$/.test(me))
+  const allowed = (sid) => isMe(sid) || ['SY', 'BA', 'S-1-5-18', 'S-1-5-32-544'].includes(sid)
   for (const [type, flags, , , , sid] of aces) {
     assert.doesNotMatch(flags, /ID/, '不能再有从目录继承来的权限：' + sddl)
-    assert.ok(type !== 'A' || allowed.has(sid), '多出来的账户 ' + sid + '：' + sddl)
+    assert.ok(type !== 'A' || allowed(sid), '多出来的账户 ' + sid + '：' + sddl)
   }
-  assert.ok(aces.some(([type, , rights, , , sid]) => type === 'A' && sid === me && rights === 'FA'), '当前账户要有完全控制：' + sddl)
+  assert.ok(aces.some(([type, , rights, , , sid]) => type === 'A' && isMe(sid) && rights === 'FA'), '当前账户要有完全控制：' + sddl)
   // 已有文件：Windows 上不查 ACL（文档里如实写了），照用
   assert.equal(loadToken({ tokenFile: file }).created, false)
 })
