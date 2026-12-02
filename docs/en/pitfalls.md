@@ -26,7 +26,7 @@ Once sealed she no longer recalls it on her own, but the original text, the late
 
 ## 4. Single-writer assumption (the contract does not promise concurrency); the implementation has a directory write lock
 
-The contract still assumes a single writer ([contract §6-2](contract-v1-zh.md) explicitly does not promise multi-writer). Since N3 the implementation adds one layer: every "append one line" write in a directory (record / later / seal / recall / unfinished / link / erase) takes the same directory write lock `.write.lock`, and the whole read-compute-write happens inside it. Measured with 4 processes × 200 writes: nothing lost (`tests/concurrent-write.test.mjs`).
+The contract still assumes a single writer ([contract §6-2](../contract-v1-zh.md) explicitly does not promise multi-writer). Since N3 the implementation adds one layer: every "append one line" write in a directory (record / later / seal / recall / unfinished / link / erase) takes the same directory write lock `.write.lock`, and the whole read-compute-write happens inside it. Measured with 4 processes × 200 writes: nothing lost (`tests/concurrent-write.test.mjs`).
 
 - That lock is only effective on the **same machine and same directory**; cross-machine / shared / network drives do not count.
 - Read paths (`loadAll` / `recall`) do not take the lock: they see a snapshot "at some instant", not transaction isolation.
