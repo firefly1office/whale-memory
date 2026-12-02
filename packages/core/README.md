@@ -61,6 +61,24 @@ npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 
 抽屉默认不开（`--owner true` 才开），`--readonly true` 只给读的工具。工具表与配置写法见仓库里的 [adapters/mcp/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/mcp/README.md)。
 
+## 体检、备份和本机服务（0.33.0 起）
+
+统一入口 `whale-memory` 把记忆命令和运维工具收在一起，装了包不用克隆仓库：
+
+```sh
+npx -y -p whale-memory-core whale-memory doctor /path/to/data/plugin-data/biomimetic-memory --json   # 六项体检，只读
+npx -y -p whale-memory-core whale-memory backup --data /path/to/data --out /path/to/backups
+npx -y -p whale-memory-core whale-memory restore-check --from /path/to/backups/<备份包>
+```
+
+常驻进程（比如 Python）可以走本机 HTTP 服务：只听回环、必须带令牌，工具表与 MCP 同一张，不提供导入、导出、删除。令牌文件要放在数据根之外：
+
+```sh
+npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/outside/data/serve.token
+```
+
+参数与安全边界见仓库里的 [adapters/http/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/http/README.md)。
+
 ## 运行示例
 
 ```bash

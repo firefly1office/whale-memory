@@ -61,8 +61,8 @@ overlay 会注入所有会话。第一个部署里，写 overlay 和回退 overl
 
 ## 8. 版本与发布状态
 
-- 三个包各自发版（2026-12-02 核对 npm）：`whale-memory-core` **0.32.0**（tag `core-v0.32.0`）、`whale-emotion-intake` **0.1.1**、`whale-drafts` **0.1.0**（带 provenance；首次发布走的是占位版 + trusted publisher）。论文对应的是 `v0.17.0`（提交 `549e51c`）；之后加的是模块（`changed` / `injection` / `fact-*` / `conversation-privacy` 等）、混合检索与文档，严格模式的匹配口径没动（`MIN_COVER` 仍是 0.7）。
-- main 上比 0.32.0 多出来的（本机服务 `whale-memory-serve`、统一入口 `whale-memory`、Python HTTP 客户端、并发写加固、运维演练）记在 CHANGELOG 的「未发布」里，**npm 上还没有**，要用就从仓库里跑。
+- 三个包各自发版（2026-12-02 核对 npm）：`whale-memory-core` **0.33.0**（tag `core-v0.33.0`）、`whale-emotion-intake` **0.1.1**、`whale-drafts` **0.1.0**（带 provenance；首次发布走的是占位版 + trusted publisher）。论文对应的是 `v0.17.0`（提交 `549e51c`）；之后加的是模块（`changed` / `injection` / `fact-*` / `conversation-privacy` 等）、混合检索与文档，严格模式的匹配口径没动（`MIN_COVER` 仍是 0.7）。
+- 0.33.0 起，npm 包里带着本机服务 `whale-memory-serve` 和统一入口 `whale-memory`（体检、备份、恢复演练与全部记忆命令）；Python HTTP 客户端和运维演练 `tools/ops-drill.mjs` 只在仓库里。
 - 装之前还是先看 `npm view whale-memory-core dist-tags`——缓存和镜像偶尔会给旧版本。
 - MCP 入口与英文文档以仓库为准。
 

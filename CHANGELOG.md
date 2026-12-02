@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.33.0] - 2026-12-02
 
 ### Added
 
@@ -41,6 +41,7 @@
 
 ### Changed
 
+- CLI 自检与注入示例里的群号改用虚构值（行为不变）。
 - CI 加上 `eval-v2 --check` 这道闸（负例误召回、封存与抽屉外露、标记外露、`eval/thresholds-v2.json` 的回归地板），四个矩阵组合都跑。以前它只在 `npm run check` 里，CI 不跑。
 - README 中英文的「装到别处」补了本机服务、备份与恢复演练、多进程写三行，测试数按合并后实测改为 1103；`docs/pitfalls.md` 的发布状态按 npm 实际版本更新，并新增第 11 节「宿主那一侧踩过的坑」（热重载只换入口、Windows 上读文件会触发热重载、判据先拿真实状态试、重启步骤写成脚本、自己审自己不算数）。
 

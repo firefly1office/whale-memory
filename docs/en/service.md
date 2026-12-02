@@ -12,7 +12,7 @@ This is not a service with an SLA. It is one process, synchronous, one request a
 ## Start
 
 ```sh
-# from the npm package (not in 0.32.0 or earlier on npm; available from the next release)
+# from the npm package (0.33.0 and later)
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
 
 # or directly in the repository

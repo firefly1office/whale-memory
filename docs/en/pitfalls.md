@@ -59,8 +59,8 @@ The overlay is injected into every conversation. In the first deployment, the to
 
 ## 8. Version and release status
 
-- Published on npm (checked 2026-12-02): `whale-memory-core` **0.32.0** (tag `core-v0.32.0`), `whale-emotion-intake` **0.1.1**, `whale-drafts` **0.1.0**. The paper corresponds to `v0.17.0` (commit `549e51c`); what came after it is additional modules (`changed` / `injection` / `fact-*` / `conversation-privacy`, etc.), hybrid recall and docs. The strict-mode matching measure has not changed (`MIN_COVER` is still 0.7).
-- What main has on top of 0.32.0 (the local service `whale-memory-serve`, the unified `whale-memory` entry, the Python HTTP client, concurrent-write hardening, the ops drill) is listed under "未发布" (unreleased) in the CHANGELOG and is **not on npm yet**; run it from the repository.
+- Published on npm (checked 2026-12-02): `whale-memory-core` **0.33.0** (tag `core-v0.33.0`), `whale-emotion-intake` **0.1.1**, `whale-drafts` **0.1.0**. The paper corresponds to `v0.17.0` (commit `549e51c`); what came after it is additional modules (`changed` / `injection` / `fact-*` / `conversation-privacy`, etc.), hybrid recall and docs. The strict-mode matching measure has not changed (`MIN_COVER` is still 0.7).
+- From 0.33.0 the npm package ships the local service `whale-memory-serve` and the unified `whale-memory` entry (check, back up, rehearse a restore, and every memory command); the Python HTTP client and the ops drill `tools/ops-drill.mjs` live in the repository only.
 - Before installing, still check `npm view whale-memory-core dist-tags` — caches and mirrors occasionally serve an old version.
 - For the MCP entry point and the English docs, the repository is authoritative.
 
