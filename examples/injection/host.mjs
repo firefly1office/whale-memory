@@ -15,7 +15,7 @@ const row = addExperience(mem, {
 const seen = {}
 const now = Date.parse('2026-11-16T21:00:00+08:00')
 
-console.log('[群聊]', JSON.stringify(surface(mem, { chatKey: 'group:936614388', text: '守灯人睡了吗', seen, now })))
+console.log('[群聊]', JSON.stringify(surface(mem, { chatKey: 'group:100000001', text: '守灯人睡了吗', seen, now })))
 console.log('[没命中]', JSON.stringify(surface(mem, { chatKey: 'private_100000000', text: '我昨天买了什么股票', seen, now })))
 
 const first = surface(mem, { chatKey: 'private_100000000', text: '守灯人', seen, now })

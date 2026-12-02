@@ -159,7 +159,7 @@ function doDoctor() {
   })
 
   add('醒来白名单', () => {
-    const ok = waking.isPrivateKey('private_100000000') && waking.isPrivateKey('local:owner') && !waking.isPrivateKey('group:936614388')
+    const ok = waking.isPrivateKey('private_100000000') && waking.isPrivateKey('local:owner') && !waking.isPrivateKey('group:100000001')
     return { ok, detail: ok ? '私聊放行、群聊拦截' : '白名单判断不对' }
   })
 
@@ -177,7 +177,7 @@ function doDoctor() {
       if (JSON.stringify(exp.loadAll(memDir)).includes(probe)) seenBy.push('read')
       if (waking.buildWakingBlock(root, 'local:owner', { now: new Date(Date.now() + 86400000) }).includes(probe)) seenBy.push('醒来块')
       if (book.renderBook(memDir).includes(probe)) seenBy.push('book')
-      const group = unsaid.listUnsaid(memDir, { chatKey: 'group:936614388' })
+      const group = unsaid.listUnsaid(memDir, { chatKey: 'group:100000001' })
       const mine = unsaid.listUnsaid(memDir, { chatKey: 'local:owner' })
       const ok = left.ok && !seenBy.length && !group.ok && mine.ok && mine.items.some((x) => x.text === probe)
       return { ok, detail: ok ? '只有私聊里打开抽屉才看得到；召回、read、醒来块、书都看不到；群聊拒绝' : '抽屉外露：' + (seenBy.join('、') || (group.ok ? '群聊也能打开' : '私聊打不开')) }

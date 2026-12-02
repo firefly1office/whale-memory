@@ -21,7 +21,7 @@ function tmp(t) {
 test('注入：群聊不递、认不出的会话键不递', (t) => {
   const mem = tmp(t)
   addExperience(mem, { text: '守灯人整晚没睡' })
-  for (const key of ['group:936614388', 'qq:group:1', '', 'room:123']) {
+  for (const key of ['group:100000001', 'qq:group:1', '', 'room:123']) {
     assert.equal(surface(mem, { chatKey: key, text: '守灯人' }).block, '')
   }
   assert.equal(isPrivateKey('private_100000000#p_x'), true)
