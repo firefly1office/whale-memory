@@ -59,7 +59,7 @@ node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file 
 - 请求带 `Authorization: Bearer <令牌>`。
 - 令牌文件必须在数据根之外，比如 `%APPDATA%\whale-memory\serve.token` 或 `~/.config/whale-memory/serve.token`。放在数据根里面拒绝启动。
 - POSIX 上新建的令牌文件是 `0600`。读已有文件时，组或其他人有任何权限（`mode & 077` 不为 0）就拒绝启动，先 `chmod 600`。
-- Windows 上 `0600` 不起作用，新文件会继承目录的权限（比如 `D:\` 下所有登录用户可改）。新建令牌文件时用 `icacls` 去掉继承、只留当前账户；没收紧成（比如 `icacls` 跑不了）不阻止启动，但 stderr 会说明。**已有的令牌文件在 Windows 上不检查权限**（做不到可靠判断）：自己生成或拷进来的令牌文件，请放进只有你能读的目录。
+- Windows 上 `0600` 不起作用，新文件会继承目录的权限（比如 `D:\` 下所有登录用户可改）。新建令牌文件时用 `icacls` 去掉继承、只给当前账户完全控制。以提权的管理员身份运行时，系统账户（SYSTEM）和 Administrators 组的显式权限会留下（它们本来就能接管任何文件，Windows 版 OpenSSH 对私钥也放行这两类），其他账户一条都没有；没收紧成（比如 `icacls` 跑不了）不阻止启动，但 stderr 会说明。**已有的令牌文件在 Windows 上不检查权限**（做不到可靠判断）：自己生成或拷进来的令牌文件，请放进只有你能读的目录。
 - 别把令牌文件提交进仓库。
 
 ## 路由

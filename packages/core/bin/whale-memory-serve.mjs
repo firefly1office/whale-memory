@@ -153,7 +153,8 @@ function checkToken(token, where) {
 }
 
 // Windows 上 0600 这个位不起作用，新文件继承目录的 ACL（比如 D:\ 下所有登录用户可改）。
-// 尽力而为：去掉继承，只给当前账户完全控制。用 System32 下的绝对路径，不在 PATH / 当前目录里找。
+// 尽力而为：去掉继承，只给当前账户完全控制（提权的管理员新建文件时，SYSTEM 与 Administrators 的显式权限会留下，
+// 它们本来就能接管任何文件；其他账户不会再有权限）。用 System32 下的绝对路径，不在 PATH / 当前目录里找。
 function restrictWindowsAcl(file) {
   try {
     const sys32 = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32')
@@ -172,7 +173,7 @@ function restrictWindowsAcl(file) {
 
 /**
  * 取令牌。给了 tokenFile 就以文件为准：文件不存在时生成 32 字节随机数写进去（只建不覆盖）。
- * 新建时：POSIX 上是 0600；Windows 上用 icacls 去掉继承的权限、只留当前账户（失败不阻止启动，
+ * 新建时：POSIX 上是 0600；Windows 上用 icacls 去掉继承的权限、只给当前账户完全控制（提权运行时 SYSTEM / Administrators 也会留下；失败不阻止启动，
  * 返回 aclRestricted:false 和 warning）。读已有文件时：POSIX 上组或其他人有任何权限就拒绝；
  * Windows 上不检查已有文件的 ACL（做不到可靠判断，见文档）。
  */

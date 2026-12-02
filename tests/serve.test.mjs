@@ -674,7 +674,7 @@ test('复审 4.4：单横线、长破折号、全角、少了横线、多余参�
   }
 })
 
-test('复审 4.5：令牌文件的权限——Windows 上新建后去掉继承、只留当前账户；POSIX 上已有文件权限太宽拒绝启动', (t) => {
+test('复审 4.5：令牌文件的权限——Windows 上新建后去掉继承，除当前账户、SYSTEM、Administrators 外谁都没有；POSIX 上已有文件权限太宽拒绝启动', (t) => {
   const dir = tmp(t)
   // POSIX 那条判断在任何系统上都能按 POSIX 口径跑（Windows 上文件的 mode 读出来是 0666，正好是「太宽」）
   const loose = path.join(dir, 'loose.token')
@@ -694,11 +694,27 @@ test('复审 4.5：令牌文件的权限——Windows 上新建后去掉继承�
   assert.equal(made.aclRestricted, true, made.warning)
   assert.equal(made.warning, undefined)
   assert.match(fs.readFileSync(file, 'utf8'), /^[0-9a-f]{64}\n$/)
-  const icacls = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe')
-  const acl = spawnSync(icacls, [file], { encoding: 'utf8', windowsHide: true })
-  assert.equal(acl.status, 0)
-  assert.doesNotMatch(acl.stdout, /\(I\)/, '不能再有从目录继承来的权限：' + acl.stdout)
-  assert.equal(acl.stdout.split('\n').filter((l) => /:\(/.test(l)).length, 1, '只剩一条（当前账户）：' + acl.stdout)
+  // 按 SID 判断，不看账户名（账户名随系统语言变）：icacls /save 导出的 SDDL 第二行形如 D:PAI(A;;FA;;;S-1-5-21-…)
+  const sys32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32')
+  const saved = path.join(dir, 'acl.sddl')
+  const save = spawnSync(path.join(sys32, 'icacls.exe'), [file, '/save', saved], { encoding: 'utf8', windowsHide: true })
+  assert.equal(save.status, 0, String(save.stdout) + String(save.stderr))
+  const sddl = fs.readFileSync(saved, 'utf16le').replace(/^\uFEFF/, '')
+  const dacl = /D:([A-Z]*)((?:\([^)]*\))+)/.exec(sddl)
+  assert.ok(dacl, '读不出 DACL：' + sddl)
+  assert.match(dacl[1], /P/, '要关掉继承（受保护的 DACL）：' + sddl)
+  const aces = [...dacl[2].matchAll(/\(([^)]*)\)/g)].map((m) => m[1].split(';'))
+  const who = spawnSync(path.join(sys32, 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true })
+  const me = /S-1-\d+(?:-\d+)+/.exec(String(who.stdout))[0]
+  // 允许的只有当前账户、SYSTEM（SY）、Administrators（BA），与 Windows 版 OpenSSH 对私钥文件的要求相同。
+  // 以提权的管理员身份新建文件时（GitHub 的 Windows runner 就是这样），后两条会作为显式权限留下，
+  // 「去掉继承」去不掉它们；它们本来也能接管任何文件。要防的是其他普通账户，那些一条都不许有。
+  const allowed = new Set([me, 'SY', 'BA', 'S-1-5-18', 'S-1-5-32-544'])
+  for (const [type, flags, , , , sid] of aces) {
+    assert.doesNotMatch(flags, /ID/, '不能再有从目录继承来的权限：' + sddl)
+    assert.ok(type !== 'A' || allowed.has(sid), '多出来的账户 ' + sid + '：' + sddl)
+  }
+  assert.ok(aces.some(([type, , rights, , , sid]) => type === 'A' && sid === me && rights === 'FA'), '当前账户要有完全控制：' + sddl)
   // 已有文件：Windows 上不查 ACL（文档里如实写了），照用
   assert.equal(loadToken({ tokenFile: file }).created, false)
 })
