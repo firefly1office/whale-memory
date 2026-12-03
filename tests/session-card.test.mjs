@@ -25,7 +25,7 @@ test('S3：默认关——不传 enabled 返回空串', () => {
 })
 
 test('S3：打开时是短卡——认人、档案位置、读不到别编，且 ≤ 220 字', () => {
-  const card = sessionCard({ enabled: true, name: '鲸鲸', memoryDir: 'C:\\Users\\32491\\QQAgentData\\memory', today: '2026-11-27' })
+  const card = sessionCard({ enabled: true, name: '鲸鲸', memoryDir: 'C:\\Users\\alice\\QQAgentData\\memory', today: '2026-11-27' })
   assert.ok(chars(card) <= 220, '短卡不许超 220 字，实际 ' + chars(card))
   assert.ok(card.includes('鲸鲸'), '要认人')
   assert.ok(card.includes('QQAgentData\\memory'), '要给档案位置')
@@ -83,7 +83,7 @@ test('S3：超长字段按方向截断（名字留头、路径留尾），换行
   const card = sessionCard({
     enabled: true,
     name: '鲸'.repeat(40),
-    memoryDir: 'C:\\Users\\32491\\QQAgentData\\'.repeat(6) + 'memory',
+    memoryDir: 'C:\\Users\\alice\\QQAgentData\\'.repeat(6) + 'memory',
     extra: '第一行\n第二行'
   })
   assert.ok(card.includes('鲸…'), '名字留头')
