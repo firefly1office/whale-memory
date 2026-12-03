@@ -11,6 +11,7 @@
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
 import { calendarEventQuery } from './recall-calendar.js'
+import { eventClueMatcher, giftFollowUp, interpersonalConflict } from './event-clues.js'
 import { makeNamedTopicCheck } from './recall-topic-constraints.js'
 import { aliasTokensText, canonicalRecallText, directionConflict, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
 
@@ -414,7 +415,30 @@ export function hybridRank(options = {}) {
       const limit = options.limit ?? 3
       const hits = confirmed.length ? rankHybridRows({ ...options, rows: confirmed, query: calendar.event }) : []
       if (!uncertain.length || hits.length >= limit) return hits
-      return hits.concat(rankHybridRows({ ...options, rows: uncertain, limit: limit - hits.length }))
+      const fullQuery = rankHybridRows({ ...options, rows: uncertain, limit: limit - hits.length })
+      if (fullQuery.length || hits.length || options.embed || options.minCover != null) return hits.concat(fullQuery)
+      // A dated diary entry may end with a separate plan for another day.
+      // Only the opening statement may borrow the diary date; rank its own
+      // words and return an intact citation from the original visible row.
+      const openings = []
+      const originals = new Map()
+      for (const row of uncertain) {
+        const split = /^([^。！？!?；;\n]+)[。！](.+)$/u.exec(row.then?.text || '')
+        if (!split || !/明年|明天|下次|下个月|下周|打算|计划/u.test(split[2]) ||
+            /其实|记错|更正|原来|并非|不是/u.test(split[2])) continue
+        const first = split[1]
+        if (calendar.relation({ ...row, then: { ...row.then, text: first } }) !== true) continue
+        const opening = { id: row.id, day: row.day, at: row.at, weight: row.weight, then: { text: first }, later: [] }
+        openings.push(opening)
+        originals.set(row.id, row)
+      }
+      if (!openings.length) return []
+      return rankHybridRows({ ...options, rows: openings, query: calendar.event }).map(hit => {
+        const original = originals.get(hit.id)
+        return { ...original, matchedIn: ['then'], matchedLater: [], hybridMatch: 'passage',
+          hybridCover: hit.hybridCover, hybridScore: hit.hybridScore,
+          hybridEvidence: { field: 'then', source: 'then.text', text: hit.then.text } }
+      })
     }
   }
   return rankHybridRows(options)
@@ -554,7 +578,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
   const checkPassages = verified || fallback
   let ranked = picked
   const followUp = passageFallback && !verified && ctx.trim() && !picked.length && minCover === HYBRID_MIN_COVER
-    ? scoreEvidence || followUpEvidence(q, ctx) : null
+    ? scoreEvidence || followUpEvidence(q, ctx) || giftFollowUp(q, ctx, () => namedPeople(ctx, { known })) : null
   if (checkPassages || followUp || onAudit) {
     let poolScores = bm
     if (fallback) {
@@ -603,6 +627,25 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
           { decision: 'accepted', reason: 'context-with-passage' })
       }
     }
+    if (fallback && !ranked.length && !quantity) {
+      const match = eventClueMatcher(q, ctx, index)
+      if (match) {
+        const hits = []
+        for (const { i } of bmPool) {
+          const row = rows[i]
+          if (stageConflict(q, row.then?.text)) continue
+          const witness = passagesOf(row, { verified: true }).find(match)
+          if (witness) hits.push({ row, i, witness, supplemental: true,
+            cover: coverage(ownUnits, witness.text), score: bm[i] / maxBm })
+          if (hits.length > 1) break
+        }
+        if (hits.length === 1) {
+          ranked = hits
+          if (onAudit) Object.assign(candidates.find(c => c.id === hits[0].row.id),
+            { decision: 'accepted', reason: 'event-clues-with-passage' })
+        }
+      }
+    }
     if (fallback) ranked.sort((a, b) => b.score - a.score || bm[b.i] - bm[a.i])
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
   }
@@ -618,6 +661,8 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     }
     // 不管候选从哪条路径来，动作或交接方向与问句相反的都不返回（只比“当时”这段叙述，不看后记）
     ranked = ranked.filter(p => !directionConflict(q, [p.row.then?.text, p.row.then?.scene].filter(Boolean).join('。')))
+    const opposite = interpersonalConflict(q)
+    if (opposite) ranked = ranked.filter(p => !opposite(p.row.then?.text || ''))
     // Lending establishes possession, but does not establish a later return.
     if (/(?:还给|还了回去|归还|退还|还回去|还回来)/u.test(q)) {
       ranked = ranked.filter(p => !/借给|借出|借走|借来|借了/u.test(p.row.then?.text || '') ||
