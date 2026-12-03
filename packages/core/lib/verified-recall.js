@@ -58,7 +58,7 @@ const quantities = /[零〇一二两三四五六七八九十百千万半\d]+(?:�
 const facets = /品牌|牌子|型号|学名|产地|邮资|配方|生日|价格|费用|报名费|学费|运费|票价|地址|邮编|电话号码|手机号|姓名|身份证号|保质期|序列号|材质|国籍|长度|重量|版本号/gu
 const negatives = /(?:没有|没能|没|从未|未曾|并未|不曾|不再|并非|不是|未|不)([\p{Script=Han}])/gu
 const qDigits = '零一二三四五六七八九'
-function magnitude(text) {
+export function magnitude(text) {
   return text.replace(/[零〇一二两三四五六七八九十百千万]+/gu, (n) => {
     if (!/[十百千万]/u.test(n)) return [...n].map(c => qDigits.indexOf(c.replace('〇', '零').replace('两', '二'))).join('')
     let total = 0, part = 0, last = 0
@@ -122,6 +122,33 @@ function constraintsOf(q) {
 const SURNAMES = new Set([...'王李刘陈杨赵吴徐孙朱胡郭何罗梁宋谢许韩唐冯邓曹彭曾肖田董袁潘蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪廖贾夏韦邹孟熊秦邱尹薛闫段雷侯黎贺顾郝龚邵严覃武戴莫孔汤季葛倪聂殷詹耿俞阮翁骆靳祁蒲饶牟缪褚窦戚岑晏瞿佟臧闵苟邬姬栾隋甄邝佘'])
 const BROAD_SURNAMES = new Set([...'王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗郑梁谢宋唐许韩冯邓曹彭曾肖田董袁潘于蒋蔡余杜叶程苏魏吕丁任沈姚卢姜崔钟谭陆汪范金石廖贾夏韦付方白邹孟熊秦邱江尹薛闫段雷侯龙史陶黎贺顾毛郝龚邵万钱严覃武戴莫孔向汤季葛常温康施文牛樊葛邢安齐易乔伍庞颜倪庄聂章鲁岳翟殷詹申欧耿关兰焦俞左柳甘祝包宁尚符舒阮柯纪梅童凌毕单季裴霍涂成苗谷盛曲翁冉骆蓝路游辛靳管柴蒙鲍华喻祁蒲房滕屈饶解牟艾尤阳时穆农司卓古吉缪简车项连芦麦褚娄窦戚岑景党宫费卜冷晏席卫米柏宗瞿桂全佟应臧闵苟邬边卞姬师和仇栾隋商刁沙荣巫寇桑郎甄丛仲虞敖巩明佘池查麻苑迟邝'])
 const TITLES = /^(?:老师|阿姨|叔叔|师傅|大爷|大妈|奶奶|爷爷|同学|医生|大夫|姐姐|哥哥|姐|哥|叔|姨|伯|婶|总|经理|教练)$/u
+// For lexical retrieval only. A title can be tokenized together with a
+// surname. Require the full address to exist in the caller's visible rows.
+export function knownTitledPeople(query, known) {
+  const names = []
+  for (const m of query.matchAll(/([\p{Script=Han}])(老师|师傅|阿姨|叔叔|经理|医生|教练|校长|船长|队长|站长|馆长|店长|主任)/gu)) {
+    if (BROAD_SURNAMES.has(m[1]) && known(m[0])) names.push(m[0])
+  }
+  return names
+}
+
+// Resolve only an explicit first-person family apposition from visible
+// event text, e.g. “我妹妹陈晴来了”. Multiple distinct names are ambiguous.
+export function familyAlias(query, rows) {
+  const m = /^(?:我(?:的)?)?(妹妹|姐姐|哥哥|弟弟|堂妹|表妹|堂姐|表姐|表哥|堂哥|女儿|儿子)(.+)$/u.exec(query)
+  if (!m || m[2].length < 2) return null
+  const pattern = new RegExp('(?:^|[，。；,]|我(?:的)?)' + m[1] +
+    '([\\p{Script=Han}]{2,3}?)(?=[，。；,]|打电话|发消息|发微信|坐|来了|走了|回家|说|从|要去)', 'gu')
+  const names = new Set()
+  for (const row of rows) {
+    const text = row.then?.text || ''
+    if (/[“「？?]/u.test(text)) continue
+    for (const match of text.matchAll(pattern)) if (BROAD_SURNAMES.has(match[1][0])) names.add(match[1])
+  }
+  if (names.size !== 1) return null
+  const [name] = names
+  return { name, event: m[2], query: name + m[2] }
+}
 const NOT_NAME_TAIL = new Set([...'的了是在和说也都就又把被给让跟去来到个些里上下中边们'])
 // known（可选）：判断一个词在她的记忆里出现过没有。传入时，“姓 + 单字”要么在记忆里出现过（认识的人），
 // 要么处在人的位置上（句首或“和/跟/帮/给/陪/被……”之后，后面不是“那/的/了”），才算人名。

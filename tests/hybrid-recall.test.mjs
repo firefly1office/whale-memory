@@ -15,6 +15,16 @@ function tmp(t) {
 }
 const ids = (rows) => rows.map((r) => r.id)
 
+test('月份和事件线索一起匹配，只借出不能证明后来归还', () => {
+  const make = (id, day, text) => ({ id, day, at: day, weight: 'normal', later: [], then: { text } })
+  const rows = [make('winter', '2025-12-03', '和姐姐一起整理票根'), make('spring', '2026-04-12', '和姐姐一起整理票根')]
+  const find = (query, records = rows) => ids(hybridRank({ rows: records, query, passageFallback: true }))
+  assert.deepEqual(find('十二月和姐姐一起整理票根'), ['winter'])
+  assert.deepEqual(find('十二月办理护照'), [])
+  const borrowed = make('loan', '2026-02-02', '把我的旧唱片借给了同学')
+  assert.deepEqual(find('把旧唱片还给了同学', [borrowed]), [])
+})
+
 test('默认还是字面检索：换个说法不会硬凑', (t) => {
   const dir = tmp(t)
   const flower = exp.addExperience(dir, { text: '去花店买了一束小雏菊，插在窗台的玻璃瓶里' })
@@ -22,6 +32,31 @@ test('默认还是字面检索：换个说法不会硬凑', (t) => {
   const hits = exp.recall(dir, '买花', { ranker: 'hybrid' })
   assert.equal(hits.length, 1, 'hybrid 应当靠同义词找到')
   assert.equal(hits[0].id, flower.id)
+})
+
+test('开放式追问需有一段可见的经历同时写到上轮话题和本轮事物', (t) => {
+  const dir = tmp(t)
+  const event = exp.addExperience(dir, { text: '纸鸢社在河岸放风筝，线轴忽然卡住。' })
+  const opts = { ranker: 'hybrid', context: '纸鸢社' }
+  const find = q => exp.recall(dir, q, opts)
+  assert.equal(find('线轴那事怎么回事？')[0].id, event.id)
+  assert.deepEqual(find('马车那事怎么回事？'), [])
+  exp.setSealed(dir, { id: event.id, sealed: true })
+  assert.deepEqual(find('线轴那事怎么回事？'), [])
+  assert.deepEqual(find('你们在那儿做了什么？'), [])
+})
+
+test('省略考试名的分数追问只从该项成绩取证', (t) => {
+  const dir = tmp(t)
+  const opts = { ranker: 'hybrid', context: '你那场素描考试' }
+  const find = () => exp.recall(dir, '最后打了多少分？', opts)
+  exp.addExperience(dir, { text: '素描考试延期了，声乐成绩为八十分。' })
+  exp.addExperience(dir, { text: '隔壁班的素描考试总分是一百分。' })
+  exp.addExperience(dir, { text: '素描考试成绩为八十分是我的个人目标。' })
+  assert.deepEqual(find(), [])
+  const row = exp.addExperience(dir, { text: '素描考试的成绩出来了，林老师给了 86 分。' })
+  assert.equal(find()[0].id, row.id)
+  assert.ok(find()[0].hybridEvidence.text.includes('86 分'))
 })
 
 test('hybrid 的防编造门槛没放宽：沾边但不是同一件事，仍然返回空', (t) => {

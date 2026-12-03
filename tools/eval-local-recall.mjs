@@ -18,11 +18,25 @@ const check = args.includes('--check')
 const prod = args.includes('--prod')   // 用生产入口 recallLocal 计分，而不是在评测里重写一遍判定
 const review = arg('review', check ? 'grounded' : 'binary')
 if (check && review === 'binary') throw Error('--check requires an evidence review')
-if (!['contrast', 'grounded', 'premise', 'binary'].includes(review)) throw Error('unknown review mode')
+if (!['contrast', 'grounded', 'premise', 'binary', 'event'].includes(review)) throw Error('unknown review mode')
+if (review === 'event' && !prod) throw Error('event requires --prod')
 const dir = tmpDir('whale-local-judge-')
 try {
   let corpus, cases
-  if (['dev', 'holdout'].includes(split)) {
+  if (split === 'external') {
+    if (!prod) throw Error('external fixtures require --prod')
+    const bytes = fs.readFileSync(arg('fixture', ''))
+    const digest = crypto.createHash('sha256').update(bytes).digest('hex')
+    if (digest !== arg('sha256', '').toLowerCase()) throw Error('External fixture digest mismatch')
+    const data = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/u, ''))
+    corpus = { experiences: data.experiences, operations: [] }
+    cases = data.cases
+    const ids = new Set(corpus.experiences.map(e => e.id))
+    if (!cases.length || ids.size !== corpus.experiences.length || new Set(cases.map(c => c.id)).size !== cases.length ||
+      cases.some(c => !c.id || typeof c.query !== 'string' || !c.query.trim() || (c.expect !== null && !ids.has(c.expect)))) {
+      throw Error('Invalid external evaluation cases')
+    }
+  } else if (['dev', 'holdout'].includes(split)) {
     const v2 = loadEvalV2()
     corpus = v2.corpus
     cases = v2.caseFile.cases.filter(c => c.split === split && (c.expect != null || ['none', 'near'].includes(c.type)))
@@ -46,7 +60,9 @@ try {
       const start = performance.now()
       if (prod) {
         const out = await recallLocal(memoryDir, c.query, { port, context: c.prev || '', review, limit: 10, deep: true })
-        results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect, prod: { ids: out.items.map(i => i.id), status: out.status } })
+        results.push({ elapsedMs: Math.round(performance.now() - start), case: c.id, expected: c.expect,
+          ...(split === 'external' ? { type: c.type, sub: c.sub } : {}),
+          prod: { ids: out.items.map(i => i.id), status: out.status } })
         continue
       }
       const candidates = candidatesFor(rows, c.query, c.prev, review)
@@ -108,6 +124,17 @@ try {
       top1: positives.filter(r => ids(r)[0] === r.expected).length,
       top3: positives.filter(r => ids(r).slice(0, 3).includes(r.expected)).length,
       falseRecall: negatives.filter(r => ids(r).length).length }
+    if (split === 'external') {
+      const groups = new Map()
+      for (const row of negatives) {
+        const name = [row.type, row.sub].filter(Boolean).join('/')
+        const group = groups.get(name) || { count: 0, falseRecall: 0 }
+        group.count++
+        if (ids(row).length) group.falseRecall++
+        groups.set(name, group)
+      }
+      stages.prod.negativeGroups = Object.fromEntries(groups)
+    }
     if (check && (stages.prod.correct < Math.ceil(positives.length * 0.9) || stages.prod.falseRecall > 0)) process.exitCode = 1
   }
   const durations = results.map(r => r.elapsedMs).sort((a, b) => a - b)
