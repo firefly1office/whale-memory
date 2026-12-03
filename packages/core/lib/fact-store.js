@@ -56,12 +56,12 @@ export function confidenceOf(fact, { now = Date.now() } = {}) {
   const sources = Array.isArray(fact.sources) && fact.sources.length
     ? fact.sources
     : (fact.chatKey ? [fact.chatKey] : []);
-  const evidence = Math.min(1, (1 - 0.5 ** n) + (sources.length > 1 ? 0.15 : 0));
+  const evidence = Math.min(1, (1 - 0.5 ** n) + (new Set(sources.filter(Boolean)).size > 1 ? 0.15 : 0));
   const ts = Number(fact.ts) || 0;
   const fresh = ts > 0
     ? Math.pow(0.5, Math.max(0, (now - ts) / 86400000) / CONFIDENCE_HALF_LIFE_DAYS)
     : 0.5;
-  const conf = evidence * (0.75 + 0.25 * fresh);
+  const conf = evidence * fresh;
   return Math.round(Math.min(1, Math.max(0, conf)) * 1000) / 1000;
 }
 
@@ -136,16 +136,13 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
         quote: String(fact.quote || '').slice(0, 80),
         chatKey,
         sources: chatKey ? [chatKey] : [],
-        ts: Number(fact.ts) || Date.now(),
+        ts: Number(fact.ts) || now,
         count: 1
       });
       added += 1;
       continue;
     }
     cur.count = (Number(cur.count) || 1) + 1;
-    // 又说了一遍：它是当前值——之前被新值顶下去过，现在算说回来了。
-    delete cur.supersededBy;
-    delete cur.supersededAt;
     // 会话来源单独留一份：同一主体在不同会话里说过，不能只记住最后一次。
     if (chatKey) {
       const sources = Array.isArray(cur.sources) ? cur.sources : (cur.chatKey ? [cur.chatKey] : []);
@@ -153,9 +150,16 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
       cur.sources = sources;
       cur.chatKey = chatKey;
     }
-    if ((Number(fact.ts) || 0) >= (Number(cur.ts) || 0)) {
-      cur.ts = Number(fact.ts) || cur.ts;
+    const trackCurrent = supersede && SINGLE_VALUED_KINDS.has(fact.kind);
+    const observedAt = Number(fact.ts) || (trackCurrent ? now : 0);
+    if (observedAt >= (Number(cur.ts) || 0)) {
+      cur.ts = observedAt || cur.ts;
       cur.quote = String(fact.quote || cur.quote || '').slice(0, 80);
+      // 时间相同时按本次写入顺序选当前值；保存顺序也供下次读取使用。
+      if (trackCurrent) {
+        byKey.delete(key);
+        byKey.set(key, cur);
+      }
     }
     updated += 1;
   }
@@ -171,16 +175,18 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
       if (!winner || (Number(f.ts) || 0) >= (Number(winner.ts) || 0)) families.set(family, f);
     }
   }
-  for (const winner of families.values()) {
-    const winnerKey = keyOf(winner);
-    for (const f of byKey.values()) {
-      if (f === winner || familyOf(f) !== familyOf(winner)) continue;
-      if (f.supersededBy === winnerKey) continue;
-      f.supersededBy = winnerKey;
+  for (const f of byKey.values()) {
+    const winner = families.get(familyOf(f));
+    if (!winner) continue;
+    if (f === winner) {
+      delete f.supersededBy;
+      delete f.supersededAt;
+    } else if (f.supersededBy !== keyOf(winner)) {
+      f.supersededBy = keyOf(winner);
       f.supersededAt = Number(winner.ts) || now;
     }
   }
-  return { rows: [...byKey.values()].map((f) => ({ ...f, confidence: confidenceOf(f, { now }) })), added, updated };
+  return { rows: [...byKey.values()], added, updated };
 }
 
 /** 这个值能不能安全地说出来：短、是名词短语、不含动词和否定。 */

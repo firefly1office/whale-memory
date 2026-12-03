@@ -132,6 +132,36 @@ test('置信度不写进文件：落盘的只有原始证据', () => {
   assert.ok(Number.isFinite(loadFacts(dir)[0].confidence), '读出来要带上算好的置信度')
 })
 
+test('置信度每 180 天减半，重复会话只算一次', () => {
+  const ts = Date.UTC(2025, 0, 1)
+  const fact = { ts, count: 1, sources: ['同一会话', '同一会话'] }
+  const scores = [0, 180, 360].map(days => confidenceOf(fact, { now: ts + days * 86400000 }))
+  assert.deepEqual(scores, [0.5, 0.25, 0.125])
+})
+
+test('关闭冲突处理后重报旧值，保留原有留档标记', () => {
+  const dir = tmpDir('facts-')
+  const older = { kind: 'project', value: '鲸舟', ts: 1000 }
+  saveFacts(dir, [older, { kind: 'project', value: '鲸波', ts: 2000 }])
+  saveFacts(dir, [{ ...older, ts: 3000 }], { supersede: false })
+  const archived = loadFacts(dir).find(f => f.value === older.value)
+  assert.equal(archived.supersededBy, 'project||鲸波')
+  assert.equal(archived.supersededAt, 2000)
+})
+
+test('时间戳相同的更正按写入顺序，省略时间的重报也能恢复旧值', () => {
+  const dir = tmpDir('facts-')
+  const first = { kind: 'project', value: '鲸舟', ts: 1000 }
+  const second = { kind: 'project', value: '鲸波', ts: 1000 }
+  const current = () => loadFacts(dir).filter(f => !f.supersededBy).map(f => f.value)
+  saveFacts(dir, [first, second, first])
+  assert.deepEqual(current(), ['鲸舟'])
+  saveFacts(dir, [{ ...second, ts: undefined }])
+  assert.deepEqual(current(), ['鲸波'])
+  saveFacts(dir, [first])
+  assert.deepEqual(current(), ['鲸波'])
+})
+
 // —— 冲突：单值事实新的压旧的，旧的留档 ——
 
 test('项目改名：新的当前、旧的留档，检索只出新的', () => {

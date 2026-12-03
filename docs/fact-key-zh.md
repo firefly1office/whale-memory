@@ -92,8 +92,8 @@ factKey.derive(rows, { until })      // 纯函数：事件行 → 现行（将�
 - **不自动抽取**：事实由宿主（或她自己）显式写，库不从对话里猜；
 - **不合并 `fact-cards.jsonl`**：那是另一套「关于他的稳定事实」（`fact-store.js`），口径不同，先并存；
   2026-12-03 起 `fact-store.js` 自己也补了两样：**置信度**（按次数 / 会话数 / 半衰算，不落盘）和
-  **单值类的冲突留档**（`project / budget / place / name / relation` 旧的标 `supersededBy`，检索只出当前值，
-  喜好类不合并）；
+  **单值类的冲突留档**（`project / place / name / relation` 旧的标 `supersededBy`，检索只出当前值，
+  预算和喜好类可同时保留多条）；
 - **没有"撤销"的 API**：撤销 = 再写一次旧值（家谱在，够用；真要做 undo 事件是下一轮的事）。
 
 ## 八、测试
