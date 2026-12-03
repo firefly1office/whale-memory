@@ -234,14 +234,32 @@ export async function judgeReflection(candidates, phase, query, context, port, i
   return { id: candidate.id, layer: field.layer, passages: [{ source: field.source, text: field.text, at: field.at }] }
 }
 
+// An open to-do belongs to its event: "what do I still have to measure" is
+// answered by then.unfinished. A done or shelved one is no longer pending, so
+// it is neither a candidate signal nor citable evidence.
+function openUnfinished(row) {
+  if (['done', 'shelved'].includes(row.unfinishedState?.choice)) return ''
+  const text = row.then?.unfinished
+  return typeof text === 'string' && text.trim() ? text.slice(0, 400) : ''
+}
+
+function eventFields(row) {
+  const base = fields(row)
+  const todo = openUnfinished(row)
+  if (!todo) return base
+  const at = base.findIndex(f => f.source === 'then.text') + 1
+  return [...base.slice(0, at), { source: 'then.unfinished', text: todo }, ...base.slice(at)]
+}
+
 function eventCandidates(rows, query, context) {
-  const candidates = candidatesFor(rows, query, context, 'premise')
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const candidates = candidatesFor(rows, query, context, 'premise').map(c => ({ id: c.id, fields: eventFields(byId.get(c.id)) }))
   // A changed compound may share only its distinctive characters. Let these
   // candidates compete during selection, never use overlap to accept an event.
   const terms = new Set(contentUnits(query + ' ' + context).map(unit => unit.u))
   const counts = new Map()
   const extras = rows.map(row => {
-    const text = row.then?.text || ''
+    const text = (row.then?.text || '') + '\n' + openUnfinished(row)
     const found = [...terms].filter(term => text.includes(term))
     for (const term of found) counts.set(term, (counts.get(term) || 0) + 1)
     return { row, found }
@@ -250,7 +268,7 @@ function eventCandidates(rows, query, context) {
   const additional = extras.filter(({ row, found }) => !selected.has(row.id) && found.length >= 2)
     .map(({ row, found }) => ({ row, score: found.reduce((sum, term) => sum + Math.log((rows.length + 1) / counts.get(term)), 0) }))
     .sort((a, b) => b.score - a.score).slice(0, 8 - candidates.length)
-  return candidates.concat(additional.map(({ row }) => ({ id: row.id, fields: fields(row) })))
+  return candidates.concat(additional.map(({ row }) => ({ id: row.id, fields: eventFields(row) })))
 }
 
 function previewPassages(candidate) {
@@ -313,7 +331,7 @@ async function locateEvent(visible, query, context, port) {
   if (!candidate || directionConflict(query, byId.get(candidate.id).then?.text || '')) return empty
   const unchanged = () => {
     const row = visible().find(r => r.id === candidate.id)
-    return row && row.day === cards[index].日期 && JSON.stringify(fields(row)) === JSON.stringify(candidate.fields)
+    return row && row.day === cards[index].日期 && JSON.stringify(eventFields(row)) === JSON.stringify(candidate.fields)
   }
   if (!unchanged()) return empty
   const evidence = await verifyEvent(candidate, query, context, cards[index].日期, port)

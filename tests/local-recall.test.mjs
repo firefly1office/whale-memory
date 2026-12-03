@@ -141,3 +141,30 @@ test('前提模式在独立动作核对期间也响应撤回', async t => {
   assert.deepEqual((await recallLocal(f.dir, paraphrase, { port: f.port, review: 'premise' })).items, [])
   assert.equal(f.requests.length, 4)
 })
+
+test('事件定位能引用还开着的待办；做完以后不再当证据', async t => {
+  const dir = tmpDir('whale-local-todo-')
+  const row = exp.addExperience(dir, { text: '我把潮汐表贴在了工具柜的内侧。', unfinished: '明早要量一下工具柜的门宽。' })
+  const bodies = []
+  const server = http.createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    bodies.push(raw)
+    const schema = JSON.parse(raw).response_format?.json_schema.name
+    const token = schema === 'event_lookup' ? JSON.stringify({ answer: '门宽', event: 1 })
+      : JSON.stringify({ written: '量门宽', comparison: '待办相符', verdict: '支持', passage: 2 })
+    res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ message: { content: token } }] }))
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); safeRemove(dir) })
+  const port = server.address().port
+  const open = await recallLocal(dir, '明早还要量什么？', { port, review: 'event' })
+  assert.deepEqual(open.items, [{ id: row.id, method: 'local-model',
+    passages: [{ source: 'then.unfinished', text: '明早要量一下工具柜的门宽。' }] }])
+  assert.ok(bodies.some(b => b.includes('门宽')), '待办要出现在给模型看的候选里')
+  exp.setUnfinishedState(dir, { id: row.id, choice: 'done' })
+  const before = bodies.length
+  const closed = await recallLocal(dir, '明早还要量什么？', { port, review: 'event' })
+  assert.deepEqual(closed.items, [])
+  assert.ok(bodies.slice(before).every(b => !b.includes('门宽')), '做完的待办不再交给模型')
+})
