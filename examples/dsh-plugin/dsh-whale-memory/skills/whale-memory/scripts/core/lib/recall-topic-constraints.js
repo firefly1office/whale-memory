@@ -15,7 +15,7 @@ function identifiesPerson(query, name) {
   if (at < 0) return false
   const before = query.slice(0, at)
   const after = query.slice(at + name.length)
-  return honorific.test(name) || /(?:同学|朋友|同事|室友|同桌|邀请|陪着|约好跟|陪)$/u.test(before)
+  return honorific.test(name) || /^.(?:校长|船长|队长|站长|馆长|店长|主任)$/u.test(name) || /(?:同学|朋友|同事|室友|同桌|邀请|陪着|约好跟|陪)$/u.test(before)
     || /^(?:请我|约我|陪我|教我)/u.test(after)
     || (/[和跟与]$/u.test(before) && /^(?:一起|一同|去|到|在)/u.test(after))
 }

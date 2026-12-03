@@ -11,9 +11,10 @@
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
 import { calendarEventQuery } from './recall-calendar.js'
-import { eventClueMatcher, giftFollowUp, interpersonalConflict } from './event-clues.js'
+import { quantityConflict } from './event-quantity.js'
+import { eventClueMatcher, giftFollowUp, interpersonalConflict, otherRelative, plannedOnly, recipientFollowUp } from './event-clues.js'
 import { makeNamedTopicCheck } from './recall-topic-constraints.js'
-import { aliasTokensText, canonicalRecallText, directionConflict, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
+import { aliasTokensText, canonicalRecallText, directionConflict, explicitEvidenceAllows, familyAlias, knownTitledPeople, magnitude, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
 // 每对 [a, b] 两种方向都试（查询里出现哪一边，就把哪一边换成另一边再算一遍覆盖率）。
@@ -402,6 +403,25 @@ function missingPerson(names, text) {
   return names.some(name => !text.includes(name))
 }
 
+// BM25 need not see an isolated character from a compressed verb phrase.
+// Within the already accepted shortlist, prefer a passage supporting all
+// the same clues and at least one more. Preserve the original order on ties.
+function preferMoreClues(ranked, query) {
+  if (ranked.length < 2) return ranked
+  const units = contentUnits(query.replace(/那(?:一)?(?:回|天|次)$/u, ''))
+  if (units.length < 3 || units.length > 64 || units.some(u => u.word)) return ranked
+  const chars = [...new Set(units.map(u => u.u))]
+  const head = ranked.slice(0, 10).map(hit => {
+    const text = hit.witness?.text || hit.row.then?.text || ''
+    return { hit, matched: chars.filter(c => text.includes(c)), dominated: 0 }
+  })
+  for (const current of head) {
+    current.dominated = head.filter(other => other.matched.length > current.matched.length &&
+      current.matched.every(c => other.matched.includes(c))).length
+  }
+  return head.sort((a, b) => a.dominated - b.dominated).map(item => item.hit).concat(ranked.slice(head.length))
+}
+
 export function hybridRank(options = {}) {
   if (options.passageFallback && !options.verified && !options.onAudit && !options.context) {
     const calendar = calendarEventQuery(options.query)
@@ -423,10 +443,11 @@ export function hybridRank(options = {}) {
       const openings = []
       const originals = new Map()
       for (const row of uncertain) {
-        const split = /^([^。！？!?；;\n]+)[。！](.+)$/u.exec(row.then?.text || '')
-        if (!split || !/明年|明天|下次|下个月|下周|打算|计划/u.test(split[2]) ||
-            /其实|记错|更正|原来|并非|不是/u.test(split[2])) continue
-        const first = split[1]
+        const body = row.then?.text || ''
+        const future = /[，,。！；;](?=[^，,。！？；;\n]*(?:明年|明天|下次|下个月|下周|打算|计划|到时候|[一二三四五六七八九十\d]+月(?:就|将|要)))/u.exec(body)
+        if (!future || /其实|记错|更正|原来|并非|不是/u.test(body.slice(future.index))) continue
+        const first = body.slice(0, future.index)
+        if (!first || /[？?]/u.test(first)) continue
         if (calendar.relation({ ...row, then: { ...row.then, text: first } }) !== true) continue
         const opening = { id: row.id, day: row.day, at: row.at, weight: row.weight, then: { text: first }, later: [] }
         openings.push(opening)
@@ -441,7 +462,22 @@ export function hybridRank(options = {}) {
       })
     }
   }
-  return rankHybridRows(options)
+  const found = rankHybridRows(options)
+  if (found.length || !options.passageFallback || options.verified || options.context || options.embed || options.onAudit) return found
+  const recap = /^(.{2,80}?)(?:的那件事|那件事|那一回|的那回|那回|的事儿?)[。？?]*$/u.exec(String(options.query || '').trim())
+  if (recap) {
+    const hits = rankHybridRows({ ...options, query: recap[1], limit: 2 })
+    if (hits.length === 1) return hits.slice(0, options.limit ?? 3)
+  }
+  const alias = familyAlias(String(options.query || ''), options.rows)
+  if (!alias) return found
+  const event = makePassageVerifier(alias.event)
+  return rankHybridRows({ ...options, query: alias.query }).flatMap(hit => {
+    const witness = passagesOf(hit, { verified: true }).find(p => p.source === 'then.text' && !p.question &&
+      p.text.includes(alias.name) && event([p]).passage)
+    return witness ? [{ ...hit, matchedIn: ['then'], matchedLater: [], hybridMatch: 'passage',
+      hybridEvidence: { field: 'then', source: witness.source, text: witness.text } }] : []
+  })
 }
 
 function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit, embed = null, semanticMin = SEMANTIC_MIN, semanticMargin = SEMANTIC_MARGIN, onSemantic }) {
@@ -578,7 +614,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
   const checkPassages = verified || fallback
   let ranked = picked
   const followUp = passageFallback && !verified && ctx.trim() && !picked.length && minCover === HYBRID_MIN_COVER
-    ? scoreEvidence || followUpEvidence(q, ctx) || giftFollowUp(q, ctx, () => namedPeople(ctx, { known })) : null
+    ? scoreEvidence || followUpEvidence(q, ctx) || recipientFollowUp(q, ctx) || giftFollowUp(q, ctx, () => namedPeople(ctx, { known })) : null
   if (checkPassages || followUp || onAudit) {
     let poolScores = bm
     if (fallback) {
@@ -589,6 +625,21 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
       .sort((a, b) => b.score - a.score || a.i - b.i).slice(0, 10)
     const previous = new Map(picked.map(p => [p.i, p]))
     const pool = new Set([...previous.keys(), ...bmPool.map(p => p.i)])
+    // Compounds in a compressed query may be written with intervening
+    // modifiers. Add a bounded character-IDF channel for passage review.
+    if (fallback && !ctx && ownUnits.length >= 3 && ownUnits.length <= 48) {
+      const chars = [...new Set(ownUnits.filter(u => !u.word).map(u => u.u))]
+      const scores = new Float64Array(texts.length)
+      for (const c of chars) {
+        const matched = []
+        for (let i = 0; i < texts.length; i++) if (texts[i].includes(c)) matched.push(i)
+        const weight = Math.log((1 + texts.length) / (1 + matched.length))
+        for (const i of matched) scores[i] += weight
+      }
+      const extra = Array.from(scores, (score, i) => ({ score, i })).filter(p => p.score > 0 && !pool.has(p.i))
+        .sort((a,b) => b.score - a.score).slice(0, 6)
+      for (const { i } of extra) pool.add(i)
+    }
     const verify = checkPassages ? makePassageVerifier(topic ? [topic, readingStage(q)].filter(Boolean).join(' ') : gateText, { headKnown: known }) : null
     const focus = checkPassages ? topicFocus(rows, q, ctx, index) : null
     const candidates = []
@@ -654,7 +705,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
       const hit = narrativeWitness(rows, q, ctx)
       if (hit && !stageConflict(q, hit.witness.text)) ranked = [hit]
     }
-    const names = namedPeople(q, { known })
+    const names = [...new Set([...namedPeople(q, { known }), ...knownTitledPeople(q, known)])]
     if (names.length) {
       const checkTopic = makeNamedTopicCheck(q, names)
       ranked = ranked.filter(p => !missingPerson(names, texts[p.i]) && (!checkTopic || checkTopic(texts[p.i])))
@@ -663,6 +714,12 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     ranked = ranked.filter(p => !directionConflict(q, [p.row.then?.text, p.row.then?.scene].filter(Boolean).join('。')))
     const opposite = interpersonalConflict(q)
     if (opposite) ranked = ranked.filter(p => !opposite(p.row.then?.text || ''))
+    const wrongQuantity = quantityConflict(q)
+    if (wrongQuantity) ranked = ranked.filter(p => !wrongQuantity(texts[p.i]))
+    const futureOnly = ranked.length && plannedOnly(q, index)
+    if (futureOnly) ranked = ranked.filter(p => !futureOnly(texts[p.i]))
+    const relative = ranked.length && otherRelative(q)
+    if (relative) ranked = ranked.filter(p => !relative(texts[p.i]))
     // Lending establishes possession, but does not establish a later return.
     if (/(?:还给|还了回去|归还|退还|还回去|还回来)/u.test(q)) {
       ranked = ranked.filter(p => !/借给|借出|借走|借来|借了/u.test(p.row.then?.text || '') ||
@@ -672,6 +729,16 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
   if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {
     const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic })
     if (hit) ranked = [hit]
+  }
+  if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) ranked = preferMoreClues(ranked, q)
+  if (ranked.length > 1 && passageFallback && !verified) {
+    const lesson = /(?:第([一二三四五六七八九十\d]+)(?:次上|节)|头一回上).*课/u.exec(q)
+    if (lesson) {
+      const number = magnitude(lesson[1] || '一')
+      const same = new RegExp('第' + number + '节(?:课|[^，。]{1,8}课)', 'u')
+      const shortlist = ranked.slice(0, 10).map(hit => ({ hit, confirmed: same.test(magnitude(hit.row.then?.text || '')) }))
+      ranked = shortlist.sort((a, b) => Number(b.confirmed) - Number(a.confirmed)).map(x => x.hit).concat(ranked.slice(shortlist.length))
+    }
   }
   return ranked.slice(0, limit).map((p) => {
     if (p.witness) {

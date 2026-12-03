@@ -16,6 +16,48 @@ function anchors(s) {
     .filter(w => /^[\p{Script=Han}]{2,}$/u.test(w) && !filler.has(w)))]
 }
 
+// In first-person diary searches “我爸” and “母亲” identify different
+// relatives. Only veto when the record explicitly names the opposite role.
+const familyPairs = [
+  [/爸爸|父亲|老爸|我爸/u, /妈妈|母亲|老妈|我妈/u],
+  [/女儿|闺女/u, /儿子/u],
+  [/爷爷|祖父/u, /奶奶|祖母/u],
+  [/外公|姥爷/u, /外婆|姥姥/u],
+  [/姐姐|我姐/u, /妹妹|我妹/u],
+  [/哥哥|我哥/u, /弟弟|我弟/u]
+]
+export function otherRelative(query) {
+  const leading = query.replace(/^(?:那回|上次|记得|后来)?(?:陪|帮|替|给|看望|送|和|跟)?/u, '')
+  for (const pair of familyPairs) {
+    for (const [index, role] of pair.entries()) {
+      const other = pair[1 - index]
+      if (role.exec(leading)?.index === 0 && !other.test(query)) {
+        return source => !role.test(source) && other.test(source)
+      }
+    }
+  }
+  return null
+}
+
+// When a distinguishing topic occurs only in a proposed future event,
+// it cannot corroborate a query about having already experienced it.
+export function plannedOnly(query, index) {
+  if (!/(?:了|那[次回趟天]|过[哪的]|时都|上都|^去)/u.test(query) ||
+      /想|打算|准备|计划|安排|通知|约|以后|明[天年]|下[周月次]|是否|有没有/u.test(query)) return null
+  const clues = anchors(query).filter(w => index.df.has(w) && index.df.get(w) <= Math.max(2, index.n / 8))
+  if (!clues.length) return null
+  const future = /(?:等(?:到|攒够)|到时候|明年想|计划|打算|想邀请|想拉|一定(?:请|要)|(?:通知|说)[^，,。]{0,12}(?:[一二三四五六七八九十\d]+月|下周|下月|明天)[^，,。]{0,8}(?:要|去|请))/u
+  return source => {
+    const intended = [], observed = []
+    for (const clause of source.split(/[，,。！？!?；;\n]/u)) {
+      const m = future.exec(clause)
+      if (!m) observed.push(clause)
+      else { observed.push(clause.slice(0, m.index)); intended.push(clause.slice(m.index)) }
+    }
+    return intended.length > 0 && clues.some(c => intended.some(s => s.includes(c)) && !observed.some(s => s.includes(c)))
+  }
+}
+
 // Inviting someone to a meal and teaching a skill have asymmetric roles.
 // Compare the participants only within clauses about the same meal or
 // skill. Leave questions, reported speech, unknown parties and reciprocity
@@ -51,12 +93,16 @@ export function interpersonalConflict(query) {
 // A supplementary event needs clues from different parts of the question
 // in the same original sentence. A repeated name carries only one vote.
 export function eventClueMatcher(query, context, index) {
-  if (context || query.length > 160) return null
+  if (query.length > 160 || context.length > 120) return null
   const q = normalize(query), clues = anchors(q)
   const parts = q.split(/[，,；;]/u).map(anchors)
-  // With an elliptical follow-up, isolated words may identify the previous
-  // event while leaving the requested detail entirely unsupported.
-  if (clues.length < 2 || /谁|哪|是否|什么|多少|借给|还给|寄给|送给|交给/u.test(q)) return null
+  const previous = context ? anchors(normalize(context)).filter(w => index.df.has(w)) : []
+  // A directional complement such as 回来 in 救回来 is not the action.
+  // A context match plus that complement still leaves the predicate missing.
+  const directional = context && /([\p{Script=Han}])(?:回来|回去|出来|出去|下来|下去|上来|上去)(?:了|没|吗|么|呢|[？?])*$/u.exec(q)
+  // For an elliptical follow-up, require the current clues as well as
+  // an independent topic anchor from the previous turn.
+  if (clues.length < (context ? 1 : 2) || (context && !previous.length) || /谁|哪|是否|什么|多少|借给|还给|寄给|送给|交给/u.test(q)) return null
   const location = /(?:在|到|去|从)([\p{Script=Han}]{1,6}?(?:公园|医院|广场|车站|码头|机场|学校|商场))/u.exec(q)?.[1]
   const object = /(?:上门|帮忙|帮我)(?:来|去)?(?:修理|修|换|装|拆)([\p{Script=Han}]{2,6})$/u.exec(q)?.[1]
   const units = contentUnits(q)
@@ -64,9 +110,12 @@ export function eventClueMatcher(query, context, index) {
   return passage => {
     if (passage.question || passage.source !== 'then.text') return false
     const text = normalize(passage.text)
+    if (directional && !text.includes(directional[1])) return false
     if ((location && !text.includes(location)) || (object && !text.includes(object))) return false
     const matches = clues.filter(c => text.includes(c))
-    if (matches.length < 2 || parts.some(p => p.length && !p.some(w => text.includes(w)))) return false
+    if (context && (!previous.every(w => text.includes(w)) || matches.length !== clues.length ||
+        !previous.some(w => !clues.includes(w) && index.df.get(w) <= Math.max(1, index.n / 10)))) return false
+    if (matches.length < (context ? 1 : 2) || parts.some(p => p.length && !p.some(w => text.includes(w)))) return false
     // A known named clue from another record cannot be replaced by a
     // strong scene match in this one.
     if (clues.some(c => index.df.has(c) && !text.includes(c) && ![...c].some(ch => text.includes(ch)))) return false
@@ -98,4 +147,20 @@ export function giftFollowUp(query, context, knownPeople) {
       return item && /^(?:一|两|三|四|几|半|这|那|\d)/u.test(item) &&
         (!m[2] || item.endsWith(m[2])) && !/但|而是|没有|并非/u.test(clause)
     })
+}
+
+// "后来分给谁了" leaves the item in the previous turn. Require the item
+// before the transfer in the same clause, followed by an actual recipient.
+export function recipientFollowUp(query, context) {
+  const ask = /^(?:那|后来|最后|当时|你|我)*(分|寄|还|借|递|送|交)给(?:了)?谁(?:了|的)?[？?。]*$/u.exec(query.trim())
+  if (!ask) return null
+  const topic = anchors(normalize(context))
+  if (!topic.length) return null
+  const transfer = new RegExp(ask[1] + '(?:了(?:一|两|几)[包袋份件箱本把封张支个])?给(?:了)?(.+)$', 'u')
+  return p => p.source === 'then.text' && !p.question && p.text.split(/[，,；;。]/u).some(clause => {
+    const match = transfer.exec(clause)
+    if (!match || /想|打算|准备|假如|还没|没有|不曾|要不要|应该|听说/u.test(clause)) return false
+    return topic.every(word => normalize(clause.slice(0, match.index)).includes(word)) &&
+      /^(?:[\p{Script=Han}]{1,6}的)?(?:[\p{Script=Han}]{1,3}(?:阿姨|叔叔|老师|师傅|同学|医生)|妈妈|爸爸|姐姐|哥哥|妹妹|弟弟|同事|邻居|朋友|店员)$/u.test(match[1])
+  })
 }
