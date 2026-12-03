@@ -34,6 +34,31 @@ test('默认还是字面检索：换个说法不会硬凑', (t) => {
   assert.equal(hits[0].id, flower.id)
 })
 
+test('开放式追问需有一段可见的经历同时写到上轮话题和本轮事物', (t) => {
+  const dir = tmp(t)
+  const event = exp.addExperience(dir, { text: '纸鸢社在河岸放风筝，线轴忽然卡住。' })
+  const opts = { ranker: 'hybrid', context: '纸鸢社' }
+  const find = q => exp.recall(dir, q, opts)
+  assert.equal(find('线轴那事怎么回事？')[0].id, event.id)
+  assert.deepEqual(find('马车那事怎么回事？'), [])
+  exp.setSealed(dir, { id: event.id, sealed: true })
+  assert.deepEqual(find('线轴那事怎么回事？'), [])
+  assert.deepEqual(find('你们在那儿做了什么？'), [])
+})
+
+test('省略考试名的分数追问只从该项成绩取证', (t) => {
+  const dir = tmp(t)
+  const opts = { ranker: 'hybrid', context: '你那场素描考试' }
+  const find = () => exp.recall(dir, '最后打了多少分？', opts)
+  exp.addExperience(dir, { text: '素描考试延期了，声乐成绩为八十分。' })
+  exp.addExperience(dir, { text: '隔壁班的素描考试总分是一百分。' })
+  exp.addExperience(dir, { text: '素描考试成绩为八十分是我的个人目标。' })
+  assert.deepEqual(find(), [])
+  const row = exp.addExperience(dir, { text: '素描考试的成绩出来了，林老师给了 86 分。' })
+  assert.equal(find()[0].id, row.id)
+  assert.ok(find()[0].hybridEvidence.text.includes('86 分'))
+})
+
 test('hybrid 的防编造门槛没放宽：沾边但不是同一件事，仍然返回空', (t) => {
   const dir = tmp(t)
   exp.addExperience(dir, { text: '开始读《海上灯塔》，第一章写守灯人搬进塔里的第一个晚上' })

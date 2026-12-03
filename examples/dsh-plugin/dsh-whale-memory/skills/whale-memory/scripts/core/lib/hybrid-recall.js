@@ -10,6 +10,8 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { calendarEventQuery } from './recall-calendar.js'
+import { makeNamedTopicCheck } from './recall-topic-constraints.js'
 import { aliasTokensText, canonicalRecallText, directionConflict, explicitEvidenceAllows, makePassageVerifier, mentionedIn, namedPeople, stageConflict } from './verified-recall.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
@@ -76,6 +78,7 @@ function wordAnchors(query) {
 
 // Additional ranking signals only corroborate affirmative event descriptions.
 const tentativeOrNegative = /没|未|不|拒绝|取消|假如|如果|原计划|打算|可能/u
+const hypotheticalReport = /计划|目标|预计|希望|据说|听说|听闻|听人说|广告|想去|假设|假想|要是|据称|传闻/u
 
 function containsOrderedClues(text, words) {
   const normalized = canonicalRecallText(text)
@@ -90,6 +93,16 @@ function containsOrderedClues(text, words) {
 
 // These elliptical questions identify an event. The cited sentence is the
 // result; it need not identify which individual card was chosen, for example.
+function scoreFollowUp(query, context) {
+  if (!/^(?:那|你|我|它|这次|那次|最后|最终|当时|一共|总共|后来)*(?:打|得|考|拿|拿到)(?:了)?(?:多少|几)分[？?。]*$/u.test(query.trim())) return null
+  const topic = context.trim().replace(/^(?:[你我](?:们)?的?)?(?:[那这][篇场次份门项张个])?/u, '')
+  if (!/^[\p{Script=Han}]{2,24}$/u.test(topic)) return null
+  // Bind both the score and its recipient to this activity. A scale or
+  // target score is not an attained score. Start at a clause boundary.
+  const score = new RegExp('(?:^|[，,])(?:我的|我那[篇场次份门项张个])?' + topic + '(?:的)?(?:考试)?(?:成绩|得分|分数)(?:是|为|有|出来了[，,](?:[\\p{Script=Han}]{0,3}(?:老师|教练|评委))?给(?:我)?了)?\\s*[零〇一二两三四五六七八九十百\\d]+(?:[.点][零一二三四五六七八九\\d]+)?\\s*分(?=[，,。！!]|$)', 'u')
+  return p => p.source === 'then.text' && !p.question && !tentativeOrNegative.test(p.text) && !hypotheticalReport.test(p.text) && score.test(p.text)
+}
+
 function followUpEvidence(query, context) {
   const q = query.trim().replace(/[。？?！!]+$/u, '')
   const stored = /^([\p{Script=Han}]{1,12})收(?:起来|好)(?:了[吗么]|了没)$/u.exec(q)
@@ -118,6 +131,38 @@ function followUpEvidence(query, context) {
     !/(?:如果|假如|打算|计划|可能|也许|(?:还没|没有|尚未|未|没|待)(?:交|缴|付)|免缴|更正|记错|别把|不要把)/u.test(p.text) &&
     (Boolean(choice) || (coverage(units, p.text) >= HYBRID_MIN_COVER && matchedTerms(terms, p.text).size > 0 &&
       explicitEvidenceAllows(context, [p.text], '', 'literal')))
+}
+
+// These frames ask for an event to be recounted without adding a new
+// attribute. Keep the event words intact; a specific question about its
+// price, author, outcome, etc. cannot use a mere mention as evidence.
+function narrativeSubject(query) {
+  const plain = query.trim().replace(/[？?。！!]+$/u, '')
+  const match = /^(.+?)(?:那件事|那事儿?|那一回|那回)?(?:到底|究竟)?(?:是怎么回事|怎么回事|是咋回事|是怎么一回事|当时是什么情况)$/u.exec(plain)
+  return match?.[1].trim()
+}
+
+// Require one identifiable event for a request to recount a subject.
+// All the topic words must occur together in an actual source sentence.
+function narrativeWitness(rows, query, context) {
+  const subject = narrativeSubject(query)
+  if (!subject) return null
+  const topic = context.trim().replace(/^(?:刚才|之前|上次|上回)?(?:你|我|我们)?(?:说到|提到|聊到|谈到|说起|提起)(?:的)?/u, '')
+  const clues = [subject, topic].filter(Boolean).map(clue => canonicalRecallText(clue.trim()))
+  if (context.trim() && !topic) return null
+  if (!clues.length || clues.some(clue => !queryTerms(clue).terms.size || contentUnits(clue).length < 2)) return null
+  let match = null
+  for (const [i, row] of rows.entries()) {
+    const witness = passagesOf(row, { verified: true }).find(p => {
+      if (p.question || p.source !== 'then.text') return false
+      const sentence = canonicalRecallText(p.text)
+      return clues.every(clue => sentence.includes(clue)) && !tentativeOrNegative.test(sentence) && !hypotheticalReport.test(sentence)
+    })
+    if (!witness) continue
+    if (match) return null
+    match = { row, i, variant: query, score: 1, cover: coverage(contentUnits(query), witness.text), witness, evidence: witness }
+  }
+  return match
 }
 
 function requestedQuantity(query) {
@@ -356,27 +401,32 @@ function missingPerson(names, text) {
   return names.some(name => !text.includes(name))
 }
 
-export function hybridRank({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit, embed = null, semanticMin = SEMANTIC_MIN, semanticMargin = SEMANTIC_MARGIN, onSemantic } = {}) {
+export function hybridRank(options = {}) {
+  if (options.passageFallback && !options.verified && !options.onAudit && !options.context) {
+    const calendar = calendarEventQuery(options.query)
+    if (calendar && contentUnits(calendar.event).length >= 2) {
+      const confirmed = [], uncertain = []
+      for (const row of options.rows) {
+        const match = calendar.relation(row)
+        if (match === true) confirmed.push(row)
+        if (match === null) uncertain.push(row)
+      }
+      const limit = options.limit ?? 3
+      const hits = confirmed.length ? rankHybridRows({ ...options, rows: confirmed, query: calendar.event }) : []
+      if (!uncertain.length || hits.length >= limit) return hits
+      return hits.concat(rankHybridRows({ ...options, rows: uncertain, limit: limit - hits.length }))
+    }
+  }
+  return rankHybridRows(options)
+}
+
+function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRID_MIN_COVER, verified = false, passageFallback = false, onAudit, embed = null, semanticMin = SEMANTIC_MIN, semanticMargin = SEMANTIC_MARGIN, onSemantic }) {
   const q = String(query || '')
   if (!q.trim()) {
     onAudit?.({ bm25Ids: [], acceptedIds: [], candidates: [] })
     return []
   }
   const ctx = String(context || '')
-  // A leading calendar month can be supplied by the record's date. Keep the
-  // event words as a separate requirement: matching a date alone proves little.
-  if (passageFallback && !verified && !onAudit && !ctx) {
-    const match = /^(?:在)?(1[0-2]|0?[1-9]|十一|十二|十|[一二三四五六七八九])月(?:份)?(?:的)?[，,\s]*(.+)$/u.exec(q)
-    if (match && !/^(?:以前|以后|之前|之后|以来|[前后初中末底上下到至一二三四五六七八九十\d])/u.test(match[2]) && !match[2].includes('月')) {
-      const months = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
-      const month = Number(match[1]) || months.indexOf(match[1]) + 1
-      const dated = rows.filter(row => Number(row.day?.slice(5, 7)) === month)
-      if (dated.length && contentUnits(match[2]).length >= 2) {
-        const hits = hybridRank({ rows: dated, query: match[2], limit, minCover, passageFallback })
-        if (hits.length) return hits
-      }
-    }
-  }
   const texts = rows.map((row) => Object.values(partsOf(row)).filter(Boolean).join(' '))
   const index = buildIndex(texts)
   // 她记忆里有没有这个词（人名、那盆X 的 X 是否真能对上什么）
@@ -414,9 +464,11 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   // even on the direct path; a different record mentioning 去 cannot answer.
   const attendanceFocus = passageFallback && !verified && ctx && /^(?:最后|后来)去了吗[？?]?$/u.test(q.trim())
     ? topicFocus(rows, q, ctx, index) : null
+  const scoreEvidence = passageFallback && !verified && ctx && minCover === HYBRID_MIN_COVER ? scoreFollowUp(q, ctx) : null
   const picked = []
   for (let i = 0; i < rows.length; i++) {
     if (attendanceFocus && !attendanceFocus.has(rows[i].id)) continue
+    if (scoreEvidence && !/[零〇一二两三四五六七八九十百\d]\s*分(?!钟|贝|米|钱|期|之)/u.test(texts[i])) continue
     // “猫呢？” still asks about a cat, even when the previous topic matches perfectly.
     if (ctx && ownUnits.length === 1 && !coverage(ownUnits, texts[i])) continue
     let best = { cover: 0, hits: 0, variant: gateText }
@@ -502,7 +554,7 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
   const checkPassages = verified || fallback
   let ranked = picked
   const followUp = passageFallback && !verified && ctx.trim() && !picked.length && minCover === HYBRID_MIN_COVER
-    ? followUpEvidence(q, ctx) : null
+    ? scoreEvidence || followUpEvidence(q, ctx) : null
   if (checkPassages || followUp || onAudit) {
     let poolScores = bm
     if (fallback) {
@@ -555,8 +607,15 @@ export function hybridRank({ rows, query, context = '', limit = 3, minCover = HY
     onAudit?.({ bm25Ids: bmPool.map(p => rows[p.i].id), acceptedIds: ranked.map(p => p.row.id), candidates })
   }
   if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) {
+    if (!ranked.length) {
+      const hit = narrativeWitness(rows, q, ctx)
+      if (hit && !stageConflict(q, hit.witness.text)) ranked = [hit]
+    }
     const names = namedPeople(q, { known })
-    if (names.length) ranked = ranked.filter(p => !missingPerson(names, texts[p.i]))
+    if (names.length) {
+      const checkTopic = makeNamedTopicCheck(q, names)
+      ranked = ranked.filter(p => !missingPerson(names, texts[p.i]) && (!checkTopic || checkTopic(texts[p.i])))
+    }
     // 不管候选从哪条路径来，动作或交接方向与问句相反的都不返回（只比“当时”这段叙述，不看后记）
     ranked = ranked.filter(p => !directionConflict(q, [p.row.then?.text, p.row.then?.scene].filter(Boolean).join('。')))
     // Lending establishes possession, but does not establish a later return.
