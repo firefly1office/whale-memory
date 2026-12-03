@@ -28,12 +28,52 @@ function cleanupTemps(file) {
   }
 }
 
+// 单值事实：同一个主体的同一类只有一个当前值，按**本库抽取器**的口径来定——
+//   项目名（「项目叫 X」）、住哪（「住在 X」）、叫什么（「我叫 X」）、谁是谁（「我的爸爸叫 X」）。
+// **预算不进这一类**：它把预算/成本/报价/工资合成一个 kind，两个值不是同一个槽位，新说的一样不算更正。
+// 同理，喜好不进：一个人可以同时喜欢火锅和黄焖鸡。
+const SINGLE_VALUED_KINDS = new Set(['project', 'place', 'name', 'relation']);
+
+// 置信度的半衰期：一条事实 180 天没再出现，可信度按一半衰减。
+const CONFIDENCE_HALF_LIFE_DAYS = 180;
+
+const familyOf = (f) => `${f.kind}|${String(f.subject || '').trim()}`;
+
+/**
+ * 一条事实现在有多可信（0–1）。**算出来的，不落盘**：count / ts / sources 才是原始证据。
+ *
+ * - 说过几次：1 次 0.5、2 次 0.75、3 次 0.875（1 - 0.5^n），再加就饱和
+ * - 换过会话也算数：来源多于一个 +0.15
+ * - 时间：180 天没再出现，按一半衰减；没有时间的旧卡按一半算，不当成新鲜
+ *
+ * @param {object} fact 一条事实卡
+ * @param {{now?:number}} [options]
+ * @returns {number} 0–1，三位小数
+ */
+export function confidenceOf(fact, { now = Date.now() } = {}) {
+  if (!fact) return 0;
+  const n = Math.max(1, Number(fact.count) || 1);
+  const sources = Array.isArray(fact.sources) && fact.sources.length
+    ? fact.sources
+    : (fact.chatKey ? [fact.chatKey] : []);
+  const evidence = Math.min(1, (1 - 0.5 ** n) + (sources.length > 1 ? 0.15 : 0));
+  const ts = Number(fact.ts) || 0;
+  const fresh = ts > 0
+    ? Math.pow(0.5, Math.max(0, (now - ts) / 86400000) / CONFIDENCE_HALF_LIFE_DAYS)
+    : 0.5;
+  const conf = evidence * (0.75 + 0.25 * fresh);
+  return Math.round(Math.min(1, Math.max(0, conf)) * 1000) / 1000;
+}
+
+// confidence 是视图属性，不写进文件：否则落盘那一刻的数值会在半年后还当真。
 function serializeFacts(rows) {
-  const lines = rows.map((f) => JSON.stringify(f)).join('\n');
+  const lines = rows
+    .map((f) => JSON.stringify(f, (key, value) => (key === 'confidence' ? undefined : value)))
+    .join('\n');
   return lines ? `${lines}\n` : '';
 }
 
-/** 读全部事实卡；文件不存在返回空数组。 */
+/** 读全部事实卡；文件不存在返回空数组。每条都带一个算出来的 confidence（不落盘）。 */
 export function loadFacts(dir) {
   const file = fileOf(dir);
   if (!fs.existsSync(file)) return [];
@@ -43,7 +83,7 @@ export function loadFacts(dir) {
     if (!text) continue;
     try {
       const row = JSON.parse(text);
-      if (row && row.kind && row.value) out.push(row);
+      if (row && row.kind && row.value) out.push({ ...row, confidence: confidenceOf(row) });
     } catch { /* 坏行跳过，不影响其他 */ }
   }
   return out;
@@ -55,26 +95,29 @@ export function loadFacts(dir) {
  *
  * 并发安全：整段「重读 → 合并 → 写回」都在 file-lock 里，写回走临时文件 + fsync + rename；
  * 并发写不会互相覆盖，写到一半崩掉也不会把正式文件写成半截。
+ *
+ * @param {object[]} facts
+ * @param {{supersede?:boolean}} [options] supersede=false 时不标冲突（数据本来就脏的场景用）
  * @returns {{added:number, updated:number}}
  */
-export function saveFacts(dir, facts) {
+export function saveFacts(dir, facts, { supersede = true } = {}) {
   const dirPath = String(dir || '');
   const incoming = Array.isArray(facts) ? facts : [];
   if (!dirPath) {
-    const merged = mergeFacts([], incoming);
+    const merged = mergeFacts([], incoming, Date.now(), supersede);
     return { added: merged.added, updated: merged.updated };
   }
   fs.mkdirSync(dirPath, { recursive: true });
   const file = fileOf(dirPath);
   return withFileLock(file + '.lock', () => {
-    const merged = mergeFacts(loadFacts(dirPath), incoming);
+    const merged = mergeFacts(loadFacts(dirPath), incoming, Date.now(), supersede);
     cleanupTemps(file);
     writeFileAtomic(file, serializeFacts(merged.rows));
     return { added: merged.added, updated: merged.updated };
   });
 }
 
-function mergeFacts(existing, facts) {
+function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
   const keyOf = (f) => `${f.kind}|${String(f.subject || '').trim()}|${f.value}`;
   const byKey = new Map(existing.map((f) => [keyOf(f), f]));
   let added = 0;
@@ -100,6 +143,9 @@ function mergeFacts(existing, facts) {
       continue;
     }
     cur.count = (Number(cur.count) || 1) + 1;
+    // 又说了一遍：它是当前值——之前被新值顶下去过，现在算说回来了。
+    delete cur.supersededBy;
+    delete cur.supersededAt;
     // 会话来源单独留一份：同一主体在不同会话里说过，不能只记住最后一次。
     if (chatKey) {
       const sources = Array.isArray(cur.sources) ? cur.sources : (cur.chatKey ? [cur.chatKey] : []);
@@ -113,7 +159,28 @@ function mergeFacts(existing, facts) {
     }
     updated += 1;
   }
-  return { rows: [...byKey.values()], added, updated };
+  // 单值事实：同一主体的同一类只留最新那条为当前值，旧的不删——留档，标 supersededBy。
+  // 只对单值类做这件事：喜好可以同时有好几个，新说的一样不叫更正。
+  // 抽取器本身给不出单值场景（值是一句话而不是一个名字）时，调用方传 supersede:false 关掉。
+  const families = new Map();
+  if (supersede) {
+    for (const f of byKey.values()) {
+      if (!SINGLE_VALUED_KINDS.has(f.kind)) continue;
+      const family = familyOf(f);
+      const winner = families.get(family);
+      if (!winner || (Number(f.ts) || 0) >= (Number(winner.ts) || 0)) families.set(family, f);
+    }
+  }
+  for (const winner of families.values()) {
+    const winnerKey = keyOf(winner);
+    for (const f of byKey.values()) {
+      if (f === winner || familyOf(f) !== familyOf(winner)) continue;
+      if (f.supersededBy === winnerKey) continue;
+      f.supersededBy = winnerKey;
+      f.supersededAt = Number(winner.ts) || now;
+    }
+  }
+  return { rows: [...byKey.values()].map((f) => ({ ...f, confidence: confidenceOf(f, { now }) })), added, updated };
 }
 
 /** 这个值能不能安全地说出来：短、是名词短语、不含动词和否定。 */
@@ -172,6 +239,7 @@ function renderText(fact) {
 
 /**
  * 挑和当前这句话最相关的事实。
+ * 被更正掉的旧值（supersededBy）不再参与：旧值留着看历史，但不拿出来说。
  * @param {Array} facts
  * @param {string} query 当前消息
  * @param {{limit?:number, now?:number}} options
@@ -184,6 +252,7 @@ export function relevantFacts(facts, query, { limit = 3 } = {}) {
   const SAFE_KINDS = new Set(['project', 'budget', 'like', 'dislike', 'place', 'name', 'relation']);
   const scoped = list.filter((fact) => {
     if (!SAFE_KINDS.has(String(fact.kind || ''))) return false;
+    if (fact.supersededBy) return false;
     if (!valueLooksSafe(fact)) return false;
     const who = String(fact.subject || '').trim();
     const isSelf = !who || ['我', '鲸', 'self', '小鲸鱼', '鲸鲸'].includes(who);
@@ -211,9 +280,11 @@ export function relevantFacts(facts, query, { limit = 3 } = {}) {
     if (fact.kind === 'project' && asksProject) score += 0.8;
     if (fact.kind === 'budget' && asksBudget) score += 0.8;
     if (fact.kind === 'relation' && /(谁|爸|妈|女儿|关系|家人)/.test(q)) score += 0.8;
-    return { fact, score };
+    const confidence = Number.isFinite(fact.confidence) ? fact.confidence : confidenceOf(fact);
+    return { fact: { ...fact, confidence }, score, confidence };
   });
-  scored.sort((a, b) => b.score - a.score);
+  // 门槛只按相关性；同样相关时才看可信度——说过三次的压过只说过一次的。
+  scored.sort((a, b) => (b.score - a.score) || (b.confidence - a.confidence));
   return scored.filter((x) => x.score >= 0.6).slice(0, limit).map((x) => x.fact);
 }
 

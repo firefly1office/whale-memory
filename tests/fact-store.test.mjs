@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { loadFacts, relevantFacts, renderFactsLine, saveFacts } from '../packages/core/lib/fact-store.js'
+import { loadFacts, relevantFacts, renderFactsLine, saveFacts, confidenceOf } from '../packages/core/lib/fact-store.js'
 import { tmpDir } from './_safety.mjs'
 
 const newTmp = () => tmpDir('facts-')
@@ -104,4 +104,96 @@ test('同一主体在不同会话说过同一件事：来源都留下', () => {
   assert.equal(rows.length, 1)
   assert.equal(rows[0].count, 2)
   assert.deepEqual(rows[0].sources.sort(), ['group:9', 'private:alice'])
+})
+
+// —— 置信度：算出来的，不落盘 ——
+
+test('说过几次越多越可信；换过会话再加一点', () => {
+  const once = confidenceOf({ kind: 'like', value: '火锅', count: 1 })
+  const thrice = confidenceOf({ kind: 'like', value: '火锅', count: 3 })
+  const multiChat = confidenceOf({ kind: 'like', value: '火锅', count: 1, sources: ['private:a', 'group:9'] })
+  assert.ok(thrice > once, `3 次应该比 1 次可信：${thrice} vs ${once}`)
+  assert.ok(multiChat > once, `换过会话应该比只在一个会话说过可信：${multiChat} vs ${once}`)
+  assert.ok(once >= 0 && thrice <= 1)
+})
+
+test('同一次数，越旧越不可信', () => {
+  const now = Date.UTC(2026, 11, 3)
+  const fresh = confidenceOf({ kind: 'like', value: '火锅', count: 1, ts: now - 86400000 }, { now })
+  const old = confidenceOf({ kind: 'like', value: '火锅', count: 1, ts: now - 86400000 * 540 }, { now })
+  assert.ok(fresh > old, `新鲜的事实应该更可信：${fresh} vs ${old}`)
+})
+
+test('置信度不写进文件：落盘的只有原始证据', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'like', value: '火锅', ts: 1000 }])
+  const raw = fs.readFileSync(path.join(dir, 'fact-cards.jsonl'), 'utf8')
+  assert.equal(raw.includes('"confidence"'), false, '文件里不该有 confidence：' + raw)
+  assert.ok(Number.isFinite(loadFacts(dir)[0].confidence), '读出来要带上算好的置信度')
+})
+
+// —— 冲突：单值事实新的压旧的，旧的留档 ——
+
+test('项目改名：新的当前、旧的留档，检索只出新的', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'project', value: '鲸舟', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'project', value: '鲸波', ts: 2000 }])
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2, '旧的不能删，要留档')
+  const cur = rows.find((f) => f.value === '鲸波')
+  const old = rows.find((f) => f.value === '鲸舟')
+  assert.equal(cur.supersededBy, undefined, '新的应该是当前值')
+  assert.equal(old.supersededBy, 'project||鲸波', '旧的应该标上被谁顶掉')
+  const top = relevantFacts(rows, '我们那个项目叫什么来着', { limit: 3 })
+  assert.deepEqual(top.map((f) => f.value), ['鲸波'])
+})
+
+test('又说回旧值：旧值重新成为当前，中间那个下来', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'project', value: '鲸舟', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'project', value: '鲸波', ts: 2000 }])
+  saveFacts(dir, [{ kind: 'project', value: '鲸舟', ts: 3000 }])
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2)
+  const back = rows.find((f) => f.value === '鲸舟')
+  const dropped = rows.find((f) => f.value === '鲸波')
+  assert.equal(back.supersededBy, undefined)
+  assert.equal(dropped.supersededBy, 'project||鲸舟')
+  assert.deepEqual(relevantFacts(rows, '项目现在叫什么', { limit: 3 }).map((f) => f.value), ['鲸舟'])
+})
+
+test('喜好不是单值：火锅和黄焖鸡互不覆盖', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'like', value: '火锅', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'like', value: '黄焖鸡', ts: 2000 }])
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2)
+  assert.ok(rows.every((f) => f.supersededBy === undefined), '喜好不该被顶掉：' + JSON.stringify(rows))
+})
+
+test('不同主体的单值事实互不干扰', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'name', value: '阿舟', subject: 'Leo', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'name', value: '阿波', subject: 'Alice', ts: 2000 }])
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2)
+  assert.ok(rows.every((f) => f.supersededBy === undefined), '换个人不该顶掉：' + JSON.stringify(rows))
+})
+
+test('预算不是单值：两个值都留，不算更正', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'budget', value: '5万', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'budget', value: '3千', ts: 2000 }])
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2)
+  assert.ok(rows.every((f) => f.supersededBy === undefined), '预算和工资不是同一个槽位：' + JSON.stringify(rows))
+})
+
+test('supersede:false 时不标冲突（抽取器给不出一句话还是一个名字的场合）', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'project', value: '和朋友合伙搞公司', ts: 1000 }])
+  saveFacts(dir, [{ kind: 'project', value: '第二个项目', ts: 2000 }], { supersede: false })
+  const rows = loadFacts(dir)
+  assert.equal(rows.length, 2)
+  assert.ok(rows.every((f) => f.supersededBy === undefined), '关掉以后一条都不该被顶：' + JSON.stringify(rows))
 })

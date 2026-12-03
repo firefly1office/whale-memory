@@ -2,6 +2,27 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Added
+
+- **事实卡的置信度**（`fact-store.js` 新增导出 `confidenceOf`）：每条事实读出来带一个 0–1 的
+  `confidence`，由「说过几次（1 - 0.5^n）＋ 换过几个会话（+0.15）＋ 180 天半衰」算出来。
+  **算出来的，不落盘**——文件里仍然只有 `count / ts / sources` 这些原始证据，半年后不会拿落盘那一刻
+  的数值当真。同样相关时，说过三次的排在只说过一次的前面；相关性门槛不变。
+- **单值事实的冲突处理**：`project / place / name / relation` 四类，同一主体的同一类
+  只留最新那条为当前值；旧的**不删**，标上 `supersededBy` / `supersededAt` 留档，
+  `relevantFacts` 不再把被顶掉的旧值拿出来说。旧值又说回来时会自动恢复为当前值。
+  **预算不进这一类**（它把预算/成本/工资合成一个 kind，两个值不是同一个槽位）；
+  **喜好也不进**：一个人可以同时喜欢火锅和黄焖鸡。数据本来就脏的场景可以 `saveFacts(dir, facts, { supersede: false })` 关掉。
+
+### 说明
+
+- 两处都只动事实层，不碰事件库、召回排序和注入预算；`supersededBy` 是新增的可选字段，
+  老文件照常读，坏行照常跳过。
+- 借鉴自 ChatSorter 公开 README 的两条设计（事实带置信度、冲突旧值留档新值优先），
+  没有复制它的代码；它的托管服务和本包没有依赖关系。
+
 ## [0.33.0] - 2026-12-02
 
 ### Added
