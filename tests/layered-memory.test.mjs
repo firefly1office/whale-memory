@@ -89,13 +89,14 @@ test('semantic-only candidate survives fusion, reaches genuine HTTP interfaces a
     index, embedding: text.includes('羽毛球') ? [0, 5] : [3, 0]
   })).reverse() }))
   const judge = await server(t, reply)
-  const options = { layer: 'episodic', port: judge.port, embed: dualRecall.localEmbedder(embed.port, 'test-model') }
+  const options = { layer: 'episodic', port: judge.port, model: 'judge-route', embed: dualRecall.localEmbedder(embed.port, 'test-model') }
   const result = await dualRecall.recallDual(dir, '从哪儿脱困？', options)
   assert.equal(result.items[0].id, target.id)
   assert.equal(result.items[0].passages[0].text, '阿绫沿梯井上到天台。')
   assert.equal(result.items[0].layer, 'episodic')
   assert.equal(embed.requests[0].model, 'test-model')
   assert.ok(judge.requests.length >= 3)
+  assert.ok(judge.requests.every(body => body.model === 'judge-route'))
 })
 
 test('sealing a source while embedding or judging suppresses subsequent disclosure', async t => {

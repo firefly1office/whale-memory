@@ -67,7 +67,8 @@ function eventOrder(hits, docs) {
 }
 
 export async function recallDual(dir, query, options) {
-  const { port, context = '' } = options
+  const { port, model = process.env.WHALE_LOCAL_RECALL_MODEL, context = '' } = options
+  const endpoint = { port, model }
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('expected local judge port')
   if (typeof query !== 'string' || typeof context !== 'string' || query.length > 500 || context.length > 500) throw Error('expected query and context of up to 500 characters')
   const empty = { status: 'unmatched', items: [] }
@@ -79,7 +80,7 @@ export async function recallDual(dir, query, options) {
   // A question about a specified time must select evidence from that time.
   if (options.deep !== false && layer === 'all') {
     const anchored = await recallLocal(() => visibleEvents(dir, options), query, {
-      port, context, review: 'premise', deep: true, limit: 10
+      port, model, context, review: 'premise', deep: true, limit: 10
     })
     if (anchored.items.length) {
       const current = new Map(read().map(r => [r.id, r.fields]))
@@ -144,14 +145,14 @@ export async function recallDual(dir, query, options) {
   }
   if (layer === 'then' || layer === 'later') {
     if (!candidates.some(c => c.fields.length)) return empty
-    const item = await judgeReflection(candidates, layer === 'then' ? '当时' : '后来', query, context, port, live)
+    const item = await judgeReflection(candidates, layer === 'then' ? '当时' : '后来', query, context, endpoint, live)
     if (!item || !live(candidates.find(c => c.id === item.id))) return empty
     return { status: 'related', route: 'fusion', items: [item] }
   }
-  const judged = await judgeCandidates(candidates, query, context, port, live)
+  const judged = await judgeCandidates(candidates, query, context, endpoint, live)
   const selected = candidates.find(c => c.id === judged.id)
   if (!selected || Math.min(judged.choice, judged.confirmation) < 0.9 || !live(selected)) return empty
-  const witness = await reviewCandidate(selected, query, context, port, 'premise', () => live(selected))
+  const witness = await reviewCandidate(selected, query, context, endpoint, 'premise', () => live(selected))
   if (!witness || !live(selected)) return empty
   const field = selected.fields.find(f => f.source === witness.source && f.text.includes(witness.text))
   if (!field) return empty
