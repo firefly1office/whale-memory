@@ -72,7 +72,7 @@ node adapters/cli/memory-cli.mjs read --id <id> --as-of 2026-11-14
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
 | 让 DSH 通过命令读写经历 | [可独立复制的 DSH skill 和安装说明](examples/dsh-plugin/dsh-whale-memory/README.md) |
-| 接到 Claude Desktop / Claude Code / Cursor | [MCP 适配器](adapters/mcp/README.md)：`npx -y -p whale-memory-core whale-memory-mcp --data <目录>` |
+| 接到 Claude Desktop / Claude Code / Cursor | `npx -y whale-memory-core` · [接到你的客户端](docs/connect-zh.md) |
 | 让 Python 或别的常驻进程通过本机 HTTP 调用 | [本机服务](adapters/http/README.md)：`node packages/core/bin/whale-memory-serve.mjs --data <目录> --token-file <令牌文件>`。只听回环、必须带令牌，工具表与 MCP 同一张，不提供导入、导出、删除；零依赖的 Python 客户端见 [whale_memory_http.py](adapters/python/whale_memory_http.py)；0.33.0 起 npm 包里也带着：`npx -y -p whale-memory-core whale-memory-serve --data <目录> --token-file <令牌文件>` |
 | 先跑一个能用的宿主 | [80 行参考宿主](examples/reference-host/host.mjs)：`node examples/reference-host/host.mjs --data ./xiaozhou` |
 | 在 JavaScript 里直接读写 | `npm install whale-memory-core`。注意包名带 `-core`：npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关 |

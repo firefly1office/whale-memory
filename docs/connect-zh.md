@@ -1,0 +1,79 @@
+# 接到你的客户端
+
+你可以让客户端用 **stdio** 自动启动记忆服务。如果客户端只能填写服务地址，你可以自己启动 **Streamable HTTP** 服务。两种方式都需要 Node.js 20 或更高版本。
+
+## 用 stdio 连接
+
+在客户端新增一个 MCP 服务器，按下面的表填写，再保存并连接。
+
+| 表单项 | 填什么 |
+| --- | --- |
+| 名称 | `whale-memory` |
+| 连接类型 | `Stdio` |
+| 启动命令 | `npx` |
+| 启动参数 | 第一行填 `-y`，第二行填 `whale-memory-core` |
+| 工作目录、环境变量 | 初次使用可以留空 |
+
+客户端如果提供 JSON 配置，你可以把下面的条目加到 `mcpServers`。在终端运行同一个服务的命令是 `npx -y whale-memory-core`。
+
+```json
+{
+  "mcpServers": {
+    "whale-memory": {
+      "command": "npx",
+      "args": ["-y", "whale-memory-core"]
+    }
+  }
+}
+```
+
+Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`whale-memory-core`，每行一个。连接后打开客户端的工具列表，找到 `memory_read` 就可以试着翻读记忆了。
+
+### 已经下载了源码压缩包
+
+解压后，你可以在同一张 Stdio 表单里把启动命令填为 `node`，启动参数只填一行，把 `packages/core/bin/whale-memory-mcp.mjs` 的**完整路径**贴进去。例如，你把源码解压到了 `D:\apps\whale-memory`，就填：
+
+```text
+D:\apps\whale-memory\packages\core\bin\whale-memory-mcp.mjs
+```
+
+在 JSON 字符串里，每个反斜杠写成 `\\`。使用完整路径时可以把工作目录留空。
+
+## 记忆存在哪里
+
+**数据别放在程序文件夹里。** 你可以单独备份数据目录，升级时直接替换程序文件夹。
+
+| 系统 | 新用户的默认数据目录 |
+| --- | --- |
+| Windows | `%USERPROFILE%\.whale-memory\data` |
+| macOS / Linux | `~/.whale-memory/data` |
+
+服务会自动创建目录，并把实际使用的完整路径写到启动日志（stderr）。如果服务的工作目录下已经有 `data/plugin-data/`，它会继续使用那里的 `data`，旧记忆仍然能读到。
+
+你可以在启动参数末尾追加 `--data`，下一行填数据根目录的完整路径，例如 `D:\WhaleData`。数据根目录就是包含 `plugin-data` 的那一层。也可以在客户端的环境变量中设置 `WHALE_DATA_DIR`。同时配置时优先用 `--data`。想搬走已有记忆时，先停止服务，把整个数据根目录复制到新位置，再改配置并重新连接。
+
+## 用 HTTP 地址连接
+
+在客户端所在的电脑打开终端，运行下面的命令，连接期间保持终端开启。
+
+```sh
+npx -y whale-memory-core --http 7777
+```
+
+在客户端选择 **Streamable HTTP**（有些表单写作 **HTTP**）。地址填 `http://127.0.0.1:7777/mcp`。添加一个名为 `Authorization` 的请求头，值填启动日志中 `Bearer` 开头的整段内容，保留中间的空格。你可以用 `--http 127.0.0.1:7777` 显式指定本机回环地址。
+
+首次启动会在数据目录的上一级生成 `mcp-token`，以后启动会复用它。使用默认目录时，Windows 上的文件是 `%USERPROFILE%\.whale-memory\mcp-token`，macOS / Linux 上是 `~/.whale-memory/mcp-token`。你也可以用 `--token-file <文件路径>` 指定令牌文件，或者设置 `WHALE_MCP_TOKEN`。服务先用指定文件，再用环境变量，最后才使用默认文件。
+
+只有客户端不能设置请求头时，才选用 `http://127.0.0.1:7777/mcp?token=<令牌>`。将占位符替换成 URL 编码后的令牌。带令牌的地址可能出现在历史记录和日志里，请把它当作密码保管。
+
+## 用本机模型核对召回
+
+你可以启动 llama.cpp 的 `llama-server`，让角色通过 `memory_recall_local` 查找相关原文。如果一个端口挂了多个模型，可以使用 llama-swap 或 `llama-server` 自带的路由模式。路由要把 chat 请求中的 `grammar`、`logprobs` 和 JSON 结构输出设置原样转给 `llama-server`。
+
+| 环境变量 | 你可以填什么 |
+| --- | --- |
+| `WHALE_LOCAL_RECALL_PORT` | 本机模型或路由监听的端口。设置后会出现 `memory_recall_local` |
+| `WHALE_LOCAL_RECALL_MODEL` | 路由配置里的模型名称或别名。每次 chat 请求都会带上这个名称；单模型入口可以留空 |
+| `WHALE_LOCAL_RECALL_TOKEN` | 本机模型入口需要的 Bearer 令牌，只填令牌本身 |
+
+用 stdio 时，在客户端的环境变量表单里填写这些值并重启连接。用 HTTP 时，在启动记忆服务的终端里设置后再启动。模型令牌用来连接推理服务，`WHALE_MCP_TOKEN` 用来连接记忆服务。

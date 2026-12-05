@@ -2,50 +2,28 @@
 
 **这对角色意味着什么**：任何支持 MCP 的客户端（Claude Desktop、Claude Code、Cursor 等）都能直接用上这套记忆，不用再自己写命令行调用。规矩也一起带过去：写下的原文不改，想不起来就说想不起来，封存的事不被主动提起，没说出口的抽屉默认关着。
 
-- **传输**：stdio，JSON-RPC 2.0，一行一条消息。
-- **运行环境**：只在本机跑，不开端口、不联网。
-- **依赖**：不依赖任何第三方包，Node 20+ 就能跑。
-- **验证**：已经用官方 `@modelcontextprotocol/sdk` 1.32 的客户端验证过（握手、列工具、调用、出错、ping）。
+你可以用 Node.js 20 或更高版本启动服务。默认使用 stdio，只在本机运行。客户端使用 HTTP 地址时，你可以启用带令牌的 Streamable HTTP。两种传输共用同一组工具。表单、JSON 和源码压缩包的填法见[接到你的客户端](../../docs/connect-zh.md)。
 
 ## 启动
 
 ```sh
-# npm 包里带着它
-npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
-
-# 或者在仓库里直接跑
-node adapters/mcp/whale-memory-mcp.mjs --data /path/to/data
+npx -y whale-memory-core
 ```
 
-`--data` 是下面有 `plugin-data/` 的数据根目录，和 CLI 一样。不给就用 `WHALE_DATA_DIR`，再不给就用 `./data`。
+用 HTTP 时运行 `npx -y whale-memory-core --http 7777`，地址填 `http://127.0.0.1:7777/mcp`，并从启动日志复制 `Authorization` 请求头。
+
+数据别放在程序文件夹里。新用户的数据默认保存在 `~/.whale-memory/data`；工作目录已有 `./data/plugin-data` 时沿用 `./data`。你可以用 `--data` 或 `WHALE_DATA_DIR` 指定包含 `plugin-data` 的目录。
 
 | 开关 | 作用 |
 | --- | --- |
 | `--owner true` | 打开**没说出口的抽屉**（`memory_unsaid`），按 `local:owner` 处理。只在你自己的机器上、给角色自己用时才打开 |
 | `--readonly true` | 只给读的工具；醒来块只看，不占用当天那一次 |
 
-## 接到客户端
-
-**Claude Code**
+## 接到 Claude Code
 
 ```sh
-claude mcp add whale-memory -- npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
+claude mcp add whale-memory -- npx -y whale-memory-core
 ```
-
-**Claude Desktop / Cursor 等**（`mcpServers` 配置）
-
-```json
-{
-  "mcpServers": {
-    "whale-memory": {
-      "command": "npx",
-      "args": ["-y", "-p", "whale-memory-core", "whale-memory-mcp", "--data", "/path/to/data"]
-    }
-  }
-}
-```
-
-Windows 上路径写成 `"D:\\whale\\data"`。
 
 ## 工具
 
@@ -77,4 +55,4 @@ Windows 上路径写成 `"D:\\whale\\data"`。
 
 - **谁连上谁就能读写全部记忆**。MCP 客户端就是"受信的本机进程"，和 CLI 一样。不要把它接到别人能发消息的地方（比如群聊机器人），除非宿主自己先校验调用者。
 - **抽屉默认不开**。`--owner true` 的意思是：这台机器、这个客户端就是角色和她最亲近的人。
-- **stdout 只写协议消息**，启动信息写 stderr。数据目录不存在时会在第一次写入时创建。
+- **stdout 只写协议消息**，启动信息写 stderr。启动时会创建数据目录。

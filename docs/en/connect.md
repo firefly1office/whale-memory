@@ -1,0 +1,36 @@
+# Connect your client
+
+You can use Node.js 20 or later to run the MCP server on the same computer as your client.
+
+## Stdio
+
+Add an MCP server named `whale-memory`. Choose **Stdio**, enter `npx` as the command, then enter `-y` and `whale-memory-core` as two separate arguments. You can leave the working directory blank. The equivalent terminal command is `npx -y whale-memory-core`.
+
+```json
+{
+  "mcpServers": {
+    "whale-memory": {
+      "command": "npx",
+      "args": ["-y", "whale-memory-core"]
+    }
+  }
+}
+```
+
+If your Windows client cannot launch `npx`, use `cmd` with the arguments `/c`, `npx`, `-y`, `whale-memory-core`. To use an extracted source archive, use `node` as the command. Supply one argument, the full path to `packages/core/bin/whale-memory-mcp.mjs` inside the extracted folder. Once connected, look for `memory_read` in the tool list.
+
+## Data location
+
+Keep your data **outside the program folder** so you can replace the program at upgrade time. New installations create `~/.whale-memory/data` (`%USERPROFILE%\.whale-memory\data` on Windows). If the working directory already contains `data/plugin-data/`, the server continues using that `data` directory.
+
+You can set `WHALE_DATA_DIR` or append `--data` and the absolute path to your data root as separate arguments. This is the directory containing `plugin-data`. The command-line setting takes precedence. The startup log on stderr shows the resolved path.
+
+## Streamable HTTP
+
+Run `npx -y whale-memory-core --http 7777` and keep it running. Select **Streamable HTTP**, enter `http://127.0.0.1:7777/mcp`, and copy the `Authorization: Bearer …` header from the startup log. The service accepts loopback addresses only.
+
+You can supply a token file with `--token-file <path>` or set `WHALE_MCP_TOKEN`. The file takes precedence. With neither option, the server generates and reuses a token in `mcp-token` next to the data directory (by default `~/.whale-memory/mcp-token`). If the client cannot set headers, you can append `?token=<URL-encoded-token>` as a fallback. Treat that URL as a password because client history and logs may retain it.
+
+## Local model routing
+
+To enable `memory_recall_local`, set `WHALE_LOCAL_RECALL_PORT` to your llama.cpp `llama-server` port or router port. Set `WHALE_LOCAL_RECALL_MODEL` to the model alias if the router needs one. Each chat request then includes that alias. Set `WHALE_LOCAL_RECALL_TOKEN` if the inference service requires a bearer token. You can use llama-swap or the built-in `llama-server` router. It must forward `grammar`, `logprobs` and structured JSON output settings to `llama-server`. Apply these variables to the MCP server process and restart it.
