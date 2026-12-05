@@ -99,18 +99,8 @@ function namesDir(args) {
 }
 
 async function runMcp(args) {
-  const { parseArgs, serve } = await import('./whale-memory-mcp.mjs')
-  let cfg
-  try {
-    cfg = parseArgs(args)
-  } catch (e) {
-    // 和 whale-memory-mcp 一样：参数不对就别启动
-    process.stderr.write('whale-memory-mcp: ' + String(e && e.message ? e.message : e) + '\n')
-    process.exitCode = 2
-    return
-  }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
-  serve(cfg)
+  const { main } = await import('./whale-memory-mcp.mjs')
+  return main(args)
 }
 
 async function runServe(args) {

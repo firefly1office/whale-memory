@@ -249,3 +249,25 @@ test('MCP：坏输入都有明确答复，进程不崩', async (t) => {
   assert.equal(unknown.result.protocolVersion, '2025-06-18', '不认识的版本就回最新的')
   assert.deepEqual(c.stray, [])
 })
+
+for (const entry of ENTRIES) {
+  test('MCP 数据目录优先级与启动日志 ' + entry, t => {
+    const cwd = tmp(t)
+    const home = path.join(cwd, 'home')
+    const env = { ...process.env, HOME: home, USERPROFILE: home, WHALE_DATA_DIR: '' }
+    const start = (expected, args = []) => {
+      const result = spawnSync(process.execPath, [path.join(root, entry), ...args], { cwd, env, input: '', encoding: 'utf8' })
+      assert.equal(result.status, 0, result.stderr)
+      assert.equal(result.stdout, '')
+      assert.ok(result.stderr.includes(expected), result.stderr)
+      assert.ok(fs.statSync(expected).isDirectory())
+    }
+    fs.mkdirSync(path.join(cwd, 'data'))
+    start(path.join(home, '.whale-memory', 'data'))
+    fs.mkdirSync(path.join(cwd, 'data', 'plugin-data'))
+    start(path.join(cwd, 'data'))
+    env.WHALE_DATA_DIR = path.join(cwd, 'from-env')
+    start(env.WHALE_DATA_DIR)
+    start(path.join(cwd, 'explicit'), ['--data', 'explicit'])
+  })
+}

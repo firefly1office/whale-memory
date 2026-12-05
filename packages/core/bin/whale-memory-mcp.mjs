@@ -3,7 +3,7 @@
 //
 //   whale-memory-mcp --data <数据根目录> [--owner true] [--readonly true]
 //
-// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给用 ./data。
+// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给优先沿用已有的 ./data/plugin-data，否则用 ~/.whale-memory/data。
 //
 // 守住的边界和 CLI 一样：
 //   - then 不可改：写下的只能追加后记（revise），不能改原文
@@ -15,6 +15,7 @@
 // 协议：JSON-RPC 2.0，一行一条消息（MCP stdio 传输）。stdout 只写协议消息，日志写 stderr。
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
@@ -36,7 +37,7 @@ const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE,
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const OWNER_KEY = 'local:owner'
 
-export function parseArgs(argv) {
+export function parseArgs(argv, defaultData) {
   const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
   const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
   // 布尔开关必须写清 true / false。裸写 --readonly 以前会被当成「没开」，等于把写工具静默放开；
@@ -51,7 +52,9 @@ export function parseArgs(argv) {
     if (raw === 'false') return false
     throw new Error('--' + k + ' only accepts true or false, got: ' + raw + '（--' + k + ' 只接受 true 或 false）')
   }
-  const data = path.resolve(get('data') || process.env.WHALE_DATA_DIR || path.join(process.cwd(), 'data'))
+  const legacy = path.resolve('data')
+  const data = path.resolve(get('data') || process.env.WHALE_DATA_DIR || defaultData ||
+    (fs.statSync(path.join(legacy, 'plugin-data'), { throwIfNoEntry: false })?.isDirectory() ? legacy : path.join(os.homedir(), '.whale-memory', 'data')))
   const lang = (get('lang') || process.env.WHALE_LANG || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
   return { data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
 }
@@ -336,15 +339,19 @@ export function serve(cfg, input = process.stdin, output = process.stdout) {
 const isMain = (() => {
   try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
 })()
-if (isMain) {
+export function main(argv) {
   let cfg
   try {
-    cfg = parseArgs(process.argv.slice(2))
+    cfg = parseArgs(argv)
+    fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 })
   } catch (e) {
     // 参数不对就别启动：宁可什么都不给，也不能拿错档位悄悄跑起来
     process.stderr.write('whale-memory-mcp: ' + String(e && e.message ? e.message : e) + '\n')
-    process.exit(2)
+    process.exitCode = 2
+    return
   }
   process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
   serve(cfg)
 }
+
+if (isMain) main(process.argv.slice(2))

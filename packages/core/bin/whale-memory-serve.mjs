@@ -119,7 +119,7 @@ export function parseServeArgs(argv, env = process.env) {
     if (raw !== 'true' && raw !== 'false') throw new Error('--' + k + ' needs an explicit value: --' + k + ' true or --' + k + ' false（--' + k + ' 要写清楚 true 或 false）')
     return raw === 'true'
   }
-  const base = parseDataArgs(argv)   // data / mem / owner / readonly / lang，口径与 MCP 相同（布尔开关必须写清 true / false）
+  const base = parseDataArgs(argv, path.resolve('data'))   // data / mem / owner / readonly / lang，口径与 MCP 相同（布尔开关必须写清 true / false）
 
   const host = get('host') || DEFAULT_HOST
   if (!LOOPBACK_HOSTS.has(host)) {
