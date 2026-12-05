@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// whale-memory 的 MCP 适配器：stdio 传输，只在本机跑，不开端口、不联网。
+// whale-memory MCP 服务器，默认 stdio，可选本机 Streamable HTTP。
 //
 //   whale-memory-mcp --data <数据根目录> [--owner true] [--readonly true]
 //
@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import readline from 'node:readline'
+import { listenHttp, parseAddress, resolveToken } from './mcp-http.mjs'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
 import { recallDetail } from '../lib/detail-recall.js'
@@ -56,7 +57,11 @@ export function parseArgs(argv, defaultData) {
   const data = path.resolve(get('data') || process.env.WHALE_DATA_DIR || defaultData ||
     (fs.statSync(path.join(legacy, 'plugin-data'), { throwIfNoEntry: false })?.isDirectory() ? legacy : path.join(os.homedir(), '.whale-memory', 'data')))
   const lang = (get('lang') || process.env.WHALE_LANG || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
-  return { data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
+  const http = get('http')
+  if (given('http')) parseAddress(http)
+  const tokenFile = get('token-file')
+  if (given('token-file') && !tokenFile) throw new Error('--token-file needs a path')
+  return { http, tokenFile, data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
 }
 
 // ── 工具 ────────────────────────────────────────────────────────────────
@@ -284,7 +289,13 @@ export function createServer(cfg) {
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const err = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
   return function handle(msg) {
-    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+    const hasId = typeof msg?.id === 'string' || Number.isFinite(msg?.id)
+    if (msg?.jsonrpc === '2.0' && !('method' in msg) && (hasId || msg.id === null)) {
+      const success = 'result' in msg && !('error' in msg)
+      const failure = !('result' in msg) && Number.isInteger(msg.error?.code) && typeof msg.error.message === 'string'
+      if (success || failure) return null
+    }
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg) || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string' || ('id' in msg && !hasId)) {
       return err(msg && (typeof msg.id === 'string' || typeof msg.id === 'number') ? msg.id : null, -32600, 'Not a valid JSON-RPC 2.0 request（不是合法的 JSON-RPC 2.0 请求）')
     }
     const isNote = !('id' in msg)
@@ -339,7 +350,11 @@ export function serve(cfg, input = process.stdin, output = process.stdout) {
 const isMain = (() => {
   try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
 })()
-export function main(argv) {
+export function startHttp(cfg, token) {
+  return listenHttp(cfg.http, token, createServer(cfg), PROTOCOLS)
+}
+
+export async function main(argv) {
   let cfg
   try {
     cfg = parseArgs(argv)
@@ -351,7 +366,19 @@ export function main(argv) {
     return
   }
   process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
-  serve(cfg)
+  if (!cfg.http) return serve(cfg)
+  try {
+    const { token, file } = resolveToken(cfg.data, cfg.tokenFile)
+    const server = await startHttp(cfg, token)
+    const { address, port, family } = server.address()
+    const host = family === 'IPv6' ? '[' + address + ']' : address
+    process.stderr.write('http://' + host + ':' + port + '/mcp\nAuthorization: Bearer ' + token + '\n')
+    if (file) process.stderr.write('令牌文件 ' + path.resolve(file) + '\n')
+    return server
+  } catch (error) {
+    process.stderr.write('whale-memory-mcp: ' + error.message + '\n')
+    process.exitCode = 2
+  }
 }
 
-if (isMain) main(process.argv.slice(2))
+if (isMain) await main(process.argv.slice(2))
