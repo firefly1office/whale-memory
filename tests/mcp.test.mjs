@@ -271,3 +271,25 @@ for (const entry of ENTRIES) {
     start(path.join(cwd, 'explicit'), ['--data', 'explicit'])
   })
 }
+
+test('tool annotations describe owner, read-only and model-enabled tools', async t => {
+  const data = tmp(t)
+  for (const readonly of [false, true]) {
+    const c = await connect(t, ENTRIES[0], ['--data', data, '--owner', 'true', '--readonly', String(readonly)],
+      { ...process.env, WHALE_LOCAL_RECALL_PORT: '1' })
+    const { tools } = (await c.request('tools/list')).result
+    const writes = new Set(['memory_write', 'memory_revise', 'memory_unfinished', 'memory_seal', 'memory_link', 'memory_chapter', 'memory_unsaid', 'memory_waking'])
+    const repeatableWrites = new Set(['memory_unfinished', 'memory_seal', 'memory_link', 'memory_waking'])
+    for (const { name, annotations } of tools) {
+      const read = readonly || !writes.has(name)
+      assert.deepEqual(annotations, {
+        readOnlyHint: read, destructiveHint: !read && name === 'memory_unsaid',
+        idempotentHint: read || repeatableWrites.has(name), openWorldHint: false
+      }, name)
+    }
+    if (readonly) {
+      assert.deepEqual(tools.find(t => t.name === 'memory_unsaid').inputSchema.properties.action.enum, ['list'])
+      assert.equal((await c.call('memory_unsaid', { action: 'discard', id: 'test' })).isError, true)
+    }
+  }
+})

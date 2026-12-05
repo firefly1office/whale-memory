@@ -70,8 +70,10 @@ const str = (description) => ({ type: 'string', description })
 const num = (description) => ({ type: 'number', description })
 const strs = (description) => ({ type: 'array', items: { type: 'string' }, description })
 const ASOF = str('可选：翻回那天的自己，比如 2026-11-15（只看那天及以前写下的、想过的）')
-const READ = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+
+const SET_STATE = { ...WRITE, idempotentHint: true }
 
 const limitOf = (v, d, max = 50) => { const n = v === undefined ? d : Number(v); if (!Number.isInteger(n) || n < 0) throw new Error('limit must be a non-negative integer（limit 要是非负整数）'); return Math.min(n, max) }
 const list = (v) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [])
@@ -163,7 +165,7 @@ export function buildTools(cfg) {
       run: (a) => ({ ok: true, markdown: book.renderBook(M, { asOf: a.asOf || null, title: a.title || undefined }) })
     },
     {
-      name: 'memory_waking', title: '醒来', annotations: { ...READ, readOnlyHint: false, idempotentHint: false },
+      name: 'memory_waking', title: '醒来', annotations: cfg.readonly ? READ : SET_STATE,
       description: 'The passage to read when you first wake up today: what you left for yourself yesterday and what is still unfinished. Shown once per day; peek=true looks without using up the one showing for today.（今天第一次醒来时看的那一段：昨天留给自己的话、还没弄完的事。每天只出一次；peek=true 只看不占用今天的这一次。）',
       inputSchema: S({ peek: { type: 'boolean', description: '只看看，不算今天已经醒来' } }),
       run: (a) => {
@@ -201,19 +203,19 @@ export function buildTools(cfg) {
       run: (a) => exp.reviseExperience(M, { id: need(a.id, 'id'), thought: need(a.thought, 'thought'), reason: a.reason || '', feeling: list(a.feeling).join(',') })
     },
     {
-      name: 'memory_unfinished', title: '想通了 / 先放下 / 再接着想', annotations: WRITE,
+      name: 'memory_unfinished', title: '想通了 / 先放下 / 再接着想', annotations: SET_STATE,
       description: 'For something you wrote down as "not finished yet": done = figured it out, shelved = set it aside for now, reopen = want to think about it again. Once done or shelved, waking no longer reminds you.（之前写下"还没弄完"的那件事：done=想通了，shelved=先放一放，reopen=又想接着想。想通或放下后，醒来时不再提醒。）',
       inputSchema: S({ id: str('那条经历的 id'), state: { type: 'string', enum: ['done', 'shelved', 'reopen'] }, note: str('可选') }, ['id', 'state']),
       run: (a) => exp.setUnfinishedState(M, { id: need(a.id, 'id'), choice: need(a.state, 'state'), note: a.note || '' })
     },
     {
-      name: 'memory_seal', title: '封存 / 解封', annotations: WRITE,
+      name: 'memory_seal', title: '封存 / 解封', annotations: SET_STATE,
       description: 'Stop being reminded of something: sealed=true seals it, so it is not recalled, not mentioned on waking and left out of the book; it still exists, and sealed=false unseals it any time.（不想再被某件事主动提醒：sealed=true 封存，之后不会被想起、醒来不提、书里不收；它还在，sealed=false 随时解封。）',
       inputSchema: S({ id: str('那条经历的 id'), sealed: { type: 'boolean' }, note: str('可选') }, ['id', 'sealed']),
       run: (a) => exp.setSealed(M, { id: need(a.id, 'id'), sealed: a.sealed !== false, note: a.note || '' })
     },
     {
-      name: 'memory_link', title: '这两件事有关', annotations: WRITE,
+      name: 'memory_link', title: '这两件事有关', annotations: SET_STATE,
       description: 'You later notice two experiences are related: link them yourself. You must say why; each pair is linked only once.（事后发现两段经历有关，亲手连起来。必须说为什么；同一对只连一次。）',
       inputSchema: S({ from: str('一条经历的 id'), to: str('另一条经历的 id'), reason: str('为什么觉得有关') }, ['from', 'to', 'reason']),
       run: (a) => exp.linkExperiences(M, { from: need(a.from, 'from'), to: need(a.to, 'to'), reason: need(a.reason, 'reason') })
@@ -233,9 +235,9 @@ export function buildTools(cfg) {
     }
   )
   if (cfg.owner) tools.push({
-    name: 'memory_unsaid', title: '没说出口的话', annotations: { ...WRITE, readOnlyHint: false },
+    name: 'memory_unsaid', title: '没说出口的话', annotations: cfg.readonly ? READ : { ...WRITE, destructiveHint: true },
     description: 'Put what you typed but did not send (draft), wanted to ask but did not (question), or held back (held) into the drawer. leave = put it in, list = open and look, spoken = you said it later after all, discard = no longer wanted (you will not see it either, but the original text is kept; to really delete it, ask a person to do it). Only you see it, and it is never brought up automatically.（打了没发的（draft）、想问没问的（question）、忍住了的（held）先放进抽屉。leave=放进去，list=打开看，spoken=后来说出口了，discard=不要了（之后自己也看不到，但原文还留着；真想删掉要找人来做）。只有自己会看到，不会被自动提起。）',
-    inputSchema: S({ action: { type: 'string', enum: ['leave', 'list', 'spoken', 'discard'] }, kind: { type: 'string', enum: ['draft', 'question', 'held'] }, text: str('leave 时：那句话'), reason: str('leave 时可选：为什么没说'), id: str('spoken / discard 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连说出口了的也看' } }, ['action']),
+    inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'spoken', 'discard'] }, kind: { type: 'string', enum: ['draft', 'question', 'held'] }, text: str('leave 时：那句话'), reason: str('leave 时可选：为什么没说'), id: str('spoken / discard 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连说出口了的也看' } }, ['action']),
     run: (a) => {
       if (cfg.readonly && a.action !== 'list') throw new Error('Read-only mode: only list is allowed（只读模式下只能 list）')
       if (a.action === 'leave') return unsaid.leaveUnsaid(M, { chatKey: OWNER_KEY, kind: a.kind || 'draft', text: a.text || '', reason: a.reason || '' })
