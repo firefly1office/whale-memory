@@ -9,6 +9,45 @@ She read a chapter yesterday and changed her mind today. Can she still go back t
 
 [![Public examples](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml/badge.svg)](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml)
 
+## Connect it to your AI client
+
+You need [Node.js](https://nodejs.org/) 20 or newer. No clone, no API key; the memory stays on your own computer.
+
+**Any MCP client** (Claude Desktop, Cursor, Cherry Studio and others): add an MCP server, choose stdio, and fill in:
+
+| Field | Value |
+| --- | --- |
+| Command | `npx` |
+| Arguments | `-y` and `whale-memory-core` (one per line) |
+
+Or paste this into the JSON config:
+
+```json
+{
+  "mcpServers": {
+    "whale-memory": { "command": "npx", "args": ["-y", "whale-memory-core"] }
+  }
+}
+```
+
+In Claude Code it is one line:
+
+```sh
+claude mcp add whale-memory -- npx -y whale-memory-core
+```
+
+**Prefer HTTP?** Start the server in a terminal; it prints the address and the token to use:
+
+```sh
+npx -y whale-memory-core --http 7777
+```
+
+In your client choose HTTP, set the URL to `http://127.0.0.1:7777/mcp` and add the header `Authorization: Bearer <the printed token>`. The server only listens on your own machine.
+
+**Where the memory lives**: by default under your home folder (`%USERPROFILE%\.whale-memory\data` on Windows, `~/.whale-memory/data` on macOS and Linux). To use another folder, add `--data` and a full path at the end of the arguments. **Do not keep the memory inside the program folder**: deleting an old copy when you upgrade would delete the memory with it.
+
+Running from a source archive, connecting a local model, or `npx` not starting on Windows: see [Connect your client](docs/en/connect.md).
+
 ## Ten minutes
 
 Node.js 20 or newer. Offline, no API key, data goes to `./data`:
