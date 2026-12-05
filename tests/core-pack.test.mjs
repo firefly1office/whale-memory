@@ -78,6 +78,7 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与三个
   for (const f of MUST_SHIP) assert.ok(files.has(f), '包里缺：' + f)
 
   assert.equal(pkgJson.bin['whale-memory'], './bin/whale-memory.mjs')
+  assert.equal(pkgJson.bin['whale-memory-core'], './bin/whale-memory-mcp.mjs')
   assert.equal(pkgJson.bin['whale-memory-mcp'], './bin/whale-memory-mcp.mjs')
   const targets = [...Object.values(pkgJson.bin)]
   for (const v of Object.values(pkgJson.exports)) {
