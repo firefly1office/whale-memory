@@ -1,0 +1,21 @@
+{
+  "name": "whale-heart",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Room for a self: a beat loop built from the structural conditions a self seems to need (continuity, a limited workspace, fallible expectations, a self-authored self-model, a boundary, the right to rest and refuse). Lab only.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "sideEffects": false
+}
