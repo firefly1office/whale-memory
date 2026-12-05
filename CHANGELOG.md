@@ -2,9 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [未发布]
+## [0.34.0] - 2026-12-06
 
 ### Added
+
+- 你可以用 `npx -y whale-memory-core` 启动 stdio MCP 服务，加上 `--http 7777` 即可通过本机 `/mcp` 地址和 Bearer 令牌连接。[接到你的客户端](docs/connect-zh.md)
+- 本机模型按名称分流时，你可以通过 `WHALE_LOCAL_RECALL_MODEL`、召回命令的 `--model` 或库接口的 `model` 选择路由。
 
 - **事实卡的置信度**（`fact-store.js` 新增导出 `confidenceOf`）：每条事实读出来带一个 0–1 的
   `confidence`，由「说过几次（1 - 0.5^n）＋ 换过几个会话（+0.15）＋ 180 天半衰」算出来。
@@ -21,6 +24,9 @@
   首位 135/150，误召 2/100，单次中位约 3.4 秒。
 
 ### Changed
+
+- 首次接入 MCP 时，记忆默认保存在用户目录的 `.whale-memory/data`。已有 `./data/plugin-data` 的工作目录继续使用原位置，启动日志会显示实际路径。
+- MCP 客户端可以从每个工具的标记了解它是否只读、是否有破坏性，以及重复调用是否会产生额外效果。只读模式会标明可用的只读操作。
 
 - **hybrid 召回**（显式 `ranker: 'hybrid'`；裸库默认仍是 literal，literal 的结果逐题不变）：按事件日期、人物和追问原文约束候选；
   同一句里互相独立的事件线索可以互相补查；核对数量与单位、称谓、课次序数、当日事件与将来计划、亲属关系、方向补语。
