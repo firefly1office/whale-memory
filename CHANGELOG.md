@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+
+- 本机模型的 Bearer 令牌只从 `WHALE_LOCAL_RECALL_TOKEN` 读取，并且只发给 `WHALE_LOCAL_RECALL_PORT` 指定的端口。之前端口为 18473 时会额外去读某个特定桌面应用的密钥文件，这段逻辑已去掉。如果你的本机模型需要令牌，请同时设置这两个变量。
+
 ## [0.34.0] - 2026-12-06
 
 ### Added
