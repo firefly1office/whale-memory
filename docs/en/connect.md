@@ -2,6 +2,10 @@
 
 You can use Node.js 20 or later to run the MCP server on the same computer as your client.
 
+Add `--profile compact` to expose detail lookup, recall, read, write and revise. With `--readonly true`, only the three lookup tools are available. Omit the option or use `--profile full` for the full set.
+
+In the full profile, pass `dryRun: true` to `memory_seal` to preview sealing or unsealing. `sealed` is the requested state and `noop` indicates whether the operation would skip appending an event. The CLI accepts `--dry-run true` for both `seal` and `unseal`.
+
 ## Stdio
 
 Add an MCP server named `whale-memory`. Choose **Stdio**, enter `npx` as the command, then enter `-y` and `whale-memory-core` as two separate arguments. You can leave the working directory blank. The equivalent terminal command is `npx -y whale-memory-core`.
@@ -18,6 +22,8 @@ Add an MCP server named `whale-memory`. Choose **Stdio**, enter `npx` as the com
 ```
 
 If your Windows client cannot launch `npx`, use `cmd` with the arguments `/c`, `npx`, `-y`, `whale-memory-core`. To use an extracted source archive, use `node` as the command. Supply one argument, the full path to `packages/core/bin/whale-memory-mcp.mjs` inside the extracted folder. Once connected, look for `memory_read` in the tool list.
+
+When the same tool fails repeatedly with the same arguments, the third and subsequent error responses include the count in `repeatFailures`. Use the error message to adjust the arguments or stop retrying.
 
 ## Data location
 

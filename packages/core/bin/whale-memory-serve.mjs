@@ -332,7 +332,7 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
   const publicTools = tools.map(({ run, ...t }) => t)
   const expected = digest(cfg.token)
   const idem = new Map()   // tool + '\n' + key → { hash, at, body }，按插入顺序 = 按时间顺序（单调时钟）
-  const stats = { since: Date.now(), requests: 0, status: { '2xx': 0, '4xx': 0, '5xx': 0 }, authFailures: 0, idempotentReplays: 0, tools: {} }
+  const stats = { since: Date.now(), requests: 0, status: { '2xx': 0, '4xx': 0, '5xx': 0 }, authFailures: 0, idempotentReplays: 0, lastMemoryWriteAt: null, tools: {} }
   const logFailure = (route, c) => logError(new Date().toISOString() + ' error ' + route + ' ' + c.code + (c.detail ? ' ' + c.detail : '') + ': ' + oneLine(c.raw ?? c.message))
 
   const authorized = (headers) => {
@@ -454,6 +454,7 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
         // 「跑了，但库说不行」（目标不存在等，契约 §4-2）：仍是 200，ok 为 false——调用方一律先看 ok。
         // 只有 ok 不为 false 的回执才占幂等键：失败的那次不该在之后的重试里被重放
         out = { status: 200, body: { ok, result } }
+        if (tool.name === 'memory_write' && result?.ok === true) stats.lastMemoryWriteAt = new Date().toISOString()
         if (cacheKey && ok) rememberIdem(cacheKey, { hash, at: now(), body: out.body })
       }
     } catch (e) {
@@ -480,6 +481,7 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
     return {
       since: new Date(stats.since).toISOString(), at: new Date().toISOString(),
       requests: stats.requests, status: { ...stats.status }, authFailures: stats.authFailures,
+      lastMemoryWriteAt: stats.lastMemoryWriteAt,
       idempotentReplays: stats.idempotentReplays, idempotencyKeys: idem.size,
       tools: Object.fromEntries(Object.entries(stats.tools).map(([k, v]) => [k, { ...v }]))
     }

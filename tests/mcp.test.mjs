@@ -59,6 +59,21 @@ test('本地语义 MCP 工具由宿主启用，异步只读查询返回完整协
   assert.equal(bad.isError, true)
 })
 
+test('MCP compact exposes only daily tools and enforces read-only calls', async t => {
+  const basic = ['memory_detail', 'memory_recall', 'memory_read']
+  for (const readonly of [false, true]) {
+    const c = await connect(t, ENTRIES[0], ['--data', tmp(t), '--profile', 'compact', '--owner', 'true', '--readonly', String(readonly)])
+    const names = (await c.request('tools/list')).result.tools.map(tool => tool.name)
+    assert.deepEqual(names, readonly ? basic : [...basic, 'memory_write', 'memory_revise'])
+    for (const name of ['memory_unsaid', 'memory_seal', ...(readonly ? ['memory_write'] : [])]) {
+      assert.equal((await c.request('tools/call', { name, arguments: {} })).error.code, -32602)
+    }
+  }
+  const invalid = spawnSync(process.execPath, [path.join(root, ENTRIES[0]), '--data', tmp(t), '--profile', 'other'], { encoding: 'utf8', input: '' })
+  assert.notEqual(invalid.status, 0)
+  assert.match(invalid.stderr, /profile/)
+})
+
 for (const entry of ENTRIES) {
   test('MCP：握手、工具列表、默认不开抽屉（' + entry + '）', async (t) => {
     const data = tmp(t)
@@ -128,7 +143,11 @@ test('MCP：想通了醒来就不再提；封存后想起、翻读、书里都�
   assert.match((await c.call('memory_waking', { peek: true })).data.block, /信还没寄出去/)
   assert.equal((await c.call('memory_unfinished', { id: a.id, state: 'done' })).data.ok, true)
   assert.doesNotMatch((await c.call('memory_waking', { peek: true })).data.block, /信还没寄出去/)
-  assert.equal((await c.call('memory_seal', { id: b.id, sealed: true })).data.ok, true)
+  assert.equal((await c.call('memory_seal', { id: b.id, sealed: true, dryRun: 'true' })).data.ok, false)
+  assert.deepEqual((await c.call('memory_seal', { id: b.id, sealed: true, dryRun: true })).data,
+    { ok: true, dryRun: true, id: b.id, sealed: true, noop: false })
+  assert.equal((await c.call('memory_seal', { id: b.id, sealed: true })).data.noop, false)
+  assert.equal((await c.call('memory_seal', { id: b.id, sealed: true, dryRun: true })).data.noop, true)
   assert.deepEqual((await c.call('memory_recall', { query: '下雨天 窗边 发呆', limit: 5, mode: 'loose' })).data.items.filter((x) => x.id === b.id), [])
   const list = (await c.call('memory_read', {})).data
   assert.ok(list.items.every((x) => x.id !== b.id))

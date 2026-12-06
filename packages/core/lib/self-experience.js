@@ -781,31 +781,36 @@ export function linkExperiences(dir, { from, to, reason = '' } = {}) {
 // 封存 / 解封：她不想再被这件事主动提醒了，或者又愿意了
 // 不删除任何东西；重复同一个动作不写第二条
 // backend='sqlite' 时事件进库（dualWrite 默认还写 JSONL，两边是同一行）；重复动作照样是 noop
-export function setSealed(dir, { id, sealed = true, note = '' } = {}, opts = {}) {
+export function setSealed(dir, { id, sealed = true, note = '', dryRun = false } = {}, opts = {}) {
   if (!String(id || '').trim()) return { ok: false, error: 'Missing id（需要 id）' }
   try {
     const target = writeTarget(opts)
+    if (typeof dryRun !== 'boolean') return { ok: false, error: 'dryRun must be boolean' }
     const action = sealed ? 'seal' : 'unseal'
     const safeNote = tooLong('note', note, 200)
-    // N3：认 id → 判断是不是重复动作 → 追加，全在同一把目录写锁里
-    return withWriteLock(dir, () => {
+    // 预览只读当前状态；执行时在目录写锁内重新判断。
+    const decide = () => {
       const hit = target.backend === 'sqlite' ? resolveIdInStore(dir, String(id)) : resolveId(dir, String(id))
       if (hit.ambiguous) return { ok: false, error: 'This legacy id is shared by several old experiences: ' + id + '. Use the current id listed by `read`.（这个旧 id 有好几条旧经历共用：' + id + '。用 read 里列出的当前 id。）' }
       if (!hit.id) return { ok: false, error: 'Experience not found: ' + id + '. Run `read` to check the id.（找不到这条经历：' + id + '。先用 read 看一下 id。）' }
       if (target.backend === 'file') {
-        const decided = sealEvents.decide(dir, { id: hit.id, action, note: safeNote })
+        const decided = sealEvents.decide(dir, { id: hit.id, action, note: safeNote, dryRun })
+        if (dryRun) return { ok: true, dryRun, id: hit.id, sealed: Boolean(sealed), noop: decided.noop }
         return { ok: true, id: hit.id, sealed: Boolean(sealed), at: decided.row ? decided.row.at : '', noop: decided.noop }
       }
       // sqlite：先看库里最后一次动作，重复就是 noop——和文件后端同一条判据（有坏行时不合并，按她的请求追加）
       const last = readFromStore(dir, (db) => lastSealOfStore(db, hit.id))
       const sealedNow = last.action === 'seal'
-      if (!last.bad && ((action === 'seal' && sealedNow) || (action === 'unseal' && !sealedNow))) {
+      const noop = !last.bad && Boolean(sealed) === sealedNow
+      if (dryRun) return { ok: true, dryRun, id: hit.id, sealed: Boolean(sealed), noop }
+      if (noop) {
         return { ok: true, id: hit.id, sealed: Boolean(sealed), at: last.at, noop: true }
       }
       const row = sealEvents.buildRow({ id: hit.id, action, note: safeNote })
       appendToStore(dir, { events: [{ kind: 'seal', row }], fileWrite: target.dualWrite ? () => sealEvents.appendRow(dir, row) : null })
       return { ok: true, id: hit.id, sealed: Boolean(sealed), at: row.at, noop: false }
-    })
+    }
+    return dryRun ? decide() : withWriteLock(dir, decide)
   } catch (e) {
     return { ok: false, error: String(e && e.message ? e.message : e) }
   }

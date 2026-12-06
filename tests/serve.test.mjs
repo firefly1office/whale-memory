@@ -333,6 +333,31 @@ test('真的被别的进程占着目录写锁时：写入回 503 busy，记录�
   assert.equal(exp.loadAll(cfg.mem).length, 1)
 })
 
+test('HTTP 写入时间只随本实例成功新增经历更新', t => {
+  const start = Date.UTC(2025, 0, 1)
+  t.mock.timers.enable({ apis: ['Date'], now: start })
+  const cfg = cfgFor(tmp(t))
+  const c = client(createApp(cfg))
+  const lastWrite = () => c.get('/v1/metrics').body.http.lastMemoryWriteAt
+  assert.equal(lastWrite(), null)
+
+  const args = { text: '读完一本书' }
+  const key = { 'idempotency-key': 'first-write' }
+  const write = c.call('memory_write', args, key)
+  assert.equal(write.body.ok, true)
+  const first = new Date(start).toISOString()
+  assert.equal(lastWrite(), first)
+
+  t.mock.timers.tick(1000)
+  assert.equal(c.call('memory_write', args, key).headers['Idempotent-Replay'], 'true')
+  assert.equal(c.call('memory_write', { text: ' ' }).body.ok, false)
+  assert.equal(c.call('memory_revise', { id: write.body.result.id, thought: '又想起一件事' }).body.ok, true)
+  assert.equal(lastWrite(), first)
+  assert.equal(c.call('memory_write', { text: '看了下一章' }).body.ok, true)
+  assert.equal(lastWrite(), new Date(start + 1000).toISOString())
+  assert.equal(client(createApp(cfg)).get('/v1/metrics').body.http.lastMemoryWriteAt, null)
+})
+
 // ── 指标与体检 ──────────────────────────────────────────────────────────
 test('指标：只有数字和固定工具名——整份序列化后搜不到正文、查询、id', (t) => {
   const dir = tmp(t)

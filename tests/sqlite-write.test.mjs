@@ -64,8 +64,12 @@ function runOps(dir, { early = {}, late = {} } = {}) {
   mock.timers.tick(1500)
   out.revise = reviseExperience(dir, { id: out.second.id, thought: '后来又想了一遍', reason: '睡前', feeling: ['温和'] }, early)
   mock.timers.tick(1500)
+  assert.deepEqual(setSealed(dir, { id: out.first.id, dryRun: true }, late),
+    { ok: true, dryRun: true, id: out.first.id, sealed: true, noop: false })
   out.seal = setSealed(dir, { id: out.first.id, sealed: true, note: '先别主动提' }, late)
   mock.timers.tick(1500)
+  assert.equal(out.seal.noop, false)
+  assert.equal(setSealed(dir, { id: out.first.id, sealed: false, dryRun: true }, late).noop, false)
   out.sealAgain = setSealed(dir, { id: out.first.id, sealed: true }, late) // noop
   mock.timers.tick(1500)
   out.unseal = setSealed(dir, { id: out.first.id, sealed: false }, late)

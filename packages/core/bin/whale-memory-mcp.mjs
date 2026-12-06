@@ -61,7 +61,9 @@ export function parseArgs(argv, defaultData) {
   if (given('http')) parseAddress(http)
   const tokenFile = get('token-file')
   if (given('token-file') && !tokenFile) throw new Error('--token-file needs a path')
-  return { http, tokenFile, data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
+  const profile = given('profile') ? get('profile') : 'full'
+  if (!['full', 'compact'].includes(profile)) throw new Error('--profile must be full or compact')
+  return { http, tokenFile, profile, data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
 }
 
 // ── 工具 ────────────────────────────────────────────────────────────────
@@ -211,8 +213,8 @@ export function buildTools(cfg) {
     {
       name: 'memory_seal', title: '封存 / 解封', annotations: SET_STATE,
       description: 'Stop being reminded of something: sealed=true seals it, so it is not recalled, not mentioned on waking and left out of the book; it still exists, and sealed=false unseals it any time.（不想再被某件事主动提醒：sealed=true 封存，之后不会被想起、醒来不提、书里不收；它还在，sealed=false 随时解封。）',
-      inputSchema: S({ id: str('那条经历的 id'), sealed: { type: 'boolean' }, note: str('可选') }, ['id', 'sealed']),
-      run: (a) => exp.setSealed(M, { id: need(a.id, 'id'), sealed: a.sealed !== false, note: a.note || '' })
+      inputSchema: S({ id: str('那条经历的 id'), sealed: { type: 'boolean' }, dryRun: { type: 'boolean', description: 'Preview without writing（预览本次封存或解封）' }, note: str('可选') }, ['id', 'sealed']),
+      run: (a) => exp.setSealed(M, { id: need(a.id, 'id'), sealed: a.sealed !== false, dryRun: a.dryRun, note: a.note || '' })
     },
     {
       name: 'memory_link', title: '这两件事有关', annotations: SET_STATE,
@@ -234,6 +236,11 @@ export function buildTools(cfg) {
       }
     }
   )
+  if (cfg.profile === 'compact') {
+    const names = new Set(['memory_detail', 'memory_recall', 'memory_read', 'memory_write', 'memory_revise'])
+    return tools.filter(tool => names.has(tool.name))
+  }
+  if (cfg.profile !== undefined && cfg.profile !== 'full') throw new Error('--profile must be full or compact')
   if (cfg.owner) tools.push({
     name: 'memory_unsaid', title: '没说出口的话', annotations: cfg.readonly ? READ : { ...WRITE, destructiveHint: true },
     description: 'Put what you typed but did not send (draft), wanted to ask but did not (question), or held back (held) into the drawer. leave = put it in, list = open and look, spoken = you said it later after all, discard = no longer wanted (you will not see it either, but the original text is kept; to really delete it, ask a person to do it). Only you see it, and it is never brought up automatically.（打了没发的（draft）、想问没问的（question）、忍住了的（held）先放进抽屉。leave=放进去，list=打开看，spoken=后来说出口了，discard=不要了（之后自己也看不到，但原文还留着；真想删掉要找人来做）。只有自己会看到，不会被自动提起。）',
@@ -276,6 +283,32 @@ export function buildTools(cfg) {
   return tools
 }
 
+// ── 失败循环保护 ───────────────────────────────────────────────────────
+// 同一个工具、一模一样的参数连续失败，到第 3 次起在回执末尾提醒它换个参数或者停下（做法参考 aiduMEI，
+// 见 THIRD_PARTY_NOTICES.md）。只提醒、不拦：拦不拦，模型都得再收一条回执，有用的是这句话。
+// 「失败」包括两种：工具抛错，和工具自己返回 ok: false。
+export const LOOP_HINT_AFTER = 3
+
+export function createLoopGuard(threshold = LOOP_HINT_AFTER) {
+  let last = null
+  return {
+    // 这一调用失败了：返回它已经连续失败了几次
+    failed(key) {
+      if (last && last.key === key) last.count += 1
+      else last = { key, count: 1 }
+      return last.count
+    },
+    // 成功了，或者换了个调用：从头数
+    reset() { last = null },
+    // 够不够得上提醒
+    hint(count) { return count >= threshold }
+  }
+}
+
+// 参数的稳定指纹：键按字母序排，和模型这次怎么排键无关
+const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v
+const stableJson = (v) => JSON.stringify(sortKeys(v))
+
 // ── 协议 ────────────────────────────────────────────────────────────────
 const INSTRUCTIONS = [
   'This is the autobiographical memory of an AI character, kept by herself. Three rules:（这是一个 AI 角色自己的自传体记忆。三条规矩：）',
@@ -288,6 +321,8 @@ const INSTRUCTIONS = [
 export function createServer(cfg) {
   const tools = buildTools(cfg)
   const byName = new Map(tools.map((t) => [t.name, t]))
+  // 失败循环的计数跟着这个服务器走（stdio 连接、HTTP 服务各一份），不跟着单个请求走
+  const loop = createLoopGuard()
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const err = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
   return function handle(msg) {
@@ -318,9 +353,22 @@ export function createServer(cfg) {
       const tool = byName.get(params?.name)
       if (!tool) return err(id, -32602, 'No such tool: ' + params?.name + '（没有这个工具：' + params?.name + '）')
       const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}
-      const success = res => ok(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 1) }], structuredContent: res, isError: res && res.ok === false })
+      const pack = (res) => ok(id, { content: [{ type: 'text', text: JSON.stringify(res, null, 1) }], structuredContent: res, isError: res && res.ok === false })
+      const key = () => tool.name + '\n' + stableJson(args)
+      const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'
+      const success = res => {
+        if (res && res.ok === false) {
+          // 工具自己报的失败也算失败；回执格式照旧，只是够次数时多一句提醒和一个 repeatFailures
+          const count = loop.failed(key())
+          return loop.hint(count) ? pack({ ...res, error: withHint(String(res.error || ''), count), repeatFailures: count }) : pack(res)
+        }
+        loop.reset()
+        return pack(res)
+      }
       const failure = e => {
         const message = String(e && e.message ? e.message : e)
+        const count = loop.failed(key())
+        if (loop.hint(count)) return pack({ ok: false, error: withHint(message, count), repeatFailures: count })
         return ok(id, { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: message }) }], structuredContent: { ok: false, error: message }, isError: true })
       }
       try {
@@ -367,7 +415,7 @@ export async function main(argv) {
     process.exitCode = 2
     return
   }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
+  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)

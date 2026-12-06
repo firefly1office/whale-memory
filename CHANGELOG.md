@@ -2,6 +2,20 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Added
+
+- 本机 HTTP 服务的 `GET /v1/metrics` 增加 `http.lastMemoryWriteAt`，方便核对客户端的新增经历请求是否到达并执行成功。
+- MCP 可用 `--profile compact` 只提供日常记、查和补记工具。封存与解封支持只读预览，见[接入说明](docs/connect-zh.md)。
+- 新写的审计行通过 `prev` 和 `hash` 相连。你可以用 `whale-memory doctor` 检查上链行的内容和顺序，也可以在库外留存链尾，核对同一快照有无截尾。旧行照常读取。把另一个库的备份导进已有审计的目录后，现有那条链会从起点另起一段，`verifyChain` 的 `restarts` 和 `doctor` 会报出段数，不算断。移植来源见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+- 同一 MCP 工具用相同参数连续失败，从第三次起，回执会带上 `repeatFailures` 并提醒调整参数或停止重试。你仍可继续调用工具。
+
+### Fixed
+
+- `evidence-from-experience` 不再从封存的经历里抽情绪、原文锚和感觉。之前把 `loadAll` 的结果直接交给它时，封存的那条仍能被 `ask` 查到。确实要看全时传 `includeSealed: true`。
+- `audit.verifyChain` 增加 `unchainedAfterChain`：上链以后又出现的无封印行（旧版本混写或后插的伪造行）会报出行数，`doctor` 在「坏行」项列出。
+
 ## [0.35.0] - 2026-12-06
 
 ### Added

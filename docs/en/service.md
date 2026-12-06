@@ -73,7 +73,7 @@ Every route except `GET /healthz` requires a token. `GET /healthz` needs no toke
 | `GET /v1/tools` | Yes | Tool table: names, descriptions, input schemas, annotations. Same tools as MCP |
 | `POST /v1/tools/<tool>` | Yes | Calls one tool. The body is the arguments as JSON |
 | `GET /v1/doctor` | Yes | Runs a read-only check on the memory directory and returns `report` (without `dir`; the directory inside check details is written as `<memory-dir>`, never as a local absolute path). Returns `501 not_available` if this process has no doctor wired in |
-| `GET /v1/metrics` | Yes | HTTP counters and tool timings. No bodies, queries, or ids |
+| `GET /v1/metrics` | Yes | HTTP counters and tool timings. `http.lastMemoryWriteAt` gives the UTC time of the last successful new `memory_write` on this service instance, or `null` since startup. Replayed responses and failed writes leave it unchanged. |
 
 A wrong method returns `405` with an `Allow` header. An unknown path returns `404 not_found`. An unknown tool, or a tool switched off by `--readonly` / `--owner`, returns `404 unknown_tool`.
 

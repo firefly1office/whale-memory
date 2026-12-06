@@ -168,7 +168,22 @@ function checkBad(files, dir) {
   } catch (error) {
     return check('坏行', false, 'audit.jsonl 读不出来（' + String((error && (error.code || error.message)) || error) + '）')
   }
-  return check('坏行', true, '没有坏行（' + files.filter((f) => f.exists).length + ' 个文件读完了）')
+  // 审计链：坏行看的是能不能解析，这一步看的是上链的行有没有被改过、删过、调换过
+  let loose = 0
+  let restarts = 0
+  try {
+    const chain = audit.verifyChain(dir)
+    if (!chain.ok) return check('坏行', false, 'audit.jsonl 第 ' + chain.brokenLine + ' 行审计链断了：' + chain.reason)
+    loose = chain.unchainedAfterChain
+    restarts = chain.restarts
+  } catch (error) {
+    return check('坏行', false, 'audit.jsonl 读不出来（' + String((error && (error.code || error.message)) || error) + '）')
+  }
+  // 链开始以后又出现的无封印行：旧版本混写时正常，但后插的伪造行也长这样，链核不了——不判失败，把数摆出来
+  const looseNote = loose ? '；audit.jsonl 上链以后有 ' + loose + ' 行没有封印（旧版本写的，或者是后插进来的，链核不了它们）' : ''
+  // 另一条链从起点接在后面：导入别的库的备份时正常，每段各自核过——不判失败，把段数摆出来
+  const restartNote = restarts ? '；audit.jsonl 里有 ' + restarts + ' 处另起了一条链（导入过别的库的备份时会这样，每段各自完整）' : ''
+  return check('坏行', true, '没有坏行（' + files.filter((f) => f.exists).length + ' 个文件读完了）' + looseNote + restartNote)
 }
 
 // 封存事件一致性：每条封存都要指向一条真的存在的经历；同一个 id 的动作必须交替

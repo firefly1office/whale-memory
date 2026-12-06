@@ -171,6 +171,10 @@ for (const script of CLIS) {
     }
     const a = run(['write', '--text', '那天被当众批评，很难堪']).json.id
     run(['write', '--text', '读完灯塔故事'])
+    assert.equal(run(['seal', '--id', a, '--dry-run', 'invalid']).code, 1)
+    assert.deepEqual(run(['seal', '--id', a, '--dry-run', 'true']).json,
+      { ok: true, dryRun: true, id: a, sealed: true, noop: false })
+    assert.equal(fs.existsSync(sealEvents.eventsFile(memOf(data))), false)
     assert.equal(run(['seal', '--id', a, '--note', '不想再被提起']).json.sealed, true)
     const list = run(['read']).json
     assert.deepEqual(list.items.map((i) => i.text), ['读完灯塔故事'])

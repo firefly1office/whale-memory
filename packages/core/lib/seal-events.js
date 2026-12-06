@@ -50,11 +50,11 @@ function appendUnlocked(memDir, row) {
 }
 
 // 同一把锁里「重读当前状态 → 判断 → 追加」：已经封存的再封存、没封存的解封，都是空操作，不写第二条
-export function decide(memDir, { id, action, note = '' } = {}, opts = {}) {
+export function decide(memDir, { id, action, note = '', dryRun = false } = {}, opts = {}) {
+  if (typeof dryRun !== 'boolean') throw new Error('dryRun must be boolean')
   if (!String(id || '').trim()) throw new Error('id cannot be empty（id 不能为空）')
   if (!ACTIONS.has(action)) throw new Error('action must be seal / unseal（action 只能是 seal / unseal）')
-  fs.mkdirSync(memDir, { recursive: true })
-  return withFileLock(eventsFile(memDir) + '.lock', () => {
+  const decideNow = () => {
     const all = readAll(memDir)
     const rows = all.rows.filter((r) => r.id === String(id))
     const last = rows[rows.length - 1] || null
@@ -62,8 +62,12 @@ export function decide(memDir, { id, action, note = '' } = {}, opts = {}) {
     // 有坏行时状态不确定：不做"重复操作"的合并，直接按她的请求追加，
     // 让最后一次显式动作成为真正生效的那条。
     if (!all.bad && ((action === 'seal' && sealedNow) || (action === 'unseal' && !sealedNow))) return { row: last, noop: true }
+    if (dryRun) return { row: null, noop: false }
     return { row: appendUnlocked(memDir, makeRow({ id, action, note })), noop: false }
-  }, opts)
+  }
+  if (dryRun) return decideNow()
+  fs.mkdirSync(memDir, { recursive: true })
+  return withFileLock(eventsFile(memDir) + '.lock', decideNow, opts)
 }
 
 export function readAll(memDir) {

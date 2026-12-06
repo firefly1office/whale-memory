@@ -206,8 +206,9 @@ export function linkExperiences(dir: string, opts: { from: string; to: string; r
 }
 
 /** 封存 / 解封：不删除任何东西；重复同一个动作是 noop */
-export function setSealed(dir: string, opts: { id: string; sealed?: boolean; note?: string }, writeOpts?: WriteOptions): {
+export function setSealed(dir: string, opts: { id: string; sealed?: boolean; note?: string; dryRun?: boolean }, writeOpts?: WriteOptions): {
   ok: boolean
+  dryRun?: true
   id?: string
   sealed?: boolean
   at?: string

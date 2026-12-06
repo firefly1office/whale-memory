@@ -363,7 +363,9 @@ try {
     // 她不想再被这件事主动提醒：封存。不删除任何东西；想回来就 unseal
     const id = arg('id')
     if (!id) throw new Error('Need --id（需要 --id）')
-    const res = exp.setSealed(MEM_DIR, { id, sealed: cmd === 'seal', note: arg('note', '') || '' })
+    const preview = arg('dry-run', 'false')
+    if (!['true', 'false'].includes(preview)) throw new Error('--dry-run must be true or false')
+    const res = exp.setSealed(MEM_DIR, { id, sealed: cmd === 'seal', note: arg('note', '') || '', dryRun: preview === 'true' })
     out(res)
     if (!res.ok) process.exitCode = 1
   } else if (cmd === 'recap') {
@@ -458,7 +460,7 @@ try {
         'read [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
         'revise --id ... --thought "..." [--reason .. --feeling a,b]   --feeling: how it feels to recall it now; the original feeling is never changed（--feeling：现在再想起的感觉；当时的感觉不会被改）',
         'unfinished --id ... --state done|shelved|reopen [--note ..]   figured it out / set it aside / pick it up again（这件事想通/先放下/再接着想）',
-        'seal --id ... [--note ..] / unseal --id ...   she no longer wants to be reminded of it: not recalled, not in the waking block; nothing is deleted, unseal any time（她不想再被这件事主动提醒：不会被召回、不进醒来块；不删除，随时可以解封）',
+        'seal --id ... [--note ..] / unseal --id ... [--dry-run true for either command]   she no longer wants to be reminded of it: not recalled, not in the waking block; nothing is deleted, unseal any time（她不想再被这件事主动提醒：不会被召回、不进醒来块；不删除，随时可以解封）',
         'recap [--days 7] [--as-of ..]   what was written, revised, felt differently, figured out / set aside, or is still unfinished in the last few days (facts only, for her look-back)（这几天写下的、改过的、感觉变的、想通/放下的、还没弄完的（只列事实，给她写回想用））',
         'link --from .. --to .. --reason "..."   link two experiences she later sees as related (a reason is required; each pair is linked once)（事后联想：她发现两件事有关，亲手连起来（必须说为什么；同一对只连一次））',
         'chapter open --name ".." [--from 2026-11-01 --to ..] | rename --id .. --name .. | close --id .. [--to ..] | list [--as-of ..]   life chapters: give a stretch of days a name（人生章节：给一段日子起名字）',

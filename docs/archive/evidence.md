@@ -66,6 +66,8 @@ bridge.ask(experiences, { slot: 'mood', at: '2026-11-11T00:00:00+08:00' })
 
 没有被记录的情绪、没有原文锚的想法，不会变成 fact——桥只搬已经存在的东西。
 
+封存的经历默认不抽：`loadAll` 会列出它们（带 `sealed`），桥会跳过。确实要看全时传 `{ includeSealed: true }`。
+
 ---
 
 ## 追问经历里的细节

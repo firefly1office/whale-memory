@@ -2,6 +2,10 @@
 
 你可以让客户端用 **stdio** 自动启动记忆服务。如果客户端只能填写服务地址，你可以自己启动 **Streamable HTTP** 服务。两种方式都需要 Node.js 20 或更高版本。
 
+只需日常记忆工具时，你可以在启动参数里加 `--profile compact`。精简档提供查询细节、召回、翻读、写入和补记；配合 `--readonly true` 时只提供前三项。省略档位或指定 `--profile full` 使用完整工具集。
+
+完整档中的 `memory_seal` 支持 `dryRun: true`。你可以先预览封存或解封；`sealed` 是目标状态，`noop` 表示按当前状态执行是否会省略追加。命令行可用 `whale-memory seal --id <id> --dry-run true`，解封时把 `seal` 换成 `unseal`。正式执行会再次核对当前状态。
+
 ## 用 stdio 连接
 
 在客户端新增一个 MCP 服务器，按下面的表填写，再保存并连接。
@@ -28,6 +32,8 @@
 ```
 
 Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`whale-memory-core`，每行一个。连接后打开客户端的工具列表，找到 `memory_read` 就可以试着翻读记忆了。
+
+同一工具用相同参数连续失败时，从第三次起，回执中的 `repeatFailures` 会给出连续失败次数。你可以按错误信息调整参数，或停止重试。
 
 ### 已经下载了源码压缩包
 

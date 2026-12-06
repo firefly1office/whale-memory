@@ -47,7 +47,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   restore-check --from <备份包目录> [--data <原数据根>]
 
 服务：
-  mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true]   MCP 服务
+  mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true] [--profile compact|full]   MCP 服务
   serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 whale-memory-serve；--help 看参数）
 
 其它：

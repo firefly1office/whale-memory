@@ -109,6 +109,16 @@ audit.read(dir, { since, until, action, actor })                         // 只�
 - **读路径不会自动写审计。** `loadAll`、`recall` 是纯读（备份、体检、评测都靠它们），悄悄写文件会让只读盘上的库直接报错。要留痕，请在你的边界上调 `noteRead`、`noteRecall`、`readRecord` 或 `audit.recall`。`eraseExperience` 自己会写 `erase` 那一条。
 - 审计文件有坏行时，`audit.read` 抛 `AUDIT_CORRUPT`，`doctor` 的「坏行」项也会变红。
 
+### 核验审计链
+
+新行的 `prev` 指向上一条上链行的 `hash`。你可以运行 `whale-memory doctor`，在「坏行」项查看首次校验失败的位置（跳过空行）。旧行照常读取，校验只检查其格式。
+
+没有封印的行，链核不了。第一条上链行之后如果又出现这种行，可能是旧版本混写进来的，也可能是有人后插的伪造行，比如冒充某人写一条 `erase`。链分不出这两种情况，所以不判失败：`verifyChain` 的 `unchainedAfterChain` 会报出行数，`doctor` 也会在「坏行」项里写出来。如果你确定所有写者都已经升级，这个数应该是 0。
+
+把另一个库的备份导进一个已有审计的目录时，`importArchive` 会把备份的审计放在前面、现有的接在后面，现有那条链从起点重新开始。每一段各自都能核，所以这不算断：`verifyChain` 的 `restarts` 报出另起了几段，`doctor` 也会写出来。把同一个库的旧备份恢复回来不会另起一段。
+
+如果还要检查文件末尾，可以在创建快照时把 `audit.chainHead(dir)` 的结果单独保存到可信位置。核对同一快照时，调用 `audit.verifyChain(dir, { expectHead })`，把留存值作为 `expectHead` 传入。返回的 `ok` 表示是否通过，`reason` 说明失败原因。正常追加也会改变链尾，所以请用对应快照的留存值核对。
+
 ## 导出 `exportMemory`
 
 ```js
@@ -141,7 +151,7 @@ exportMemory(dir, { personId: 'p_2' })                      // 只导这个人�
 - **不保证多写者。** 契约不承诺并发写。同机同目录的写都走 `.write.lock`（包括擦除），所以一边擦除一边写是串行的，但跨机、共享盘不在承诺里。
 - **备份和快照里的副本不追溯。** 擦除只动当前数据目录。之前打过的备份包、系统快照、别的机器上的副本里，那一行还在，要抹掉得自己处理。`import --force true` 留在 `plugin-data/` 下的 `biomimetic-memory.pre-import-*` 目录也是这类副本（含明文正文）：擦除不碰它；`purge` 会把它列进清单（加 `--yes true` 才真的删）；只想清它就手动删目录。详见 [`limits.md`](limits.md) 的删除一节。
 - **用库自己的恢复，已撤回的经历不会复活。** `archive.importArchive` 导入时会把现有墓碑里的 id 从新目录里剔掉（返回的 `skippedTombstoned` 是剔掉几条），墓碑和审计也保留。但它只剔记录：备份里指向这条经历的 later、recall 等事件行不会被剔，会作为孤儿事件留在盘上（`loadAll` 不展示，字节还在）。别的工具手工覆盖目录则记录会回来，再撤一次可以真的删掉（`resurrected: true`）。
-- **别处可能还留着相关的话。** 擦除只按这条经历自己的 id 删，扫不到别人的文本：`seal-events.jsonl` 里那条封存的 `note`（最多 200 字自由文本，可能提到原话）、别的记录的 `recall-events.query`（查询原文）、别的记录的后记里转述的话。记录不可变，也不替别人改。
+- **别处可能还留着相关的话。** 擦除只按这条经历自己的 id 删，扫不到别人的文本：`seal-events.jsonl` 里那条封存的 `note`（最多 200 字自由文本，可能提到原话）、别的记录的 `recall-events.query`（查询原文）、别的记录的后记里转述的话。宿主如果在同一目录用 `fact-store` 存事实卡，`fact-cards.jsonl` 里的 `quote`（最多 80 字原话）也不会被擦除碰到：事实卡只记会话来源，不记来自哪条经历，库对不上号。记录不可变，也不替别人改。
 - **引用会悬空。** 别的记录 `then.refs` 里指向被撤回那条的 id 会留着，读的时候显示「找不到了」。
 - **封存事件保留。** `seal-events.jsonl` 里那条 id 还在，只有 id、动作和封存理由，没有正文。
 - **整目录导入会整体替换。** `archive.importArchive(..., { force: true })` 按导入包替换整个记忆目录，墓碑和审计也跟着被替换（旧目录会留在 `*.pre-import-*`，可以人工救回）。「库内 API 删不掉墓碑和审计」说的是本模块没有删除接口，不是说任何库内操作都动不了它们。

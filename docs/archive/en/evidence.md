@@ -65,3 +65,5 @@ bridge.ask(experiences, { slot: 'mood', at: '2026-11-11T00:00:00+08:00' })
 ```
 
 A mood that was not recorded, a thought with no source-text anchor — neither turns into a fact; the bridge only carries across what already exists.
+
+Sealed experiences are skipped by default: `loadAll` still lists them (with `sealed` set), but the bridge leaves them out. Pass `{ includeSealed: true }` when you really need all of them.
