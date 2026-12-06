@@ -93,7 +93,7 @@ node adapters/cli/memory-cli.mjs book --out 她的书.md
 **用 MCP 的客户端**（Claude Desktop、Claude Code、Cursor 等）：
 
 ```sh
-claude mcp add xiaozhou -- npx -y whale-memory-core --data ./xiaozhou
+claude mcp add xiaozhou -- npx -y whale-memory-mcp --data ./xiaozhou
 ```
 
 工具和配置写法见 [adapters/mcp/README.md](../adapters/mcp/README.md)，客户端怎么填见 [接到你的客户端](connect-zh.md)。

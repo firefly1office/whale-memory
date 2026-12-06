@@ -15,23 +15,25 @@
 | 名称 | `whale-memory` |
 | 连接类型 | `Stdio` |
 | 启动命令 | `npx` |
-| 启动参数 | 第一行填 `-y`，第二行填 `whale-memory-core` |
+| 启动参数 | 第一行填 `-y`，第二行填 `whale-memory-mcp` |
 | 工作目录、环境变量 | 初次使用可以留空 |
 
-客户端如果提供 JSON 配置，你可以把下面的条目加到 `mcpServers`。在终端运行同一个服务的命令是 `npx -y whale-memory-core`。
+客户端如果提供 JSON 配置，你可以把下面的条目加到 `mcpServers`。在终端运行同一个服务的命令是 `npx -y whale-memory-mcp`。
+
+`whale-memory-mcp` 就是 `whale-memory-core` 里的 MCP 服务，两个包版本号相同。原来填 `whale-memory-core` 的配置照样能用，不用改。
 
 ```json
 {
   "mcpServers": {
     "whale-memory": {
       "command": "npx",
-      "args": ["-y", "whale-memory-core"]
+      "args": ["-y", "whale-memory-mcp"]
     }
   }
 }
 ```
 
-Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`whale-memory-core`，每行一个。连接后打开客户端的工具列表，找到 `memory_read` 就可以试着翻读记忆了。
+Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`whale-memory-mcp`，每行一个。连接后打开客户端的工具列表，找到 `memory_read` 就可以试着翻读记忆了。
 
 同一工具用相同参数连续失败时，从第三次起，回执中的 `repeatFailures` 会给出连续失败次数。你可以按错误信息调整参数，或停止重试。
 
@@ -63,7 +65,7 @@ D:\apps\whale-memory\packages\core\bin\whale-memory-mcp.mjs
 在客户端所在的电脑打开终端，运行下面的命令，连接期间保持终端开启。
 
 ```sh
-npx -y whale-memory-core --http 7777
+npx -y whale-memory-mcp --http 7777
 ```
 
 在客户端选择 **Streamable HTTP**（有些表单写作 **HTTP**）。地址填 `http://127.0.0.1:7777/mcp`。添加一个名为 `Authorization` 的请求头，值填启动日志中 `Bearer` 开头的整段内容，保留中间的空格。你可以用 `--http 127.0.0.1:7777` 显式指定本机回环地址。

@@ -18,14 +18,14 @@ You need [Node.js](https://nodejs.org/) 20 or newer. No clone, no API key; the m
 | Field | Value |
 | --- | --- |
 | Command | `npx` |
-| Arguments | `-y` and `whale-memory-core` (one per line) |
+| Arguments | `-y` and `whale-memory-mcp` (one per line) |
 
 Or paste this into the JSON config:
 
 ```json
 {
   "mcpServers": {
-    "whale-memory": { "command": "npx", "args": ["-y", "whale-memory-core"] }
+    "whale-memory": { "command": "npx", "args": ["-y", "whale-memory-mcp"] }
   }
 }
 ```
@@ -33,13 +33,13 @@ Or paste this into the JSON config:
 In Claude Code it is one line:
 
 ```sh
-claude mcp add whale-memory -- npx -y whale-memory-core
+claude mcp add whale-memory -- npx -y whale-memory-mcp
 ```
 
 **Prefer HTTP?** Start the server in a terminal; it prints the address and the token to use:
 
 ```sh
-npx -y whale-memory-core --http 7777
+npx -y whale-memory-mcp --http 7777
 ```
 
 In your client choose HTTP, set the URL to `http://127.0.0.1:7777/mcp` and add the header `Authorization: Bearer <the printed token>`. The server only listens on your own machine.

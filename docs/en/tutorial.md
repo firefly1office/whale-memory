@@ -94,7 +94,7 @@ Chapter names are limited to 30 characters; a longer name is rejected with an ex
 **With an MCP client** (Claude Desktop, Claude Code, Cursor and so on):
 
 ```sh
-claude mcp add xiaozhou -- npx -y whale-memory-core --data ./xiaozhou
+claude mcp add xiaozhou -- npx -y whale-memory-mcp --data ./xiaozhou
 ```
 
 For the tools and the configuration format, see [adapters/mcp/README.md](../../adapters/mcp/README.md); for how to fill in each client, see [connect](connect.md).

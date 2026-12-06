@@ -7,10 +7,10 @@
 ## 启动
 
 ```sh
-npx -y whale-memory-core
+npx -y whale-memory-mcp
 ```
 
-用 HTTP 时运行 `npx -y whale-memory-core --http 7777`，地址填 `http://127.0.0.1:7777/mcp`，并从启动日志复制 `Authorization` 请求头。
+用 HTTP 时运行 `npx -y whale-memory-mcp --http 7777`，地址填 `http://127.0.0.1:7777/mcp`，并从启动日志复制 `Authorization` 请求头。
 
 数据别放在程序文件夹里。新用户的数据默认保存在 `~/.whale-memory/data`；工作目录已有 `./data/plugin-data` 时沿用 `./data`。你可以用 `--data` 或 `WHALE_DATA_DIR` 指定包含 `plugin-data` 的目录。
 
@@ -22,7 +22,7 @@ npx -y whale-memory-core
 ## 接到 Claude Code
 
 ```sh
-claude mcp add whale-memory -- npx -y whale-memory-core
+claude mcp add whale-memory -- npx -y whale-memory-mcp
 ```
 
 ## 工具

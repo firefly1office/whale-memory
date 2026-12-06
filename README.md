@@ -17,14 +17,14 @@
 | 栏 | 填什么 |
 | --- | --- |
 | 命令 | `npx` |
-| 参数 | `-y` 和 `whale-memory-core`（每行一个） |
+| 参数 | `-y` 和 `whale-memory-mcp`（每行一个） |
 
 或者在 JSON 配置里粘贴：
 
 ```json
 {
   "mcpServers": {
-    "whale-memory": { "command": "npx", "args": ["-y", "whale-memory-core"] }
+    "whale-memory": { "command": "npx", "args": ["-y", "whale-memory-mcp"] }
   }
 }
 ```
@@ -32,13 +32,13 @@
 Claude Code 一行就够：
 
 ```sh
-claude mcp add whale-memory -- npx -y whale-memory-core
+claude mcp add whale-memory -- npx -y whale-memory-mcp
 ```
 
 **想用 HTTP 连接**：先在终端里起服务，它会打印要填的地址和令牌：
 
 ```sh
-npx -y whale-memory-core --http 7777
+npx -y whale-memory-mcp --http 7777
 ```
 
 客户端里连接类型选 HTTP，地址填 `http://127.0.0.1:7777/mcp`，请求头填 `Authorization: Bearer <打印出来的令牌>`。服务只听本机，别的电脑连不上。
