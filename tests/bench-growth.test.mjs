@@ -1,7 +1,7 @@
 // N2 · 增长曲线的冒烟测试：工具能跑、JSON 结构齐、条数和阶梯对得上、拐点字段在。
 //
 // 不在测试里跑 20 万（那是基准，不是单测）：用 200 → 600 两档、每档 3 次写入，几秒跑完。
-// 真正的 20 万数字见 docs/scale-zh.md「二·补」。
+// 真正的 20 万数字见 docs/reports/scale-zh.md「二·补」。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

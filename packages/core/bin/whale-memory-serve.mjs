@@ -28,7 +28,7 @@
 //     500 类错误的原始消息只写 stderr，不回给调用方（可能带本机路径）
 //
 // 它仍然不是「有 SLA 的服务」（契约 §6-4 没变）：单进程、同步执行、一次一个请求；
-// 库有多大、一次召回要多久，见 docs/scale-zh.md。
+// 库有多大、一次召回要多久，见 docs/reports/scale-zh.md。
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'

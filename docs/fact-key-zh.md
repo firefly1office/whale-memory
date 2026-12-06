@@ -1,133 +1,90 @@
-# 事实键式取代（`factKey`）
+# 事实键（`factKey`）
 
-> 2026-11-27（阶段 5 · S1）。状态：**默认关，只做数据层**——不接召回、不进注入、不参与封存判定。
-> 借鉴 Yuuyuko-uu/dsh-fish-memory 的"事实键（对象.方面）"设计（自定义许可，只学思路、未复制代码），
-> 见 [借鉴与致谢](attribution-zh.md)。
+把某件事的「某一面」记成一条可以被取代的事实：同一个键再记一次，新的取代旧的；旧的不会被改或删，只是读的时候标成「已被取代」。
 
-## 一、它解决什么
+**默认关闭。** 它是一个独立的数据层：只在你显式调用 `factKey.setFact` 时才会产生文件，不接召回、不进注入、不参与封存判定。不调用它，记忆目录里就不会出现它的文件。
 
-经历记录是**整条不可变**的：`then` 一个字都不改，"改主意"是追加 `later` 事件，"别再提起"是封存事件。
-但有些事比"整条"细——她上个月说爱喝拿铁，这个月说戒了。把整条经历封掉太重，改 `then` 又违反契约。
+## 什么时候用
 
-事实键把这类事按 **`对象.方面`** 切开：同一个键再记一次，就是**取代**上一代；旧的不会被修改或删除，
-只是在读的时候标成 `supersededBy`——不再出现在"现行事实"里，但**东西留着、能撤销**。
+经历记录是整条不可变的：`then` 一个字都不改，改主意是追加 `later`，别再提起是封存。但有些事比「整条」更细。她上个月说爱喝拿铁，这个月说戒了：把整条经历封掉太重，改 `then` 又违背不可变。
 
-## 二、文件：`fact-events.jsonl`
+事实键按 **`对象.方面`** 把这类事切开，只追加：
 
-一行一条，只追加，永不回写（<memory-dir> 下；**只在显式调用 `factKey.setFact` 时才出现**）：
+- 想知道「现在这一面是什么」，读现行事实；
+- 想知道「以前怎么说过」，读这个键的家谱；
+- 想退回旧说法，把旧值再写一次。
+
+## 最小例子
+
+```js
+import { factKey } from 'whale-memory-core'
+
+const dir = './memory'   // 你的记忆目录（需要已存在）
+
+factKey.setFact(dir, { key: '她.咖啡', value: '喜欢拿铁', about: '阿秋' })
+// → { event, noop: false, supersededBy: '' }        第一次写这个键，没有上一代
+
+const r = factKey.setFact(dir, { key: '她.咖啡', value: '戒了，改喝无糖茶', about: '阿秋', note: '她自己说的' })
+// → r.supersededBy 是被取代的那条的 id
+
+factKey.currentFacts(dir)                // 每个键只剩最新一条：[{ key: '她.咖啡', value: '戒了，改喝无糖茶', ... }]
+factKey.historyOf(dir, '她.咖啡')         // 完整家谱（旧到新），旧的那条带 supersededBy
+```
+
+其他读取方法：
+
+```js
+factKey.readFacts(dir)                    // { all, current, byKey, bad }；all 里旧的一代带 supersededBy
+factKey.factsForExp(dir, expId)           // 某条经历带出来的事实，每条带 isCurrent
+factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
+```
+
+- **noop**：同键、同值、同 `about`、同 `expId` 再写一次，不产生新事件，返回那一条（`noop: true`）。`note` 不参与这个判断。
+- **按某一刻回看**：`readFacts` / `currentFacts` / `historyOf` 收 `{ until }`，可以传毫秒时间戳或 `'2026-11-15'` 这样的日期，按那一刻重放，之后写的事件看不见。看不懂的 `until` 抛 `FACT_BAD_UNTIL`。
+- **撤销**：想退回旧说法，再 `setFact` 一次旧值就行，家谱不会丢。
+
+## 文件：`fact-events.jsonl`
+
+在记忆目录下，一行一条，只追加，不回写：
 
 ```json
 {"v":1,"type":"fact_set","id":"fact_mhx7k2a9","key":"她.咖啡","value":"戒了，改喝无糖茶",
- "about":"鲸鲸","expId":"exp_mhx7k2a9","note":"她自己说的","at":"2026-11-27T00:41:02.113Z","day":"2026-11-27"}
+ "about":"阿秋","expId":"exp_mhx7k2a9","note":"她自己说的","at":"2026-11-27T00:41:02.113Z","day":"2026-11-27"}
 ```
 
 | 字段 | 口径 |
 | --- | --- |
-| `v` / `type` | 恒为 `1` / `fact_set`（认不出的事件当坏行） |
-| `id` | `fact_` 前缀，不透明、永不复用（与经历 id 一样不许解析） |
-| `key` | `对象.方面`：中间**至少一个点**，两边都不为空；≤ 120 字。`她.喜欢.咖啡` 这种更细的方面也过 |
-| `value` | 这一面现在是什么；必填，≤ 500 字 |
-| `about` | 可选：这件事是关于谁的（人/物），只用于展示与排查，**不参与键的同一性判断** |
+| `v` / `type` | 恒为 `1` / `fact_set`（认不出的当坏行） |
+| `id` | `fact_` 前缀，不透明，永不复用，不要解析 |
+| `key` | `对象.方面`：中间至少一个点，两边都不为空；最多 120 字。`她.喜欢.咖啡` 这种更细的方面也行 |
+| `value` | 这一面现在是什么；必填，最多 500 字，原样保存（不 trim） |
+| `about` | 可选：这件事是关于谁的（人或物），只用于展示和排查，不参与键的同一性判断 |
 | `expId` | 可选：写这条事实时依据的那条经历。`erase` 撤回那条经历时，这条事实一起清 |
-| `note` | 可选：人写的一句说明，≤ 200 字 |
+| `note` | 可选：一句说明，最多 200 字 |
 | `at` / `day` | 写入时刻（ISO 8601）与本地日 |
 
-**取代关系不存在文件里**：它由"同一 `key` 的下一条事件"推出来（读时标 `supersededBy` / `supersededAt`）。
-这样写路径永远只有追加，不需要回写历史——也就不会出现"改了一半"的文件。
+**取代关系不存在文件里**，由「同一 `key` 的下一条事件」在读时推出来（标 `supersededBy` / `supersededAt`）。所以写路径永远只有追加，不会出现「改了一半」的文件。
 
-## 三、API
+## 坏行与擦除
 
-```js
-import * as factKey from './packages/core/lib/fact-key.js'
+- **坏行 fail closed。** 读现行事实时有坏行，抛 `FACT_EVENTS_CORRUPT`，不把看不清的东西当成「没有」。`setFact` 也拒绝在坏行上继续叠。`allowCorrupt: true` 只给备份、计数这类不对外展示的用途，不要用它做展示。`factsForExp` 同样默认 fail closed。
+- **与 `erase` 配合。** `fact-events.jsonl` 已登记进 `erase` 的事件文件清单：撤回一条经历时，`expId` 指向它的事实事件一起清，返回的 `removed` 里多一个 `fact` 计数。被撤回的经历带出来的事实不会孤零零留着；上一代自然重新成为现行。
+- 事实文件里有坏行时，擦除整次拒绝（`ERASE_EVENTS_CORRUPT`，`file: 'fact-events.jsonl'`），不假装删干净了。
 
-factKey.setFact(dir, { key: '她.咖啡', value: '喜欢拿铁', about: '鲸鲸', expId: row.id })
-// → { event, noop: false, supersededBy: '<被取代那条的 id，第一次写是空串>' }
+## 局限与注意
 
-factKey.currentFacts(dir)            // 每个键只剩最新一条；坏行 fail closed
-factKey.readFacts(dir)               // { all, current, byKey, bad }；all 里旧的一代带 supersededBy
-factKey.historyOf(dir, '她.咖啡')     // 一个键的完整家谱（旧 → 新）
-factKey.factsForExp(dir, expId)      // 某条经历带出来的事实，每条带 isCurrent
-factKey.derive(rows, { until })      // 纯函数：事件行 → 现行（将来其它容器走这里）
-```
+- **不接召回。** 事实键不影响 `recall` 排序，不进注入，不进 `waking` / `book` / `recap`。要让角色用上现行事实，由你读出来放进提示词。
+- **不进 SQLite。** `backend: 'sqlite'` 时事实事件仍只在 JSONL 里。
+- **不检测冲突。** 同一个键写两个互相矛盾的值，后写的赢，库不判断哪个更可信。
+- **不自动抽取。** 事实由你的应用（或角色自己）显式写，库不从对话里猜。
+- **与 `fact-cards.jsonl` 并存。** 那是另一套「关于他的稳定事实」（`fact-store.js`），口径不同：它带置信度，单值类（项目、地点、名字、关系）的旧值标 `supersededBy`，预算和喜好类可以同时保留多条。
+- **没有 undo API。** 撤销就是再写一次旧值。
+- **`value` 里抄的原话不会跟着清。** 如果你把记录原句写进 `value`，又让 `expId` 指另一条，撤回后按字节扫目录仍能搜到那句话。撤回前先用 `factsForExp` 看有哪些事实指向它。
+- **判坏的口径略有不同。** `erase` 只看一行能不能解析，`fact-key` 还按 `isValid` 判，所以可能出现「`erase` 删得动、`currentFacts` 却抛」；方向是保守的（读路径更严）。
+- **`doctor` 不检查这个文件。** 它的坏行体检不包含 `fact-events.jsonl`，要自己留意。
+- **并发。** `erase` 不拿 `fact-events.jsonl.lock`（与其他事件文件一样）；和 `setFact` 同时跑，最后一次 rename 胜出。
+- `value` 不做 trim：`'拿铁'` 和 `'  拿铁  '` 算两代。
 
-- **noop**：同一个键同一个值、同一个 `about` / `expId` 再写一次，不产生新事件，返回那一条（`noop: true`）。
-- **as-of**：`readFacts / currentFacts / historyOf` 收 `{ until }`（毫秒时间戳），按那一刻重放——
-  之后写的事件看不见，于是看到的是当年那一代。
-- **撤销**：读全量 → 想退回旧值，再 `setFact` 一次就行（家谱不会丢）。
+## 致谢
 
-## 四、坏行 fail closed
-
-读现行事实时有坏行就抛 `FACT_EVENTS_CORRUPT`，不把看不清的东西当成"没有"（与契约 §3.2 同一个口径）。
-`setFact` 也拒绝在坏行上面继续叠——那时说不清哪条才算数。
-`allowCorrupt: true` 是给备份 / 计数这类"不对外展示"的用途留的后门，**宿主不得用它做展示**。
-
-## 五、与 `erase` 的关系
-
-`fact-events.jsonl` 已登记进 `erase.js` 的事件文件清单：撤回一条经历时，`expId` 指向它的那些事实事件一起清，
-返回的 `removed` 里多一个 `fact` 计数。
-
-两个后果，都是想要的：
-
-1. 被撤回的那条经历带出来的事实**不会孤零零留着**（"她喜欢拿铁"不会在读路径上继续存在）；
-2. **上一代自然重新成为现行**——这正是"东西留着能撤销"：撤掉新的那一代，旧的说法自动生效。
-
-事实文件里有坏行时，擦除整次拒绝（`ERASE_EVENTS_CORRUPT`，`file: 'fact-events.jsonl'`）：
-坏行说不清是不是那一条，不假装删干净了。
-
-## 六、默认关怎么证明
-
-1. **零调用点**：`git grep -n "fact-key" packages adapters examples` 只命中 `packages/core/index.js`、
-   `packages/core/index.d.ts`（导出面）与示例副本；没有任何既有模块 import 它；
-2. **不产生文件**：不调用 `setFact`，记忆目录里不会出现 `fact-events.jsonl`（测试 `未传参数时一行都不写`
-   断言目录里只有 `self-experience.jsonl`）；
-3. **读路径不动**：`loadAll` / `recall` / 注入 / 封存判定一个字都没改（`git diff main --stat` 可见：
-   改动只有新文件 + `erase.js` 的三处登记 + 导出面 + 文档）；
-4. 全量测试数只增不减，原有用例一条没改。
-
-## 七、这一轮明确没做（写清，免得被当成"已经有了"）
-
-- **不接召回**：事实键不影响 `recall` 排序、不参与注入、不进 `waking` / `book` / `recap`；
-- **不进 SQLite**：`backend: 'sqlite'` 时事实事件仍只在 JSONL 里（将来接的时候走 `derive(rows)` 那条纯函数）；
-- **不做冲突检测**：同一个键写两个互相矛盾的值，后写的赢——没有"哪个更可信"的判断；
-- **不自动抽取**：事实由宿主（或她自己）显式写，库不从对话里猜；
-- **不合并 `fact-cards.jsonl`**：那是另一套「关于他的稳定事实」（`fact-store.js`），口径不同，先并存；
-  2026-12-03 起 `fact-store.js` 自己也补了两样：**置信度**（按次数 / 会话数 / 半衰算，不落盘）和
-  **单值类的冲突留档**（`project / place / name / relation` 旧的标 `supersededBy`，检索只出当前值，
-  预算和喜好类可同时保留多条）；
-- **没有"撤销"的 API**：撤销 = 再写一次旧值（家谱在，够用；真要做 undo 事件是下一轮的事）。
-
-## 八、测试
-
-`tests/fact-key.test.mjs`（9 条）覆盖：同键取代、不同键独立、默认关不产生文件、noop、坏行 fail closed、
-参数上限与形状、`erase` 连带清理 + 上一代重新生效、坏行阻断擦除、as-of 重放。
-
-**变异验证**（手工做过，记录在这里）：把 `derive()` 里标 `supersededBy` 的两行注释掉 →
-`同一个键写两次……` 立刻红；把 `erase.js` 的 `EVENT_FILES` 去掉 `fact-events.jsonl` →
-`erase 撤回一条经历时……` 红。改回后全绿。
-
-## 九、复审后补的（2026-11-27 夜）
-
-独立复审抓了几处，已修（同一分支的第二个提交）：
-
-1. **跨文件误删（真 bug，已修）**：`erase` 原来对五个事件文件用同一张归属键表（含 `expId`），于是一条后记只要多带
-   一个 `expId: A.id`，撤回 `A` 时这条后记会被一起删掉。现在**每个文件只认自己的键**：`later` / `recall` /
-   `unfinished` → `id`，`link` → `from` / `to`，`fact` → `expId`。用例：「别的文件里多带的 expId 不算归属」。
-2. **`factsForExp` 默认 fail closed**：它的用途是"撤回前核对"，坏行时不许给一份残缺清单；只要计数时传
-   `{ allowCorrupt: true }`。
-3. **`until` 会校验**：毫秒时间戳、`2026-11-15` 这样的日期都收，看不懂抛 `FACT_BAD_UNTIL`——此前传日期字符串会
-   **静默返回空**。
-4. **`doctor` 看得见事实文件的坏行**：`事件文件可解析` 这一步把 `fact-events.jsonl` 也算进去，否则 `erase` 因它
-   拒绝时，体检还会说"没有坏行"。
-5. **用例补了三处**：`removed.fact` 计数（之前改坏不会红）、跨文件 `expId`、`until` 字符串与毫秒等价。
-   测试数 9 → 13。
-
-### 仍然存在的边界（写清楚，不当 bug）
-
-- **`value` 里抄的原话不会跟着清**：宿主把记录原句写进 `value`、`expId` 指另一条时，撤回后按字节扫目录
-  **仍搜得到那句话**。这不是记录正文，但确实是"以为删干净了却还能读到"的现实走法——撤回前先用
-  `factsForExp` 看有哪些事实指向它。
-- **erase 判坏只看能不能 parse**，`fact-key` 还按 `isValid` 判：可能出现"`erase` 删得动、`currentFacts` 却抛"
-  的不一致（方向保守：读路径更严）。
-- **并发**：`erase` 不拿 `fact-events.jsonl.lock`（与其它事件文件同样的既有限制）；与 `setFact` 同时跑，
-  最后一次 rename 胜出。
-- **value 不做 trim**：`'拿铁'` 与 `'  拿铁  '` 算两代（存原样），noop 判定按原样比较。
+「对象.方面」的事实键思路借自 [dsh-fish-memory](https://github.com/Yuuyuko-uu/dsh-fish-memory)（自定义许可，只学思路，未复制代码）。详见 [借鉴与致谢](attribution-zh.md)。开发记录见 [reports/fact-key-zh.md](reports/fact-key-zh.md)。

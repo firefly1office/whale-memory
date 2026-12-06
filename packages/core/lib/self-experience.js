@@ -1337,7 +1337,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh' } = {}) {
 export const internals = { WEIGHTS, FILE, normalize, legacyId }
 // 兼容旧调用：只要一句摘要的地方仍可用
 // 宿主拿用户的原话直接来召回、再自动塞进提示词：默认走 strict 的新口径（cover）。
-// 旧口径（legacy）在同批用例上编造率 27.8%（见 docs/eval.md），自动递回不能默认用它；
+// 旧口径（legacy）在同批用例上编造率 27.8%（见 docs/reports/eval.md），自动递回不能默认用它；
 // 确实要保持 0.16 行为的宿主显式传 gate: 'legacy'。
 export function recallForContext(dir, query, { max = 1, gate = 'cover' } = {}) {
   return recall(dir, query, { limit: max, gate }).map((r) => ({ id: r.id, day: r.day, text: r.then.text, thought: r.then.thought, weight: r.weight, raw: r }))

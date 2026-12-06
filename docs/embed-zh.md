@@ -1,101 +1,111 @@
 # 真向量接入（`ranker: 'embed'`）
 
-> 2026-11-27（阶段 5 · S5；N1 补强适配器）。状态：**通路通了、适配器补齐了，真模型仍没接上**——
-> 本机没有 Ollama，评测里的 embed 仍是桩。这一页写清楚：怎么接、桩和真向量怎么区分、哪些数字不能当结论。
+让召回按语义相似度排序，而不只是按字面。向量由你提供：一个 `文本 → Float64Array` 的**同步**函数。仓库里带了一个本地 Ollama 适配器，把「异步取向量」和「同步查询」拆开，方便接上。
 
-## 一、这一版到底有什么
+**默认关闭。** 不传 `ranker`，召回就是字面检索，不联网，不用任何向量。
 
-1. **注入通路**：`recall(dir, query, { ranker: 'embed', embed, embedKind })`。
-   `embed` 是 `text → Float64Array` 的**同步**函数；`embedKind` 是标签（模型名）。
-2. **命中自报家门**：每条命中带 `embedKind`。不注入时是 `stub:char-ngram-hash`——
-   看见这个标签就知道"这不是语义效果，是换了一种相似度"。
-3. **本地 Ollama 适配器**：`tools/ollama-embed.mjs`（零依赖，Node 内置 fetch）。
-   - `probe`：看 Ollama 在不在、模型有没有，并**真的问一条向量量出 dim**——返回
-     `{ available, model, dim }`；拿不到就是 `dim:null` + `reason`，不编维度；
-   - `warm`：把文本批量喂给 Ollama，向量落进磁盘缓存（`<cache>.jsonl`，一行一条，原子替换）；
-     同文本只请求一次，落盘前做维度/归一化校验；
-   - `embed(texts, { file, model, dim })`：**带内容哈希缓存的批量取向量**——键 = `sha256(模型名 + '\n' + 文本)`
-     前 32 位；缓存里已有的不请求，同一次调用里重复的文本只请求一次；
-   - `makeCachedEmbedder({file, model, dim})`：返回**同步**的 `embed`，只查缓存；缺了抛
-     `EMBED_CACHE_MISS`——**不偷偷退回桩**（那会让"真语义"这句话变成假的）。
-   - **维度/归一化校验 fail closed**：回来的向量长度对不上（或同批长短不一）、含 NaN/Infinity、零向量没法归一化，
-     一律抛 `EMBED_DIM_MISMATCH` / `EMBED_BAD_VECTOR`，**一个字节都不写缓存**。cosine 遇到长短不一
-     会静默返回 0、把候选排到后面——那比报错还坏，所以这里宁可红。
-4. **评测接线**：`node tools/eval-v2.mjs --ranker=embed --embed-cache=<file>`（用预热好的缓存）或
-   `--ranker=embed --embed-live`（现场 probe 本机 Ollama）。报告开头会明写
-   `embed 后端：真向量（bge-m3，dim=1024，缓存 N 条）` 或
-   `桩（stub:char-ngram-hash）——未接入真模型，embed 那一行不能当语义效果看`。
-   缓存不全时直接退出 3（缺多少条写 stderr），不静默退回桩。
+## 什么时候用
 
-为什么拆成"异步预热 + 同步查询"：`recall` 是同步 API（宿主不用改一行），HTTP 是异步的；
-core 也不该在默认路径上联网。所以预热是工具，查询是纯查表。
+- 用户用和记录不同的说法问起同一件事，字面检索对不上，你想靠向量补一层。
+- 你愿意自己跑一个向量模型（例如本机 Ollama 的 bge-m3），或有别的能产出向量的来源。
 
-## 二、怎么接上真模型（有 Ollama 的机器）
+如果你只想要「同义词」那一档的容错，试试 `ranker: 'hybrid'`（BM25 + 字符 n-gram + 小同义词表），不需要任何外部模型。
 
-```bash
-ollama pull bge-m3
-node tools/ollama-embed.mjs probe                                  # 应该输出 available:true / dim:1024
-node tools/ollama-embed.mjs warm --from-eval-v2 --cache=dev/embed-cache.jsonl
-node tools/eval-v2.mjs --ranker=embed --embed-cache=dev/embed-cache.jsonl
+## 怎么用
+
+`recall` 是同步 API，而取向量要走 HTTP（异步）。所以分两步：先**预热**，把文本的向量存进缓存文件；再用只查缓存的同步函数召回。
+
+```js
+import { selfExperience } from 'whale-memory-core'
+// 适配器在仓库的 tools/ 下，不随 npm 包发布；复制过去或按相对路径引用
+import { probe, warmEmbedCache, makeCachedEmbedder } from './tools/ollama-embed.mjs'
+
+const dir = './memory'
+const cache = './embed-cache.jsonl'
+
+// 0. 本机先 ollama pull bge-m3；这里确认能拿到向量
+const info = await probe()           // { available, model, dim, hasModel, reason? }
+if (!info.available) throw new Error('向量模型不可用：' + info.reason)
+
+// 1. 预热：每条经历的「正文」以及要查的问句
+const rowText = (r) => [r.then.text, r.then.quote?.text, (r.later || []).map((l) => l.thought).filter(Boolean).join(' ')]
+  .filter(Boolean).join(' ')
+const query = '那本写守灯人的书'
+await warmEmbedCache({
+  texts: [...selfExperience.loadAll(dir).map(rowText), query],
+  file: cache,
+  dim: info.dim
+})
+
+// 2. 召回：同步函数，只查缓存
+const emb = makeCachedEmbedder({ file: cache, dim: info.dim })
+const hits = selfExperience.recall(dir, query, { ranker: 'embed', embed: emb.embed, embedKind: emb.kind })
+// hits[0].embedKind === 'ollama:bge-m3'
 ```
 
-懒人版（不落缓存，现场 probe + 预热 + 跑一遍）：
+要点：
 
-```bash
-node tools/eval-v2.mjs --ranker=embed --embed-live
-```
+- `embed` 和 `embedKind` 要一起给。`embedKind` 是模型名标签；不给的话，命中里会带桩的标签（见下）。
+- 预热的文本必须和召回时要向量的文本**一致**：每条经历的向量文本是 `then.text`、`then.quote.text`、各条后记的 `thought`，用空格拼起来；查询用问句本身。如果你传了 `context`（上一轮问句），而这一轮问句里只有一个内容词，则向量文本是 `context + ' ' + query`，这个组合也要预热。
+- 缓存里没有的文本，`embed` 抛 `EMBED_CACHE_MISS`。**不会悄悄退回桩**。新写入的经历、新的问句，都要先预热再召回。
+- 召回前的**覆盖率门槛仍然是字面的**：`embed` 排序先要求问句与记录有足够的字面覆盖，通过门槛的才用向量排序。也就是说，向量决定谁排前面，不能让一条字面上完全对不上的记录进来。
 
-`--from-eval-v2` 会拿评测语料的 200 条正文 + 用例里的全部查询 + 「上下文 + 追问」的组合去预热（同一个文本只取一次，
-内容哈希去重）。预热时如果服务回的维度和你钉的 `--dim` 不一致，直接失败、不留半份缓存。
+## 桩和真向量
 
-## 三、这一轮的实际结果（本机，无 Ollama）
+不注入 `embed` 时，`ranker: 'embed'` 用一个确定性的字符 n-gram 哈希桩，不联网。它**不是语义效果**，只是换了一种相似度，用来在没有模型时跑通流程。命中里的 `embedKind` 告诉你用的是哪个：
 
-- `node tools/ollama-embed.mjs probe` → `available:false`、`dim:null`（连不上 127.0.0.1:11434），
-  结论行：**未接入真模型（Ollama 不可用）——评测里的 embed 仍是桩**；
-- `node tools/eval-v2.mjs --ranker=embed` 照旧跑桩：**不是**语义效果。三组数（literal / hybrid / embed）
-  见 CHANGELOG 里 0.27.0 的记录；这一版没有让这三个数字变好，只是把它们标清楚了；
-- `node tools/eval-v2.mjs --ranker=embed --embed-live` 在本机照实打桩并在 stderr 写明原因，退出码仍 0
-  （评测本身跑得完，报告里 `embed.reason` 带着"环境不具备"）；
-- **假模型下适配器行为正确**：`tests/embed-adapter.test.mjs` 7 条全绿（probe 带维度 / 内容哈希缓存 /
-  维度不符 fail closed / NaN 与零向量 fail closed / 归一化 / CLI 探活 / 评测三条路）。证明的是适配器，
-  **不是 bge-m3 的中文效果**；
-- 真模型的三组数**没有**：环境不具备。有 Ollama 的机器按第二节跑一遍即可，命令是现成的。
-
-## 四、桩怎么区分（不许混淆）
-
-| 位置 | 桩 | 真向量 |
+| 字段 | 桩 | 真向量 |
 | --- | --- | --- |
-| 命中字段 `embedKind` | `stub:char-ngram-hash` | `ollama:bge-m3` |
-| 评测报告首行 | `桩（stub:char-ngram-hash）——未接入真模型` | `真向量（bge-m3，dim=1024，缓存 N 条）` |
-| `--json` 的 `out.embed` | `{connected:false, kind:'stub:char-ngram-hash', note:'桩：未接入真模型…'}` | `{connected:true, kind:'ollama:bge-m3', dim:1024, cacheSize:N}` |
+| 命中的 `embedKind` | `stub:char-ngram-hash` | `ollama:bge-m3`（`'ollama:' + 模型名`） |
+| 命中的 `embedScore` / `embedCover` | 有 | 有 |
 
-## 五、缓存与失败口径
+在你的界面或日志里把 `embedKind` 带出来，就不会把桩当成语义效果。
 
-- 缓存键 = `sha256(模型名 + '\n' + 文本)` 前 32 位（**内容哈希**：同文本同模型永远同一个键）；值 = 向量（保留 6 位小数）；
-- 缓存文件坏了：坏行计数、好行照用（缓存不是真相来源，重新预热即可）。坏行的判法包括 JSON 坏、
-  `dim` 字段与 `vec.length` 不符、向量含 NaN——坏向量不许进排序；
-- **维度校验 fail closed**：单条回来的长度和期望不符、同一批里长短不一、缓存自身维度混了，都抛
-  `EMBED_DIM_MISMATCH`，并且不写缓存；拿不到 Ollama 时 `probe` 返回 `available:false` + 原因，
-  `warm` 抛 `EMBED_UNAVAILABLE` 且**不建缓存文件**；
-- **归一化校验**：向量必须有限、范数 > 0；出去的一律是单位长度（老缓存里没归一化的在读取时归一化）；
-  NaN / Infinity / 零向量抛 `EMBED_BAD_VECTOR`；
-- 评测里如果给了 `--embed-cache` 但缓存不全，**直接退出 3** 并说缺多少条——宁可红，不静默用桩；
-- 缓存是**明文**的：向量本身能反推出一些语义方向，和记忆正文放一起。别把它放到别人能读的地方。
+另外，`ranker: 'hybrid'` 也能接收 `embed`：字面与原文核对都查空时，才用向量做一次语义补查；不注入就没有这一步。
 
-## 六、默认关怎么证明
+## 适配器 `tools/ollama-embed.mjs`
 
-1. 不传 `ranker` 时字面检索一个字节没改（原有 769 条用例全过，含 `tests/embed-recall.test.mjs` 的
-   "默认关时与 0.26.3 逐字相同"）；
-2. `embed` 只在 `ranker: 'embed'` 分支里被调用；不注入就是 `hashEmbed`，**不联网**（core 里没有 fetch/http）；
-3. `tools/ollama-embed.mjs` 只有被 CLI 或评测显式引用时才跑；宿主不接就没有任何请求。
+零依赖，用 Node 内置 `fetch`（Node 18 以上）。服务地址默认 `http://127.0.0.1:11434`，模型默认 `bge-m3`，可用环境变量 `OLLAMA_URL`、`OLLAMA_EMBED_MODEL` 改。用的是 Ollama 的 `/api/embeddings` 接口。
 
-## 七、没验什么
+命令行：
 
-- **没有真 Ollama**：HTTP 通路只用本地假服务（127.0.0.1 随机端口）验过形状、顺序、缓存复用与失败口径；
-  bge-m3 的真实维度、真实相似度、真实中文效果**一条都没验**；
-- 没有真模型的三组数（见第三节）；
-- 缓存没有并发写保护（多个进程同时 `warm` 可能互相覆盖；最后写入者赢）；
-- 没有把向量接进写路径（每次召回都要现查缓存；记录正文变了要重新预热，键含文本所以不会错配）；
-- 没有做向量存储/索引（几万条时每次召回都要把所有文本查一遍缓存，`Map` 查表还行，但内存里存全量向量不划算）；
-- Ollama 的不同版本接口差异（`/api/embeddings` 老接口 vs `/api/embed` 新接口）只用了老接口；
-- 非 Windows / 非 Node 24 未跑。
+```bash
+node tools/ollama-embed.mjs probe                                            # Ollama 在不在、模型有没有、维度多少
+node tools/ollama-embed.mjs warm --texts=texts.json --cache=embed-cache.jsonl  # texts.json 是字符串数组
+# 可选参数：--model=bge-m3  --url=http://127.0.0.1:11434  --dim=1024
+```
+
+函数：
+
+| 函数 | 作用 |
+| --- | --- |
+| `probe({ url, model })` | 探活并真的取一条向量量出维度。返回 `{ available, model, dim, hasModel, models, reason? }`；拿不到就是 `available: false`、`dim: null` 加 `reason`，不抛错、不编维度 |
+| `warmEmbedCache({ texts, file, url, model, dim })` | 批量预热，向量落进缓存文件。同文本只请求一次。返回 `{ requested, cached, written, total, model, dim }` |
+| `embed(texts, { file, url, model, dim })` | 带内容哈希缓存的批量取向量（`warmEmbedCache` 的底层） |
+| `makeCachedEmbedder({ file, model, dim })` | 返回 `{ embed, kind, model, dim, size, missing(text) }`；`embed` 是同步的，只查缓存 |
+| `readCache(file)` / `writeCache(file, entries, opts)` | 直接读写缓存文件 |
+
+`probe` 之后传 `dim`，之后预热回来的向量维度对不上会直接失败。
+
+## 缓存与失败口径
+
+- 缓存键是 `sha256(模型名 + '\n' + 文本)` 的前 32 位（内容哈希）：同一个文本、同一个模型永远同一个键，文本变了不会错配。值是向量（保留 6 位小数）。文件是 JSONL，每行一条，原子替换。
+- **维度校验，失败即停。** 回来的向量长度对不上、同一批长短不一、缓存里维度混杂，都抛 `EMBED_DIM_MISMATCH`，并且一个字节都不写缓存。
+- **向量必须有效。** NaN、Infinity、零向量抛 `EMBED_BAD_VECTOR`；出去的向量一律是单位长度（旧缓存里没归一化的，读取时归一化）。
+- **取不到模型。** `probe` 返回 `available: false`；`warmEmbedCache` 抛 `EMBED_UNAVAILABLE`，不建缓存文件。
+- **缓存文件坏了。** 坏行计数、好行照用（缓存不是真相来源，重新预热即可）。JSON 坏、`dim` 与向量长度不符、向量含 NaN，都算坏行。
+- 这样设计的原因：cosine 遇到长短不一的向量会静默返回 0，把候选排到后面。宁可报错，也不让错维度的向量悄悄进排序。
+
+## 隐私
+
+缓存是**明文**的，和记忆正文放在一起：向量能反推出一些语义方向。不要放在别人能读的位置。
+
+## 局限
+
+- 向量是你自己的责任：模型选什么、中文效果怎样，要用你自己的数据评估。仓库里没有 bge-m3 的效果结论，也不提供。
+- 适配器没有并发写保护：多个进程同时预热，可能互相覆盖，最后写入的赢。
+- 向量没有接进写路径：每次召回都要对所有候选的文本查一次缓存；记录正文变了要重新预热。
+- 没有向量存储或索引：几万条时，把所有向量放内存里不划算。
+- 适配器只用了 Ollama 的老接口 `/api/embeddings`，没有适配新的 `/api/embed`。
+- 如果你已有一个兼容 `/v1/embeddings` 的向量服务，分层召回走的是另一条路，见 [layered-recall-zh.md](layered-recall-zh.md) 与 [local-recall-zh.md](local-recall-zh.md)。
+- 评测用的开关（`node tools/eval-v2.mjs --ranker=embed --embed-cache=<file>` 或 `--embed-live`）和当时的结果记录见 [reports/embed-zh.md](reports/embed-zh.md)。

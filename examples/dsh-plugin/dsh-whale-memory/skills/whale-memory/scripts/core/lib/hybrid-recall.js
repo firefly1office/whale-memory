@@ -3,7 +3,7 @@
 // 只在 recall({ ranker: 'hybrid' }) 时用；不传 ranker 的字面检索一个字节都没改（默认还是 literal）。
 // 零第三方依赖、不调外部 API。
 //
-// 三条设计取舍（结果见 docs/eval-v2-zh.md）：
+// 三条设计取舍（结果见 docs/reports/eval-v2-zh.md）：
 //   1. 门禁仍用 query-match.js 的 contentUnits / coverage（防编造那套口径），只是把查询先做
 //      同义替换再算覆盖率；所以「灯塔里的猫」这种沾边句不会被放进来 —— 猫不在，覆盖率就上不去。
 //   2. BM25 只影响排序，不影响放行。宁可少召回，也不为了分数高就把没根据的东西递回去。
@@ -42,7 +42,7 @@ export const SYNONYMS = [
 const MAX_VARIANTS = 8
 const COMPOSABLE_NAMES = new Set(['外婆', '外公', '照片', '拍照', '志愿者', '宿舍', '食堂', '工资', '橘子'])
 // 混合检索的覆盖率门槛（字面检索是 0.7）。0.65 仍然拦得住「灯塔里的猫」（0.57）和
-// 「明信片的邮资」（0.6）这类沾边句。这个数是看开发集定的；留出集只在最后跑一次（见 docs/eval-v2-zh.md）。
+// 「明信片的邮资」（0.6）这类沾边句。这个数是看开发集定的；留出集只在最后跑一次（见 docs/reports/eval-v2-zh.md）。
 export const HYBRID_MIN_COVER = 0.65
 const K1 = 1.2
 const B = 0.75

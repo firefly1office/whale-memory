@@ -2,104 +2,84 @@
 
 > Translated from the Chinese original ([中文](../pitfalls.md)). If they disagree, the Chinese version is authoritative.
 
-This is not a feature list; it says up front the places where using it will disappoint you. Every item is backed by evidence in the code or in the paper.
+This is not a feature list; it says up front the places where using it can disappoint you. Measurements and development history are in the [development notes](../reports/pitfalls.md) (Chinese).
 
-## 1. It does not do semantic retrieval
+## 1. Default recall is literal matching
 
-Recall is literal matching: Chinese is grouped by adjacent character pairs, English by whole-word substrings. No vectors, no thesaurus.
+Default recall is literal: Chinese is grouped by adjacent character pairs, English by whole-word substrings. No thesaurus.
 
-- “下山” (going down the mountain) and “日落” (sunset) will not hit each other.
-- Ask about a detail that was never recorded in a real event (“what color was the scarf”) and strict mode returns empty — it cannot even recall the event itself.
-- To cover synonymous wording you need the host to put a retrieval layer in front and hand it the ids; see `docs/archive/composition.md`.
+- "下山" (going down the mountain) and "日落" (sunset) will not hit each other.
+- Ask about a detail that was never recorded in a real event ("what color was the scarf") and strict mode returns empty. It cannot even recall the event itself.
+- To cover paraphrases you have two options: use hybrid retrieval (`ranker: 'hybrid'` / `'embed'`; you supply the embedding function, see [real embeddings](../embed-zh.md), Chinese), or have the host add a retrieval layer in front and hand ids to this library, see [composition.md](../archive/en/composition.md).
 
-## 2. The threshold margin in strict mode is thin
+## 2. The strict-mode threshold was tuned on a small corpus
 
-`MIN_COVER = 0.7` was chosen on 33 fictional corpus entries. Raise it a little and true positives start dropping; lower it a little and false positives come back. It is not a “universal optimum”; change the corpus and it has to be re-measured.
+Strict mode requires that at least 0.7 (`MIN_COVER`) of the query's meaning can be found in the memory. Raise it a little and things that should be recalled start to be missed; lower it a little and things that should not be recalled come back. The value is not "universally optimal": on your own corpus, measure with your data first before deciding to keep it.
 
 ## 3. Sealing is not deletion
 
-Once sealed she no longer recalls it on her own, but the original text, the later notes, and the contents of the backup package are all still there. The only real deletion is a whole-store `purge`.
+After sealing, it is no longer actively recalled, but the original text, later notes and the contents of backup packages are all still there. Deleting a single entry is `eraseExperience` (retract the whole entry, leave a tombstone); deleting the whole store is `purge`. Neither is retroactive to backups.
 
-- The backup package is plaintext and contains the original text of sealed entries and of the drawer.
-- Do not promise “delete a certain memory”; there is no such capability right now.
-- “Discard” in the drawer is only a status; the original text is still in the file.
+- Backup packages are plain text and contain the original text of sealed items and of the drawer.
+- Before promising "delete this memory", read [erase and audit](../erase-audit-zh.md) (Chinese): once the text is deleted, the tombstone still holds id, time, reason and hash; copies in backups are not retroactive.
+- "Discarding" in the drawer is only a state; the original text is still in the file (drawer items have no `exp_` id, so the retraction interface cannot reach them).
 
-## 4. Single-writer assumption (the contract does not promise concurrency); the implementation has a directory write lock
+## 4. One writer only
 
-The contract still assumes a single writer ([contract §6-2](../contract-v1-zh.md) explicitly does not promise multi-writer). Since N3 the implementation adds one layer: every "append one line" write in a directory (record / later / seal / recall / unfinished / link / erase) takes the same directory write lock `.write.lock`, and the whole read-compute-write happens inside it. Measured with 4 processes × 200 writes: nothing lost (`tests/concurrent-write.test.mjs`).
+The contract does not promise concurrent writers (see [contract §6-2](../contract-v1-zh.md), Chinese). The implementation adds a layer of protection: every "append one line" write in the same directory (record, later note, seal, recall, resolve, link, erase) goes through one directory write lock, `.write.lock`, so several processes on one machine writing at the same time do not lose lines. But note:
 
-- That lock is only effective on the **same machine and same directory**; cross-machine / shared / network drives do not count.
-- Read paths (`loadAll` / `recall`) do not take the lock: they see a snapshot "at some instant", not transaction isolation.
-- Every read is a full replay, with no index; tens of thousands of entries will slow down noticeably, and above a hundred thousand it is not suitable.
-- The concurrent-write tests only cover local Windows/NTFS and are not a cross-platform guarantee.
-- **The contract's "no concurrency safety" promise is unchanged** (add-only): the serialization above is hardening, not a promise.
+- The lock only works on **the same machine and the same directory**; across machines, shared drives and network drives it does not count.
+- Reads (`loadAll` / `recall`) take no lock: you read a snapshot of "some moment", not transaction isolation.
+- Every read replays everything and there is no index; tens of thousands of entries are noticeably slower, and more than a hundred thousand is unsuitable (see [limits](limits.md)).
+- The lock's concurrency test only covers Windows/NTFS and is not a cross-platform guarantee.
 
-## 5. The core layer only distinguishes “one-to-one / not one-to-one”
+## 5. The core layer only distinguishes "one-to-one / not one-to-one"
 
-The session gates in `waking.js` and `unsaid.js` only check whether the conversation is one-to-one; **they do not check whose one-to-one it is**.
+The session gates of the waking block (`waking`) and the drawer (`unsaid`) only check whether a session is one-to-one; they **do not check whose** one-to-one it is.
 
-- “Only the owner can see it” must be guaranteed by the host's owner gate.
-- If the host passes the wrong `chatKey` on integration, private-chat content may end up in a group chat.
-- MCP clients are treated as trusted local processes: once connected they can read and write all of the memory.
+- "Only the owner can see this" must be guaranteed by your host.
+- If the host passes a wrong `chatKey`, private content can end up in a group chat.
+- An MCP client is treated as a trusted local process: once connected it can read and write all memories. Do not connect it anywhere other people can send messages.
 
 ## 6. The prompt overlay is the weakest link
 
-The overlay is injected into every conversation. In the first deployment, the tools that write the overlay and revert it had no owner gate.
+The overlay is injected into all sessions and takes effect on every turn.
 
-- The repository version of `revert` has been changed to accept only snapshot names that appear in `history.jsonl` (2026-11-17, with a regression test); the plugin version in the first deployment has not been upgraded yet.
-- Do not use the overlay in multi-user scenarios; do not give write permission to anyone untrusted.
+- Whatever entry point writes or reverts the overlay must have an owner gate; do not connect untrusted people or users' free text to it.
+- `revert` only accepts snapshot names that appear in `history.jsonl`.
+- Do not use the overlay in multi-user scenarios.
 - Back up `prompt-overlay/` before changing the overlay.
 
-## 7. The evaluation is small, and the questions are our own
+## 7. The evaluation is small
 
-- The corpus has 33 entries and a fictional character, 小舟 (“Little Boat”); the development set has 60 entries and the held-out set 32.
-- Two labels in the held-out set were also changed after the results had been seen; this is stated in the paper.
-- The 333 filler-wrapped items come from 37 underlying entries and are not independent samples.
-- Do not take 92.9% / 73.1% as a “general accuracy rate”; they only show that on this corpus, strict mode is better than the old measure.
+The evaluation set in the repository was written by the authors and the sample is small. It shows that on this corpus strict mode is better than the old criterion; do not read its numbers as "general accuracy". The numbers and the make-up of the samples are in the [development notes](../reports/pitfalls.md) (Chinese).
 
-## 8. Version and release status
+## 8. Check the version before installing
 
-- Published on npm (checked 2026-12-02): `whale-memory-core` **0.33.0** (tag `core-v0.33.0`), `whale-emotion-intake` **0.1.1**, `whale-drafts` **0.1.0**. The paper corresponds to `v0.17.0` (commit `549e51c`); what came after it is additional modules (`changed` / `injection` / `fact-*` / `conversation-privacy`, etc.), hybrid recall and docs. The strict-mode matching measure has not changed (`MIN_COVER` is still 0.7).
-- From 0.33.0 the npm package ships the local service `whale-memory-serve` and the unified `whale-memory` entry (check, back up, rehearse a restore, and every memory command); the Python HTTP client and the ops drill `tools/ops-drill.mjs` live in the repository only.
-- Before installing, still check `npm view whale-memory-core dist-tags` — caches and mirrors occasionally serve an old version.
-- For the MCP entry point and the English docs, the repository is authoritative.
+- The core package is `whale-memory-core`; emotion intake is `whale-emotion-intake` and the draft manuscripts are `whale-drafts`; the three packages are released separately.
+- Before installing, check `npm view whale-memory-core dist-tags`: caches and mirrors occasionally serve an old version.
+- The local service `whale-memory-serve` and the unified entry `whale-memory` (health check, backup, restore drill and all memory commands) are inside the `whale-memory-core` package; the Python HTTP client and the ops drill `tools/ops-drill.mjs` are only in the repository.
+- For the latest MCP notes, follow [adapters/mcp/README.md](../../adapters/mcp/README.md) in the repository.
 
 ## 9. Known and unfixed
 
-- The host's 16 tools have no owner gate, including the tools that write experiences; being induced into writing false memories is a real risk.
-- The `recall` core library does not validate `limit`; passing a negative number returns “everything but the last entry”.
-- The prompt overlay's write/revert tools had no owner gate in the first deployment.
-- The first deployment in production did not enable the cover gate; its two recall paths still use the old measure.
+- If the write-type tools your host exposes to the model (writing experiences, writing the overlay) have no owner gate, being induced to write false memories is a real risk. The MCP adapter does not provide tools that change the prompt or the settings.
+- The core `recall` does not validate `limit`: a negative number returns "everything except the last one". Make sure it is a positive integer before calling.
+- The cover gate of strict mode is the default option of `recall`; if your host has its own recall paths, they do not necessarily go through this gate, so check them yourself.
 
-## 10. Tried and it does not work: a literal-match gate for cross-room recall
+## 10. Do not use literal matching to decide "is this about something from before"
 
-We took the literal matching from item 1 and pointed it at a different question: “is this line asking about something that was said in another room?” It does not work. We stopped using it. It is written down here so the next person does not redo it.
+The literal matching in item 1 suits finding things inside "what she herself experienced": the candidate set is her own memory, small and with a strong prior. But using it to decide whether "the current sentence is asking about something discussed in another room" does not work: the candidate set becomes a large amount of what other people said, a single content-word hit counts as a match, and the result is mostly noise (words like "come out", "how much", "session" collide). Adding stop words only treats one batch of symptoms; another sample brings another batch.
 
-The approach: take the current line as the query, search the history of other conversations, and accept a hit when ≥1 term matches and ≥1 of those terms carries content.
+So do not use a literal hit to decide "whether to bring in what was said in another session". Whether to bring it in, and how much, is the host's product decision; see [cross-room-memory.md](../archive/en/cross-room-memory.md). This only shows that judging "is this about something from before" by literal matching is not feasible; it does not show that cross-window memory is infeasible. The samples and failure cases are in the [development notes](../reports/pitfalls.md) (Chinese).
 
-15 real samples (actual conversations, not constructed scenarios): **0** were “on point and useful”; 3 were “related but useless”; 11 were noise; 1 had no hit at all (not wrong, and not a point in its favour either).
+## 11. Notes for wiring it into a long-running host
 
-Fixing three obvious bugs first — her own name does not count as content, QQ system notices like “nudged you” are not questions, and spurious pairs produced by shingling across a stop-word boundary (“你自己去” → “你自”, “己去”) do not count as hits — took firing from 14/15 down to 7/15. The remaining seven are all collisions on incidental wording:
+These are not problems in the library itself; they show up after wiring it into a long-running host whose plugins hot-reload. The mechanisms are general.
 
-| What she heard | The old line pulled in | The colliding word |
-| --- | --- | --- |
-| “@小鲸鱼 出来” | “图我这边还是加载不出来” | 出来 |
-| “一点是多少” | “所以是多少钱啊” | 多少 |
-| “你自己去找” | “你可以去找大通要” | 去找 |
-| “一个会话用久了会变笨吗” | “不知不觉这个会话已经 2 个亿了” | 会话 |
+- **Hot reload replaced only the entry, not the dependencies.** When the host reloads a plugin, if it only adds `?t=timestamp` to the entry and runs `import()` again, the `lib/*.js` files that the entry imports statically still come from the ESM cache as old modules (ESM caches by URL, and you cannot clear a single one). There are two consequences: a "hot update" that only changed files under `lib/` did not actually take effect, and a "loaded successfully" log line is not evidence; and a new entry paired with old dependencies can produce half-new, half-old errors. After changing dependencies, restart the host, or have the host load plugins in a child process / worker.
+- **On Windows, merely reading a file can trigger a hot reload.** With NTFS "last access time" updates on, libuv's `fs.watch` reports an access-time change as `change`. If grep, hashing or a backup script reads a watched plugin directory, the host may reload the whole plugin (reading the same file again within an hour does not trigger it again). To check live files, compare against the hash recorded at deployment first, then read a copy; tests and scripts should not import files from the install directory directly either.
+- **Try criteria and templates against real state first.** Designing a criterion with only clean samples easily misses three cases: a leftover pending event that makes "reset once the gap is long enough" never true; a machine that always shuts down after midnight, so "the first row after the day changes" is almost never reached; and when the head count is 0, a template says "now there are 0 people ...". Before settling on a criterion, run it against real routines, dirty data and the 0 / 1 / limit boundaries.
+- **Write the restart steps as a script; do not rely on memory.** If a restart forgets the data-directory environment variable, the host falls back to the default data root; the library's path safety check fails and it keeps refusing reads and writes. Refusing is fail-closed working as intended, but it shows that the environment at restart must match the usual one exactly.
 
-The reason is structural: **the same primitive does not transfer to a different setting.** This measure is right for `self-experience` / `self-memory` / `detail-recall` — those look for work inside “what she herself has been through”, where the candidate set is her own memory and the prior is strong. Moved to “what other people said in other rooms”, the candidate set is far larger and the prior far weaker, so a single content-word hit turns from “barely recalls something” into “noise generator”. Adding stop words only treats the symptom: change the sample and a new set of colliding words appears.
-
-Where the conclusion stops — do not widen it: this only shows that **literal matching cannot decide “is this asking about the past”**. It does not show that cross-room memory is unworkable. Whether to carry anything across, and how much, is still the host's product decision — see `docs/archive/cross-room-memory.md`.
-
-## 11. Pitfalls on the host side
-
-These are not problems in the library itself; they showed up after wiring it into a long-running host whose plugins hot-reload. The mechanisms are general, so they are written down for whoever integrates next.
-
-- **Hot reload replaced the entry, not its dependencies.** If the host reloads a plugin by importing the entry again with a `?t=<timestamp>` query, the `lib/*.js` files that the entry imports statically still come from the ESM cache (ESM caches by URL, and one module cannot be evicted on its own). Two consequences: a "hot update" that only changed files under `lib/` did not take effect, so "loaded successfully" in the log is not evidence; and a new entry paired with old dependencies can fail in half-old, half-new ways. Restart the host when dependencies change, or have the host load plugins in a child process or worker.
-- **On Windows, merely reading a file can trigger a hot reload.** With NTFS last-access-time updates enabled, libuv's `fs.watch` reports access-time changes as `change`. Pointing grep, a hash tool or a backup script at the watched plugin directory can make the host reload the whole plugin (reading the same file again within an hour does not fire again). To verify live files, compare against the hashes recorded at deploy time and read a copy; do not let tests or scripts import files from the install directory.
-- **Try criteria and templates on real state first.** We tripped three times in one day, each time because the design was only tried on clean examples: one leftover pending event meant a "reset once the gap is long enough" criterion could never hold; the machine always shut down after midnight, so "the first line after the date changes" almost never happened; and with a count of zero, a template said "right now, with 0 people, … has been adjusted". Before shipping a criterion, run it against the real schedule, dirty data, and the 0 / 1 / maximum edge values.
-- **Script the restart; do not rely on memory.** One manual restart left out the data-directory environment variable, the host fell back to a default data root, the memory plugin's path safety check failed, and it refused all reads and writes for that stretch. Refusing was fail-closed working as intended, but it shows the restart environment has to match normal runs exactly.
-- **Reviewing your own work does not count.** Our own tests were all green and our own write-up claimed a lot; an independent adversarial review then overturned three core claims. Another model reported "the tests are green" when they were red on reproduction. Before telling anyone "it works", have a reviewer from a different source actually run it, and rerun any numbers you are handed.
-
-These are not “later” to-dos; they are boundaries you have to know before integrating. To fix them, see section 8 of the paper and `docs/archive/threat-model.md`.
+For the known issues that remain to be fixed, see [threat-model.md](../archive/en/threat-model.md).

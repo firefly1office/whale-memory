@@ -81,7 +81,7 @@ npx -p whale-memory-core whale-demo
 
 | 你想做什么 | 从哪里开始 |
 | --- | --- |
-| 在 JavaScript 里直接读写 | `npm install whale-memory-core`（包名带 `-core`；npm 上不带 `-core` 的 `whale-memory` 是别人的包），先看 [十分钟教程](docs/tutorial.md) |
+| 在 JavaScript 里直接读写 | `npm install whale-memory-core`（包名带 `-core`；npm 上不带 `-core` 的 `whale-memory` 是别人的包），先看 [30 分钟教程](docs/tutorial.md) |
 | 用命令行读写 | `npx -y -p whale-memory-core whale-memory` 统一入口，或仓库里的 `node adapters/cli/memory-cli.mjs` |
 | 让 Python 或别的常驻进程调用 | [本机服务](adapters/http/README.md)，附零依赖的 [Python 客户端](adapters/python/whale_memory_http.py) |
 | 先跑一个能用的宿主 | [80 行参考宿主](examples/reference-host/host.mjs) |
@@ -90,22 +90,16 @@ npx -p whale-memory-core whale-demo
 
 ## 文档
 
-**用的时候看**
+全部文档按用途分好了类：[文档目录](docs/README.md)。最常用的几篇：
+
 - [接到你的客户端](docs/connect-zh.md)：表单、JSON、HTTP、本机模型、常见问题
-- [十分钟教程](docs/tutorial.md)：写下、想起、改主意、第二天醒来
-- [已知坑与边界](docs/pitfalls.md) · [上限与不保证](docs/limits.md)
-- 备份、恢复演练、体检：`npx -y -p whale-memory-core whale-memory backup` / `restore-check` / `doctor`
-- [本地只读管理页](docs/admin-zh.md) · [擦除与审计](docs/erase-audit-zh.md) · [存储后端](docs/storage-backend-zh.md) · [规模](docs/scale-zh.md)
-- [先问再做](docs/consent-before-building-zh.md)：做会改变她处境的功能之前，先问，再做
-
-**想知道它怎么想的**
+- [30 分钟教程](docs/tutorial.md)：写下、想起、改主意、第二天醒来
+- [容易踩的坑](docs/pitfalls.md) · [上限与不保证](docs/limits.md) · [效果和局限](docs/eval.md)
 - [分层记忆](docs/layered-recall-zh.md)：分清「当时怎么想」和「后来怎么想」
-- [只记事实，不记自述](docs/facts-not-self-report-zh.md) · [事实键](docs/fact-key-zh.md) · [分寸](docs/manners-zh.md) · [四本账与信任分档](docs/ledger-zh.md)
-- [情绪采集](docs/emotion-intake-zh.md) · [计划与后果](docs/self-plan-zh.md) · [作品稿本](packages/drafts/README.md)
+- [用本机模型核对召回](docs/local-recall-zh.md)
+- 备份、恢复演练、体检：`npx -y -p whale-memory-core whale-memory backup` / `restore-check` / `doctor`，见 [规模与观测](docs/scale-zh.md)
 
-**评测与开发记录**（给想深究的人）
-- [评测：它准不准、会不会编、会不会漏](docs/eval.md) · [检索层评测](docs/eval-v2-zh.md) · [本机模型实验](docs/local-recall-zh.md)
-- [一次内部测试的复盘](docs/no-impersonation-zh.md) · [外发预检](docs/preflight-zh.md) · [历史文档](docs/archive/)
+评测数据、实验过程和复盘在 [docs/reports/](docs/reports/README.md)。
 
 ## 效果和局限
 
@@ -113,7 +107,7 @@ npx -p whale-memory-core whale-demo
 - **字面检索有上限**：不用模型时，「换了人」「把计划说成做过」这类相近的事很难分开。对误召敏感的场景，可以接一个本机模型来把关（见 [接到你的客户端](docs/connect-zh.md)）。
 - **单写者**：同一份记忆最好只由一个程序写；明文存储，靠你自己的电脑权限保护。
 
-详细的数字和它测不出的东西，见 [评测](docs/eval.md)。
+它能保证什么、不能保证什么，见 [效果和局限](docs/eval.md)；原始数字在 [docs/reports/](docs/reports/README.md)。
 
 ## 检查
 

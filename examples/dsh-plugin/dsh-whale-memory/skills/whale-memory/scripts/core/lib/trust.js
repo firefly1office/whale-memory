@@ -16,7 +16,7 @@
 export const TRUST_MAX = 100
 
 // 六档。enter 是进这一档的最低分；掉档线就用本档的 enter（跌破就掉）。
-// 阈值是拍出来的第一版，没有数据支撑，见 docs/ledger-zh.md「没验什么」。
+// 阈值是拍出来的第一版，没有数据支撑，见 docs/reports/ledger-zh.md「没验什么」。
 export const TRUST_LEVELS = Object.freeze([
   Object.freeze({ level: 1, key: 'stranger', name: '陌路', enter: 0 }),
   Object.freeze({ level: 2, key: 'acquaintance', name: '相识', enter: 12 }),

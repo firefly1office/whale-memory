@@ -10,7 +10,7 @@
 // 也就没有「不小心默认打开」的风险。
 //
 // 默认关：包入口（packages/core/index.js）没登记它，仓库里也没有任何调用点。
-// 证明见 docs/ledger-zh.md。
+// 证明见 docs/reports/ledger-zh.md。
 //
 // 事件形状（一行一个 JSON，将来落盘时直接写）：
 //   { book, action, id, at, ...字段 }

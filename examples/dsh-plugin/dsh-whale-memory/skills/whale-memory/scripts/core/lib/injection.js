@@ -38,7 +38,7 @@ const DAY = 24 * 3600 * 1000
  * @param {boolean} [options.cueHint=true] 传了线索表还要不要插迟疑提醒（false = 只用旁路省检索）
  * @param {false|'short'|'any'} [options.cuePrefilter=false] 要不要用线索表**跳过**全库检索：
  *   false=不跳过（默认，安全）；'short'=只对短问句（≤ CUE_SHORT_UNITS 个词）跳过；
- *   'any'=一律跳过。实测：跳过会少注一部分该递的（见 docs/cue-table-zh.md 的对照数字），所以不默认开。
+ *   'any'=一律跳过。实测：跳过会少注一部分该递的（见 docs/reports/cue-table-zh.md 的对照数字），所以不默认开。
  * @param {number} [options.cueMinCover=CUE_HINT_COVER] 覆盖率门槛
  * @returns {{block:string, id?:string, reason:string, confirm?:()=>boolean, cue?:object}}
  *   block 为空时 reason 说明原因：vetoed / not-private / no-cue / no-hit / recently-shown

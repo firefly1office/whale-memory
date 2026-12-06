@@ -2,29 +2,16 @@
 
 > Translated from the Chinese original ([中文](../limits.md)). If they disagree, the Chinese version is authoritative.
 
-This document states plainly: how big it can get, what it cannot do, and which of these are on purpose. We do not want to call it "enterprise-grade" in the README, and we do not want you to find out only after hitting a problem.
+This document states plainly how big it can get, what it cannot do, and which of these are on purpose, so you can judge whether it fits your project.
 
 ## Scale
 
-Measured (Windows 11 x64, Node v24.21.0, 2026-11-16):
-
-| Experiences | `loadAll` median | `recall` median |
-| --- | --- | --- |
-| 2,000 | 4.9 ms | 13.9 ms |
-| 10,000 | 21.8 ms | 68.3 ms |
-
-Command to reproduce (3 warm-up runs, median of 5; samples are a 30–50 character body + one thought, 1/4 with a source-text anchor):
-
-```sh
-node tools/bench-recall.mjs --n=10000
-```
-
 - Every recall **reads everything** and scans entry by entry. No index, no vectors, no sharding.
 - One experience is about 0.5 KB; 10,000 are about 5 MB.
-- **Event files only grow**: every recall adds a line to `recall-events.jsonl`, every change of mind adds a line to `later-events.jsonl`, every resolve: done / shelved / reopen adds a line to `unfinished-events.jsonl`, every seal or unseal adds a line to `seal-events.jsonl`, and every linked pair and every chapter opened / renamed / closed adds a line to `link-events.jsonl` / `chapter-events.jsonl` respectively (the last few are small). The table above only counts the experiences themselves; for long-term use, count these files too.
-- At tens of thousands it starts to get noticeably slower; at hundreds of thousands, this implementation is no longer suitable.
+- Up to 10,000 entries, one recall takes well under a second; at tens of thousands it starts to get noticeably slower; at hundreds of thousands, this implementation is no longer suitable. The measured numbers and the command to reproduce them (`node tools/bench-recall.mjs --n=10000`) are in the [scale measurements](../reports/limits.md) (Chinese).
+- **Event files only grow**: every recall adds a line to `recall-events.jsonl`, every change of mind adds a line to `later-events.jsonl`, every resolve (done / shelved / reopen) adds a line to `unfinished-events.jsonl`, every seal or unseal adds a line to `seal-events.jsonl`, and every linked pair and every chapter opened / renamed / closed adds a line to `link-events.jsonl` / `chapter-events.jsonl` respectively (the last few are small). When you estimate capacity, count these files too, not only the experiences.
 
-**On purpose**: first guarantee "the original text cannot be changed" and "no record means saying there is none", then talk about throughput. To reach hundreds of thousands, the host should add its own index (see [composition.md](../archive/composition.md)) instead of stuffing vectors in here.
+**On purpose**: first guarantee "the original text cannot be changed" and "no record means saying there is none", then talk about throughput. To reach hundreds of thousands, the host should add its own index (see [composition.md](../archive/en/composition.md)) instead of stuffing vectors in here.
 
 ## Storage and encryption
 
@@ -32,7 +19,7 @@ node tools/bench-recall.mjs --n=10000
 - Any local process that can read this directory can read all memories. On multi-user machines, rely on OS account isolation.
 - No multi-device sync, no cloud backup. To move, copy the whole directory or use `export`.
 
-## Capability-level verification, not a file check
+## Health check: `doctor`
 
 `doctor` does not just check "whether the directory exists". It actually runs through the whole flow in a temporary directory:
 
@@ -49,16 +36,16 @@ node adapters/cli/memory-cli.mjs doctor
 
 Only `ok: true` shows that this code can really write and read on the current machine. Run it once before and once after an upgrade; on a new machine, run it first too.
 
-**About indexes**: this project deliberately has no built-in index; the original text is the single source of truth. If the host needs an index (for example FTS or vectors), it should be **generated on the side at write time**, and it must be possible to rebuild it from the original text after the index is deleted. An index is never a source, only an acceleration. Any state where "the index has it but the original text does not" counts as a bug.
+**About indexes**: this project deliberately has no built-in index; the original text is the single source of truth. If your host needs an index (for example FTS or vectors), generate it **on the side at write time**, and make sure it can be rebuilt from the original text after the index is deleted. An index only speeds things up; it is never a source. Any state where "the index has it but the original text does not" counts as a bug.
 
-## The prompt overlay is persistent (the most unusual point)
+## The prompt overlay is persistent
 
 What `prompt set` writes **takes effect on every turn** until it is changed back. So:
 
 - Only allow trusted callers (the host itself, or a persona with explicit authorization) to change the prompt. Do not splice users' free text into it as is.
 - Before writing, run `prompt get` to see the current version; after writing, keep a record with `prompt history`.
 - If something is wrong, run `prompt revert --version <previous version>` right away.
-- Once a prompt injection is written into the overlay, it does not go away when the session ends. This is the security boundary in this project that is easiest to overlook.
+- Once a prompt injection is written into the overlay, it does not go away when the session ends. This is the security boundary that is easiest to overlook.
 
 ## Deletion
 
@@ -77,37 +64,48 @@ It only handles these locations under the data root directory:
 
 **Not handled**: the output directory of `export`. Export packages are wherever you put them; `purge` does not delete them for you, and you need to clean them up yourself.
 
-**What `.pre-import-*` is**: `import --force true` does not overwrite the old directory; it **renames** it to `plugin-data/biomimetic-memory.pre-import-<time>` and then installs the new one. That old directory **stays on disk** — with experiences, later notes and events, plain text like the memory directory itself.
+**What `.pre-import-*` is**: `import --force true` does not overwrite the old directory; it **renames** it to `plugin-data/biomimetic-memory.pre-import-<time>` and then installs the new one. That old directory **stays on disk**, with experiences, later notes and events, as plain text like the memory directory itself.
 
-- Nothing cleans it automatically: no scheduled task and no in-library API touches it; `eraseExperience` does not either (erasure only touches the current memory directory — see "historical copies are not retroactive" below).
-- Two ways to remove it: ① `purge` — it is on the list above, but that deletes the memory directory too; ② to remove only that copy, **delete the directory by hand** (the prefix is fixed, `ls plugin-data/` finds it at a glance).
-- The recovery-drill usage (wait a few days before cleaning) is in [`archive/runbook.md`](../archive/runbook.md).
+- Nothing cleans it automatically: no scheduled task and no in-library API touches it; `eraseExperience` does not either (erasure only touches the current memory directory; see "historical copies are not retroactive" below).
+- Two ways to remove it: (1) `purge`, which lists it, but that deletes the memory directory too; (2) to remove only that copy, **delete the directory by hand** (the prefix is fixed, `ls plugin-data/` finds it at a glance).
+- The recovery-drill usage (wait a few days before cleaning) is in [`archive/runbook.md`](../archive/en/runbook.md).
 
-- **Deleting a single entry has been supported since v1.1**: `eraseExperience(dir, { id, reason, actor })` deletes that entry together with its related events and leaves only a tombstone (id / time / reason / hash of the content before deletion, no text). See [erase and audit](../erase-audit-zh.md) (Chinese). This is destructive: back up first, and only let the host call it when "she herself or Leo explicitly asks".
-- **Deleting the whole store** is still `purge` (above).
+Single entries and related cases:
+
+- **Deleting a single entry**: `eraseExperience(dir, { id, reason, actor })` deletes that entry together with its related events and leaves only a tombstone (id / time / reason / hash of the content before deletion, no text). See [erase and audit](../erase-audit-zh.md) (Chinese). This is destructive: back up first, and only let the host call it when she herself, or you, explicitly ask.
+- **Deleting the whole store** is `purge` (above).
 - `then` is deliberately immutable: if it could be changed, memories could be washed, and the "autobiography" would no longer hold. So the "right to be forgotten" and append-only are resolved like this: **changing content is never allowed; retracting a whole entry is allowed, but it must leave a tombstone**. Historical copies in backups / snapshots are **not retroactive**.
-- **The unsaid drawer** (since 0.15) is also plain text and also goes along with backups; "discard" only means she herself no longer sees it, and the original text is still in the file. Drawer items have no `exp_` id, so they cannot be retracted; to truly erase them, the only way is still `purge` or handling the files by hand.
-- **Sealing is not deletion** (since 0.13): `seal --id` means she is no longer actively reminded of this thing. It is not recalled, does not go into the waking block, and its content is not revealed when another recollection cites it. But the original text and later notes are still on disk; `read --id` can still read it by name, and it is in export packages too. Sealing is her choice, not a privacy deletion for the user; to truly erase the text, use `eraseExperience` (the state row in `seal-events.jsonl` stays, see the erase doc) or `purge` the whole store.
+- **The unsaid drawer** is also plain text and also goes along with backups; "discard" only means she herself no longer sees it, and the original text is still in the file. Drawer items have no `exp_` id, so they cannot be retracted; to truly erase them, the only way is `purge` or handling the files by hand.
+- **Sealing is not deletion**: `seal --id` means she is no longer actively reminded of this thing. It is not recalled, does not go into the waking block, and its content is not revealed when another recollection cites it. But the original text and later notes are still on disk; `read --id` can still read it by name, and it is in export packages too. Sealing is her choice, not a privacy deletion for the user; to truly erase the text, use `eraseExperience` (the state row in `seal-events.jsonl` stays, see the erase doc) or `purge` the whole store.
 
 ## Does writing create the directory automatically?
 
-**Yes, and every write entry point does** (`mkdirSync(..., recursive: true)`, parents included): writing an experience, a later note, seal / unseal, recall count, closing an unfinished item, links, life chapters, audit, tombstones, the unsaid drawer — all of them; `eraseExperience` too. The reason is that a host should not have to work out which module owns which file on first use: a missing directory only means "there is nothing here yet", not "something failed". **This is allowed behavior, not a bug.**
+**Yes, and every write entry point does** (`mkdirSync(..., recursive: true)`, parents included): writing an experience, a later note, seal / unseal, recall count, closing an unfinished item, links, life chapters, audit, tombstones, the unsaid drawer — all of them; `eraseExperience` too. This way a host does not have to work out which module owns which file on first use: a missing directory only means "there is nothing here yet", not "something failed". **This is allowed behavior, not a bug.**
 
 Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 - **Reading does not create**: `loadAll` / `recall` / `currentView` / `book` / `exportMemory` / `badLines` return empty for a missing directory (0 rows / `null` / an empty book) and **do not** create it, nor do they create a database.
-- **A wrong target touches nothing**: `reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences` pointing at an entry that does not exist return `{ok: false}` **before** writing anything — no empty directory, no half event.
-- **Two deliberate exceptions** where a target that does not exist still leaves something behind (written down here so they are not mistaken for bugs): `markRecalled(dir, id)` does not check existence (orphan recall events are ignored on read), so it creates the directory and appends one line to `recall-events.jsonl`; and `eraseExperience` retracting an id that never existed returns `{ok: true, alreadyGone: true}` but the directory **has already been created** (empty, no files). If you want it clean, do not call `erase` on an empty directory.
+- **A wrong target touches nothing**: `reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences` pointing at an entry that does not exist return `{ok: false}` **before** writing anything: no empty directory, no half event.
+- **Two deliberate exceptions** where a target that does not exist still leaves something behind: `markRecalled(dir, id)` does not check existence (orphan recall events are ignored on read), so it creates the directory and appends one line to `recall-events.jsonl`; and `eraseExperience` retracting an id that never existed returns `{ok: true, alreadyGone: true}` but the directory **has already been created** (empty, no files). If you want it clean, do not call `erase` on an empty directory.
+
+## Draft manuscripts
+
+- One version's text is at most **16 KiB**, and each work has at most **2000 versions**; at the limit, writing is **rejected** (`version_limit`); old versions are never silently trimmed.
+- Each work is one append-only JSONL file; a write holds a directory lock (mkdir + owner.json + heartbeat) and calls `fsync`. On one machine liveness is judged by pid, so a live holder's lock is not taken over.
+- Lines that cannot be parsed are skipped and counted (`corrupt`); if the whole file cannot be read, `unreadable` is returned. It is **not** treated as "she has not written anything yet".
+- `asOf` compares the `at` that the caller wrote in: a clock set back makes the version order look misplaced, which the library does not correct.
 
 ## Concurrency
 
 Actual behavior:
 
-- `addExperience` **does not take a file lock**; it uses the operating system's append write (`a+`). For several processes writing at the same time not to lose lines, every write must append a whole line; it is not a transaction and cannot guarantee order.
-- Appends to `later-events` / `recall-events` **go through a file lock** (mkdir mutual exclusion); the mkdir in the lock layer retries on Windows EPERM, **rename does not retry**.
+- `addExperience` / `reviseExperience` / `setSealed` / `markRecalled` / `setUnfinishedState` / `linkExperiences` writes **all go through one directory write lock**, `.write.lock` (mkdir mutual exclusion), and the read-compute-write happens inside it: an experience is "append one line"; later notes / seals / recalls are separate event files, each with its own lock on top. It is not a transaction, but writers on the same machine and directory are serialized.
+- Appends to event files such as `later-events` / `recall-events` **take one more file lock** (mkdir mutual exclusion); the mkdir in the lock layer retries on Windows EPERM, **rename does not retry**.
 - Writes to `self-settings` and `prompt` are "lock + temp file + rename".
-- `eraseExperience` takes only one `erase.lock` (a directory lock) and rewrites experience / event files through `writeFileAtomic` (temp file + rename); it **does not take** the `.lock` of each event file — during an erase it holds only its own lock, so it cannot deadlock against the event-append path (`tests/erase-lock-scope.test.mjs`: erasing completes while another process holds `later-events.jsonl.lock`). The cost is that under concurrency an erase may overwrite a line someone just appended; still inside the single-writer assumption (contract section 6).
+- `eraseExperience` takes the directory write lock `.write.lock` plus its own `erase.lock`, and rewrites experience / event files through `writeFileAtomic` (temp file + rename); it **does not take** the `.lock` of each event file, so it cannot deadlock against the event-append path (erasing completes even while another process holds an event file's lock). Writers are on the same directory write lock, so "erasing while writing" is either serialized or the writer fails closed. This is still hardening under the single-writer assumption, not a promise about multiple writers (contract section 6).
 - `export` / `import` **do not take a lock**: exporting while the host is still writing may give a snapshot where one file is new and another is old; importing while the host is still writing is not blocked by anything either.
+
+Import first prepares a complete copy in an `.import-stage-*` directory next to the target, then replaces the target. If copying or verification fails, the original directory is kept; if the replacement fails, it tries to restore the `.pre-import-*` backup. Between the two renames a `<memDir>.import-journal.json` is written (target / backup / stage / phase), and the next `import` / `export` first calls `recoverImport()`: if it crashed between the two renames, the `.pre-import-*` directory is renamed back and the stage and journal are cleaned up; if the new directory is already in place but the journal was not removed, the new directory and the backup are kept and only the journal is cleared. **Usually no manual action is needed**; only when automatic recovery fails are the journal, backup and stage kept and an error reported. In that case rename the backup back by hand using the journal's `backup` field, confirm the contents, then clean up. This procedure has no cross-filesystem transaction or power-loss durability guarantee.
 
 Therefore: **stop the host before export, import or purge**, or accept that the snapshot may be off by a few seconds. Do not let two host processes write to the same directory at the same time.
 
@@ -115,14 +113,13 @@ Therefore: **stop the host before export, import or purge**, or accept that the 
 
 - Tokenization and stop words are tuned for Chinese: Chinese is split into adjacent two-character pairs, and common function words do not take part in matching.
 - English has only the most basic support: whole-word, lowercase matching with function-word filtering; no stemming, no synonyms.
-- If you need real multilingual semantic recall, hand retrieval to the host (see [composition.md](../archive/composition.md)).
+- If you need real multilingual semantic recall, hand retrieval to the host (see [composition.md](../archive/en/composition.md)).
 
 ## MCP adapter
 
 - An MCP client counts as a "trusted local process": a connected client can read and write all memories (except the drawer, unless `--owner true`). Do not connect it to anywhere other people can send messages to, unless the host verifies the caller first.
 - Import, export, delete, prompt changes and settings changes are deliberately not provided; these are CLI-only.
-- stdio transport only; no port is opened. For remote use, handle authentication on the host side yourself; this project does not provide an HTTP service.
-- A separate [local service](service.md) exists for long-running hosts: loopback only, bearer token required, not started unless you start it. It is still not meant to face the network; put your own proxy or SSH tunnel in front if you need remote access.
+- MCP uses stdio only and opens no port. For a long-running HTTP entry point there is a separate [local service](service.md): loopback only, token required, not running by default. It is still not meant to face the network; put your own reverse proxy or SSH tunnel in front if you need access from another machine.
 
 ## Non-guarantees
 
@@ -133,9 +130,9 @@ Therefore: **stop the host before export, import or purge**, or accept that the 
 ## When not to use it
 
 - You need semantic search, fuzzy matching, or millisecond recall across hundreds of thousands of entries
-- You need multilingual recall beyond Chinese (English is only good enough)
-- You need multi-person collaboration, tiered permissions, audit logs
-- You need compliance-grade encryption and single-entry deletion (the GDPR kind)
-- You need an out-of-the-box chat memory middleware
+- You need multilingual recall beyond Chinese (English is only adequate)
+- You need multi-person collaboration, permission tiers, or an audit log
+- You need compliance-grade encryption and single-entry deletion (GDPR and the like)
+- You need an out-of-the-box chat-memory middleware
 
-For these scenarios, use dedicated memory infrastructure; whale-memory only does the small "persona layer" piece. Not being enough is not a bug; it is a boundary.
+For these cases, use dedicated memory infrastructure; whale-memory only does the small piece of the "persona layer". Falling short is not a bug; it is the boundary.

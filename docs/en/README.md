@@ -1,15 +1,17 @@
 # Documentation (English)
 
-Four documents are maintained in English. Where an English and a Chinese version disagree,
-the Chinese version is authoritative — each English file links back to its source.
+These documents are maintained in English. Where an English and a Chinese version disagree,
+the Chinese version is authoritative.
 
 | Document | What it answers |
 |---|---|
-| [tutorial](tutorial.md) | Write, recall, change your mind, wake up the next day |
-| [pitfalls](pitfalls.md) | Things that will disappoint you, stated up front |
-| [limits](limits.md) | Measured scale, plaintext storage, what "delete" means |
-| [eval](eval.md) | How accuracy is measured, dev vs held-out, what it cannot measure |
+| [Connect your client](connect.md) | MCP over stdio or HTTP, where the memory lives, connecting a local model |
+| [Tutorial](tutorial.md) | Write, recall, change your mind, wake up the next day |
+| [Pitfalls](pitfalls.md) | Things that will disappoint you, stated up front |
+| [Limits](limits.md) | Scale, plaintext storage, what "delete" means |
+| [Results and limits](eval.md) | What it guarantees, what it does not, how to re-run the evaluation |
+| [Local service](service.md) | The loopback HTTP API, its routes and error codes |
 
-Everything else — architecture, schema, threat model, cross-window memory, porting guide,
-the technical report — has been moved to [docs/archive/](../archive/) and is no longer
-maintained. It is kept for reference, not as a promise.
+The rest of the documentation is in Chinese: see the [Chinese documentation index](../README.md).
+Evaluation data and development notes are in [docs/reports/](../reports/README.md) (Chinese).
+Older documents that are no longer maintained are in [docs/archive/](../archive/).

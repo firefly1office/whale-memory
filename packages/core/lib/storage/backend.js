@@ -5,7 +5,7 @@
 //
 // 两个后端都接管经历记录和六类事件（改主意/封存/想起/未完成/联想/章节）：
 // append / appendEvent / events / all / byId / byDay / count；sqlite 另有 appendWithEvents 与 transaction。
-// 上层的写路径（addExperience 等）还没接到这里，仍直接写 JSONL——见 docs/storage-backend-zh.md 第六节。
+// 上层的写路径（addExperience 等）还没接到这里，仍直接写 JSONL——见 docs/reports/storage-backend-zh.md 第六节。
 
 /** @typedef {{ id: string, at: string, day: string, then: object, [k: string]: any }} Record */
 

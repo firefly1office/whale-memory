@@ -1,7 +1,7 @@
 // 图扩展召回（T10）：基础命中之后再补一跳邻居，只填空位、不改已有顺序
 //
 // 借自 Lysmor 的图扩展（AGPL-3.0）：只学设计，未复制代码；来源见 docs/attribution-zh.md，
-// 口径与前后数字见 docs/graph-expand-zh.md。
+// 口径见 docs/graph-expand-zh.md，前后数字见 docs/reports/graph-expand-zh.md。
 //
 // 三条口径：
 // 1. 邻接只用她已经写下的结构：`then.refs`（写下时的依据，两个方向都算）、

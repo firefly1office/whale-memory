@@ -1,48 +1,27 @@
 # 知道不等于说（manners）
 
-> 0.27 线的最小实现。默认关闭；不显式打开时，宿主行为与 0.26.3 逐字相同。
-> 代码：`packages/core/lib/manners.js`；测试：`tests/manners.test.mjs`（12 条）。
+角色记得的事，不一定都能说。`manners` 只管出口：在这个场合，这件事能原话说、只说个大概，还是这次不提。
 
-## 解决什么
+**默认关闭。** 不显式传 `enabled: true`，`decideManners` 恒返回「可以说」，`renderMannersHint` 返回空串，你的接入代码不需要多写分支。
 
-记忆里有的事她**知道**，但不一定**能说**：
-
-- 别人在私聊里讲的事，被拿到群里复述；
-- 主人在私聊里说的话，被带到别人面前；
-- 她自己知道的私事，在任何场合都直说。
-
-这套机制不改记忆、不改召回，只在**出口**上给一句话：这次能说、说个大概，还是不提。
-
-## 三种出口
-
-| 出口 | 意思 |
-| --- | --- |
-| `say` | 原话可以说 |
-| `paraphrase` | 说个大概：不引原话、不点具体细节 |
-| `withhold` | 这次不提。不是忘了，是这次不说 |
-
-第三种最容易写错。它绝不能被写成「我不记得」「没有这回事」——那是把「选择不说」说成了「不知道」，等于用假话保护隐私。提示行里写明「不是忘了，是这次不说」。
-
-## 判断表
-
-只做判断，不做识别：**场合、敏感度、来源都由调用方给**（受信宿主判断），库不猜。
-
-| # | 条件 | 出口 | 理由 id |
-| --- | --- | --- | --- |
-| 1 | 没打开（默认） | `say` | `disabled` |
-| 2 | 敏感度 `secret` | `withhold` | `secret` |
-| 3 | 私密 + 非主人一对一（群、公开、别人私聊） | `withhold` | `private-outside-owner` |
-| 4 | 来源是主人 + 不在主人一对一 | `withhold` | `owner-topic-outside-owner` |
-| 5 | 私密 + 别人说的 + 主人一对一 | `paraphrase` | `third-party-private-in-owner-dm` |
-| 6 | 来源不明 + 私密 | `withhold` | `unknown-source-private` |
-| 7 | 其余 | `say` | `normal` |
-
-认不出的取值按最严处理：`place` 认不出当群，`sensitivity` 认不出当 `secret`，`source` 认不出当 `unknown`。
-
-## 用法
+它没有登记进 `whale-memory-core` 的包入口和 `exports`，从源码仓库里按相对路径引用：
 
 ```js
-import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
+import { decideManners, renderMannersHint } from './packages/core/lib/manners.js'
+```
+
+## 什么时候用
+
+- 别人在私聊里讲的事，不该被拿到群里复述；
+- 主人私聊里说的话，不该被带到别人面前；
+- 私事不该在任何场合都直说。
+
+这套机制不改记忆、不改召回，只在出口给一句话。它只做判断，不做识别：**场合、敏感度、来源都由你传**，库不猜。
+
+## 最小例子
+
+```js
+import { decideManners, renderMannersHint } from './packages/core/lib/manners.js'
 
 const d = decideManners({
   enabled: true,              // 不传就是关
@@ -52,20 +31,59 @@ const d = decideManners({
 })
 // d = { mode: 'paraphrase', reason: 'third-party-private-in-owner-dm' }
 
-const line = renderMannersHint(d) // '这次只说个大概：不引原话、不点具体细节。'
+renderMannersHint(d)               // '这次只说个大概：不引原话、不点具体细节。'
+renderMannersHint(d, { lang: 'en' })
+
+// 关闭时
+const off = decideManners()        // { mode: 'say', reason: 'disabled', off: true }
+renderMannersHint(off)             // ''
 ```
 
-关闭时 `decideManners()` 返回 `{ mode: 'say', reason: 'disabled', off: true }`，`renderMannersHint()` 返回空串——宿主不需要额外分支。
+把 `renderMannersHint` 返回的一行放进提示词里这条记忆的旁边即可；空串就什么都不加。
 
-## 不做什么
+## 三种出口
 
-- 不判断哪句话敏感：那是宿主/调用方的事，库只按给它的标签执行。加一层“自动识别敏感词”会把它变成另一套会出错的判断。
-- 不改记忆、不改召回、不改措辞以外的任何东西。
-- 不做「礼貌模式」或「说谎」：出口只有三种，`withhold` 不等于编一个理由。
-- 默认关闭。打开它会让她的表达发生变化，按承诺第 4 条，上线前要先问她。
+| 出口 | 意思 | 提示行 |
+| --- | --- | --- |
+| `say` | 原话可以说 | 这次可以说，不用绕。 |
+| `paraphrase` | 说个大概：不引原话、不点具体细节 | 这次只说个大概：不引原话、不点具体细节。 |
+| `withhold` | 这次不提 | 这次不提这件事。不是忘了，是这次不说。 |
 
-## 已知边界
+`withhold` 不能被写成「我不记得」「没有这回事」：那是把「选择不说」说成「不知道」，等于用假话保护隐私。提示行里明确写了「不是忘了，是这次不说」。
 
-1. 同一条记忆在不同场合可能有不同敏感度，调用方必须按**当前场合**传值，不能缓存第一次的判断。
-2. 「说个大概」不是脱敏器：它只约束模型不要引原话、不要点细节；真正的数字/密钥脱敏仍由 `conversation-privacy` 那一层负责。
-3. 这条线没有接进任何宿主；接的时候只需要在出口处多传三个标签，并处理一行提示。默认关闭意味着可以先接线、后决定开不开。
+## 判断表
+
+按顺序，命中第一条就返回：
+
+| # | 条件 | 出口 | 理由 id |
+| --- | --- | --- | --- |
+| 1 | 没打开（默认） | `say` | `disabled` |
+| 2 | 敏感度 `secret` | `withhold` | `secret` |
+| 3 | `private` 且不在主人一对一（群、公开、别人私聊） | `withhold` | `private-outside-owner` |
+| 4 | 来源是主人，且不在主人一对一 | `withhold` | `owner-topic-outside-owner` |
+| 5 | `private`、别人说的、在主人一对一 | `paraphrase` | `third-party-private-in-owner-dm` |
+| 6 | `private`、来源不明 | `withhold` | `unknown-source-private` |
+| 7 | 其余 | `say` | `normal` |
+
+## 参数
+
+| 参数 | 取值 | 默认 | 认不出时 |
+| --- | --- | --- | --- |
+| `enabled` | `true` 才打开 | `false` | 视为关 |
+| `place` | `owner-private` / `other-private` / `group` / `public` | `owner-private` | 当 `group` |
+| `sensitivity` | `normal` / `private` / `secret` | `normal` | 当 `secret` |
+| `source` | `owner-said` / `other-said` / `herself` / `unknown` | `herself` | 当 `unknown` |
+
+认不出的取值一律按最严处理。返回值是 `{ mode, reason, off? }`，`off: true` 表示因为没打开而放行。
+
+## 局限与注意
+
+1. 库不判断哪句话敏感，也不自动识别敏感词；标签由你的宿主给。加一层自动识别只会变成另一套会出错的判断。
+2. 同一条记忆在不同场合可能有不同敏感度，要按**当前场合**传值，不要缓存第一次的判断。
+3. 「说个大概」不是脱敏器：它只约束模型不要引原话、不点细节。数字、密钥这类要真正脱敏的内容，用 `conversation-privacy` 那一层。
+4. 出口只有三种。没有「礼貌模式」，`withhold` 也不等于编一个理由。
+5. 打开它会改变角色的表达。如果你的角色有自己的设定或承诺，上线前先对一遍。
+
+## 致谢
+
+「知道不等于说」的分寸模型借自 [dsh-rugu（如故）](https://github.com/QiuYeDx/dsh-rugu)（MIT）；实现为自写，未复制其代码。详见 [借鉴与致谢](attribution-zh.md)。开发记录见 [reports/manners-zh.md](reports/manners-zh.md)。
