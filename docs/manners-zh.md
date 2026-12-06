@@ -4,10 +4,10 @@
 
 **默认关闭。** 不显式传 `enabled: true`，`decideManners` 恒返回「可以说」，`renderMannersHint` 返回空串，你的接入代码不需要多写分支。
 
-它没有登记进 `whale-memory-core` 的包入口和 `exports`，从源码仓库里按相对路径引用：
+它不在包入口里，按子路径引入：
 
 ```js
-import { decideManners, renderMannersHint } from './packages/core/lib/manners.js'
+import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
 ```
 
 ## 什么时候用
@@ -21,7 +21,7 @@ import { decideManners, renderMannersHint } from './packages/core/lib/manners.js
 ## 最小例子
 
 ```js
-import { decideManners, renderMannersHint } from './packages/core/lib/manners.js'
+import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
 
 const d = decideManners({
   enabled: true,              // 不传就是关

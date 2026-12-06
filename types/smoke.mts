@@ -163,3 +163,18 @@ const drill = restoreCheck({ from: backedUp.dir, data: '/tmp/whale' })
 const drillDiffs: Array<{ id: string; field: string }> | undefined = drill.diffs
 const drillCode: 0 | 1 | 2 = restoreCheckMain(['--from', backedUp.dir])
 console.log(doctorText.length, doctorFirst, doctorCode, FILES.length, RECORDS_FILE, DOCTOR_VERSION, keptBackups.length, backupCode, drill.verdict, drillDiffs?.length, drillCode)
+
+// 子路径导出（whale-memory-core/manners、ledger、trust、graph-expand、metrics）：默认关，包入口不登记；各 import 一次验声明
+import { decideManners, renderMannersHint } from '../packages/core/lib/manners.js'
+import { foldLedger, summarize as summarizeLedger } from '../packages/core/lib/ledger.js'
+import { createTrustState, advanceTrust } from '../packages/core/lib/trust.js'
+import { buildAdjacency, neighboursOf } from '../packages/core/lib/graph-expand.js'
+import { snapshot as metricsSnapshot } from '../packages/core/lib/metrics.js'
+const manner = decideManners({})
+const mannerHint: string = renderMannersHint(manner)
+const ledgerSummary = summarizeLedger(foldLedger([]))
+const trustStep = advanceTrust(createTrustState(), 40)
+const trustLevel: number = trustStep.state.level
+const graphNeighbours: Array<{ id: string }> = neighboursOf(buildAdjacency(selfExperience.loadAll('/tmp/whale')), 'exp_a')
+const metricWrites: number = metricsSnapshot().writes.count
+console.log(manner.mode, mannerHint.length, ledgerSummary, trustLevel, graphNeighbours.length, metricWrites)

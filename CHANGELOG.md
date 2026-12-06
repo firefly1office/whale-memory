@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- 你可以按包名引入 `whale-memory-core/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`（带类型声明）。这几个模块仍然默认关：不在包入口里，库里也没有别的模块调用它们，你不 import 就不起作用。它们不在 v1 契约的稳定面里，以后可能调整。
+
 ### Changed
 
 - 本机模型的 Bearer 令牌只从 `WHALE_LOCAL_RECALL_TOKEN` 读取，并且只发给 `WHALE_LOCAL_RECALL_PORT` 指定的端口。之前端口为 18473 时会额外去读某个特定桌面应用的密钥文件，这段逻辑已去掉。如果你的本机模型需要令牌，请同时设置这两个变量。

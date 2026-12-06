@@ -25,7 +25,7 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 
 如果你要的是"一个 agent 的自传记忆"，这个包够用；如果你要的是"完整记忆系统"，看 [`docs/archive/architecture.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/architecture.md) 与 [`docs/archive/porting.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/porting.md)。
 
-包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的若干子路径（如 `/self-experience`、`/self-memory`、`/waking`、`/self-prompt`、`/self-settings`、`/hybrid-recall`、`/seal-events`）。
+包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的若干子路径（如 `/self-experience`、`/self-memory`、`/waking`、`/self-prompt`、`/self-settings`、`/hybrid-recall`、`/seal-events`，以及默认关的 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`）。
 
 | 模块 | 作用 |
 |---|---|

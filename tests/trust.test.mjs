@@ -156,12 +156,19 @@ test('坏输入 fail closed：分数、档位、状态、里程碑不合规都�
   assert.throws(() => advanceTrust({}, 10), /level 必须是 1..6 的整数/)
 })
 
-test('默认关：包入口与 exports 都没登记这两个新模块，仓库里没有调用点', () => {
+// 默认关的意思是「没人调用就不起作用」：包入口不 re-export，库里别的模块也不 import。
+// 子路径导出只让使用者能按包名显式引入（whale-memory-core/ledger、/trust），不会替谁打开什么。
+test('默认关：包入口不登记这两个模块；只能按子路径显式引入', () => {
   const root = new URL('../', import.meta.url)
   const index = fs.readFileSync(new URL('packages/core/index.js', root), 'utf8')
   assert.ok(!/ledger\.js/.test(index), 'package 入口不许 re-export ledger')
   assert.ok(!/trust\.js/.test(index), 'package 入口不许 re-export trust')
   const pkg = JSON.parse(fs.readFileSync(new URL('packages/core/package.json', root), 'utf8'))
-  assert.equal(pkg.exports['./ledger'], undefined)
-  assert.equal(pkg.exports['./trust'], undefined)
+  assert.deepEqual(pkg.exports['./ledger'], { types: './lib/ledger.d.ts', default: './lib/ledger.js' })
+  assert.deepEqual(pkg.exports['./trust'], { types: './lib/trust.d.ts', default: './lib/trust.js' })
+  const lib = new URL('packages/core/lib/', root)
+  for (const f of fs.readdirSync(lib).filter((n) => n.endsWith('.js') && n !== 'ledger.js' && n !== 'trust.js')) {
+    const src = fs.readFileSync(new URL(f, lib), 'utf8')
+    assert.ok(!/from\s+['"]\.\/(ledger|trust)\.js['"]/.test(src), f + ' 不许 import ledger/trust（默认关）')
+  }
 })

@@ -161,6 +161,26 @@
       "types": "./lib/export-memory.d.ts",
       "default": "./lib/export-memory.js"
     },
+    "./manners": {
+      "types": "./lib/manners.d.ts",
+      "default": "./lib/manners.js"
+    },
+    "./ledger": {
+      "types": "./lib/ledger.d.ts",
+      "default": "./lib/ledger.js"
+    },
+    "./trust": {
+      "types": "./lib/trust.d.ts",
+      "default": "./lib/trust.js"
+    },
+    "./graph-expand": {
+      "types": "./lib/graph-expand.d.ts",
+      "default": "./lib/graph-expand.js"
+    },
+    "./metrics": {
+      "types": "./lib/metrics.d.ts",
+      "default": "./lib/metrics.js"
+    },
     "./ops/doctor": {
       "types": "./lib/ops/doctor.d.ts",
       "default": "./lib/ops/doctor.js"

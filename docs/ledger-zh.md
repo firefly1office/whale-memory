@@ -2,11 +2,11 @@
 
 给「关系里的欠账」和「信任的积累」各一套纯数据模型：承诺、边界、拒绝、和解四本账，加上陌路到交心的六档信任。
 
-**默认关闭，也没有开关。** 这两个模块不会被任何其他模块调用，不读盘、不写盘、不生成提示词；你不 import 它们，它们就不存在。它们没有登记进 `whale-memory-core` 的包入口和 `exports`，要用就从源码仓库里按相对路径引用：
+**默认关闭，也没有开关。** 这两个模块不会被任何其他模块调用，不读盘、不写盘、不生成提示词；你不 import 它们，它们就不存在。它们不在包入口里，要用就按子路径显式引入：
 
 ```js
-import * as ledger from './packages/core/lib/ledger.js'
-import * as trust from './packages/core/lib/trust.js'
+import * as ledger from 'whale-memory-core/ledger'
+import * as trust from 'whale-memory-core/trust'
 ```
 
 ## 什么时候用
@@ -20,7 +20,7 @@ import * as trust from './packages/core/lib/trust.js'
 ## 最小例子
 
 ```js
-import * as ledger from './packages/core/lib/ledger.js'
+import * as ledger from 'whale-memory-core/ledger'
 
 let events = []
 events = ledger.record(events, 'promise', 'made', {
@@ -46,7 +46,7 @@ ledger.summarize(snap)   // 四本账各自的计数；summarize().promise.weigh
 信任档位：
 
 ```js
-import * as trust from './packages/core/lib/trust.js'
+import * as trust from 'whale-memory-core/trust'
 
 let state = trust.createTrustState()           // { level: 1, upStreak: 0, milestones: [] }
 for (const score of [40, 40, 40]) {
@@ -200,7 +200,7 @@ trust.foldTrust([40, 40, 40, 10]).state          // { level: 1, upStreak: 0, mil
 - 没有长期演化的验证：很多次升降档之后，`upStreak` 和里程碑的表现取决于你怎么给分。
 - `overduePromises` 用时间戳差值除以一天来算「逾期几天」，跨时区或夏令时可能与本地日历差一天；计数与排序不受影响。
 - `packages/emotion` 里已有 `trust` / `closeness` 的投影，与这里的六档没有对齐，也没有互相引用。
-- 类型声明随源码提供：`packages/core/lib/ledger.d.ts`、`packages/core/lib/trust.d.ts`。
+- 类型声明随包提供，TypeScript 按子路径引入即可拿到。
 
 ## 致谢
 

@@ -75,10 +75,10 @@ node tools/bench-growth.mjs --json         # 机器可读；--out=growth.json �
 
 ## 运行时指标
 
-`metrics` 目前没有作为包的子路径导出；在源码仓库里按相对路径引用（npm 包里的文件在 `node_modules/whale-memory-core/lib/metrics.js`）：
+`metrics` 按子路径引入：
 
 ```js
-import * as metrics from './packages/core/lib/metrics.js'
+import * as metrics from 'whale-memory-core/metrics'
 
 metrics.snapshot()   // 纯对象，可以直接 JSON.stringify 落盘
 metrics.reset()      // 换会话时清零

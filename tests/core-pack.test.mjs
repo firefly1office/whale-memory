@@ -145,4 +145,24 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
   const self = wm(['selftest', '--data', data])
   assert.equal(self.status, 0, self.stderr)
   assert.equal(JSON.parse(self.stdout).ok, true)
+
+  // 装进 node_modules 后按包名引子路径：exports 里登记的每一条都要真能 import（./serve 是起服务的脚本，不 import）
+  const consumer = path.join(tmp, 'consumer')
+  fs.cpSync(pkg, path.join(consumer, 'node_modules', 'whale-memory-core'), { recursive: true })
+  fs.writeFileSync(path.join(consumer, 'package.json'), '{"name":"consumer","private":true,"type":"module"}')
+  fs.writeFileSync(path.join(consumer, 'probe.mjs'), [
+    "const subs = JSON.parse(process.argv[2]); const out = {}",
+    "for (const s of subs) out[s] = Object.keys(await import(s === '.' ? 'whale-memory-core' : 'whale-memory-core/' + s.slice(2))).sort()",
+    "console.log(JSON.stringify(out))"
+  ].join('\n'))
+  const subs = Object.keys(pkgJson.exports).filter((s) => s !== './serve')
+  const probe = spawnSync(process.execPath, ['probe.mjs', JSON.stringify(subs)], { cwd: consumer, env: ENV, encoding: 'utf8', timeout: 60000 })
+  assert.equal(probe.status, 0, probe.stderr)
+  const names = JSON.parse(probe.stdout)
+  for (const s of subs) assert.ok(names[s].length > 0, '子路径没有导出：' + s)
+  assert.ok(names['./manners'].includes('decideManners'))
+  assert.ok(names['./ledger'].includes('foldLedger'))
+  assert.ok(names['./trust'].includes('advanceTrust'))
+  assert.ok(names['./graph-expand'].includes('expandHits'))
+  assert.ok(names['./metrics'].includes('snapshot'))
 })
