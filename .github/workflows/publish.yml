@@ -3,7 +3,7 @@ name: publish
 # 用 npm trusted publishing（OIDC）发布包。
 # 不需要 NPM_TOKEN，也不需要验证码：GitHub 直接向 npm 证明这次发布来自这个仓库。
 #
-# 三个包共用一个 matrix 作业：闸门（check / 类型 / 包名 / tag-version / 版本已存在）
+# 几个包共用一个 matrix 作业：闸门（check / 类型 / 包名 / tag-version / 版本已存在）
 # 只写一遍，加包就是加一行 matrix。
 #
 # 注意：`jobs.<id>.if` 里拿不到 matrix 上下文，所以"这个 tag 是不是我的"只能写在
@@ -28,6 +28,10 @@ jobs:
         include:
           - name: whale-memory-core
             dir: packages/core
+            prefix: core-v
+          # core 的 MCP 服务换个包名发：和 core 同一个 tag、同一个版本，依赖写死同一个 core 版本
+          - name: whale-memory-mcp
+            dir: packages/mcp
             prefix: core-v
           - name: whale-emotion-intake
             dir: packages/emotion-intake
@@ -84,6 +88,19 @@ jobs:
             exit 1
           fi
           echo "${{ matrix.name }}@${version} 尚未发布，可以继续"
+
+      # whale-memory-mcp 依赖同版本的 core；两个作业并行，先等 core 上了注册表再发，免得装的人拿到一个缺依赖的包
+      - name: 等同版本的 whale-memory-core 上架
+        if: matrix.name == 'whale-memory-mcp' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, format('refs/tags/{0}', matrix.prefix)))
+        working-directory: ${{ matrix.dir }}
+        run: |
+          core="$(node -p "require('./package.json').dependencies['whale-memory-core']")"
+          for i in $(seq 1 40); do
+            if npm view "whale-memory-core@${core}" version >/dev/null 2>&1; then echo "whale-memory-core@${core} 已上架"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::等了 10 分钟 whale-memory-core@${core} 还没上架；先确认 core 那一路发成功了，再重跑这一路。"
+          exit 1
 
       - name: 发布（带 provenance）
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, format('refs/tags/{0}', matrix.prefix))

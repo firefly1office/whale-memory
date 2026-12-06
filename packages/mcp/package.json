@@ -1,0 +1,36 @@
+{
+  "name": "whale-memory-mcp",
+  "version": "0.36.0",
+  "type": "module",
+  "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as whale-memory-core, under the name MCP clients expect.",
+  "license": "MIT",
+  "bin": {
+    "whale-memory-mcp": "./bin/whale-memory-mcp.mjs"
+  },
+  "files": [
+    "bin",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "whale-memory-core": "0.36.0"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-companion",
+    "agent-memory",
+    "long-term-memory",
+    "autobiographical-memory"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "homepage": "https://github.com/firefly1office/whale-memory#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/firefly1office/whale-memory.git",
+    "directory": "packages/mcp"
+  }
+}

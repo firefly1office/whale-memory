@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Added
+
+- 新包 `whale-memory-mcp`：就是 core 里的 MCP 服务，换了一个 MCP 客户端习惯的名字。客户端启动参数填 `-y whale-memory-mcp` 即可；其余参数和 core 相同。它和 core 用同一个版本号、随同一个 `core-v*` tag 发布。
+
 ## [0.36.0] - 2026-12-06
 
 ### Added

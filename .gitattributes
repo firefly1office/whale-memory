@@ -2,3 +2,5 @@
 # Windows 上 core.autocrlf=true 会把它们检出成 CRLF，导致测试和 CI 红。
 # 只钉这几个文件，不动其它文件的换行策略。
 eval/*.json text eol=lf
+# 发到 npm 的可执行入口：shebang 行末多一个回车符，macOS / Linux 上 env 就找不到 node。第一版要在 Windows 上手动发，钉死 LF。
+packages/mcp/bin/*.mjs text eol=lf
