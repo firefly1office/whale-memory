@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as exp from './core/lib/self-experience.js'
+import { explainRecall } from './core/lib/recall-explain.js'
 import { recallDetail } from './core/lib/detail-recall.js'
 import { recallLocal } from './core/lib/local-recall.js'
 import { layers, readLayers } from './core/lib/memory-layers.js'
@@ -270,8 +271,10 @@ try {
     if (!['literal', 'hybrid', 'verified'].includes(ranker)) throw new Error('--ranker must be literal, hybrid or verified')
     if (context && ranker === 'literal') throw new Error('--context requires hybrid or verified')
     if (ranker === 'verified' && includeSealed) throw new Error('--sealed and --ranker verified cannot be combined')
-    const rows = n === 0 ? [] : exp.recall(MEM_DIR, q, { limit: n, mark, mode, asOf, includeSealed, ranker, context })
-    out({ ok: true, ...(asOf ? { asOf } : {}), items: rows.map((r) => ({
+    const options = { limit: n, mark, mode, asOf, includeSealed, ranker, context }
+    const explanation = arg('explain') === 'true' ? explainRecall(MEM_DIR, q, options) : null
+    const rows = explanation?.hits ?? (n === 0 ? [] : exp.recall(MEM_DIR, q, options))
+    out({ ok: true, ...(explanation ? { trace: explanation.trace } : {}), ...(asOf ? { asOf } : {}), items: rows.map((r) => ({
       id: r.id, day: r.day, weight: r.weight, ...(r.sealed ? { sealed: true } : {}),
       ...(r.hybridEvidence ? { evidence: r.hybridEvidence } : {}), text: exp.renderTwoPart(r, { lang: LANG })
     })) })
@@ -284,10 +287,8 @@ try {
     const asOf = arg('as-of', '') || null
     const only = arg('id', '') || ''
     const includeSealed = String(arg('sealed', 'false')) === 'true'
-    const all = exp.loadAll(MEM_DIR, { asOf })
-    const sealedThen = (r) => Boolean(r.sealed) && !(asOf && r.sealed.afterAsOf)
-    const picked = only ? all.filter((r) => r.id === only || r.formerId === only) : all.filter((r) => includeSealed || !sealedThen(r))
-    const rows = n === 0 ? [] : picked.slice(-n)
+    const { rows, sealedHidden } = exp.readTimeline(MEM_DIR, { asOf, id: only, limit: n, includeSealed,
+      from: arg('from') ?? undefined, to: arg('to') ?? undefined })
     const feelingNow = (r) => { const l = [...(r.later || [])].reverse().find((x) => Array.isArray(x.feeling) && x.feeling.length); return l ? l.feeling : [] }
     // 口径 A：翻回那天，正文照给；但封存理由（note）是她后来才写下的，不能混进那一天。
     const sealedInView = (r) => {
@@ -317,10 +318,7 @@ try {
         ...(only ? { view: exp.renderTwoPart(rowInView(r), { lang: LANG }) } : {})
       }))
     }
-    if (!only && !includeSealed) {
-      const hidden = all.filter(sealedThen).length
-      if (hidden) res.sealedHidden = hidden
-    }
+    if (sealedHidden) res.sealedHidden = sealedHidden
     if (only && !rows.length) res.note = asOf ? '截至 ' + asOf + ' 还没有这条经历。' : '找不到这条经历：' + only
     // 旧 id 有几条记录共用、认不出归属的事件：原样留着，提醒人来核对
     const pending = exp.pendingLegacyEvents(MEM_DIR)
@@ -456,8 +454,8 @@ try {
         'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
         'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
         'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
-        'recall --query "..." [--limit 3] [--mark true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
-        'read [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
+        'recall --query "..." [--limit 3] [--mark true] [--explain true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
+        'read [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
         'revise --id ... --thought "..." [--reason .. --feeling a,b]   --feeling: how it feels to recall it now; the original feeling is never changed（--feeling：现在再想起的感觉；当时的感觉不会被改）',
         'unfinished --id ... --state done|shelved|reopen [--note ..]   figured it out / set it aside / pick it up again（这件事想通/先放下/再接着想）',
         'seal --id ... [--note ..] / unseal --id ... [--dry-run true for either command]   she no longer wants to be reminded of it: not recalled, not in the waking block; nothing is deleted, unseal any time（她不想再被这件事主动提醒：不会被召回、不进醒来块；不删除，随时可以解封）',

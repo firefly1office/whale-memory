@@ -20,6 +20,7 @@ import readline from 'node:readline'
 import { listenHttp, parseAddress, resolveToken } from './mcp-http.mjs'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
+import { recallWithCandidates } from '../lib/recall-candidates.js'
 import { recallDetail } from '../lib/detail-recall.js'
 import { recallLocal } from '../lib/local-recall.js'
 import { localEmbedder, recallDual } from '../lib/dual-recall.js'
@@ -93,14 +94,16 @@ export function buildTools(cfg) {
     },
     {
       name: 'memory_recall', title: '想起', annotations: READ,
-      description: 'Recall your own experiences. For paraphrases choose hybrid. For follow-ups supply the previous topic as context. An empty result means this search found nothing: none means none, do not make anything up. Sealed experiences are never recalled. Empty queries list recent experiences only with the literal ranker.（从自己的经历里回想。换说法可用 hybrid，追问可带上一轮的话题。查空不要编。封存的经历不召回。字面检索时空查询列出最近几条。）',
+      description: 'Recall your own experiences. For paraphrases choose hybrid. For follow-ups supply the previous topic as context. An empty result means this search found nothing: none means none, do not make anything up. Sealed experiences are never recalled. Empty queries list recent experiences only with the literal ranker. Optional candidates are unconfirmed textual matches; read their sources before using them.（从自己的经历里回想。换说法可用 hybrid，追问可带上一轮的话题。查空不要编。封存的经历不召回。字面检索时空查询列出最近几条。可选候选只表示字面相关，使用前请翻原文核实。）',
       inputSchema: S({
-        query: str('想找什么，一句话'), limit: num('最多几条，默认 3'),
+        query: str('想找什么，一句话'), candidates: { type: 'boolean', description: '附上字面相关、尚待查证的记录' }, excerptChars: { type: 'integer', minimum: 80, description: '每段原文的节选字数' }, limit: num('最多几条，默认 3'),
         mode: { type: 'string', enum: ['strict', 'loose'], description: '字面检索的门槛，默认 strict' },
         ranker: { type: 'string', enum: ['literal', 'hybrid', 'verified'], description: '可选 verified 实验模式，用原文核对额外候选。hybrid 和 verified 遇空查询返回空。' },
         context: str('可选，同一会话上一轮的话题。提供时默认 hybrid。'), asOf: ASOF
       }),
       run: (a) => {
+        if (a.excerptChars !== undefined && (!Number.isSafeInteger(a.excerptChars) || a.excerptChars < 80)) throw new Error('excerptChars must be an integer >= 80')
+        if (a.excerptChars !== undefined && a.includeSealed) throw new Error('includeSealed is unavailable for excerpts')
         const mode = a.mode || 'strict'
         if (mode !== 'strict' && mode !== 'loose') throw new Error('mode must be strict or loose（mode 只能是 strict 或 loose）')
         const n = limitOf(a.limit, 3)
@@ -108,27 +111,28 @@ export function buildTools(cfg) {
         if (!['literal', 'hybrid', 'verified'].includes(ranker)) throw new Error('ranker must be literal, hybrid or verified')
         if (a.context !== undefined && typeof a.context !== 'string') throw new Error('context must be a string')
         if (a.context && ranker === 'literal') throw new Error('context requires hybrid or verified')
-        const rows = n === 0 ? [] : exp.recall(M, String(a.query || ''), { limit: n, mode, asOf: a.asOf || null, ranker, context: a.context })
+        if (a.candidates !== undefined && typeof a.candidates !== 'boolean') throw new Error('candidates must be a boolean')
+        const query = String(a.query || '')
+        const options = { limit: n, mode, asOf: a.asOf || null, ranker, context: a.context }
+        const related = a.candidates ? recallWithCandidates(M, query, { ...options, includeSealed: a.includeSealed }) : null
+        const rows = n === 0 ? [] : related?.hits ?? exp.recall(M, query, options)
         return { ok: true, ...(a.asOf ? { asOf: a.asOf } : {}), items: rows.map((r) => ({
           id: r.id, day: r.day, weight: r.weight, ...(r.hybridEvidence ? { evidence: r.hybridEvidence } : {}),
-          text: exp.renderTwoPart(r, { lang: cfg.lang })
-        })), ...(rows.length ? {} : { note: '没有找到相关的经历。' }) }
+          text: exp.renderTwoPart(r, { lang: cfg.lang, excerpt: a.excerptChars === undefined ? undefined : { query: a.query || '', maxChars: a.excerptChars } })
+        })), ...(rows.length ? {} : { note: '没有找到相关的经历。' }),
+          ...(related ? { candidates: related.candidates, candidateNote: cfg.lang === 'en'
+            ? 'These records share wording with the query. The event is unconfirmed. Use only details supported by the original; use memory_read with the id to check.'
+            : '这些只是字面上沾边的记录，没确认就是你问的那件事。只有原文明确写到的才能说；需要时用 memory_read 按 id 看全文。' } : {}) }
       }
     },
     {
       name: 'memory_read', title: '翻经历', annotations: READ,
       description: 'Browse your own experiences in time order: what was written then, later thoughts, unfinished things and their state. Sealed ones are not listed by default; the one named by id is always returned (with a sealed marker).（按时间翻自己的经历：当时写下的、后来的想法、没弄完的事和它的状态。封存了的默认不列；用 id 点名的那一条照给（带封存标记）。）',
-      inputSchema: S({ id: str('可选：只看这一条'), limit: num('看几条，默认 8'), asOf: ASOF }),
+      inputSchema: S({ id: str('可选：只看这一条'), from: str('起始日 YYYY-MM-DD，含当天'), to: str('截止日 YYYY-MM-DD，含当天'), limit: num('看几条，默认 8'), asOf: ASOF }),
       run: (a) => {
         const asOf = a.asOf || null
         const only = String(a.id || '')
-        const all = exp.loadAll(M, { asOf })
-        // 翻回那天：那时还没封存、后来才封存的（afterAsOf）在当时是看得见的，照常列出并带封存标记；
-        // 只有「那一天就已经封存着的」才算藏起来，sealedHidden 也只数这些。
-        const sealedThen = (r) => Boolean(r.sealed) && !(asOf && r.sealed.afterAsOf)
-        const picked = only ? all.filter((r) => r.id === only || r.formerId === only) : all.filter((r) => !sealedThen(r))
-        const n = limitOf(a.limit, 8)
-        const rows = n === 0 ? [] : picked.slice(-n)
+        const { rows, sealedHidden } = exp.readTimeline(M, { asOf, id: only, from: a.from, to: a.to, limit: limitOf(a.limit, 8) })
         const res = {
           ok: true, ...(asOf ? { asOf } : {}),
           items: rows.map((r) => ({
@@ -139,7 +143,7 @@ export function buildTools(cfg) {
             ...(r.sealed ? { sealed: r.sealed } : {}), ...(only ? { view: exp.renderTwoPart(r, { lang: cfg.lang }) } : {})
           }))
         }
-        if (!only) { const hidden = all.filter(sealedThen).length; if (hidden) res.sealedHidden = hidden }
+        if (sealedHidden) res.sealedHidden = sealedHidden
         if (only && !rows.length) res.note = asOf ? '截至 ' + asOf + ' 还没有这条经历。' : '找不到这条经历：' + only
         return res
       }

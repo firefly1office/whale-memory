@@ -9,6 +9,7 @@
 //   2. BM25 只影响排序，不影响放行。宁可少召回，也不为了分数高就把没根据的东西递回去。
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
+import { createHash } from 'node:crypto'
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
 import { calendarEventQuery } from './recall-calendar.js'
 import { quantityConflict } from './event-quantity.js'
@@ -280,11 +281,32 @@ export function variantsOf(query) {
   return out
 }
 
+// Cache only the tokenization of exact document text. Corpus statistics still
+// belong to this query's visible rows, even when several stores share a process.
+const tokenCache = new Map()
+
+function cachedTokens(text, max) {
+  if (!max) return tokensOf(text)
+  const input = String(text || '')
+  const key = createHash('sha256').update(input, 'utf16le').digest('hex')
+  let tokens = tokenCache.get(key)
+  if (tokens) tokenCache.delete(key) // reinsertion moves a hit to the most recent end
+  else tokens = tokensOf(input)
+  tokenCache.set(key, tokens)
+  if (tokenCache.size > max) tokenCache.delete(tokenCache.keys().next().value)
+  return tokens
+}
+
 // 倒排索引：每条文本的 tf、长度、df、平均长度
 export function buildIndex(texts) {
+  const setting = process.env.WHALE_TOKEN_CACHE_MAX
+  const n = setting?.trim() ? Number(setting) : NaN
+  const max = Number.isSafeInteger(n) && n >= 0 ? n : 20000
+  if (!max) tokenCache.clear()
+  else while (tokenCache.size > max) tokenCache.delete(tokenCache.keys().next().value)
   const docs = texts.map((text) => {
     const tf = new Map()
-    for (const token of tokensOf(text)) tf.set(token, (tf.get(token) || 0) + 1)
+    for (const token of cachedTokens(text, max)) tf.set(token, (tf.get(token) || 0) + 1)
     let len = 0
     for (const n of tf.values()) len += n
     return { tf, len }

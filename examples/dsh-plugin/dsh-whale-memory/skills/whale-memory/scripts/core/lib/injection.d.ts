@@ -8,6 +8,8 @@ import type { CueGate, CueTable } from './cue-table.js'
 export function surface(memDir: string, options: {
   chatKey: string
   text: string
+  history?: readonly (string | { role: string; content: string | readonly { type: 'text'; text: string }[] })[]
+  excerptChars?: number
   seen?: Record<string, number>
   now?: number
   mode?: 'strict' | 'loose'

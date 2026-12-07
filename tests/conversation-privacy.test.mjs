@@ -128,3 +128,18 @@ test('规则文本说明「拿不准就不提」', () => {
   assert.ok(CROSS_ROOM_RULE.includes('模糊'))
   assert.ok(CROSS_ROOM_RULE.includes('拿不准就不提'))
 })
+test('group statements cross rooms only with owner attribution when requested', () => {
+  const policy = createAudience({ ownerId: OWNER, groupToPrivate: 'owner-only' })
+  for (const dest of [FRIEND, LOCAL, OWNER_DM, GROUP_B]) {
+    for (const value of [true, false, undefined, 'true', true]) {
+      assert.equal(policy.permits(GROUP, dest, { ownerStatement: value }), value === true)
+    }
+    assert.equal(policy.permits(GROUP, dest), false)
+    assert.equal(aud.permits(GROUP, dest), true)
+  }
+  assert.equal(policy.permits(GROUP, GROUP), true)
+  assert.equal(policy.permits(GROUP, GROUP+'#p_other', { ownerStatement: true }), false)
+  assert.equal(policy.permits(OWNER_DM, GROUP, { ownerStatement: true }), false)
+  assert.equal(createAudience({ ownerId: OWNER, isActive: () => false, groupToPrivate: 'owner-only' })
+    .permits(GROUP, LOCAL, { ownerStatement: true }), false)
+})

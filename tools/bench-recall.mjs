@@ -14,6 +14,8 @@ const arg = (name, fallback) => {
 }
 const N = Number(arg('n', '10000'))
 const RUNS = Number(arg('runs', '5'))
+const ranker = arg('ranker', 'literal')
+if (!['literal', 'hybrid', 'verified'].includes(ranker)) throw new Error('Unknown ranker')
 const WARMUP = 3
 const QUERY = '守灯人为什么没睡'
 
@@ -50,16 +52,17 @@ const median = (xs) => {
   return s[Math.floor(s.length / 2)]
 }
 
-for (let i = 0; i < WARMUP; i++) { exp.loadAll(dir); exp.recall(dir, QUERY, { limit: 3 }) }
+for (let i = 0; i < WARMUP; i++) { exp.loadAll(dir); exp.recall(dir, QUERY, { limit: 3, ranker }) }
 const loads = []
 const recalls = []
 for (let i = 0; i < RUNS; i++) {
   loads.push(time(() => exp.loadAll(dir)))
-  recalls.push(time(() => exp.recall(dir, QUERY, { limit: 3 })))
+  recalls.push(time(() => exp.recall(dir, QUERY, { limit: 3, ranker })))
 }
 
 console.log(JSON.stringify({
   n: N,
+  ...(ranker === 'literal' ? {} : { ranker, tokenCacheMax: process.env.WHALE_TOKEN_CACHE_MAX ?? 'default' }),
   runs: RUNS,
   warmup: WARMUP,
   query: QUERY,

@@ -20,6 +20,17 @@ import { isPrivateKey } from './waking.js'
 
 const DAY = 24 * 3600 * 1000
 
+function alreadyInHistory(original, history) {
+  const needle = original.trim()
+  if (needle.length < 8 || !Array.isArray(history)) return false
+  return history.some(message => {
+    const content = typeof message === 'string' ? message : message?.content
+    if (typeof content === 'string') return content.includes(needle)
+    if (!Array.isArray(content) || !content.every(p => p?.type === 'text' && typeof p.text === 'string')) return false
+    return content.map(p => p.text).join('').includes(needle)
+  })
+}
+
 /**
  * 判断这一轮要不要递记忆。
  *
@@ -43,7 +54,8 @@ const DAY = 24 * 3600 * 1000
  * @returns {{block:string, id?:string, reason:string, confirm?:()=>boolean, cue?:object}}
  *   block 为空时 reason 说明原因：vetoed / not-private / no-cue / no-hit / recently-shown
  */
-export function surface(memDir, { chatKey = '', text = '', seen = {}, now = Date.now(), mode = 'strict', guard, cueTable = null, cueGate = null, turn = 0, cueHint = true, cuePrefilter = false, cueMinCover = CUE_HINT_COVER } = {}) {
+export function surface(memDir, { chatKey = '', text = '', seen = {}, history, excerptChars, includeSealed, now = Date.now(), mode = 'strict', guard, cueTable = null, cueGate = null, turn = 0, cueHint = true, cuePrefilter = false, cueMinCover = CUE_HINT_COVER } = {}) {
+  if (includeSealed && (history !== undefined || excerptChars !== undefined)) throw new Error('includeSealed is unavailable in context')
   if (typeof guard === 'function' && guard({ chatKey, text }) === false) {
     return { block: '', reason: 'vetoed' }
   }
@@ -70,6 +82,10 @@ export function surface(memDir, { chatKey = '', text = '', seen = {}, now = Date
   const hit = recall(memDir, text, { limit: 1, mode })[0]
   if (!hit) return { block: '', reason: 'no-hit', ...(cue ? { cue: cueInfo(cue) } : {}) }
 
+  if (history && alreadyInHistory(hit.then.text, history)) {
+    return { block: '', reason: 'in-history', ...(cue ? { cue: cueInfo(cue) } : {}) }
+  }
+
   const last = Number(seen[hit.id] || 0)
   if (last && now - last < DAY) return { block: '', reason: 'recently-shown', ...(cue ? { cue: cueInfo(cue) } : {}) }
 
@@ -80,7 +96,7 @@ export function surface(memDir, { chatKey = '', text = '', seen = {}, now = Date
 
   let confirmed = false
   return {
-    block: (decided && decided.hint ? CUE_HINT_LINE + '\n' : '') + renderTwoPart(hit),
+    block: (decided && decided.hint ? CUE_HINT_LINE + '\n' : '') + renderTwoPart(hit, excerptChars === undefined ? undefined : { excerpt: { query: text, maxChars: excerptChars } }),
     id: hit.id,
     reason: 'ok',
     ...(cue ? { cue: cueInfo(cue, decided) } : {}),

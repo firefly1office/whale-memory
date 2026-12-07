@@ -227,3 +227,29 @@ test('supersede:false 时不标冲突（抽取器给不出一句话还是一个�
   assert.equal(rows.length, 2)
   assert.ok(rows.every((f) => f.supersededBy === undefined), '关掉以后一条都不该被顶：' + JSON.stringify(rows))
 })
+
+test('provenance merges by strength, including implicit self reports', () => {
+  const dir = newTmp()
+  const base = { kind: 'like', value: '咖啡' }
+  const levels = ['roleplay','bot-inference','reported',undefined,'tool-observation','user-confirmed']
+  for (const provenance of levels) {
+    saveFacts(dir, [{ ...base, provenance }])
+    const [saved] = loadFacts(dir)
+    assert.equal(saved.provenance, provenance)
+    assert.equal(Object.hasOwn(saved, 'provenance'), provenance !== undefined)
+  }
+  saveFacts(dir, [base])
+  assert.equal(loadFacts(dir)[0].provenance, 'user-confirmed')
+  assert.throws(() => saveFacts(dir, [{ ...base, provenance: 'unknown' }]), /provenance/)
+})
+
+test('inferences require opt-in, roleplay stays hidden, reports are attributed', () => {
+  for (const provenance of ['roleplay', 'bot-inference', 'reported']) {
+    const facts = [{ kind: 'like', value: '咖啡', provenance }]
+    assert.equal(relevantFacts(facts, '咖啡').length, provenance === 'reported' ? 1 : 0)
+    const shown = relevantFacts(facts, '咖啡', { includeInferred: true })
+    if (provenance === 'roleplay') { assert.deepEqual(shown, []); continue }
+    assert.ok(renderFactsLine(shown).includes(provenance === 'reported' ? '（听别人说的）' : '（推测，没确认）'))
+    assert.ok(renderFactsLine(shown, { lang: 'en' }).includes(provenance === 'reported' ? 'reported by someone else' : 'inferred, unconfirmed'))
+  }
+})

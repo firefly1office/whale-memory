@@ -7,6 +7,36 @@ whale-memory 自身的许可见根目录的 [LICENSE](LICENSE)（MIT）。这个
 
 ## 取了代码或直接移植
 
+### Agent Chat
+
+来源为 Agent Chat v2.5.59 的 `src/platform-layered-memory.js`。源仓库无 LICENSE 文件，许可按其 package.json 的 license 字段。
+
+`evidence-windows.js` 移植了定位、合并和优先选择证据窗口的代码，使用本库的查询词、字符预算和返回字段。召回轨迹的落选原因、预算只缩证据、对话已有内容去重，以及候选的未确认标记，以及事实来源分级和群成员发言的跨房间边界，均参考其做法重新实现。
+
+```
+MIT License
+
+Copyright (c) Kondius
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ### incident-ledger
 
 - 来源：<https://github.com/MaqAnquor/incident-ledger>，提交 `9d33030`（MIT）

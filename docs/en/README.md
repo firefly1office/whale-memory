@@ -15,3 +15,5 @@ the Chinese version is authoritative.
 The rest of the documentation is in Chinese: see the [Chinese documentation index](../README.md).
 Evaluation data and development notes are in [docs/reports/](../reports/README.md) (Chinese).
 Older documents that are no longer maintained are in [docs/archive/](../archive/).
+
+[Recall traces, excerpts and unconfirmed candidates](recall-views.md)

@@ -217,7 +217,7 @@ export function setSealed(dir: string, opts: { id: string; sealed?: boolean; not
 }
 
 /** lang：'zh'（默认）或 'en'，只换标签，她写下的内容原样 */
-export function renderTwoPart(entry: Experience, opts?: { now?: Date; lang?: 'zh' | 'en' }): string
+export function renderTwoPart(entry: Experience, opts?: { now?: Date; lang?: 'zh' | 'en'; excerpt?: { query: string; maxChars: number } }): string
 
 export interface PendingLegacyEvents {
   /** 几条旧经历共用的旧 id */
@@ -255,3 +255,6 @@ export const internals: {
   /** 0.10 之前没有 id 的旧行，按内容推出稳定 id */
   legacyId: (row: Record<string, unknown>) => string
 }
+
+/** Inclusive local calendar days, applied before the limit. Hidden count covers the full asOf view. */
+export function readTimeline(dir: string, opts?: { from?: string; to?: string; asOf?: AsOf; backend?: StorageBackendName; limit?: number; id?: string; includeSealed?: boolean }): { rows: Experience[]; sealedHidden: number }

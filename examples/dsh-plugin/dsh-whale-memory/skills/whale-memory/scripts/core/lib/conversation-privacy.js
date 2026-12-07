@@ -64,12 +64,14 @@ export function isOwnerRoom(chatKey, ownerId) {
  * @param {(sourceKey:string, sourceBase:string)=>boolean} [policy.isActive] 额外的活跃性判断（例如人设槽位是否匹配）
  * @returns {{permits:(sourceKey:string, destKey:string)=>boolean}}
  */
-export function createAudience({ ownerId = '', isActive = () => true } = {}) {
+export function createAudience({ ownerId = '', isActive = () => true, groupToPrivate = 'all' } = {}) {
+  if (!['all', 'owner-only'].includes(groupToPrivate)) throw new TypeError('Unknown groupToPrivate policy');
   const owner = String(ownerId ?? '').trim();
   if (!owner) return { permits: () => false };
   const cache = new Map();
-  function permits(sourceKey, destKey) {
-    const cacheKey = `${sourceKey}\u0000${destKey}`;
+  function permits(sourceKey, destKey, meta) {
+    const ownerStatement = meta?.ownerStatement === true;
+    const cacheKey = JSON.stringify([String(sourceKey), String(destKey), ownerStatement]);
     if (cache.has(cacheKey)) return cache.get(cacheKey);
     const source = roomOf(sourceKey);
     const dest = roomOf(destKey);
@@ -81,7 +83,7 @@ export function createAudience({ ownerId = '', isActive = () => true } = {}) {
       } else if (!(dest.group && (source.private || source.local))) {
         // 跨房间：任何私聊（主人的、别人的）和本机主人都不流向群；
         // 别人的私聊要进群必须由宿主显式 opt-in（自定义 isActive 也绕不过这一层）。
-        allowed = isActive(source.key, source.base);
+        allowed = (!source.group || groupToPrivate === 'all' || ownerStatement) && isActive(source.key, source.base);
       }
     }
     cache.set(cacheKey, allowed);

@@ -37,6 +37,7 @@ const SINGLE_VALUED_KINDS = new Set(['project', 'place', 'name', 'relation']);
 // 置信度的半衰期：一条事实 180 天没再出现，可信度按一半衰减。
 const CONFIDENCE_HALF_LIFE_DAYS = 180;
 
+const PROVENANCE = ['roleplay', 'bot-inference', 'reported', 'self-report', 'tool-observation', 'user-confirmed'];
 const familyOf = (f) => `${f.kind}|${String(f.subject || '').trim()}`;
 
 /**
@@ -124,6 +125,9 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
   let updated = 0;
   for (const fact of Array.isArray(facts) ? facts : []) {
     if (!fact?.kind || !fact?.value) continue;
+    if (fact.provenance !== undefined && !PROVENANCE.includes(fact.provenance)) {
+      throw new TypeError('Unknown fact provenance');
+    }
     const subject = String(fact.subject || '').trim();
     const key = `${fact.kind}|${subject}|${fact.value}`;
     const chatKey = String(fact.chatKey || '');
@@ -131,6 +135,7 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
     if (!cur) {
       byKey.set(key, {
         kind: fact.kind,
+        ...(fact.provenance === undefined ? {} : { provenance: fact.provenance }),
         value: fact.value,
         subject,
         quote: String(fact.quote || '').slice(0, 80),
@@ -141,6 +146,11 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
       });
       added += 1;
       continue;
+    }
+    const strength = PROVENANCE.indexOf(fact.provenance ?? 'self-report');
+    if (strength > PROVENANCE.indexOf(cur.provenance ?? 'self-report')) {
+      if (fact.provenance === undefined) delete cur.provenance;
+      else cur.provenance = fact.provenance;
     }
     cur.count = (Number(cur.count) || 1) + 1;
     // 会话来源单独留一份：同一主体在不同会话里说过，不能只记住最后一次。
@@ -250,7 +260,7 @@ function renderText(fact) {
  * @param {string} query 当前消息
  * @param {{limit?:number, now?:number}} options
  */
-export function relevantFacts(facts, query, { limit = 3 } = {}) {
+export function relevantFacts(facts, query, { limit = 3, includeInferred = false } = {}) {
   const q = String(query || '');
   const list = Array.isArray(facts) ? facts : [];
   if (!list.length) return [];
@@ -258,6 +268,7 @@ export function relevantFacts(facts, query, { limit = 3 } = {}) {
   const SAFE_KINDS = new Set(['project', 'budget', 'like', 'dislike', 'place', 'name', 'relation']);
   const scoped = list.filter((fact) => {
     if (!SAFE_KINDS.has(String(fact.kind || ''))) return false;
+    if (fact.provenance === 'roleplay' || (fact.provenance === 'bot-inference' && includeInferred !== true)) return false;
     if (fact.supersededBy) return false;
     if (!valueLooksSafe(fact)) return false;
     const who = String(fact.subject || '').trim();
@@ -295,9 +306,17 @@ export function relevantFacts(facts, query, { limit = 3 } = {}) {
 }
 
 /** 渲染成一行提示词；没有事实返回空串。 */
-export function renderFactsLine(facts) {
-  const list = (Array.isArray(facts) ? facts : []).filter((f) => f?.kind && f?.value);
+export function renderFactsLine(facts, { lang = 'zh' } = {}) {
+  const list = (Array.isArray(facts) ? facts : []).filter((f) => f?.kind && f?.value && f.provenance !== 'roleplay');
   if (!list.length) return '';
-  const parts = list.slice(0, 3).map(renderText);
+  const en = lang === 'en';
+  const parts = list.slice(0, 3).map(fact => {
+    const who = subjectOf(fact);
+    const text = en ? (who === '你' ? 'you' : who) + ' — ' + fact.kind + ': ' + cleanValue(fact) : renderText(fact);
+    if (fact.provenance === 'bot-inference') return text + (en ? ' (inferred, unconfirmed)' : '（推测，没确认）');
+    if (fact.provenance === 'reported') return text + (en ? ' (reported by someone else)' : '（听别人说的）');
+    return text;
+  });
+  if (en) return '(You remember: ' + parts.join('; ') + '.)';
   return `（你还记得：${parts.join('；')}。）`;
 }

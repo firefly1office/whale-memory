@@ -112,3 +112,16 @@ test('回执写失败时 confirm 返回 false，且下次还能重试', () => {
   const loaded = loadAll(dir).find((x) => x.id === r.id)
   assert.equal(loaded.recalls, 1)
 })
+test('exact original in one recent message skips delivery before confirmation', () => {
+  const { dir, row } = fresh()
+  const text = row.then.text
+  const options = { chatKey: OWNER_DM, text: '灯塔那章你记得吗' }
+  for (const history of [[text], [{ role: 'user', content: '前文' + text }],
+    [{ role: 'assistant', content: [{ type: 'text', text: text.slice(0,4) }, { type: 'text', text: text.slice(4) }] }]]) {
+    assert.deepEqual(surface(dir, { ...options, history }), { block: '', reason: 'in-history' })
+  }
+  assert.equal(surface(dir, { ...options, history: [text.slice(0,4), text.slice(4)] }).reason, 'ok')
+  assert.throws(() => surface(dir, { ...options, history: [], includeSealed: true }), /includeSealed/)
+  assert.equal(surface(dir, options).reason, 'ok')
+  assert.equal(loadAll(dir)[0].recalls || 0, 0)
+})

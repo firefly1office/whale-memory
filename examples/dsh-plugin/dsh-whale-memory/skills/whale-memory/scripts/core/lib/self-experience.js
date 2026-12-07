@@ -9,6 +9,7 @@ import * as unfinishedEvents from './unfinished-events.js'
 import * as sealEvents from './seal-events.js'
 import * as linkEvents from './link-events.js'
 import * as chapterEvents from './chapter-events.js'
+import { evidenceWindows } from './evidence-windows.js'
 import { queryTerms, requiredOverlap, matchedTerms, normalizeText, contentUnits, coverage, MIN_COVER } from './query-match.js'
 import { hybridRank } from './hybrid-recall.js'
 import { embedRank } from './embed-recall.js'
@@ -497,6 +498,30 @@ export function loadAll(dir, { asOf = null, allowSealCorrupt = false, allowCorru
   const cross = buildCrossRef(viewed.map((row, seq) => ({ seq, row })))
   for (let seq = 0; seq < viewed.length; seq++) attachLinks(attachRefs(viewed[seq], seq, cross), seq, cross, side)
   return viewed
+}
+
+/** Select a read view in file order. A range never refines the hidden count. */
+export function readTimeline(dir, { from, to, asOf, backend, limit = 8, id, includeSealed = false } = {}) {
+  for (const day of [from, to]) {
+    if (day === undefined) continue
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('Expected YYYY-MM-DD')
+    const date = new Date(day + 'T00:00:00Z')
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) throw new Error('Invalid calendar day')
+  }
+  if (from && to && from > to) throw new Error('from must not be after to')
+  if (!Number.isSafeInteger(limit) || limit < 0) throw new Error('limit must be a non-negative integer')
+  const all = loadAll(dir, { asOf, backend })
+  let sealedHidden = 0
+  const selected = all.filter(r => {
+    if (id) {
+      if (r.id !== id && r.formerId !== id) return false
+    } else if (!includeSealed && r.sealed && !(asOf && r.sealed.afterAsOf)) {
+      sealedHidden++
+      return false
+    }
+    return (!from || r.day >= from) && (!to || r.day <= to)
+  })
+  return { rows: limit ? selected.slice(-limit) : [], sealedHidden }
 }
 
 // ---------------------------------------------------------------- 规模：逐条读与分页
@@ -1100,7 +1125,7 @@ export function recall(dir, query, opts = {}) {
   return hits
 }
 
-function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minRatio = 0.6, mode = 'strict', asOf = null, includeSealed = false, gate = 'cover', backend = 'file', ranker = 'literal', context = null, embed = null, embedKind = null, dualWrite = true, graphExpand = false } = {}) {
+function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minRatio = 0.6, mode = 'strict', asOf = null, includeSealed = false, gate = 'cover', backend = 'file', ranker = 'literal', context = null, embed = null, embedKind = null, dualWrite = true, graphExpand = false, onMeasure } = {}) {
   if (mark && asOf !== null && asOf !== undefined && asOf !== '') throw new Error('Looking back at an earlier day does not record a recall: mark and asOf cannot be used together.（翻回旧日子时不记「想起」：mark 和 asOf 不能一起用。）')
   if (!['literal', 'hybrid', 'verified', 'embed'].includes(ranker)) {
     if (ranker === null || ranker === undefined) ranker = 'literal'
@@ -1183,13 +1208,17 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
       (r.later || []).map(laterText).join(' ')
     ].join(' ')
     const size = Math.max(1, normalizeText(fieldsText).length - 1)
-    return { n: matched.size, size, matchedIn: fields, matchedLater, cover: coverage(units, fieldsText) }
+    return { matched, n: matched.size, size, matchedIn: fields, matchedLater, cover: coverage(units, fieldsText) }
   }
   const weightOf = (r) => (r.weight === 'important' ? 3 : r.weight === 'minor' ? 0.5 : 1)
   const found = rows.map((r) => {
-    const { n, size, matchedIn, matchedLater, cover } = measure(r)
+    const { matched, n, size, matchedIn, matchedLater, cover } = measure(r)
     const legacy = gate === 'legacy'
-    return { r: { ...r, matchedIn, matchedLater }, n, cover, s: (n / Math.sqrt(size)) * weightOf(r) * (legacy ? 1 : 0.5 + cover) }
+    const s = (n / Math.sqrt(size)) * weightOf(r) * (legacy ? 1 : 0.5 + cover)
+    if (onMeasure) onMeasure({ id: r.id, day: r.day, at: r.at, matched: [...matched], cover, score: s,
+      required: legacy || mode === 'loose' ? required : minOverlap,
+      passes: !q || (legacy || mode === 'loose' ? n >= required : n >= minOverlap && cover >= MIN_COVER) })
+    return { r: { ...r, matchedIn, matchedLater }, n, cover, s }
   })
     // strict（0.17 起）：至少对上一个词，并且查询的意思至少 MIN_COVER 在这段记忆里找得到；
     // loose：要够 minOverlap 个词，并且长查询还要够最低比例（requiredOverlap 里算）
@@ -1265,10 +1294,24 @@ const refLine = refLineIn(TEXT.zh)
 // 后记：这次是被哪条后记想起的，就把那条原样给她；再给最近的一条。各带各的日子，不截断
 // 翻回那天（entry.viewAsOf）时，第二段是【那时】：只有那天之前的后记和选择
 // lang：'zh'（默认）或 'en'。只换标签，她写下的内容原样不动
-export function renderTwoPart(entry, { now = new Date(), lang = 'zh' } = {}) {
+export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, includeSealed = false } = {}) {
+  if (excerpt && (includeSealed || entry?.sealed)) throw new Error('Sealed experiences cannot be excerpted')
   if (!entry) return ''
   const L = textOf(lang)
   const ref = refLineIn(L)
+  let shortened = false
+  const sourceLine = (label, text) => {
+    if (!excerpt || text.length <= excerpt.maxChars) return label + text
+    shortened = true
+    const { query, maxChars } = excerpt
+    const matched = matchedTerms(queryTerms(query).terms, text)
+    const { windows } = evidenceWindows(text, query, matched, maxChars)
+    const sample = windows.length ? windows.map(w => w.text).join(' …… ') : text.slice(0, maxChars)
+    const suffix = lang === 'en' ? ' (excerpt of ' + text.length + ' chars, read by id for full text): '
+      : '（节选，全文 ' + text.length + ' 字，可以按 id 翻全文）：'
+    return label.replace(/[:：]\s*$/, '') + suffix + sample
+  }
+  if (excerpt && (!Number.isSafeInteger(excerpt.maxChars) || excerpt.maxChars < 80)) throw new RangeError('excerpt.maxChars must be an integer >= 80')
   const t = entry.then
   const when = new Date(entry.at || entry.day)
   const hh = Number.isNaN(when.getTime()) ? '' : when.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -1276,9 +1319,9 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh' } = {}) {
   lines.push(L.then)
   lines.push(L.time + (entry.day || '') + (hh ? ' ' + hh : ''))
   if (t.scene) lines.push(L.scene + t.scene)
-  if (t.quote && t.quote.text) lines.push(L.quote + t.quote.text + (t.quote.source ? L.src(t.quote.source) : ''))
-  lines.push(L.text + t.text)
-  if (Array.isArray(entry.refsInfo) && entry.refsInfo.length) lines.push(L.refs + entry.refsInfo.map(ref).join(L.sep))
+  if (t.quote && t.quote.text) lines.push(sourceLine(L.quote, t.quote.text) + (t.quote.source ? L.src(t.quote.source) : ''))
+  lines.push(sourceLine(L.text, t.text))
+  if (Array.isArray(entry.refsInfo) && entry.refsInfo.length) lines.push(L.refs + entry.refsInfo.map(p => excerpt && p.missing ? (lang === 'en' ? '(unavailable)' : '（找不到了）') : ref(p)).join(L.sep))
   if ((t.feeling || []).length) lines.push(L.feeling + t.feeling.join(L.feelSep))
   if (t.thought) lines.push(L.thought + t.thought)
   if (t.unfinished) lines.push(L.unfinished + t.unfinished)
@@ -1296,7 +1339,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh' } = {}) {
     lines.push(L.asOfNote(asOfDay))
   } else {
     lines.push('', L.nowHead)
-    lines.push(L.nowTime + now.toLocaleString(L.locale, { hour12: false }))
+    if (now !== null) lines.push(L.nowTime + now.toLocaleString(L.locale, { hour12: false }))
   }
   if (entry.sealed) lines.push(L.sealed(entry.sealed))
   lines.push(L.recalls(Number(entry.recalls || 0), entry.lastRecalledAt ? String(entry.lastRecalledAt).slice(0, 10) : ''))
@@ -1334,7 +1377,8 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh' } = {}) {
     const phrase = L[st.choice] ? L[st.choice](prev) : ''
     if (phrase) lines.push(L.unfinishedState(t.unfinished, phrase, when2))
   }
-  lines.push('', L.end)
+  const end = lang === 'en' ? 'This is an excerpt. Read the full text by id for the rest.' : '这是节选；没列出的部分可以按 id 翻全文。'
+  lines.push('', shortened ? end : L.end)
   return lines.join('\n')
 }
 
