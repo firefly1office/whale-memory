@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as archive from '../archive.js'
-import { loadAll } from '../self-experience.js'
+import { loadAll, internals as expInternals } from '../self-experience.js'
 import * as laterEvents from '../later-events.js'
 import * as recallEvents from '../recall-events.js'
 import * as unfinishedEvents from '../unfinished-events.js'
@@ -43,9 +43,29 @@ function readStoreStrict(memDir) {
     const snap = readSnapshot(memDir)
     const bad = (snap.records.bad || 0) + Object.values(snap.events).reduce((n, e) => n + (e.bad || 0), 0)
     if (bad) return { ok: false, code: 'STORE_BAD_ROWS', message: '库里有 ' + bad + ' 行记录或事件解析不了或不合格' }
+    // JSON 合法不等于是一条读得出来的经历：没有正文的、主键和内容里的 id 对不上的，业务读出来会少一条或者身份错位
+    const misfit = storeRecordMisfits(memDir)
+    if (misfit) return { ok: false, code: 'STORE_BAD_RECORDS', message: '库里有 ' + misfit + ' 条记录没有正文、或者主键和内容里的 id 对不上' }
     return { ok: true, rows }
   } catch (error) {
     return { ok: false, code: String((error && error.code) || 'ERROR'), message: String((error && error.message) || error) }
+  }
+}
+
+// 库里每条记录能不能形成一条读得出来的经历：要有正文，主键要等于按读路径算出来的 id
+function storeRecordMisfits(memDir) {
+  const db = openDatabase(memDir)
+  if (!db) return 0
+  try {
+    let n = 0
+    for (const r of db.prepare('SELECT id, json FROM records').all()) {
+      let rec = null
+      try { rec = expInternals.normalize(JSON.parse(r.json)) } catch { rec = null }
+      if (!rec || !rec.then || !rec.then.text || String(rec.id) !== String(r.id)) n += 1
+    }
+    return n
+  } finally {
+    try { db.close() } catch { }
   }
 }
 
@@ -167,10 +187,11 @@ function danglingRefs(rows, withdrawn) {
 
 // 旧格式经历的当前 id（exp_legacy_ + 14 位时间 + _ + 8 位指纹）里带着它按分钟算的旧 id（前 12 位）。
 // 早期的墓碑只记了那个旧 id：引用指向的经历找不到、它的旧 id 又在墓碑里，多半就是撤回过的那条——核实不了，单独提醒
-const LEGACY_CURRENT = /^exp_legacy_([0-9]{12})[0-9]{2}_[0-9a-f]{8}$/
+// 时间部分是 at 里的数字截到 14 位（只记到分钟的就是 12 位、只记日期的更短），旧 id 是同样的数字截到 12 位（self-experience.js 的 legacyId / preV010Id）
+const LEGACY_CURRENT = /^exp_legacy_([0-9]{1,14})_[0-9a-f]{8}$/
 function maybeWithdrawn(id, withdrawn) {
   const m = LEGACY_CURRENT.exec(id)
-  return Boolean(m) && withdrawn.has('exp_legacy_' + m[1])
+  return Boolean(m) && withdrawn.has('exp_legacy_' + m[1].slice(0, 12))
 }
 function unverifiedRefs(rows, withdrawn) {
   return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && maybeWithdrawn(String(x.id), withdrawn)).map((x) => r.id + '→' + x.id))
@@ -328,12 +349,13 @@ export function restoreCheck({ from, data = '' }) {
               const s1 = storeContent(restored)
               dbCompared = true
               const storePurged = Boolean(purged.sqliteRecords || purged.sqliteEvents)
+              // 导入剔过库：拿备份包里没剔过的那一份来和原目录比（记录、事件、新鲜度登记都用它）
+              const sp = storePurged ? packageStoreContent(path.resolve(from), tmp) : null
               if (!sameList(s0.records, s1.records) || !sameList(s0.events, s1.events)) {
                 // 导入按墓碑剔过库：先看备份包里没剔过的那一份和原目录是不是一模一样——一样，差的就只是剔掉的那部分，是预期的；
                 // 不一样，就是真的有差异（不能因为剔过几行就把整个库的差异都放过）
                 let expectedOnly = false
                 if (storePurged) {
-                  const sp = packageStoreContent(path.resolve(from), tmp)
                   const r0 = s0.records.filter((r) => !withdrawn.has(r.id))
                   const e0 = s0.events.filter((e) => !storeEventOwners(e).some((id) => withdrawn.has(id)))
                   expectedOnly = sameList(sp.records, s0.records) && sameList(sp.events, s0.events) && sameList(r0, s1.records) && sameList(e0, s1.events)
@@ -350,7 +372,8 @@ export function restoreCheck({ from, data = '' }) {
                 }
               }
               // 新鲜度登记（sources）决定库读不读得通、写不写得进；导入剔过库时会按规矩刷新，这时不比
-              if (!storePurged && s0.sources !== s1.sources) diffs.push({ id: '（库）', field: '库的新鲜度登记（sources）不同：两边用 sqlite 后端读写的结果可能不一样' })
+              // 新鲜度登记（sources）决定库读不读得通、写不写得进。导入剔过库时恢复出来的登记按规矩刷新过，拿备份包里没剔过的那份比
+              if ((storePurged ? sp.sources : s1.sources) !== s0.sources) diffs.push({ id: '（库）', field: '库的新鲜度登记（sources）不同：两边用 sqlite 后端读写的结果可能不一样' })
             } catch (error) {
               dbCompared = false
               diffs.push({ id: '（库）', field: '库没比完：' + String((error && error.code) || (error && error.message) || error) })

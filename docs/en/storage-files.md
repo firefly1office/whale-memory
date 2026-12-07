@@ -92,7 +92,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <backup-package> -
 - `memory.sqlite` is written with SQLite's own `VACUUM INTO` as one consistent file; `-wal` and `-shm` are no longer copied separately. In these cases the database file and its side files are copied as they are instead, so even a broken database is preserved: `node:sqlite` is not available on this machine; the database cannot be opened; it is 0 bytes; it or its `-wal` or `-journal` is a link.
 - Only the library's own locks, temporary files and `-shm` are skipped, using the same rules as the health check; inside `prompt-overlay/`, only the exact places the library writes to are skipped. Files of your own in the memory directory are packed, whatever their names and wherever they are.
 - If the memory directory contains a `manifest.json` of your own (in any letter case), the backup stops with an error: it has the same name as the package manifest and would be overwritten. Rename or move it first.
-- When `--keep N` rotates old backups, it only deletes ones this command created: the name matches the `memory-backup-<time>` format exactly and the whole package verifies. A `memory-backup-xxx` you named yourself, or a backup directory you put your own files into, is never deleted.
+- When `--keep N` rotates old backups, it only touches directories whose name matches the `memory-backup-<time>` format exactly (for example `memory-backup-2026-12-07T15-24-21-561Z`) and whose whole package verifies; the backup just made is always kept. A directory you named differently, or a backup directory you put your own files into, is never deleted. A name you chose in exactly the same format cannot be told apart from one this command created and will be rotated too: keep your own archives out of this backup directory, or name them differently.
 - If a file you need to back up is a symbolic link, `backup` does not pack what it points to; back that up separately. The health check lists the links it finds, including those inside `prompt-overlay/`; it does not look inside directories it does not recognize.
 - The backup does not change the data's contents. When there is a `memory.sqlite`, SQLite opens it to read it and may restore it from a rollback journal or merge `-wal` into the main file when closing, so file sizes and modification times can change. To keep a failure scene byte for byte, first copy the whole directory while nothing is writing.
 
@@ -153,13 +153,14 @@ When importing a backup (`import`, and the import `restore-check` does in a temp
 
 Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were.
 
-What counts as withdrawn: an experience whose current id is in a tombstone. Rows written before 0.10 have no id; they are matched by the id computed when reading, which is the one the tombstone records. A row that matches only by its minute-level legacy id is also checked against the line hash stored in the tombstone, so another experience that happens to share that legacy id is not removed by mistake.
+What counts as withdrawn (judged over the JSONL files and the database together): an experience whose current id is in a tombstone. Rows written before 0.10 have no id; they are matched by the id computed when reading, which is the one the tombstone records. A row that matches only by its minute-level legacy id is also checked against the line hash stored in the tombstone, so another experience that happens to share that legacy id is not removed by mistake.
 
 **The import is refused**, leaving the target directory untouched, when:
 
 - the tombstones have bad lines (in the package or in the target directory): it is unclear what was withdrawn. Fix those lines first;
 - a tombstone written by an early version records only the minute-level legacy id, and the line hash does not match: it cannot be told whether this is the same experience;
-- an explicit id happens to have the minute-level legacy format and is in a tombstone, with no hash to confirm it: the tombstone's id may be another experience's legacy id;
+- an explicit id happens to look like a legacy id (`exp_legacy_` followed by digits) and is in a tombstone, with no hash to confirm it: the tombstone's id may be another experience's legacy id;
+- a legacy id recorded in a tombstone is shared by several experiences in this backup and has events attached: it cannot be told whose events they are;
 - the package contains `memory.sqlite` and withdrawn experiences must be checked in it, but `node:sqlite` is not available (below Node 22.5) or the database cannot be read; a record's primary key differs from the id in its content, or an event's index points to a different experience than its content; the JSONL files and the database disagree about the same id (withdrawn on one side, kept on the other);
 - something is withdrawn in the target directory while the import is running. This only narrows the window, it does not close it: **stop all writers before importing**.
 

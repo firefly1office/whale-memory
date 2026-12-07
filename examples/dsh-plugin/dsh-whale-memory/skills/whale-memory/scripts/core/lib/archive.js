@@ -10,7 +10,7 @@ import { writeFileAtomic } from './file-lock.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
 import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
 import * as tombstones from './tombstones.js'
-import { planWithdrawal, planStore, mergePlans, purgeStore, storeLeftovers, EVENT_OWNERS, ownersOf } from './withdrawal-plan.js'
+import { planJoint, readStoreEntries, storeEventsOn, purgeStore, storeLeftovers, EVENT_OWNERS, ownersOf } from './withdrawal-plan.js'
 
 export const FORMAT = 'whale-memory-export'
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
@@ -480,14 +480,15 @@ export function verifyArchive(fromDir) {
   }
   // 反过来也核：包里实际有、清单里却没有的文件（清单被改过、或者有人往包里放了东西）。
   // 导入只按清单拷，这些文件会被悄悄丢掉；所以宁可校验不通过，也不放过。
-  const listed = new Set(manifest.files.map((f) => String(f.name || '').toLowerCase()))
+  // 按原名逐项对账，不折叠大小写：不同的磁盘文件（比如 K.txt 和开尔文符号 K.txt）不能被当成同一个
+  const listed = new Set(manifest.files.map((f) => String(f.name || '')))
   const extra = []
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const next = rel ? rel + '/' + e.name : e.name
-      if (!rel && e.name.toLowerCase() === 'manifest.json') continue
+      if (!rel && e.name === 'manifest.json') continue
       if (e.isDirectory() && !e.isSymbolicLink()) { walk(path.join(dir, e.name), next); continue }
-      if (!listed.has(next.toLowerCase())) extra.push(next)
+      if (!listed.has(next)) extra.push(next)
     }
   }
   walk(src, '')
@@ -582,29 +583,38 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
             }
           }
           const refuse = (why) => new Error(why + ' Import refused; nothing was changed.（' + why + '，拒绝导入，没有改动任何东西）')
-          // 先把两个容器（JSONL、库）都算一遍，一个字节都不改；对得上再动手
+          // 先把两个容器（JSONL、库）里的经历放在一起算一次归属，一个字节都不改；分得清再动手
           const recFile = path.join(stage, 'self-experience.jsonl')
           const lines = fs.existsSync(recFile) ? readEntries(recFile) : []
-          const planJ = planWithdrawal(lines, marks.rows)
-          let stored = null
+          let dbEntries = null
           if (store && store.present) {
             try {
-              stored = planStore(stage, marks.rows)
+              dbEntries = readStoreEntries(stage)
             } catch (error) {
               throw refuse('备份里的 ' + DB_FILE + ' 没法核对：' + String(error && error.message ? error.message : error))
             }
           }
-          const unresolved = planJ.unresolved.length + (stored ? stored.plan.unresolved.length : 0)
-          if (unresolved) throw refuse('有 ' + unresolved + ' 条经历分不清是不是撤回过的那一条（墓碑里只有按分钟算的旧 id，那一行的哈希又对不上）')
-          const merged = mergePlans(stored ? [planJ, stored.plan] : [planJ])
-          if (merged.conflicts.length) throw refuse('JSONL 和 ' + DB_FILE + ' 对 ' + merged.conflicts.length + ' 个 id 的归属对不上（一边是撤回过的，一边是留着的）')
-          const keys = merged.eventKeys
+          const plan = planJoint([{ name: 'jsonl', entries: lines }, ...(dbEntries ? [{ name: 'sqlite', entries: dbEntries }] : [])], marks.rows)
+          if (plan.unresolved.length) throw refuse('有 ' + plan.unresolved.length + ' 条经历分不清是不是撤回过的那一条（墓碑里只有旧 id，那一行的哈希又对不上）')
+          if (plan.pkConflicts) throw refuse(DB_FILE + ' 里有 ' + plan.pkConflicts + ' 条记录的主键和内容里的 id 对不上，又牵涉到撤回过的经历')
+          const keys = plan.eventKeys
+          // 墓碑里的某个 id 在这份数据里是几条经历共用的旧 id，又有事件挂在上面：分不清那些事件归谁
+          if (plan.riskyKeys.size) {
+            let onRisky = 0
+            for (const spec of EVENT_OWNERS) {
+              const file = path.join(stage, spec.name)
+              if (fs.existsSync(file)) onRisky += readEntries(file).filter((e) => ownersOf(e.row, spec.keys).some((id) => plan.riskyKeys.has(id))).length
+            }
+            if (dbEntries) onRisky += storeEventsOn(stage, plan.riskyKeys)
+            if (onRisky) throw refuse('有 ' + onRisky + ' 行事件挂在撤回时记下的旧 id 上，这个旧 id 在这份备份里是几条经历共用的，分不清归谁')
+          }
 
           // 经历
-          if (planJ.doomed.size) {
-            writeEntries(recFile, lines.filter((_, i) => !planJ.doomed.has(i)))
-            skippedTombstoned = planJ.doomed.size
-            purged['self-experience.jsonl'] = planJ.doomed.size
+          const doomedJ = plan.doomed.get('jsonl')
+          if (doomedJ.size) {
+            writeEntries(recFile, lines.filter((_, i) => !doomedJ.has(i)))
+            skippedTombstoned = doomedJ.size
+            purged['self-experience.jsonl'] = doomedJ.size
           }
           // 事件：后记、想起、没弄完按 id，联想按两头，事实键按 expId（键是两个容器合起来的）。认不出的坏行原样留着，交给 doctor。
           for (const spec of EVENT_OWNERS) {
@@ -620,19 +630,19 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
             }
           }
           // 库：同一套规则，在一个事务里删，删完重新算一遍，确认真的没了
-          if (stored) {
+          if (dbEntries) {
             let res
             try {
-              res = purgeStore(stage, stored, keys, { refreshSources: store.fresh })
+              res = purgeStore(stage, dbEntries, plan.doomed.get('sqlite'), keys, { refreshSources: store.fresh })
             } catch (error) {
               throw new Error('Cannot remove withdrawn experiences from ' + DB_FILE + ' in this export: ' + String(error && error.message ? error.message : error) + ' Import refused.（没法从备份里的 ' + DB_FILE + ' 剔掉撤回过的经历，拒绝导入）')
             }
             if (res.records) purged.sqliteRecords = res.records
             if (res.events) purged.sqliteEvents = res.events
-            const left = storeLeftovers(stage, marks.rows, keys)
+            const left = storeLeftovers(stage, plan.removedIds, keys)
             if (left) throw new Error('Withdrawn experiences are still in ' + DB_FILE + ' after cleanup (' + left + ' rows). Import refused.（清理之后 ' + DB_FILE + ' 里还有 ' + left + ' 行属于撤回过的经历，拒绝导入）')
           }
-          for (const id of merged.removedIds) removedIds.push(id)
+          for (const id of plan.removedIds) removedIds.push(id)
         }
       }
     }

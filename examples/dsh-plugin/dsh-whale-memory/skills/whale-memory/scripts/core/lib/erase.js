@@ -250,8 +250,12 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
         return !(row && analysed.target.has(String(row.id)))
       }, journal)
 
-      // 6) SQLite 副本：记录 + 事件一起删（seal 留），删完按擦除前是否对得上决定刷不刷 sources
-      const sq = eraseFromStore(dir, tombIds, { refreshSources: store.fresh })
+      // 6) SQLite 副本：记录 + 事件一起删（seal 留），删完按擦除前是否对得上决定刷不刷 sources。
+      //    记录只按这条经历自己的当前 id 删（JSONL 里认出来的那几条；JSONL 里没有、只在库里的，就是调用方给的 id）；
+      //    它的旧 id 只用来删挂在上面的事件——库里要是有别的经历恰好拿这个旧 id 当主键，分不清，整次拒绝（第五轮复核实测）。
+      const recordIds = doomed.length ? [...new Set(doomed.map((info) => String(info.row.id)))] : [key]
+      const aliasIds = tombIds.filter((id) => !recordIds.includes(id))
+      const sq = eraseFromStore(dir, tombIds, { refreshSources: store.fresh, recordIds, aliasIds })
       if (sq.present) { removed.sqliteRecords = sq.records; removed.sqliteEvents = sq.events }
       removed.sqlite = Boolean(sq.present)
 

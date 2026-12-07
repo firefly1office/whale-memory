@@ -31,23 +31,25 @@ export function backup({ data, out, keep = 7 }) {
   const made = archive.exportArchive(memDir, outDir, { name })
   archive.verifyArchive(made.dir) // 打完就校验一遍：写盘出错的话现在就知道
 
-  // 轮换：只认自己建的备份——名字一个字不差是这里生成的格式（memory-backup-<ISO 时间>），
-  // 而且整包校验通过（包括「包里没有清单外的文件」）。你手工起名的 memory-backup-xxx、
-  // 或者往备份目录里放了自己东西的，都不会被当成旧备份删掉。按名字（即时间）从新到旧，超出 keep 的删掉。
+  // 轮换：只碰名字一个字不差是这里生成的格式（memory-backup-<ISO 时间>）、而且整包校验通过（包括「包里没有清单外的文件」）的目录。
+  // 你手工起的别的名字、往备份目录里放了自己东西的，都不会被删；但你手工起成一模一样格式的名字，没法和这里建的区分开，会被一起轮换。
+  // 刚打的这一份永远留着（哪怕目录里有个时间更晚的同格式目录）；再按名字（即时间）从新到旧留 keep - 1 份，其余删掉。
+  const madeName = path.basename(made.dir)
   const ours = fs.readdirSync(outDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !e.isSymbolicLink() && OURS.test(e.name))
+    .filter((e) => e.isDirectory() && !e.isSymbolicLink() && OURS.test(e.name) && e.name !== madeName)
     .map((e) => e.name)
     .filter((n) => {
       try { return archive.verifyArchive(path.join(outDir, n)).format === archive.FORMAT } catch { return false }
     })
     .sort()
     .reverse()
+  const others = keep === 0 ? ours : ours.slice(0, Math.max(0, keep - 1))
   const removed = []
-  for (const n of keep === 0 ? [] : ours.slice(keep)) {
+  for (const n of keep === 0 ? [] : ours.slice(Math.max(0, keep - 1))) {
     fs.rmSync(path.join(outDir, n), { recursive: true, force: true })
     removed.push(n)
   }
-  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: keep === 0 ? ours : ours.slice(0, keep), removed }
+  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed }
 }
 
 /**

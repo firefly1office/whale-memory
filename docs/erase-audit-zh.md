@@ -43,7 +43,7 @@ eraseExperience('/path/to/memory-dir', {
 - `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl` 里指向它的行；
 - `fact-events.jsonl` 里 `expId` 指向它的事实键；
 - 挂在 0.10 之前旧 id 上的事件（那时文件里没有 `id`，后记和想起挂在 12 位旧 id 上）也一起删；
-- 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里的后记、想起、没弄完（联想两头都看；章节的索引存的是章节 id，不碰）。库里有事件的索引和内容指向的经历对不上、又牵涉到这条经历时，分不清归属，整次撤回不做，库和文件都不改。
+- 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里的后记、想起、没弄完（联想两头都看；章节的索引存的是章节 id，不碰）。库里的记录只按这条经历自己的当前 id 删，旧 id 只用来删挂在上面的事件。库里有事件的索引和内容指向的经历对不上、有记录的主键和内容里的 id 对不上、或者这条经历的旧 id 恰好被库里另一条记录当主键用着，又牵涉到这条经历时，分不清归属，整次撤回不做，库和文件都不改。
 
 不动：
 
