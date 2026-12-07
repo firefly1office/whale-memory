@@ -2,7 +2,7 @@
 // whale-memory：装了 whale-memory-core 就能用的统一入口，不用克隆仓库。
 //
 //   whale-memory <记忆命令> [参数]           write / recall / read / revise / seal / …：原样交给记忆 CLI（bin/memory-cli.mjs）
-//   whale-memory doctor <记忆目录> [--json]   对一个记忆目录做六项体检（lib/ops/doctor.js），必须给目录
+//   whale-memory doctor <记忆目录> [--json]   对一个记忆目录做七项体检（lib/ops/doctor.js），必须给目录
 //   whale-memory selftest [--data <数据根>]   能力自检 = 记忆 CLI 自己的 doctor（临时目录里写读、导出导入）
 //   whale-memory backup / restore-check …    备份与恢复演练（lib/ops/backup.js、lib/ops/restore-check.js）
 //   whale-memory mcp …                       MCP stdio 服务，同 whale-memory-mcp
@@ -41,7 +41,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   不带参数跑 whale-memory cli 可以看每个命令的参数。
 
 体检与运维：
-  doctor <记忆目录> [--json]       对一个记忆目录做六项体检（只读）；记忆目录 = <数据根>/plugin-data/biomimetic-memory
+  doctor <记忆目录> [--json]       对一个记忆目录做七项体检（不改数据）；记忆目录 = <数据根>/plugin-data/biomimetic-memory
   selftest [--data <数据根>]       能力自检：临时目录里写入→读回、导出→导入、抽屉不外露……（即记忆 CLI 的 doctor）
   backup --data <数据根> --out <备份目录> [--keep 7]
   restore-check --from <备份包目录> [--data <原数据根>]

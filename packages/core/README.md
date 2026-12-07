@@ -66,7 +66,7 @@ npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 统一入口 `whale-memory` 把记忆命令和运维工具收在一起，装了包不用克隆仓库：
 
 ```sh
-npx -y -p whale-memory-core whale-memory doctor /path/to/data/plugin-data/biomimetic-memory --json   # 六项体检，只读
+npx -y -p whale-memory-core whale-memory doctor /path/to/data/plugin-data/biomimetic-memory --json   # 七项体检，不改数据
 npx -y -p whale-memory-core whale-memory backup --data /path/to/data --out /path/to/backups
 npx -y -p whale-memory-core whale-memory restore-check --from /path/to/backups/<备份包>
 ```

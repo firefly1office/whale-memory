@@ -1,0 +1,182 @@
+# Files in the data directory: backup, moving, what you can delete
+
+All data for one library lives in the **memory directory**, `<data-root>/plugin-data/biomimetic-memory/`. Where the data root is depends on how you start the server: a fresh MCP install uses `~/.whale-memory/data` (`%USERPROFILE%\.whale-memory\data` on Windows), or `data/plugin-data/` under the working directory if that already exists; the local HTTP service (`whale-memory serve`) defaults to `data` under the working directory. `--data` and `WHALE_DATA_DIR` override these. The MCP server writes the actual path to its log on startup. See [Connect your client](connect.md).
+
+The files fall into four groups, by what happens if you lose them:
+
+| Group | If you lose it | Back it up? |
+| --- | --- | --- |
+| **Memory** | It is gone; nothing else can bring it back | Always |
+| **Records** | You lose part of the history; the memory itself is unaffected | Recommended |
+| **Settings** | Back to defaults; changed settings and prompt additions are gone | Recommended (small) |
+| **Runtime files** | No data is lost; some markers start over (for example, today's waking block may show again) | No |
+
+There is no separate "index" file today. `memory.sqlite` is not an index: it is the main store of the `sqlite` backend, and SQLite keeps its indexes inside it.
+
+To see which files your directory has and which group each belongs to, run the health check:
+
+```bash
+npx -y -p whale-memory-core whale-memory doctor <memory-dir>
+```
+
+The last item, "file categories" (`文件分类`), lists every file with its group and size, as the directory was when the check started (before the SQLite check). Files it does not recognize are listed separately; the check never deletes or changes them.
+
+## Every file
+
+Files are created on first use. A library that has never sealed anything has no `seal-events.jsonl`, and that is normal.
+
+With the `sqlite` backend, experiences and the six event kinds (later notes, seals, recalls, unfinished, links, chapters) are read from `memory.sqlite`. What the tables below say about losing those JSONL files applies to the `file` backend; for `sqlite`, see [What you can delete](#what-you-can-delete).
+
+### Memory
+
+| File | What it is | If you lose it |
+| --- | --- | --- |
+| `self-experience.jsonl` | Experiences, as written at the time | All experiences are gone, and every event loses what it points to |
+| `later-events.jsonl` | Later notes: later thoughts and feelings | Only what was written at the time remains |
+| `seal-events.jsonl` | Seal and unseal | **Sealed experiences come back into active recall** |
+| `unfinished-events.jsonl` | What became of unfinished things | They are "unfinished" again |
+| `link-events.jsonl` | Two experiences linked afterwards, and why | The links are gone, and so is recall that follows them |
+| `chapter-events.jsonl` | Names given to stretches of time | Chapter names and their rename history are gone |
+| `tombstones.jsonl` | Whole-record withdrawals: id, time, reason, who asked, hash; no text | **Importing a backup made before a withdrawal brings the withdrawn experience back**; in data written before 0.10, later notes on a shared legacy id may be attributed to another experience; the health check reports seals that point to withdrawn experiences as mismatched |
+| `autobiography.jsonl` | Diary, written by the host | The diary is gone |
+| `unsaid-events.jsonl` | The drawer of things left unsaid | What was in the drawer is gone |
+| `notes-to-tomorrow.jsonl` | Notes left for tomorrow | All notes are gone |
+| `fact-cards.jsonl` | Fact cards | The cards are gone; experiences are unaffected, but the cards must be rebuilt |
+| `fact-events.jsonl` | Fact keys: facts that can be superseded, with history | The facts and their history are gone |
+| `memory.sqlite` | Main store of the `sqlite` backend: experiences and six event kinds | With the default dual write, the JSONL still has a copy and you can migrate again; rows written with `dualWrite: false` are gone |
+| `memory.sqlite-wal` | The database's write-ahead log | Committed writes not yet merged into the main file exist only here |
+| `memory.sqlite-journal` | The database's rollback journal | It restores the database after an interrupted transaction; without it, the database may be left half-written |
+
+### Records
+
+| File | What it is | If you lose it |
+| --- | --- | --- |
+| `recall-events.jsonl` | Recall log: which record was recalled, when, for which query, in which conversation | Recall counts and last-recalled dates are gone (old records that carry these fields themselves fall back to those values), and so are the query snippets and conversations. With the `file` backend, which records are recalled and in what order does not change |
+| `audit.jsonl` | Audit: who read, recalled or withdrew which records, and when. Rows the library writes contain no text; whatever a host puts in `note` is the host's responsibility | Those questions can no longer be answered; new rows start a fresh hash chain |
+| `self-actions.jsonl` | Self-action log: what was done and who started it. Only present if you point the log here | That history is gone |
+| `later-events-migration-receipt.json` | Receipt from the later-notes migration tool; contains the migrated notes | Re-running that migration may migrate the same note twice |
+| `later-events.jsonl.rolled-back-*`, `recall-events.jsonl.rolled-back-*` | Event files moved aside when a migration was rolled back. The library no longer reads them, but they hold complete event rows | That old copy is gone. Delete only once you are sure the rollback is fine |
+
+### Settings
+
+| File | What it is | If you lose it |
+| --- | --- | --- |
+| `self-settings.json` | The character's own settings | Back to defaults |
+| `prompt-overlay/` | Prompt additions, earlier versions and the change log | Back to the default prompt; earlier versions are gone |
+
+### Runtime files
+
+| File | What it is |
+| --- | --- |
+| `waking-flags.json` | Whether each conversation has had today's waking block. If deleted, a conversation may see it again today, possibly including notes from yesterday |
+| `memory.sqlite-shm` | Shared index for the write-ahead log; can be rebuilt. Do not delete it while the database is open |
+| Write locks (directories containing `owner.json`) | `.write.lock`, `erase.lock`, and "file name + `.lock`" such as `later-events.jsonl.lock`. Only these files get locked: later notes, seals, recalls, unfinished, links, chapters, the drawer, tombstones, audit, fact keys, fact cards, the self-action log and settings. Plus `prompt-overlay/.lock` |
+| `<lock>.stale-<pid>-<UUID>` | Expired locks being cleaned up |
+| `<file>.tmp-<pid>-<suffix>` | Half-written temporary files; the real file is unaffected |
+| `.memory.sqlite.migrating-*` | Leftovers from an interrupted SQLite migration |
+
+The health check only treats names and shapes the library actually produces as runtime files: which files get locked and what temporary-file suffixes look like are matched character by character against the code that writes them. A directory such as `later-events.jsonl.lock` is recognized; your own `notes.tmp-archive/`, `my-photos.lock` or `self-settings.json.tmp-42-keep-my-copy` is reported as unrecognized.
+
+## Backing up
+
+First stop every process that writes: the MCP server, the HTTP service, the host; with the `sqlite` backend, also close every open database connection. Then:
+
+```bash
+npx -y -p whale-memory-core whale-memory backup --data <data-root> --out <backup-dir> [--keep 7]
+npx -y -p whale-memory-core whale-memory restore-check --from <backup-package> --data <data-root>
+```
+
+`backup` packs the whole memory directory into a package with checksums and verifies it right away:
+
+- It records every file's size and modification time before and after copying. If anything changed or disappeared during the copy, it starts over; if it is still changing after three attempts, it stops with an error. This is a best-effort check, not a lock: a writer that happens to pause between the two looks goes unnoticed. So stop the writers first anyway.
+- `memory.sqlite` is written with SQLite's own `VACUUM INTO` as one consistent file; `-wal` and `-shm` are no longer copied separately. In these cases the database file and its side files are copied as they are instead, so even a broken database is preserved: `node:sqlite` is not available on this machine; the database cannot be opened; it is 0 bytes; it or its `-wal` or `-journal` is a link.
+- Only the library's own locks, temporary files and `-shm` are skipped, using the same rules as the health check; inside `prompt-overlay/`, only the exact places the library writes to are skipped. Files of your own in the memory directory are packed, whatever their names and wherever they are.
+- If the memory directory contains a `manifest.json` of your own (in any letter case), the backup stops with an error: it has the same name as the package manifest and would be overwritten. Rename or move it first.
+- When `--keep N` rotates old backups, it only deletes ones this command created: the name matches the `memory-backup-<time>` format exactly and the whole package verifies. A `memory-backup-xxx` you named yourself, or a backup directory you put your own files into, is never deleted.
+- If a file you need to back up is a symbolic link, `backup` does not pack what it points to; back that up separately. The health check lists the links it finds, including those inside `prompt-overlay/`; it does not look inside directories it does not recognize.
+- The backup does not change the data's contents. When there is a `memory.sqlite`, SQLite opens it to read it and may restore it from a rollback journal or merge `-wal` into the main file when closing, so file sizes and modification times can change. To keep a failure scene byte for byte, first copy the whole directory while nothing is writing.
+
+`restore-check` first verifies the package: every file in the manifest is present with a matching checksum, and there are no files outside the manifest (import only copies what the manifest lists, so anything else would be dropped). It then imports the package into a temporary directory and reads it back as JSONL. If the package contains `memory.sqlite`, it also reads it with the `sqlite` backend, as strictly as normal reads do. With `--data`, it also compares the original data with the restored data record by record, and, when there is a database, compares the database's records and events in order. The verdict comes in a few kinds:
+
+- **Not restorable**: the package itself is damaged, the restored data cannot be read, there are bad lines the original does not have, or the database is broken (any record or event row that cannot be parsed counts, unless the original's database cannot be read either and the package holds an exact byte-for-byte copy of it).
+- **Restorable, with something to note** (exit code 2): `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; bad lines were preserved but normal reads by the host refuse them; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
+- When the database does not match its JSONL, **do not simply migrate again**: migration rebuilds from JSONL, and experiences and events written only to the database would be lost. First save `memory.sqlite` and its side files, export what is in the database with the `sqlite` backend and check it, then decide how to migrate.
+- **Expected differences**: withdrawn experiences removed according to tombstones during the import are listed separately under `expected` and do not count as the backup differing. This only applies when the package's copy before removal is identical to the original; any other difference in the same file is still reported.
+
+It does not change the original data's contents; when there is a database, SQLite opens the original to read it (see [Does the health check change files?](#does-the-health-check-change-files)). More options (in Chinese): [backup, restore drill and health check](../scale-zh.md#备份与恢复演练).
+
+If you copy by hand:
+
+- **Stop all writers first**, for the same reason: files are copied one at a time, and copying while writes happen can give a combination that does not fit together.
+- **Copy the whole memory directory**; do not pick files. One experience can be spread across seven or more files. Copying only `self-experience.jsonl` loses later notes, seals and withdrawals.
+- **With the `sqlite` backend**, copy `memory.sqlite` together with its `-wal` and `-journal` (whichever exist). Recent writes may exist only in `-wal`; copying the main file alone loses them.
+- **Leave out the library's own lock directories**: the exact names listed in the table above (`.write.lock`, `erase.lock`, names like `later-events.jsonl.lock`, and their `.stale-*`). A copied lock can keep writers in the new place waiting; see [What you can delete](#what-you-can-delete). Do not exclude everything ending in `.lock`: copy directories of your own with such names as usual.
+
+## Moving
+
+Stop every process that uses the directory, then pick one way:
+
+- **Copy the whole data root** (without the library's lock directories). This also moves everything else in the data root, such as the pre-migration backups the migration tools keep under `<data-root>/backups/`.
+- **Use a backup package**: `backup` in the old place, then `whale-memory import --data <new-data-root> --from <backup-package>` in the new one. The package holds only the memory directory; copy anything else in the data root (pre-migration backups, `.pre-import-*` left by imports) yourself.
+
+Then:
+
+1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
+2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
+3. If you ever wrote with `dualWrite: false`, the database holds things the JSONL files do not: sometimes experiences, sometimes only events such as later notes. The "migration status" item only compares experience counts, so it may report a mismatch or may pass. Check against the database instead: read with the `sqlite` backend before and after the move and compare experiences and events. **Do not migrate again just to make the check pass**: migration rebuilds from JSONL and would drop what exists only in the database.
+
+Token files:
+
+- When the MCP server runs over HTTP (`whale-memory-mcp --http`), the default token file is `mcp-token` one level above the data root; if you passed `--token-file`, it is wherever you put it; with only `WHALE_MCP_TOKEN` there is no token file.
+- The local HTTP service (`whale-memory serve`) uses the file given with `--token-file` (which must be outside the data root) or `WHALE_SERVE_TOKEN`; it has no default file.
+
+Move the token according to your actual setup; if you create a new token in the new place, update it in your client too.
+
+## What you can delete
+
+- **Safe to delete**: runtime files, as long as no process is using the directory.
+  - When a lock directory is reclaimed automatically: if its holder was on this machine and has exited, the next process that needs the same lock reclaims it; if the holder was on another machine or cannot be identified, only after its heartbeat expires. If the holder's process id is still alive on this machine (including when another program happens to reuse that id), it is never reclaimed; delete it by hand once you are sure nothing is writing.
+  - The `*.stale-*` left behind when a lock is reclaimed may not be cleaned up; you can delete it by hand.
+- **Do not delete**: any memory file. To stop an experience from being recalled, seal it; to remove it for good, withdraw it (see [erase and audit](../erase-audit-zh.md), in Chinese). Deleting a file leaves no withdrawal record.
+- **Think first**: records and settings. Memory is unaffected, but recall counts, the audit trail, settings and old events left by migrations will not come back.
+- **With the `sqlite` backend**, the database records the byte sizes of the experiences file and the six event files (`later`, `seal`, `recall`, `unfinished`, `link`, `chapter`), and every dual write updates that record. If the current sizes differ from the last recorded ones, reads are refused with `STORAGE_STALE`. So deleting one of these files that had content when last recorded makes reads fail; deleting one recorded as 0 bytes (for example, no later notes ever written) goes unnoticed. Other JSONL files (tombstones, diary, fact cards and so on) are not in that record, so the database will not notice if they go, but what they hold is lost; see the tables above.
+- **Unrecognized files** (the "unrecognized" line in the health check): this version cannot tell where they came from. You may have put them there, another program may have left them, or a newer or older version of the library may have written them. The check never touches them; verify before deleting.
+- When `import --force true` overwrites a directory that already has data, a `<dir-name>.pre-import-*` directory is left **next to** the memory directory. It holds the data from before the import. Delete it once you are sure the new data is fine. Importing into an empty directory does not leave one.
+
+## Withdrawals and restoring backups
+
+When importing a backup (`import`, and the import `restore-check` does in a temporary directory), the library merges the target directory's existing tombstones in, then, using the same rules as withdrawal itself, removes every withdrawn experience from the data being installed, together with:
+
+- their later notes, recalls, unfinished and link events;
+- fact keys written from them (rows in `fact-events.jsonl` whose `expId` points to them);
+- the same experiences and events in `memory.sqlite`. After removing them, it reads the database again to confirm they are gone before installing.
+
+Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were.
+
+What counts as withdrawn: an experience whose current id is in a tombstone. Rows written before 0.10 have no id; they are matched by the id computed when reading, which is the one the tombstone records. A row that matches only by its minute-level legacy id is also checked against the line hash stored in the tombstone, so another experience that happens to share that legacy id is not removed by mistake.
+
+**The import is refused**, leaving the target directory untouched, when:
+
+- the tombstones have bad lines (in the package or in the target directory): it is unclear what was withdrawn. Fix those lines first;
+- a tombstone written by an early version records only the minute-level legacy id, and the line hash does not match: it cannot be told whether this is the same experience;
+- an explicit id happens to have the minute-level legacy format and is in a tombstone, with no hash to confirm it: the tombstone's id may be another experience's legacy id;
+- the package contains `memory.sqlite` and withdrawn experiences must be checked in it, but `node:sqlite` is not available (below Node 22.5) or the database cannot be read; a record's primary key differs from the id in its content, or an event's index points to a different experience than its content; the JSONL files and the database disagree about the same id (withdrawn on one side, kept on the other);
+- something is withdrawn in the target directory while the import is running. This only narrows the window, it does not close it: **stop all writers before importing**.
+
+This protection has conditions:
+
+- **There must be a tombstone**, either in the target directory or in the package. Importing a backup made before a withdrawal into a brand-new directory (on a new computer, say) has no tombstone for that withdrawal, and the withdrawn experience comes back. When moving, prefer a backup made after the withdrawal; to use an older one, first copy the old directory's `tombstones.jsonl` into the new memory directory. The directory is then no longer empty, so import with `--force true`.
+- **Files left by migration tools are not cleaned.** `later-events-migration-receipt.json` and `*.rolled-back-*` are copied as they are and may still contain later notes of withdrawn experiences.
+- Other limits of withdrawal (text quoted in other records, copies in backups and snapshots, and so on) are in [erase and audit](../erase-audit-zh.md#局限) (in Chinese).
+
+## Does the health check change files?
+
+The "file categories" item only lists the directory and looks at file sizes. It never reads file contents.
+
+The whole check does not change any JSONL file or any data. If the directory has `memory.sqlite`, the "migration status" item opens it with SQLite to read it, and SQLite itself may:
+
+- create or rebuild `-shm`;
+- find a rollback journal left by an interrupted transaction and use it to restore the database;
+- when the last connection closes, merge `-wal` into `memory.sqlite` and remove `-wal` and `-shm`. If another process still has the database open, `-wal` and `-shm` stay.
+
+None of this changes the contents, but file sizes and modification times change. If the original directory must not be touched at all, run the check on a copy taken while nothing was writing.

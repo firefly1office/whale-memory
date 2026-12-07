@@ -16,7 +16,12 @@
 // 退出码：全部通过 0，任一项失败 1（目录/文件读不出来算失败，不当成"没问题"；
 // 静默返回 0 的体检比没有体检更危险）。用法错误 2。
 //
-// 只读：不建库、不改文件、不写日志，也不记任何正文——detail 里只出现文件名、行数、id 和错误码。
+// 不改数据：不建库、不改 JSONL、不写日志，也不记任何正文——detail 里只出现文件名、行数、字节数、id 和错误码。
+// 例外是 SQLite 自己的动作：目录里有 memory.sqlite 时「迁移状态」会用普通读写连接打开它，SQLite 可能在读时
+// 建或重建 -shm、处理热回滚日志，最后一个连接关闭时把 -wal 合并进主文件。内容不变，文件的字节会变。
+// 要严格不碰磁盘，对静止的副本跑。
+// 第七项「文件分类」把目录里每个文件归到 记忆本身 / 记录 / 设置 / 运行中的临时文件，认不出的单独列出、不碰（见 inventory.js）。
+// 它是体检开始时取的快照（在别的检查之前），只 readdir / lstat。
 import fs from 'node:fs'
 import path from 'node:path'
 import { loadAll, badLines } from '../self-experience.js'
@@ -29,6 +34,10 @@ import * as chapterEvents from '../chapter-events.js'
 import * as tombstones from '../tombstones.js'
 import * as audit from '../audit.js'
 import { DB_FILE } from '../sqlite-store.js'
+import { inventory, formatBytes, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
+
+// 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
+export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
 
 export const VERSION = 1
 
@@ -298,11 +307,34 @@ function checkStorage(dir, files) {
   }
 }
 
-/** 跑一遍体检：返回 { version, dir, at, ok, checks }。纯读，不写盘。 */
+// 文件分类：每个文件属于哪一类（见 inventory.js）。只是摆出来给人看，认不出的文件不算失败、也不碰它；
+// 只有目录读不出来时才失败（和别的检查项同一个口径）。
+function checkInventory(inv) {
+  if (!inv.ok) return check('文件分类', false, '数据目录读不出来，没法分类（' + inv.error + '）')
+  if (!inv.files.length) return check('文件分类', true, '目录是空的')
+  const size = (t) => {
+    if (!t.unmeasured) return formatBytes(t.bytes)
+    if (t.unmeasured === t.count) return '大小未知'
+    return '至少 ' + formatBytes(t.bytes) + '，另有 ' + t.unmeasured + ' 个大小未知'
+  }
+  const parts = CATEGORIES.map((c) => CATEGORY_LABELS[c] + ' ' + inv.totals[c].count + ' 个' + (inv.totals[c].count ? '（' + size(inv.totals[c]) + '）' : ''))
+  // 取样时点：在「迁移状态」用 SQLite 打开库之前，所以这里可能还列着随后被 SQLite 合并掉的 -wal
+  let detail = '体检开始时（SQLite 检查之前）的目录：' + parts.join(' · ')
+  if (inv.unknown.length) {
+    detail += '；认不出 ' + inv.unknown.length + ' 个（' + size(inv.totals.unknown) + '）：' + inv.unknown.slice(0, 5).join('、') + (inv.unknown.length > 5 ? ' 等，全部见下面的明细' : '') + '（这个版本判断不了它们从哪来，没动它们；删之前先核实）'
+    if (inv.unknown.includes('manifest.json')) detail += '；manifest.json 是备份包里的清单，这个目录可能是一个备份包，不是记忆目录'
+  }
+  // 链接全列出来：每一个都要另外备份，少列一个就可能漏备
+  if (inv.links.length) detail += '；' + inv.links.length + ' 个是符号链接（' + inv.links.join('、') + '）：whale-memory backup 不会把链接指向的内容打进备份包，要另外备份'
+  return check('文件分类', true, detail)
+}
+
+/** 跑一遍体检：返回 { version, dir, at, ok, checks, inventory }。不改数据（SQLite 自己的合并见文件开头）。 */
 export function runDoctor(dir) {
   const target = path.resolve(String(dir || ''))
   const files = scan(target)
   const dirCheck = checkDir(target)
+  const inv = inventory(target)
   const checks = [
     dirCheck,
     // 目录本身读不出来（路径写错、盘没挂上）时，"文件都不在"不是全新目录，是没法判断
@@ -310,21 +342,33 @@ export function runDoctor(dir) {
     checkLines(files, dirCheck.ok),
     checkBad(files, target),
     checkSeal(target, files),
-    checkStorage(target, files)
+    checkStorage(target, files),
+    checkInventory(inv)
   ]
   return {
     version: VERSION,
     dir: target,
     at: new Date().toISOString(),
     ok: checks.every((c) => c.ok),
-    checks
+    checks,
+    inventory: { files: inv.files, unknown: inv.unknown, links: inv.links, totals: inv.totals }
   }
 }
 
 /** 人读版本：一行一项，带 ✓ / ✗ 和中文说明。 */
 export function renderReport(report) {
   const lines = ['体检：' + report.dir]
-  for (const c of report.checks) lines.push((c.ok ? '✓ ' : '✗ ') + c.name + '：' + c.detail)
+  for (const c of report.checks) {
+    lines.push((c.ok ? '✓ ' : '✗ ') + c.name + '：' + c.detail)
+    // 文件分类那一项下面逐个列出来：哪一类、多大
+    if (c.name === '文件分类' && report.inventory && Array.isArray(report.inventory.files)) {
+      for (const cat of [...CATEGORIES, 'unknown']) {
+        const here = report.inventory.files.filter((f) => f.category === cat)
+        if (!here.length) continue
+        lines.push('    ' + CATEGORY_LABELS[cat] + '：' + here.map((f) => f.name + (f.type === 'dir' ? '/' : '') + (f.type === 'link' ? '（链接）' : '') + ' ' + (typeof f.bytes === 'number' ? formatBytes(f.bytes) : '大小未知')).join('、'))
+      }
+    }
+  }
   const failed = report.checks.filter((c) => !c.ok).length
   lines.push('')
   lines.push(report.ok

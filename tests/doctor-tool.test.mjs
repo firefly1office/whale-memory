@@ -72,7 +72,7 @@ test('体检：正常目录退出 0，每项都通过', (t) => {
   const json = JSON.parse(r.stdout)
 
   assert.equal(json.ok, true)
-  assert.equal(json.checks.length, 6, '六项检查')
+  assert.equal(json.checks.length, 7, '七项检查')
   for (const c of json.checks) {
     assert.equal(typeof c.name, 'string')
     assert.equal(typeof c.detail, 'string')

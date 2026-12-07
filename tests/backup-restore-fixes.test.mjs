@@ -1,0 +1,165 @@
+// 备份与恢复的四处修复：导入旧备份不让撤回过的经历回来（库、旧格式行、事实键）；备份是一致的快照、
+// 库用 VACUUM INTO 打成单文件；备份不漏用户自己的文件；恢复演练会核对库。全部用临时目录和虚构数据。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { safeRemove, tmpDir } from './_safety.mjs'
+import * as exp from '../packages/core/lib/self-experience.js'
+import * as archive from '../packages/core/lib/archive.js'
+import * as factKey from '../packages/core/lib/fact-key.js'
+import { eraseExperience } from '../packages/core/lib/erase.js'
+import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const HAS_SQLITE = typeof process.getBuiltinModule === 'function' && Boolean(process.getBuiltinModule('node:sqlite'))
+const sq = HAS_SQLITE ? test : (name, fn) => test(name, { skip: '这个 Node 没有 node:sqlite' }, fn)
+
+function tmp(t) {
+  const dir = tmpDir('whale-backup-fix-')
+  t.after(() => safeRemove(dir))
+  return dir
+}
+
+// 数据根 + 记忆目录
+function layout(t) {
+  const data = tmp(t)
+  const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
+  fs.mkdirSync(mem, { recursive: true })
+  const out = tmp(t)
+  return { data, mem, out }
+}
+
+const migrate = (mem) => {
+  const r = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), mem, '--write'], { encoding: 'utf8', timeout: 2 * 60 * 1000 })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+}
+
+const ids = (rows) => rows.map((r) => r.id)
+
+sq('sqlite 只写库的经历：撤回之后再导入撤回之前的备份，库里也不会回来', (t) => {
+  const { mem, out } = layout(t)
+  const keep = exp.addExperience(mem, { text: '码头的风很大' })
+  migrate(mem)
+  const only = exp.addExperience(mem, { text: '只写进库的那一条' }, { backend: 'sqlite', dualWrite: false })
+  assert.ok(ids(exp.loadAll(mem, { backend: 'sqlite' })).includes(only.id))
+  const pkg = archive.exportArchive(mem, out, { name: 'before-erase' })
+
+  eraseExperience(mem, { id: only.id, reason: '测试：撤回', actor: 'self' })
+  assert.ok(!ids(exp.loadAll(mem, { backend: 'sqlite' })).includes(only.id), '撤回之后库里没有了')
+
+  const res = archive.importArchive(pkg.dir, mem, { force: true })
+  assert.equal(res.ok, true)
+  const back = ids(exp.loadAll(mem, { backend: 'sqlite' }))
+  assert.ok(!back.includes(only.id), '导入撤回之前的备份，撤回过的经历不能借库回来')
+  assert.ok(back.includes(keep.id), '没撤回的照样在')
+  assert.ok(!ids(exp.loadAll(mem)).includes(only.id))
+})
+
+sq('双写的库：导入旧备份后库和 JSONL 都剔干净，库照常能读（不报过期）', (t) => {
+  const { mem, out } = layout(t)
+  const first = exp.addExperience(mem, { text: '迁移前的一条' })
+  migrate(mem)
+  const a = exp.addExperience(mem, { text: '灯塔还亮着' }, { backend: 'sqlite' })
+  const b = exp.addExperience(mem, { text: '后来撤回的这条' }, { backend: 'sqlite' })
+  exp.setSealed(mem, { id: b.id, sealed: true }, { backend: 'sqlite' })
+  const pkg = archive.exportArchive(mem, out, { name: 'dual' })
+  eraseExperience(mem, { id: b.id, reason: '测试：撤回', actor: 'self' })
+  archive.importArchive(pkg.dir, mem, { force: true })
+  const viaDb = ids(exp.loadAll(mem, { backend: 'sqlite' }))
+  assert.deepEqual(viaDb, [first.id, a.id])
+  assert.deepEqual(ids(exp.loadAll(mem)), [first.id, a.id])
+})
+
+test('旧格式（行里没写 id）的经历：撤回之后导入旧备份，不会回来', (t) => {
+  const { mem, out } = layout(t)
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), JSON.stringify({ text: '很久以前写的一条', at: '2025-03-01T10:00:00.000Z' }) + '\n', 'utf8')
+  const [legacy] = exp.loadAll(mem)
+  assert.match(legacy.id, /^exp_legacy_/)
+  const pkg = archive.exportArchive(mem, out, { name: 'legacy' })
+  eraseExperience(mem, { id: legacy.id, reason: '测试：撤回旧格式', actor: 'self' })
+  assert.deepEqual(exp.loadAll(mem), [])
+  const res = archive.importArchive(pkg.dir, mem, { force: true })
+  assert.equal(res.skippedTombstoned, 1)
+  assert.deepEqual(exp.loadAll(mem), [], '按读路径同一口径算出来的 id 也要剔')
+})
+
+test('事实键：经历撤回后导入旧备份，依据它的事实不会重新成为现行事实', (t) => {
+  const { mem, out } = layout(t)
+  const e = exp.addExperience(mem, { text: '室友说她戒了咖啡' })
+  factKey.setFact(mem, { key: '室友.咖啡', value: '戒了', expId: e.id })
+  const other = factKey.setFact(mem, { key: '室友.茶', value: '无糖' })
+  assert.ok(other)
+  const pkg = archive.exportArchive(mem, out, { name: 'facts' })
+  eraseExperience(mem, { id: e.id, reason: '测试：撤回', actor: 'self' })
+  const keysAfterErase = factKey.currentFacts(mem).map((f) => f.key)
+  assert.ok(!keysAfterErase.includes('室友.咖啡'))
+  archive.importArchive(pkg.dir, mem, { force: true })
+  const keys = factKey.currentFacts(mem).map((f) => f.key)
+  assert.ok(!keys.includes('室友.咖啡'), '撤回过的事实不能借备份回来')
+  assert.ok(keys.includes('室友.茶'), '不依据那条经历的事实照样在')
+})
+
+test('备份不漏用户自己的文件：名字带 .tmp- 或以 .lock 结尾的也打包；库自己的锁和临时文件不打包', (t) => {
+  const { mem, out } = layout(t)
+  exp.addExperience(mem, { text: '纸船' })
+  fs.writeFileSync(path.join(mem, 'self-settings.json.tmp-42-keep-my-copy'), '我自己留的副本', 'utf8')
+  fs.writeFileSync(path.join(mem, 'my-notes.lock'), '我的笔记', 'utf8')
+  fs.mkdirSync(path.join(mem, 'notes.tmp-archive'))
+  fs.writeFileSync(path.join(mem, 'notes.tmp-archive', 'a.txt'), '旧笔记', 'utf8')
+  fs.mkdirSync(path.join(mem, 'later-events.jsonl.lock'))
+  fs.writeFileSync(path.join(mem, 'later-events.jsonl.lock', 'owner.json'), '{}', 'utf8')
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl.tmp-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20'), 'half', 'utf8')
+  const pkg = archive.exportArchive(mem, out, { name: 'user-files' })
+  const names = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'manifest.json'), 'utf8')).files.map((f) => f.name)
+  for (const n of ['self-settings.json.tmp-42-keep-my-copy', 'my-notes.lock', 'notes.tmp-archive/a.txt', 'self-experience.jsonl']) {
+    assert.ok(names.includes(n), '备份里应该有 ' + n)
+  }
+  assert.ok(!names.some((n) => n.startsWith('later-events.jsonl.lock')), '库自己的锁不打包')
+  assert.ok(!names.some((n) => n.includes('.tmp-12-3f2a9c1e')), '库自己的临时文件不打包')
+})
+
+sq('有库的备份：库打成一个单文件（没有 -wal / -shm），恢复演练按 sqlite 读得出来，和原数据按内容一致', (t) => {
+  const { data, mem, out } = layout(t)
+  exp.addExperience(mem, { text: '迁移前的一条' })
+  migrate(mem)
+  exp.addExperience(mem, { text: '双写的一条' }, { backend: 'sqlite' })
+  exp.addExperience(mem, { text: '只在库里的一条' }, { backend: 'sqlite', dualWrite: false })
+  const pkg = archive.exportArchive(mem, out, { name: 'with-db' })
+  const names = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'manifest.json'), 'utf8')).files.map((f) => f.name)
+  assert.ok(names.includes('memory.sqlite'))
+  assert.ok(!names.some((n) => /memory[.]sqlite-(wal|shm|journal)$/.test(n)))
+  const r = restoreCheck({ from: pkg.dir, data })
+  const db = r.checks.find((c) => c.name === '库能读')
+  assert.ok(db && db.ok, JSON.stringify(r.checks))
+  assert.match(db.detail, /经历 3 条/)
+  assert.equal(r.verdict, '可恢复，且与原数据一致', JSON.stringify(r))
+})
+
+sq('恢复演练：备份里的库坏了就判不可恢复，不能因为 JSONL 读得出来就放行', (t) => {
+  const { mem, out } = layout(t)
+  exp.addExperience(mem, { text: '一条' })
+  fs.writeFileSync(path.join(mem, 'memory.sqlite'), 'not a database at all, just bytes', 'utf8')
+  // 坏掉的库也要原样备份下来（备份不能因为库坏了就失败）
+  const pkg = archive.exportArchive(mem, out, { name: 'bad-db' })
+  const names = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'manifest.json'), 'utf8')).files.map((f) => f.name)
+  assert.ok(names.includes('memory.sqlite'), '坏掉的库也原样打包')
+  const r = restoreCheck({ from: pkg.dir })
+  const db = r.checks.find((c) => c.name === '库能读')
+  assert.ok(db && !db.ok, JSON.stringify(r.checks))
+  assert.equal(r.verdict, '不可恢复')
+})
+
+sq('恢复演练：库里的内容和原数据对不上时报出来', (t) => {
+  const { data, mem, out } = layout(t)
+  exp.addExperience(mem, { text: '迁移前的一条' })
+  migrate(mem)
+  exp.addExperience(mem, { text: '备份前的一条' }, { backend: 'sqlite' })
+  const pkg = archive.exportArchive(mem, out, { name: 'then' })
+  exp.addExperience(mem, { text: '备份之后才写进库的' }, { backend: 'sqlite', dualWrite: false })
+  const r = restoreCheck({ from: pkg.dir, data })
+  assert.equal(r.verdict, '可恢复，但与原数据有差异')
+  assert.ok(r.diffs.some((d) => d.field === '库里整条缺失'), JSON.stringify(r.diffs))
+})

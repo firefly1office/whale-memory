@@ -6,12 +6,14 @@
 //   - 备份目录不能放在数据根里面（否则备份会被当成她的数据一起导出、一起 purge）
 //   - --keep N：只保留最近 N 份；只会清理本工具自己建的 memory-backup-* 目录，别的东西一律不碰
 //   - --keep 0：一份都不删，全部留着（"万一她哪天想翻翻"）。磁盘会一直涨，自己留意空间
-// 只读她的数据，不改任何一个文件
+// 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
 import path from 'node:path'
 import * as archive from '../archive.js'
 
 const PREFIX = 'memory-backup-'
+// 这里生成的名字：PREFIX + new Date().toISOString() 把 : 和 . 换成 -，例如 memory-backup-2026-12-07T15-24-21-561Z
+const OURS = /^memory-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}Z$/
 
 export function backup({ data, out, keep = 7 }) {
   if (!data) throw new Error('需要 --data <数据根目录>（下面有 plugin-data/ 的那一层）')
@@ -29,12 +31,14 @@ export function backup({ data, out, keep = 7 }) {
   const made = archive.exportArchive(memDir, outDir, { name })
   archive.verifyArchive(made.dir) // 打完就校验一遍：写盘出错的话现在就知道
 
-  // 轮换：只认自己建的、manifest 合法的备份；按名字（即时间）从新到旧，超出 keep 的删掉
+  // 轮换：只认自己建的备份——名字一个字不差是这里生成的格式（memory-backup-<ISO 时间>），
+  // 而且整包校验通过（包括「包里没有清单外的文件」）。你手工起名的 memory-backup-xxx、
+  // 或者往备份目录里放了自己东西的，都不会被当成旧备份删掉。按名字（即时间）从新到旧，超出 keep 的删掉。
   const ours = fs.readdirSync(outDir, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX))
+    .filter((e) => e.isDirectory() && !e.isSymbolicLink() && OURS.test(e.name))
     .map((e) => e.name)
     .filter((n) => {
-      try { return JSON.parse(fs.readFileSync(path.join(outDir, n, 'manifest.json'), 'utf8')).format === archive.FORMAT } catch { return false }
+      try { return archive.verifyArchive(path.join(outDir, n)).format === archive.FORMAT } catch { return false }
     })
     .sort()
     .reverse()

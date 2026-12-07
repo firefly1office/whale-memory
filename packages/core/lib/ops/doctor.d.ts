@@ -1,3 +1,7 @@
+import type { Inventory } from './inventory.js'
+export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
+export type { FileCategory, Inventory, InventoryFile } from './inventory.js'
+
 /** 体检报告格式版本 */
 export const VERSION: 1
 /** 经历主文件名 */
@@ -18,9 +22,11 @@ export interface DoctorReport {
   at: string
   ok: boolean
   checks: DoctorCheck[]
+  /** 目录里每个文件属于哪一类、多大（「文件分类」那一项的明细） */
+  inventory: Pick<Inventory, 'files' | 'unknown' | 'links' | 'totals'>
 }
 
-/** 对一个记忆目录（self-experience.jsonl 所在那一层）跑一遍六项体检。纯读，不写盘。 */
+/** 对一个记忆目录（self-experience.jsonl 所在那一层）跑一遍七项体检。不改数据（有 memory.sqlite 时 SQLite 关库可能合并 -wal，内容不变）。 */
 export function runDoctor(dir: string): DoctorReport
 /** 人读版本：一行一项，带 ✓ / ✗ 和中文说明 */
 export function renderReport(report: DoctorReport): string

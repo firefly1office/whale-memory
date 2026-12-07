@@ -33,7 +33,8 @@ const MUST_SHIP = [
   'bin/whale-memory-mcp.mjs',
   'lib/ops/doctor.js', 'lib/ops/doctor.d.ts',
   'lib/ops/backup.js', 'lib/ops/backup.d.ts',
-  'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts'
+  'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts',
+  'lib/ops/inventory.js', 'lib/ops/inventory.d.ts'
 ]
 
 function packJson(args) {
@@ -140,7 +141,7 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
   assert.equal(doc.status, 0, doc.stdout + doc.stderr)
   const report = JSON.parse(doc.stdout)
   assert.equal(report.ok, true)
-  assert.equal(report.checks.length, 6)
+  assert.equal(report.checks.length, 7)
 
   const self = wm(['selftest', '--data', data])
   assert.equal(self.status, 0, self.stderr)

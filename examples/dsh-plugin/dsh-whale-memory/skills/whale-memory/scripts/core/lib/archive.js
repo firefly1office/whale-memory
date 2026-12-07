@@ -7,6 +7,10 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import { loadAll } from './self-experience.js'
 import { writeFileAtomic } from './file-lock.js'
+import { skipInBackup, skipNestedInBackup } from './storage-files.js'
+import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
+import * as tombstones from './tombstones.js'
+import { planWithdrawal, planStore, mergePlans, purgeStore, storeLeftovers, EVENT_OWNERS, ownersOf } from './withdrawal-plan.js'
 
 export const FORMAT = 'whale-memory-export'
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
@@ -199,20 +203,99 @@ function manualRecoveryError(recovery) {
   )
 }
 
-// 导出的文件清单：跳过锁文件和临时文件，其余按相对路径收
+// 导出的文件清单：只跳过库自己产生的锁、临时文件和可重建的旁文件（规则在 storage-files.js，和体检同一套），
+// 其余按相对路径收。以前按「名字以 .lock 结尾或带 .tmp-」跳，会把用户自己放进来的同名文件也漏掉。
+// 子目录里只按完整的相对路径跳（只有 prompt-overlay/ 里那几个确定的位置）；符号链接不跟（体检会单独提醒）。
+// 不分大小写的盘上，LATER-EVENTS.JSONL.LOCK 和标准名是同一把锁：按磁盘上是不是同一个条目来认，认出来也跳过。
 export function collectFiles(root) {
   const out = []
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.name.endsWith('.lock') || e.name.includes('.tmp-')) continue
-      const abs = path.join(dir, e.name)
+      const type = e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other'
       const next = rel ? rel + '/' + e.name : e.name
-      if (e.isDirectory()) { walk(abs, next); continue }
-      if (e.isFile()) out.push({ name: next, abs })
+      if (!rel ? (skipInBackup(e.name, type) || runtimeAlias(dir, e.name, type)) : skipNestedInBackup(next, type)) continue
+      const abs = path.join(dir, e.name)
+      if (type === 'dir') { walk(abs, next); continue }
+      if (type === 'file') out.push({ name: next, abs })
     }
   }
   walk(root, '')
   return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+// 第一层的名字改了大小写、其实就是库自己的那个锁或临时文件（全小写的拼法在磁盘上解析到同一个条目）
+function runtimeAlias(dir, name, type) {
+  const lower = name.toLowerCase()
+  if (lower === name || !skipInBackup(lower, type)) return false
+  try {
+    const a = fs.lstatSync(path.join(dir, name), { bigint: true })
+    const b = fs.lstatSync(path.join(dir, lower), { bigint: true })
+    return Boolean(a.ino) && a.ino === b.ino && a.dev === b.dev
+  } catch { return false }
+}
+
+// 每个要打包的文件现在的大小和修改时间：拷之前、拷之后各取一次，对不上就说明拷的时候有人在写
+function fileStates(memDir) {
+  const states = new Map()
+  for (const f of collectFiles(memDir)) {
+    try {
+      const st = fs.statSync(f.abs, { bigint: true })
+      states.set(f.name, st.size + ':' + st.mtimeNs)
+    } catch (error) {
+      states.set(f.name, 'gone:' + String(error && error.code))
+    }
+  }
+  return states
+}
+
+const sameStates = (a, b) => a.size === b.size && [...a].every(([k, v]) => b.get(k) === v)
+
+function sleepBlocking(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+// 读一个 JSONL：只留非空行，每行带原文（墓碑哈希核对、原样写回都用它）和解析结果（解析不了是 null）
+function readEntries(file) {
+  return fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()).map((text) => {
+    let row = null
+    try { row = JSON.parse(text) } catch { row = null }
+    return { text, row }
+  })
+}
+
+// 原样写回留下的行（每行的原文不动，包括行尾的 \r）
+function writeEntries(file, entries) {
+  fs.writeFileSync(file, entries.map((e) => e.text).join('\n') + (entries.length ? '\n' : ''), 'utf8')
+}
+
+function readTextOrNull(file) {
+  try { return fs.readFileSync(file, 'utf8') } catch (error) {
+    if (error && error.code === 'ENOENT') return null
+    throw error
+  }
+}
+
+// SQLite 的旁文件：有 node:sqlite 时库用 VACUUM INTO 打成一份一致的单文件，这几个不单独拷
+const SQLITE_SIDE_FILES = new Set([DB_FILE + '-wal', DB_FILE + '-journal', DB_FILE + '-shm'])
+const EXPORT_ATTEMPTS = 3
+
+// 库能不能走 VACUUM INTO：主库是这次清单里的普通文件（不是链接，名字大小写和标准名一致）、不是 0 字节，
+// 旁文件（-wal / -journal）要么不存在、要么也是普通文件。别的情况原样拷，不去打开链接指向的库、
+// 也不让 SQLite 把 0 字节的坏库当空库打开再写出一个新库来。
+function vacuumable(memDir, list) {
+  if (!list.some((f) => f.name === DB_FILE)) return false
+  try {
+    if (fs.lstatSync(path.join(memDir, DB_FILE)).size === 0) return false
+    for (const side of [DB_FILE + '-wal', DB_FILE + '-journal']) {
+      let st = null
+      try { st = fs.lstatSync(path.join(memDir, side)) } catch (error) {
+        if (error && error.code === 'ENOENT') continue
+        return false
+      }
+      if (!st.isFile()) return false
+    }
+  } catch { return false }
+  return true
 }
 
 function countLines(file) {
@@ -263,33 +346,111 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   if (inside(target, memDir) || inside(memDir, target)) throw new Error('Export directory and memory directory must not be inside each other: ' + target + '（导出目录不能和记忆目录互相包含：' + target + '）')
   if (fs.existsSync(target)) throw new Error('Export directory already exists: ' + target + '（导出目录已存在：' + target + '）')
 
-  const files = collectFiles(memDir)
-  fs.mkdirSync(target, { recursive: true })
-  const manifestFiles = []
-  let bytes = 0
-  for (const f of files) {
-    const content = fs.readFileSync(f.abs)
-    const dest = path.join(target, f.name)
-    fs.mkdirSync(path.dirname(dest), { recursive: true })
-    fs.writeFileSync(dest, content)
-    manifestFiles.push({ name: f.name, bytes: content.length, sha256: sha256(content) })
-    bytes += content.length
+  // 记忆目录里自己就有一个 manifest.json：会和备份包的清单撞名、被它覆盖。不替用户改名，直接说清楚。
+  const first = collectFiles(memDir)
+  // 不分大小写的盘上 Manifest.json 和 manifest.json 是同一个文件，一样会被覆盖
+  if (first.some((f) => f.name.toLowerCase() === 'manifest.json')) {
+    throw new Error('The memory directory contains a file named manifest.json, which would clash with the export manifest. Rename or move it, then export again.（记忆目录里有一个叫 manifest.json 的文件，会和备份包的清单撞名；先把它改名或挪走再备份）')
   }
+
+  // 尽量拷出一个前后对得上的快照：文件是一个一个拷的，拷的时候有人在写，就可能拷到前后对不上的组合
+  // （经历是撤回前的、墓碑是撤回后的；库和 -wal 不是同一时刻的）。所以拷之前、拷之后各看一遍每个文件的
+  // 大小和修改时间，对不上（或者拷的时候有文件不见了）就整个重来；重试几次还在变就报错，让人先停掉写入。
+  // 这是尽力检测，不是锁：写的人恰好在两次查看之间停住，看不出来（第三轮复核实测）。要保证一致，先停掉写入。
+  // 库：用 VACUUM INTO 在一个读事务里打出一份一致的单文件，不再分别拷 -wal / -shm。条件见 vacuumable()；
+  // 不满足（拿不到 node:sqlite、库打不开、0 字节、是链接……）时原样拷库文件和旁文件，坏掉的库也把原字节留下来。
+  let useVacuum = sqliteAvailable() && vacuumable(memDir, first)
+  let manifestFiles = []
+  let bytes = 0
+  let done = false
+  const cleanTarget = () => { try { fs.rmSync(target, { recursive: true, force: true }) } catch { } }
+  for (let attempt = 1; attempt <= EXPORT_ATTEMPTS && !done; attempt += 1) {
+    if (attempt > 1) {
+      cleanTarget()
+      sleepBlocking(200 * attempt)
+    }
+    fs.mkdirSync(target, { recursive: true })
+    manifestFiles = []
+    bytes = 0
+    // 先开库并读一下：有中断事务留下的回滚日志时，SQLite 在这一步把库恢复原样（之后才取「拷之前」）
+    let db = null
+    if (useVacuum) {
+      try {
+        db = openDatabase(memDir)
+        if (db) db.prepare('SELECT count(*) AS n FROM sqlite_master').get()
+      } catch {
+        if (db) { try { db.close() } catch { } }
+        db = null
+        useVacuum = false
+      }
+    }
+    try {
+      const before = fileStates(memDir)
+      const add = (name, content) => {
+        manifestFiles.push({ name, bytes: content.length, sha256: sha256(content) })
+        bytes += content.length
+      }
+      const copy = (f) => {
+        const content = fs.readFileSync(f.abs)
+        const dest = path.join(target, f.name)
+        fs.mkdirSync(path.dirname(dest), { recursive: true })
+        fs.writeFileSync(dest, content)
+        add(f.name, content)
+      }
+      const all = collectFiles(memDir)
+      const isDbFile = (f) => f.name === DB_FILE || SQLITE_SIDE_FILES.has(f.name)
+      for (const f of all) if (!(db && isDbFile(f))) copy(f)
+      if (db) {
+        const dest = path.join(target, DB_FILE)
+        let vacuumed = false
+        // 目标上已经有同名文件（不分大小写的盘上，大小写不同的同一个名字已经按原样拷过来了）：不碰它，库也按原样拷
+        if (!fs.existsSync(dest)) {
+          try {
+            db.prepare('VACUUM INTO ?').run(dest)
+            vacuumed = true
+          } catch {
+            // 只删这一次 VACUUM 自己写出来的半成品
+            try { fs.rmSync(dest, { force: true }) } catch { }
+          }
+        }
+        if (vacuumed) add(DB_FILE, fs.readFileSync(dest))
+        else for (const f of all) if (isDbFile(f)) copy(f)
+      }
+      done = sameStates(before, fileStates(memDir))
+    } catch (error) {
+      // 拷的时候有文件不见了（被改名、被删）：也是「目录在变」，重来；别的错照原样抛，半成品清掉
+      if (!(error && error.code === 'ENOENT')) {
+        if (db) { try { db.close() } catch { } }
+        db = null
+        cleanTarget()
+        throw error
+      }
+      done = false
+    } finally {
+      if (db) { try { db.close() } catch { } }
+    }
+  }
+  if (!done) {
+    cleanTarget()
+    throw new Error('The memory directory kept changing while it was being copied (' + EXPORT_ATTEMPTS + ' attempts). Stop the processes that write to it, then try again.（记忆目录在备份期间一直在变（试了 ' + EXPORT_ATTEMPTS + ' 次），先停掉正在写它的进程再备份）')
+  }
+  manifestFiles.sort((a, b) => a.name.localeCompare(b.name))
+  // 条数按打进包里的那一份数，和包的内容一致
   const manifest = {
     format: FORMAT,
     version: 1,
     exportedAt: new Date().toISOString(),
     files: manifestFiles,
     counts: {
-      experiences: loadAll(memDir, { allowSealCorrupt: true }).length,
-      diaries: countLines(path.join(memDir, 'autobiography.jsonl')),
-      laterEvents: countLines(path.join(memDir, 'later-events.jsonl')),
-      recallEvents: countLines(path.join(memDir, 'recall-events.jsonl')),
-      unfinishedEvents: countLines(path.join(memDir, 'unfinished-events.jsonl')),
-      sealEvents: countLines(path.join(memDir, 'seal-events.jsonl')),
-      linkEvents: countLines(path.join(memDir, 'link-events.jsonl')),
-      chapterEvents: countLines(path.join(memDir, 'chapter-events.jsonl')),
-      unsaidEvents: countLines(path.join(memDir, 'unsaid-events.jsonl'))
+      experiences: loadAll(target, { allowSealCorrupt: true }).length,
+      diaries: countLines(path.join(target, 'autobiography.jsonl')),
+      laterEvents: countLines(path.join(target, 'later-events.jsonl')),
+      recallEvents: countLines(path.join(target, 'recall-events.jsonl')),
+      unfinishedEvents: countLines(path.join(target, 'unfinished-events.jsonl')),
+      sealEvents: countLines(path.join(target, 'seal-events.jsonl')),
+      linkEvents: countLines(path.join(target, 'link-events.jsonl')),
+      chapterEvents: countLines(path.join(target, 'chapter-events.jsonl')),
+      unsaidEvents: countLines(path.join(target, 'unsaid-events.jsonl'))
     }
   }
   fs.writeFileSync(path.join(target, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
@@ -316,6 +477,22 @@ export function verifyArchive(fromDir) {
     const buf = fs.readFileSync(abs)
     if (sha256(buf) !== f.sha256) throw new Error('Checksum mismatch: ' + n + '（文件校验不通过：' + n + '）')
     if (buf.length !== f.bytes) throw new Error('File size mismatch: ' + n + '（文件大小校验不通过）')
+  }
+  // 反过来也核：包里实际有、清单里却没有的文件（清单被改过、或者有人往包里放了东西）。
+  // 导入只按清单拷，这些文件会被悄悄丢掉；所以宁可校验不通过，也不放过。
+  const listed = new Set(manifest.files.map((f) => String(f.name || '').toLowerCase()))
+  const extra = []
+  const walk = (dir, rel) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const next = rel ? rel + '/' + e.name : e.name
+      if (!rel && e.name.toLowerCase() === 'manifest.json') continue
+      if (e.isDirectory() && !e.isSymbolicLink()) { walk(path.join(dir, e.name), next); continue }
+      if (!listed.has(next.toLowerCase())) extra.push(next)
+    }
+  }
+  walk(src, '')
+  if (extra.length) {
+    throw new Error('Files in the export that are not in manifest.json: ' + extra.slice(0, 5).join(', ') + (extra.length > 5 ? ' …' : '') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + extra.slice(0, 5).join('、') + '。导入只按清单拷，它们会被丢掉）')
   }
   return manifest
 }
@@ -360,6 +537,10 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
     }
     // 恢复旧备份会把擦除"撤销"：备份是擦除前打的，里面没有墓碑。导入时把现有目录的
     // 墓碑与审计账本并进新目录，否则记录回来了、撤回记录没了（验收抓到的）。
+    // 现有目录的墓碑原文先记下来：切换目录之前再读一遍，这期间又有人撤回了就拒绝——
+    // 不然新写的墓碑会跟着旧目录一起被换走，撤回过的正文却随备份回来（第三轮复核实测）。
+    const liveTombFile = path.join(target, 'tombstones.jsonl')
+    const liveTombAtMerge = readTextOrNull(liveTombFile)
     for (const name of ['tombstones.jsonl', 'audit.jsonl']) {
       const live = path.join(target, name)
       if (!fs.existsSync(live)) continue
@@ -370,71 +551,98 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
       fs.writeFileSync(path.join(stage, name), merged.join('\n') + (merged.length ? '\n' : ''), 'utf8')
     }
 
-    // 但"恢复"不该把撤回过的经历带回来：她要求忘掉的东西，不能靠翻出一份旧备份复活。
-    // 这里把已撤回的记录从新目录里剔掉，并把剔掉几条报给调用方。
-    // 只剔记录不够：后记/想起/结案/封存/联想这些事件行也指向同一条经历，备份里还留着。
-    // 记录剔掉、事件留下，就会在盘上留下指向已撤回 id 的孤儿行（正文也跟着留下）。
-    // 所以同一批 id 的事件行一起剔，并单独计数。
+    // 但"恢复"不该把撤回过的经历带回来：要求忘掉的东西，不能靠翻出一份旧备份复活。
+    // 哪些算撤回过、哪些事件跟着走，和撤回时同一套规则（withdrawal-plan.js）：当前 id 对上才算，
+    // 只靠旧 id 对上的要用墓碑里的哈希核对是不是同一行；分不清就拒绝导入，不猜。
+    // 封存事件和撤回时一样保留（只有 id、动作和理由）。没有要删的行就一个字节都不改。
     let skippedTombstoned = 0
     let skippedOrphanEvents = 0
+    const purged = {}
+    const removedIds = []
     {
       const tombFile = path.join(stage, 'tombstones.jsonl')
-      const recFile = path.join(stage, 'self-experience.jsonl')
       if (fs.existsSync(tombFile)) {
-        const withdrawn = new Set()
-        for (const line of fs.readFileSync(tombFile, 'utf8').split('\n')) {
-          if (!line.trim()) continue
-          try {
-            const row = JSON.parse(line)
-            if (row && row.id) withdrawn.add(String(row.id))
-            if (row && Array.isArray(row.ids)) for (const id of row.ids) withdrawn.add(String(id))
-          } catch { /* 坏行由 doctor 报；这里只认读得出来的 */ }
+        // 墓碑用正式的校验器读：有一行坏的，就说不清哪些撤回过——撤回时遇到坏墓碑会拒绝，导入也一样
+        const marks = tombstones.readAll(stage)
+        if (marks.bad > 0) {
+          throw new Error('tombstones.jsonl has ' + marks.bad + ' bad lines (in the export or in the current directory), so it is unclear what was withdrawn. Import refused; fix those lines first.（tombstones.jsonl 有 ' + marks.bad + ' 行无法解析或不合格（在备份里或现有目录里），说不清哪些撤回过，拒绝导入；先修好再导入）')
         }
-        if (withdrawn.size && fs.existsSync(recFile)) {
-          const kept = []
-          for (const line of fs.readFileSync(recFile, 'utf8').split('\n')) {
-            if (!line.trim()) continue
-            let row
-            try { row = JSON.parse(line) } catch { kept.push(line); continue }
-            const ids = [row && row.id, row && row.formerId].filter(Boolean).map(String)
-            if (ids.some((id) => withdrawn.has(id))) { skippedTombstoned += 1; continue }
-            kept.push(line)
+        if (marks.rows.length) {
+          // 库（memory.sqlite）里也有同一批经历。先看它和 JSONL 对不对得上——必须在改 JSONL 之前看，
+          // 改完字节数就变了。没法清理库（拿不到 node:sqlite、库坏了、缺表）就拒绝导入。
+          let store = null
+          if (fs.existsSync(path.join(stage, DB_FILE))) {
+            if (!sqliteAvailable()) {
+              throw new Error('This export contains ' + DB_FILE + ' and withdrawn experiences must be checked in it, but node:sqlite is not available here (needs Node >= 22.5). Import refused so withdrawn experiences cannot come back; retry with Node 22.5 or later.（备份里有 ' + DB_FILE + '，要核对里面有没有撤回过的经历，但这个 Node 拿不到 node:sqlite（需要 >= 22.5）。为了不让撤回过的经历借备份回来，拒绝导入；换 Node 22.5 以上再导入）')
+            }
+            try {
+              store = eraseReadiness(stage)
+            } catch (error) {
+              throw new Error('Cannot check ' + DB_FILE + ' in this export for withdrawn experiences: ' + String(error && error.message ? error.message : error) + ' Import refused.（没法核对备份里的 ' + DB_FILE + '，拒绝导入）')
+            }
           }
-          fs.writeFileSync(recFile, kept.join('\n') + (kept.length ? '\n' : ''), 'utf8')
-        }
-        // 事件文件：单 id 的按 id 判，联想按 from/to 判。认不出的坏行原样留着，交给 doctor。
-        if (withdrawn.size) {
-          const singleId = ['later-events.jsonl', 'recall-events.jsonl', 'unfinished-events.jsonl', 'seal-events.jsonl']
-          for (const name of singleId) {
-            const file = path.join(stage, name)
+          const refuse = (why) => new Error(why + ' Import refused; nothing was changed.（' + why + '，拒绝导入，没有改动任何东西）')
+          // 先把两个容器（JSONL、库）都算一遍，一个字节都不改；对得上再动手
+          const recFile = path.join(stage, 'self-experience.jsonl')
+          const lines = fs.existsSync(recFile) ? readEntries(recFile) : []
+          const planJ = planWithdrawal(lines, marks.rows)
+          let stored = null
+          if (store && store.present) {
+            try {
+              stored = planStore(stage, marks.rows)
+            } catch (error) {
+              throw refuse('备份里的 ' + DB_FILE + ' 没法核对：' + String(error && error.message ? error.message : error))
+            }
+          }
+          const unresolved = planJ.unresolved.length + (stored ? stored.plan.unresolved.length : 0)
+          if (unresolved) throw refuse('有 ' + unresolved + ' 条经历分不清是不是撤回过的那一条（墓碑里只有按分钟算的旧 id，那一行的哈希又对不上）')
+          const merged = mergePlans(stored ? [planJ, stored.plan] : [planJ])
+          if (merged.conflicts.length) throw refuse('JSONL 和 ' + DB_FILE + ' 对 ' + merged.conflicts.length + ' 个 id 的归属对不上（一边是撤回过的，一边是留着的）')
+          const keys = merged.eventKeys
+
+          // 经历
+          if (planJ.doomed.size) {
+            writeEntries(recFile, lines.filter((_, i) => !planJ.doomed.has(i)))
+            skippedTombstoned = planJ.doomed.size
+            purged['self-experience.jsonl'] = planJ.doomed.size
+          }
+          // 事件：后记、想起、没弄完按 id，联想按两头，事实键按 expId（键是两个容器合起来的）。认不出的坏行原样留着，交给 doctor。
+          for (const spec of EVENT_OWNERS) {
+            const file = path.join(stage, spec.name)
             if (!fs.existsSync(file)) continue
-            const kept = []
-            for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
-              if (!line.trim()) continue
-              let row
-              try { row = JSON.parse(line) } catch { kept.push(line); continue }
-              if (row && row.id && withdrawn.has(String(row.id))) { skippedOrphanEvents += 1; continue }
-              kept.push(line)
+            const evLines = readEntries(file)
+            const kept = evLines.filter((e) => !ownersOf(e.row, spec.keys).some((id) => keys.has(id)))
+            const removed = evLines.length - kept.length
+            if (removed) {
+              writeEntries(file, kept)
+              skippedOrphanEvents += removed
+              purged[spec.name] = removed
             }
-            fs.writeFileSync(file, kept.join('\n') + (kept.length ? '\n' : ''), 'utf8')
           }
-          const linkFile = path.join(stage, 'link-events.jsonl')
-          if (fs.existsSync(linkFile)) {
-            const kept = []
-            for (const line of fs.readFileSync(linkFile, 'utf8').split('\n')) {
-              if (!line.trim()) continue
-              let row
-              try { row = JSON.parse(line) } catch { kept.push(line); continue }
-              const ids = [row && row.from, row && row.to].filter(Boolean).map(String)
-              if (ids.some((id) => withdrawn.has(id))) { skippedOrphanEvents += 1; continue }
-              kept.push(line)
+          // 库：同一套规则，在一个事务里删，删完重新算一遍，确认真的没了
+          if (stored) {
+            let res
+            try {
+              res = purgeStore(stage, stored, keys, { refreshSources: store.fresh })
+            } catch (error) {
+              throw new Error('Cannot remove withdrawn experiences from ' + DB_FILE + ' in this export: ' + String(error && error.message ? error.message : error) + ' Import refused.（没法从备份里的 ' + DB_FILE + ' 剔掉撤回过的经历，拒绝导入）')
             }
-            fs.writeFileSync(linkFile, kept.join('\n') + (kept.length ? '\n' : ''), 'utf8')
+            if (res.records) purged.sqliteRecords = res.records
+            if (res.events) purged.sqliteEvents = res.events
+            const left = storeLeftovers(stage, marks.rows, keys)
+            if (left) throw new Error('Withdrawn experiences are still in ' + DB_FILE + ' after cleanup (' + left + ' rows). Import refused.（清理之后 ' + DB_FILE + ' 里还有 ' + left + ' 行属于撤回过的经历，拒绝导入）')
           }
+          for (const id of merged.removedIds) removedIds.push(id)
         }
       }
     }
     const loaded = loadAll(stage, { allowSealCorrupt: true })
+
+    // 切换目录之前再核一次现有目录的墓碑：读过之后又有人撤回了，就别装了（新墓碑会被换走）。
+    // 这只能缩小窗口、不能消除它：导入前先停掉所有写入。
+    if (readTextOrNull(liveTombFile) !== liveTombAtMerge) {
+      throw new Error('Something was withdrawn in the target directory while importing. Import refused; stop all writers and import again.（导入期间目标目录里又有经历被撤回，拒绝导入；先停掉所有写入再导入）')
+    }
 
     // 动手改目录之前先落盘日志：从这一刻起任何崩溃都能自动找回旧数据
     writeImportJournal(target, { phase: 'prepared', backup, stage })
@@ -461,6 +669,8 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
       counts: { experiences: loaded.length },
       skippedTombstoned,
       skippedOrphanEvents,
+      purged,
+      removedIds,
       recovered: recovery.recovered,
       recoveredFrom: recovery.recovered ? recovery.action : ''
     }

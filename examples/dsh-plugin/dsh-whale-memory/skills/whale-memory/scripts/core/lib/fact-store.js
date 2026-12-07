@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLock, writeFileAtomic } from './file-lock.js';
+import { classifyEntry } from './storage-files.js';
 
 const FILE = 'fact-cards.jsonl';
 
@@ -17,14 +18,18 @@ function fileOf(dir) {
 }
 
 // 上次写到一半崩掉留下的临时文件：拿到锁以后清掉（锁保证没有别的写者在用）。
+// 只清 writeFileAtomic 自己会起的名字（fact-cards.jsonl.tmp-<进程号>-<UUID>，普通文件）——
+// 以前按前缀清，会把你自己放在旁边、名字恰好以 fact-cards.jsonl.tmp- 开头的文件也删掉。
 function cleanupTemps(file) {
   const dir = path.dirname(file);
   const prefix = path.basename(file) + '.tmp-';
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return; }
-  for (const name of names) {
-    if (!name.startsWith(prefix)) continue;
-    try { fs.rmSync(path.join(dir, name), { force: true }); } catch { /* 下一轮再清 */ }
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    if (!e.name.startsWith(prefix) || !e.isFile()) continue;
+    const hit = classifyEntry(e.name, 'file');
+    if (!hit || hit.category !== 'runtime') continue;
+    try { fs.rmSync(path.join(dir, e.name), { force: true }); } catch { /* 下一轮再清 */ }
   }
 }
 

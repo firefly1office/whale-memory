@@ -4,8 +4,14 @@
 //       node tools/restore-check.mjs --from <备份包目录> [--data <原数据根目录>]
 //   1. 校验整包：manifest 合法、每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复
 //   2. 导入到临时目录，确认能读出来、事件文件没有坏行、出处都在
-//   3. 给了 --data 时，逐条比对原数据与恢复后的：then、later、想起次数、未完状态、封存（还有联想、章节、抽屉条数）
-// 输出只有 id、字段名和数字，不打印任何原文。全程不改原数据，临时目录用完即删
+//   3. 备份里有 memory.sqlite 时，按 sqlite 后端、和正常读取一样严格地再读一遍（只写进库的经历 JSONL 里没有）
+//   4. 给了 --data 时，逐条比对原数据与恢复后的：then、later、想起次数、未完状态、封存（还有联想、章节、抽屉条数），
+//      有库时再按顺序比对库里的记录和事件
+// 导入会按墓碑剔掉撤回过的经历（archive.importArchive）：剔掉的那部分是预期的，单独标出来，不算备份有差异。
+// 有几种情况不判「不可恢复」，但会在结论里提醒：这台机器核不了库、库和 JSONL 对不上（要重新迁移）、
+// 原库本来就读不了而备份逐字节原样带上了。
+// 输出只有 id、字段名和数字，不打印任何原文。不改原数据的内容（有库时 SQLite 打开原库读一遍，关库可能合并 -wal），
+// 临时目录用完即删
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -19,6 +25,90 @@ import * as sealEvents from '../seal-events.js'
 import * as linkEvents from '../link-events.js'
 import * as chapterEvents from '../chapter-events.js'
 import * as unsaid from '../unsaid.js'
+import * as factKey from '../fact-key.js'
+import * as tombstones from '../tombstones.js'
+import { DB_FILE, sqliteAvailable, openDatabase, readSnapshot } from '../sqlite-store.js'
+import { withdrawnIds } from '../withdrawal-plan.js'
+
+// 库文件和它的旁文件：备份一般用 VACUUM INTO 重新打成一份，字节和原目录里的不同，所以按内容比；
+// 只有两边都有主库、而且按内容比过了，才把它们从逐字节比对里拿掉（只剩一个孤零零的 -wal 之类照样逐字节比）
+const DB_NAMES = new Set([DB_FILE, DB_FILE + '-wal', DB_FILE + '-journal', DB_FILE + '-shm'])
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+
+// 和正常读取一样严格地按 sqlite 后端读：坏记录、坏封存事件都会让它失败（不用宽松视图）。
+// 读通了还要看同一个快照里每一类事件有没有坏行：经历视图会跳过坏的后记、想起这些，业务接口却会拒读。
+function readStoreStrict(memDir) {
+  try {
+    const rows = loadAll(memDir, { backend: 'sqlite' })
+    const snap = readSnapshot(memDir)
+    const bad = (snap.records.bad || 0) + Object.values(snap.events).reduce((n, e) => n + (e.bad || 0), 0)
+    if (bad) return { ok: false, code: 'STORE_BAD_ROWS', message: '库里有 ' + bad + ' 行记录或事件解析不了或不合格' }
+    return { ok: true, rows }
+  } catch (error) {
+    return { ok: false, code: String((error && error.code) || 'ERROR'), message: String((error && error.message) || error) }
+  }
+}
+
+// 备份包里的库（没经过导入剔除的那一份）：拷到临时目录再打开，不在备份包里留下任何旁文件
+function packageStoreContent(fromDir, scratch) {
+  const dir = path.join(scratch, 'package-db')
+  fs.mkdirSync(dir, { recursive: true })
+  for (const name of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-journal']) {
+    const file = path.join(fromDir, name)
+    if (fs.existsSync(file)) fs.copyFileSync(file, path.join(dir, name))
+  }
+  return storeContent(dir)
+}
+
+// 两个目录里的库文件逐字节相同吗（主库、-wal、-journal；-shm 可以重建，不比）
+function sameDbBytes(a, b) {
+  for (const name of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-journal']) {
+    const fa = path.join(a, name)
+    const fb = path.join(b, name)
+    const ea = fs.existsSync(fa)
+    const eb = fs.existsSync(fb)
+    if (ea !== eb) return false
+    if (ea && sha(fs.readFileSync(fa)) !== sha(fs.readFileSync(fb))) return false
+  }
+  return true
+}
+
+// 库里的内容，按业务读取的顺序：记录按写入顺序（rowid），事件按追加顺序（seq）。
+// 在一个读事务里读完，保证两张表是同一个时刻的。比的是业务会用到的列（id、day、at、json；kind、exp_id、at、json），
+// 不比 rowid / seq 的具体数值（VACUUM 会重排 rowid，剔除会留下 seq 空洞）。
+function storeContent(memDir) {
+  const db = openDatabase(memDir)
+  if (!db) return null
+  try {
+    db.exec('BEGIN')
+    try {
+      const records = db.prepare('SELECT id, day, at, json FROM records ORDER BY rowid').all()
+        .map((r) => ({ id: String(r.id), key: JSON.stringify([r.id, r.day, r.at, r.json]), json: String(r.json) }))
+      const events = db.prepare('SELECT kind, exp_id, at, json FROM events ORDER BY seq').all()
+        .map((e) => ({ kind: String(e.kind), key: JSON.stringify([e.kind, e.exp_id, e.at, e.json]), json: String(e.json) }))
+      // 新鲜度登记（每个源 JSONL 的字节数）：决定库读不读得通、写不写得进；迁移时间不比
+      let sources = null
+      try { sources = JSON.stringify(db.prepare('SELECT file, size FROM sources ORDER BY file').all().map((r) => [r.file, Number(r.size)])) } catch { sources = null }
+      return { records, events, sources }
+    } finally {
+      try { db.exec('COMMIT') } catch { }
+    }
+  } finally {
+    try { db.close() } catch { }
+  }
+}
+
+// 库里的一行事件指向哪些经历（后记、想起、没弄完按 id，联想按两头；封存、章节不算）
+function storeEventOwners(e) {
+  let row = null
+  try { row = JSON.parse(e.json) } catch { return [] }
+  if (!row) return []
+  if (e.kind === 'later' || e.kind === 'recall' || e.kind === 'unfinished') return row.id ? [String(row.id)] : []
+  if (e.kind === 'link') return [row.from, row.to].filter(Boolean).map(String)
+  return []
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x.key === b[i].key)
 
 // 一条经历里要比对的东西；都转成字符串比，避免键顺序以外的偶然差异
 function fingerprint(r) {
@@ -56,23 +146,41 @@ function badExperiences(memDir) {
   return bad
 }
 
+// 事实键（fact-events.jsonl）也算：它有坏行时，现行事实整份拒读
 function badLines(memDir) {
-  return badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents].reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir)
+  return badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir)
 }
 
 // 坏行分布：封存日志的坏行可以"按字节保全 + 展示前修复"，
 // 其它事件文件的坏行不能因此一起被放行。
 function badBreakdown(memDir) {
   const seal = sealEvents.readAll(memDir).bad
-  const other = badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, linkEvents, chapterEvents]
+  const other = badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, linkEvents, chapterEvents, factKey]
     .reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir)
   return { seal, other }
+}
+
+// 出处里指向找不到的经历的地方。指向撤回过的经历是合法的（撤回不改别的记录，读的时候显示「找不到了」），不算
+function danglingRefs(rows, withdrawn) {
+  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && !maybeWithdrawn(String(x.id), withdrawn)).map((x) => r.id + '→' + x.id))
+}
+
+// 旧格式经历的当前 id（exp_legacy_ + 14 位时间 + _ + 8 位指纹）里带着它按分钟算的旧 id（前 12 位）。
+// 早期的墓碑只记了那个旧 id：引用指向的经历找不到、它的旧 id 又在墓碑里，多半就是撤回过的那条——核实不了，单独提醒
+const LEGACY_CURRENT = /^exp_legacy_([0-9]{12})[0-9]{2}_[0-9a-f]{8}$/
+function maybeWithdrawn(id, withdrawn) {
+  const m = LEGACY_CURRENT.exec(id)
+  return Boolean(m) && withdrawn.has('exp_legacy_' + m[1])
+}
+function unverifiedRefs(rows, withdrawn) {
+  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && maybeWithdrawn(String(x.id), withdrawn)).map((x) => r.id + '→' + x.id))
 }
 
 export function restoreCheck({ from, data = '' }) {
   if (!from) throw new Error('需要 --from <备份包目录>')
   const report = { ok: false, verdict: '不可恢复', from: path.resolve(from), checks: [] }
-  const check = (name, ok, detail) => report.checks.push({ name, ok: Boolean(ok), detail })
+  // fatal: false 的检查没通过时不判「不可恢复」，只在结论里提醒
+  const check = (name, ok, detail, { fatal = true } = {}) => report.checks.push({ name, ok: Boolean(ok), detail, ...(fatal ? {} : { fatal: false }) })
 
   let manifest
   try { manifest = archive.verifyArchive(from) } catch (e) {
@@ -84,7 +192,12 @@ export function restoreCheck({ from, data = '' }) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-restore-check-'))
   try {
     const restored = path.join(tmp, 'plugin-data', 'biomimetic-memory')
-    archive.importArchive(from, restored)
+    const imported = archive.importArchive(from, restored)
+    const purged = (imported && imported.purged) || {}
+    // 撤回过的：墓碑里的 id，加上导入按墓碑确认后剔掉的经历的当前 id（只靠旧 id 撤回的，墓碑里没有当前 id）
+    const withdrawn = withdrawnIds(tombstones.readAll(restored).rows)
+    for (const id of (imported && imported.removedIds) || []) withdrawn.add(String(id))
+    const manifestSha = new Map(manifest.files.map((f) => [String(f.name), String(f.sha256)]))
     const rows = loadAll(restored, { allowSealCorrupt: true })
     const bad = badLines(restored)
     check('恢复后能读', true, rows.length + ' 条经历')
@@ -93,9 +206,11 @@ export function restoreCheck({ from, data = '' }) {
       report.notes = report.notes || []
       report.notes.push('封存日志有 ' + sealBad + ' 行无法解析：现场已按字节保全，但宿主展示会被阻止，需要修复日志。')
     }
+    const origMem = data ? path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory') : ''
+    const hasOrig = Boolean(origMem) && fs.existsSync(origMem)
     // 原数据里本来就有的坏行（插件读的时候会跳过），备份如实带上不算备份坏了；只有比原数据多出来的才算
     let origBad = null
-    if (data) { const om = path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory'); if (fs.existsSync(om)) { try { origBad = badLines(om) } catch { origBad = null } } }
+    if (hasOrig) { try { origBad = badLines(origMem) } catch { origBad = null } }
     const parts = badBreakdown(restored)
     const badOk = bad === 0 || (origBad !== null && bad <= origBad) || (!data && parts.seal > 0 && parts.other === 0)
     check('事件文件没有坏行', badOk, bad === 0
@@ -105,12 +220,81 @@ export function restoreCheck({ from, data = '' }) {
           ? '有 ' + bad + ' 行解析失败：现场已按字节保全；未提供原数据，展示前须修复封存日志'
           : '有 ' + bad + ' 行解析失败，原数据里本来就有 ' + origBad + ' 行（读的时候会跳过），备份如实带上了')
         : bad + ' 行解析失败' + (origBad !== null ? '（原数据里只有 ' + origBad + ' 行）' : ''))
-    const missing = rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing).map((x) => r.id + '→' + x.id))
-    check('出处都在', missing.length === 0, missing.length ? missing.length + ' 处出处指向找不到的经历' : '每条回想引用的经历都在')
+    // 坏行按字节保全了，不等于宿主读得了：正常读取（file 后端的经历、现行事实）会拒读的，要单独说出来
+    // 只有封存日志坏行的情况另有说明（notes，结论里也会写），不在这里重复
+    if (bad > 0) {
+      const refused = []
+      try { loadAll(restored) } catch (error) {
+        const code = String((error && error.code) || 'ERROR')
+        if (code !== 'SEAL_EVENTS_CORRUPT') refused.push('经历（' + code + '）')
+        else if (parts.other > 0) refused.push('经历（封存日志之外还有 ' + parts.other + ' 行坏行）')
+      }
+      try { factKey.currentFacts(restored) } catch (error) { refused.push('现行事实（' + String((error && error.code) || 'ERROR') + '）') }
+      if (refused.length) check('正常读取', false, '坏行原样带上了，但宿主正常读取会拒读：' + refused.join('、') + '。要先修好那几行', { fatal: false })
+    }
+
+    // 库：上面那几项读的是 JSONL，库里的东西（尤其是只写进库的）要按 sqlite 后端、和正常读取一样严格地读一遍
+    const hasDb1 = fs.existsSync(path.join(restored, DB_FILE))
+    let storeRows = null
+    let storeVerified = !hasDb1
+    if (hasDb1) {
+      if (!sqliteAvailable()) {
+        check('库能读', false, '备份里有 ' + DB_FILE + '，但这台机器拿不到 node:sqlite（需要 Node 22.5 以上），库里的内容没核；JSONL 部分核过了。换 Node 22.5 以上再演练一次', { fatal: false })
+      } else {
+        const back = readStoreStrict(restored)
+        if (back.ok) {
+          storeRows = back.rows
+          storeVerified = true
+          check('库能读', true, '按 sqlite 后端（和正常读取一样严格）读到经历 ' + back.rows.length + ' 条')
+          // 读得通不等于写得进：缺 sources 表的老库，写的时候会报 STORAGE_INCOMPLETE
+          let hasSources = true
+          try { hasSources = storeContent(restored).sources !== null } catch { hasSources = true }
+          if (!hasSources) check('库结构', false, DB_FILE + ' 缺 sources 表：读得通，但写入会报 STORAGE_INCOMPLETE。重新迁移之前，先把库里的内容导出来核对（只写进库的东西迁移时会丢）', { fatal: false })
+        } else if (back.code === 'STORAGE_STALE') {
+          // 备份包当时的状态就是这样，file 后端照常能读：不判不可恢复。原目录现在读得通，只能说明它现在的状态
+          // （可能备份时有人在写，也可能原库后来重新迁移过），所以照实写出来，不下结论。
+          const orig = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) ? readStoreStrict(origMem) : null
+          check('库能读', false, DB_FILE + ' 和 JSONL 对不上（STORAGE_STALE）' + (orig ? (orig.ok ? '；原目录里的库现在读得通（可能备份时有人在写，也可能原库后来重新迁移过，停掉写入再备份一次更稳妥）' : '，原目录里也一样') : '')
+            + '。file 后端照常能读；要用 sqlite 后端，先把库和它的旁文件另存一份、把只写进库的东西导出来核对，再重新迁移（迁移只从 JSONL 重建，只在库里的会丢）', { fatal: false })
+        } else {
+          // 原库也读不了、而且库文件逐字节相同：备份如实带上了坏现场，不是备份坏了——但库本身要修
+          const same = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) && !readStoreStrict(origMem).ok && sameDbBytes(origMem, restored)
+          check('库能读', false, same
+            ? DB_FILE + ' 按 sqlite 后端读不了（' + back.code + '）；原目录里的库也读不了，备份逐字节原样带上了。库本身要先修好'
+            : DB_FILE + ' 按 sqlite 后端读不了（' + back.code + '）：' + back.message, same ? { fatal: false } : {})
+        }
+      }
+    }
+
+    // 出处：按读得通的那个后端算（只写进库的经历 JSONL 里没有，按 JSONL 算会冒出假的悬空引用）
+    const viewRows = storeRows || rows
+    const missing = danglingRefs(viewRows, withdrawn)
+    let origMissing = null
+    if (hasOrig) {
+      try {
+        const origRows = storeRows ? readStoreStrict(origMem) : { ok: true, rows: loadAll(origMem, { allowSealCorrupt: true }) }
+        if (origRows.ok) {
+          const origGone = withdrawnIds(tombstones.readAll(origMem).rows)
+          for (const id of withdrawn) origGone.add(id)
+          origMissing = new Set(danglingRefs(origRows.rows, origGone))
+        }
+      } catch { origMissing = null }
+    }
+    const fresh = origMissing ? missing.filter((m) => !origMissing.has(m)) : missing
+    const unverified = unverifiedRefs(viewRows, withdrawn)
+    if (unverified.length) check('出处核实', false, unverified.length + ' 处出处指向找不到的旧格式经历，它按分钟算的旧 id 在早期的墓碑里：多半是撤回过的那条，但没法核实', { fatal: false })
+    if (!missing.length) {
+      check('出处都在', true, '每条回想引用的经历都在' + (withdrawn.size ? '（指向撤回过的经历的不算）' : ''))
+    } else if (!fresh.length) {
+      check('出处都在', true, missing.length + ' 处出处指向找不到的经历，原数据里本来就是这样，备份如实带上了')
+    } else {
+      // 库没核过、又按 JSONL 算出来的悬空引用，可能只是指向只写进库的经历：提醒，不判不可恢复
+      check('出处都在', false, fresh.length + ' 处出处指向找不到的经历' + (hasDb1 && !storeVerified ? '（库没核过，可能指向只写进库的经历）' : ''),
+        hasDb1 && !storeVerified ? { fatal: false } : {})
+    }
 
     if (data) {
-      const origMem = path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory')
-      if (!fs.existsSync(origMem)) {
+      if (!hasOrig) {
         check('与原数据一致', false, '找不到原数据：' + origMem)
       } else {
         // 原数据读不了是"没法比对"，不是"备份坏了"：单独记，别把恢复演练判成不可恢复。
@@ -118,17 +302,65 @@ export function restoreCheck({ from, data = '' }) {
           const orig = new Map(loadAll(origMem, { allowSealCorrupt: true }).map((r) => [r.id, fingerprint(r)]))
           const back = new Map(rows.map((r) => [r.id, fingerprint(r)]))
           const diffs = []
+          const expected = []
           for (const [id, fp] of orig) {
             const b = back.get(id)
-            if (!b) { diffs.push({ id, field: '整条缺失' }); continue }
+            if (!b) {
+              // 原目录里还在、但墓碑说它撤回过：导入按墓碑剔掉了，这是预期的
+              if (withdrawn.has(id)) expected.push({ id, field: '撤回过，导入时按墓碑剔掉了' })
+              else diffs.push({ id, field: '整条缺失' })
+              continue
+            }
             for (const k of Object.keys(fp)) if (fp[k] !== b[k]) diffs.push({ id, field: k })
           }
           for (const id of back.keys()) if (!orig.has(id)) diffs.push({ id, field: '原数据里没有（备份之后被删？）' })
           const d0 = drawer(origMem), d1 = drawer(restored)
           if (d0.open !== d1.open || d0.spoken !== d1.spoken) diffs.push({ id: '（抽屉）', field: `开着 ${d0.open}→${d1.open}，说出口 ${d0.spoken}→${d1.spoken}` })
 
+          // 库：两边都有主库、这台机器能读，就按顺序比内容；比不了照实记一条，不影响下面的文件比对
+          const hasDb0 = fs.existsSync(path.join(origMem, DB_FILE))
+          let dbCompared = false
+          if (hasDb0 !== hasDb1) {
+            diffs.push({ id: '（库）', field: hasDb0 ? '恢复后缺 ' + DB_FILE : '原数据没有 ' + DB_FILE })
+          } else if (hasDb0 && sqliteAvailable()) {
+            try {
+              const s0 = storeContent(origMem)
+              const s1 = storeContent(restored)
+              dbCompared = true
+              const storePurged = Boolean(purged.sqliteRecords || purged.sqliteEvents)
+              if (!sameList(s0.records, s1.records) || !sameList(s0.events, s1.events)) {
+                // 导入按墓碑剔过库：先看备份包里没剔过的那一份和原目录是不是一模一样——一样，差的就只是剔掉的那部分，是预期的；
+                // 不一样，就是真的有差异（不能因为剔过几行就把整个库的差异都放过）
+                let expectedOnly = false
+                if (storePurged) {
+                  const sp = packageStoreContent(path.resolve(from), tmp)
+                  const r0 = s0.records.filter((r) => !withdrawn.has(r.id))
+                  const e0 = s0.events.filter((e) => !storeEventOwners(e).some((id) => withdrawn.has(id)))
+                  expectedOnly = sameList(sp.records, s0.records) && sameList(sp.events, s0.events) && sameList(r0, s1.records) && sameList(e0, s1.events)
+                }
+                if (expectedOnly) {
+                  expected.push({ id: '（库）', field: '撤回过的经历和它们的事件，导入时按墓碑剔掉了' })
+                } else {
+                  const ids0 = new Set(s0.records.map((r) => r.id))
+                  const ids1 = new Set(s1.records.map((r) => r.id))
+                  for (const id of ids0) if (!ids1.has(id)) diffs.push({ id, field: '库里整条缺失' })
+                  for (const id of ids1) if (!ids0.has(id)) diffs.push({ id, field: '库里多出来（原数据里没有）' })
+                  if (!sameList(s0.records, s1.records) && [...ids0].every((id) => ids1.has(id)) && ids0.size === ids1.size) diffs.push({ id: '（库）', field: '库里的记录内容或顺序不同' })
+                  if (!sameList(s0.events, s1.events)) diffs.push({ id: '（库）', field: '库里的事件内容或顺序不同（原 ' + s0.events.length + ' 行，恢复后 ' + s1.events.length + ' 行）' })
+                }
+              }
+              // 新鲜度登记（sources）决定库读不读得通、写不写得进；导入剔过库时会按规矩刷新，这时不比
+              if (!storePurged && s0.sources !== s1.sources) diffs.push({ id: '（库）', field: '库的新鲜度登记（sources）不同：两边用 sqlite 后端读写的结果可能不一样' })
+            } catch (error) {
+              dbCompared = false
+              diffs.push({ id: '（库）', field: '库没比完：' + String((error && error.code) || (error && error.message) || error) })
+            }
+          }
+
           // 文件层比对：用归档自己的 collectFiles，范围才和导出完全一致（跳过锁与临时项）。
-          const digestOf = (list) => new Map(list.map((f) => [f.name, crypto.createHash('sha256').update(fs.readFileSync(f.abs)).digest('hex')]))
+          // 库文件只在按内容比过之后才不逐字节比；导入按墓碑改过的文件，有差异是预期的。
+          const skipDb = dbCompared
+          const digestOf = (list) => new Map(list.filter((f) => !(skipDb && DB_NAMES.has(f.name))).map((f) => [f.name, sha(fs.readFileSync(f.abs))]))
           const f0 = digestOf(archive.collectFiles(origMem))
           const f1 = digestOf(archive.collectFiles(restored))
           const missingFiles = [...f0.keys()].filter((k) => !f1.has(k))
@@ -136,13 +368,19 @@ export function restoreCheck({ from, data = '' }) {
           const changedFiles = [...f0.entries()].filter(([k, v]) => f1.has(k) && f1.get(k) !== v).map(([k]) => k)
           for (const k of missingFiles) diffs.push({ id: '（文件）', field: '恢复后缺：' + k })
           for (const k of extraFiles) diffs.push({ id: '（文件）', field: '原数据没有：' + k })
-          for (const k of changedFiles) diffs.push({ id: '（文件）', field: '内容不同：' + k })
+          for (const k of changedFiles) {
+            // 导入剔过这个文件：只有备份包里没剔过的那一份和原目录逐字节相同时，差异才只是剔掉的那几行
+            if (purged[k] && manifestSha.get(k) === f0.get(k)) expected.push({ id: '（文件）', field: k + '：导入时按墓碑剔掉了 ' + purged[k] + ' 行' })
+            else diffs.push({ id: '（文件）', field: '内容不同：' + k })
+          }
 
           report.diffs = diffs.slice(0, 50)
+          if (expected.length) report.expected = expected.slice(0, 50)
           check('与原数据一致', diffs.length === 0, diffs.length
-            ? diffs.length + ' 处不一致（只列 id、文件名和字段；如果备份之后她又写过东西，这里有差异是正常的）'
+            ? diffs.length + ' 处不一致（只列 id、文件名和字段；如果备份之后又写过东西，这里有差异是正常的）'
             : orig.size + ' 条经历的 then、后记、想起次数、未完状态、封存、联想、章节全部一致；抽屉 ' + d0.open + ' 条开着、' + d0.spoken + ' 条说出口了；'
-              + f1.size + ' 个文件的内容摘要全部一致')
+              + f1.size + ' 个文件的内容摘要全部一致' + (dbCompared ? '；库里的记录和事件按顺序一致' : '')
+              + (expected.length ? '（导入时按墓碑剔掉的部分是预期的，见 expected）' : ''))
         } catch (e) {
           report.compareError = String(e && e.message ? e.message : e)
           check('与原数据一致', false, '原数据读取失败，未完成比对：' + report.compareError)
@@ -155,24 +393,27 @@ export function restoreCheck({ from, data = '' }) {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
   report.ok = report.checks.every((c) => c.ok)
-  const fatalOk = report.checks.filter((c) => c.name !== '与原数据一致').every((c) => c.ok)
-  const compared = report.checks.some((c) => c.name === '与原数据一致')
+  const fatalOk = report.checks.filter((c) => c.name !== '与原数据一致' && c.fatal !== false).every((c) => c.ok)
+  const caution = report.checks.filter((c) => c.fatal === false && !c.ok).map((c) => c.name)
+  const compareCheck = report.checks.find((c) => c.name === '与原数据一致')
   // 没给原目录时只说"演练通过"，不能声称"与原数据一致"——那需要真的比过。
-  report.verdict = !fatalOk
+  let verdict = !fatalOk
     ? '不可恢复'
     : report.compareError
       ? '可恢复（原数据读取失败，未完成比对）'
-      : compared
-        ? (report.ok ? '可恢复，且与原数据一致' : '可恢复，但与原数据有差异')
+      : compareCheck
+        ? (compareCheck.ok ? '可恢复，且与原数据一致' : '可恢复，但与原数据有差异')
         : (report.notes && report.notes.some((n) => String(n).includes('封存日志'))
           ? '可恢复（未提供原数据，未做一致性比对；封存日志有坏行，展示前须修复）'
           : '可恢复（未提供原数据，未做一致性比对）')
+  if (verdict !== '不可恢复' && caution.length) verdict += '；要注意：' + caution.join('、') + '（见 checks）'
+  report.verdict = verdict
   return report
 }
 
 /**
  * 命令行入口：解析参数、打印 JSON、设置 process.exitCode（同时把退出码返回）。
- * 退出码：0 可恢复且一致；1 不可恢复；2 可恢复但与原数据有差异。
+ * 退出码：0 可恢复且一致；1 不可恢复；2 可恢复但与原数据有差异，或有要注意的项。
  * argv 是去掉 node 与脚本路径之后的参数（process.argv.slice(2)）。
  */
 export function main(argv) {
@@ -185,7 +426,7 @@ export function main(argv) {
   try {
     const r = restoreCheck({ from: arg('from'), data: arg('data') })
     console.log(JSON.stringify(r, null, 2))
-    // 退出码：0 可恢复且一致；1 不可恢复；2 可恢复但与原数据有差异
+    // 退出码：0 可恢复且一致；1 不可恢复；2 可恢复但与原数据有差异，或有要注意的项
     process.exitCode = r.verdict === '不可恢复' ? 1 : r.ok ? 0 : 2
   } catch (e) {
     console.log(JSON.stringify({ ok: false, verdict: '不可恢复', error: String(e && e.message ? e.message : e) }, null, 2))

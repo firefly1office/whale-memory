@@ -11,6 +11,7 @@ the Chinese version is authoritative.
 | [Limits](limits.md) | Scale, plaintext storage, what "delete" means |
 | [Results and limits](eval.md) | What it guarantees, what it does not, how to re-run the evaluation |
 | [Local service](service.md) | The loopback HTTP API, its routes and error codes |
+| [Files in the data directory](storage-files.md) | What you must back up, how to move, what you can delete |
 
 The rest of the documentation is in Chinese: see the [Chinese documentation index](../README.md).
 Evaluation data and development notes are in [docs/reports/](../reports/README.md) (Chinese).

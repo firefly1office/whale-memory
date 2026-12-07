@@ -41,8 +41,9 @@ eraseExperience('/path/to/memory-dir', {
 
 - `self-experience.jsonl` 里那一行（同一 id 的重复行一起删，数量记在 `removed.duplicates`）；
 - `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl` 里指向它的行；
+- `fact-events.jsonl` 里 `expId` 指向它的事实键；
 - 挂在 0.10 之前旧 id 上的事件（那时文件里没有 `id`，后记和想起挂在 12 位旧 id 上）也一起删；
-- 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events`（联想两头都看）。
+- 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里的后记、想起、没弄完（联想两头都看；章节的索引存的是章节 id，不碰）。库里有事件的索引和内容指向的经历对不上、又牵涉到这条经历时，分不清归属，整次撤回不做，库和文件都不改。
 
 不动：
 
@@ -150,11 +151,11 @@ exportMemory(dir, { personId: 'p_2' })                      // 只导这个人�
 - **不加密。** 数据是明文（JSONL、SQLite 都是）。磁盘加密和文件系统权限由宿主负责。
 - **不保证多写者。** 契约不承诺并发写。同机同目录的写都走 `.write.lock`（包括擦除），所以一边擦除一边写是串行的，但跨机、共享盘不在承诺里。
 - **备份和快照里的副本不追溯。** 擦除只动当前数据目录。之前打过的备份包、系统快照、别的机器上的副本里，那一行还在，要抹掉得自己处理。`import --force true` 留在 `plugin-data/` 下的 `biomimetic-memory.pre-import-*` 目录也是这类副本（含明文正文）：擦除不碰它；`purge` 会把它列进清单（加 `--yes true` 才真的删）；只想清它就手动删目录。详见 [`limits.md`](limits.md) 的删除一节。
-- **用库自己的恢复，已撤回的经历不会复活。** `archive.importArchive` 导入时会把现有墓碑里的 id 从新目录里剔掉（返回的 `skippedTombstoned` 是剔掉几条），墓碑和审计也保留。但它只剔记录：备份里指向这条经历的 later、recall 等事件行不会被剔，会作为孤儿事件留在盘上（`loadAll` 不展示，字节还在）。别的工具手工覆盖目录则记录会回来，再撤一次可以真的删掉（`resurrected: true`）。
+- **用库自己的恢复，已撤回的经历不会复活，前提是有墓碑。** `archive.importArchive` 导入时把目标目录现有的墓碑和审计并进新目录，再按和撤回时同一套归属规则剔掉撤回过的经历，连同它们的后记、想起、结案、联想事件和依据它们的事实键；`memory.sqlite` 里的同一批也剔掉，剔完从库里复读确认。封存事件和撤回时一样保留。返回值里 `skippedTombstoned`、`skippedOrphanEvents` 是 JSONL 里剔掉的经历和事件行数，`purged` 按文件列出，库里剔掉的在 `purged.sqliteRecords`、`purged.sqliteEvents`。墓碑有坏行、旧格式墓碑分不清是哪一条、库里有要核对的但拿不到 `node:sqlite` 或库读不了时，拒绝导入。没有墓碑的地方（比如拿撤回前的备份导进新电脑上的空目录）保护不了；迁移工具留下的回执和 `*.rolled-back-*` 原样拷过去，不剔。别的工具手工覆盖目录则记录会回来，再撤一次可以真的删掉（`resurrected: true`）。详见[数据目录里的文件](storage-files-zh.md#撤回和恢复备份)。
 - **别处可能还留着相关的话。** 擦除只按这条经历自己的 id 删，扫不到别人的文本：`seal-events.jsonl` 里那条封存的 `note`（最多 200 字自由文本，可能提到原话）、别的记录的 `recall-events.query`（查询原文）、别的记录的后记里转述的话。宿主如果在同一目录用 `fact-store` 存事实卡，`fact-cards.jsonl` 里的 `quote`（最多 80 字原话）也不会被擦除碰到：事实卡只记会话来源，不记来自哪条经历，库对不上号。记录不可变，也不替别人改。
 - **引用会悬空。** 别的记录 `then.refs` 里指向被撤回那条的 id 会留着，读的时候显示「找不到了」。
 - **封存事件保留。** `seal-events.jsonl` 里那条 id 还在，只有 id、动作和封存理由，没有正文。
-- **整目录导入会整体替换。** `archive.importArchive(..., { force: true })` 按导入包替换整个记忆目录，墓碑和审计也跟着被替换（旧目录会留在 `*.pre-import-*`，可以人工救回）。「库内 API 删不掉墓碑和审计」说的是本模块没有删除接口，不是说任何库内操作都动不了它们。
+- **整目录导入会整体替换。** `archive.importArchive(..., { force: true })` 按导入包替换整个记忆目录；墓碑和审计例外，现有目录里的会并进新目录（旧目录会留在 `*.pre-import-*`，可以人工救回）。「库内 API 删不掉墓碑和审计」说的是本模块没有删除接口，不是说任何库内操作都动不了它们。
 - **整库删除**是 CLI 的 `purge`（连目录一起），不在这个 API 里。
 - **规模。** 擦除要整读一遍经历文件和要重写的事件文件，条数很大时会慢。
 

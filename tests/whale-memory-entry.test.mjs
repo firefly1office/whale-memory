@@ -73,7 +73,7 @@ test('whale-memory write → recall → read：记忆命令原样交给记忆 CL
   assert.deepEqual(items[0].feeling, ['闷'])
 })
 
-test('whale-memory doctor <记忆目录> --json：对那个目录做六项体检，和 tools/doctor.mjs 同一份报告', (t) => {
+test('whale-memory doctor <记忆目录> --json：对那个目录做七项体检，和 tools/doctor.mjs 同一份报告', (t) => {
   const data = tmp(t)
   assert.equal(wm(['write', '--data', data, '--text', '体检前写一条'], data).status, 0)
   const mem = memDirOf(data)
@@ -83,7 +83,7 @@ test('whale-memory doctor <记忆目录> --json：对那个目录做六项体检
   assert.equal(report.version, 1)
   assert.equal(report.dir, path.resolve(mem))
   assert.equal(report.ok, true)
-  assert.deepEqual(report.checks.map((c) => c.name), ['数据目录', '文件存在', '行数', '坏行', '封存一致性', '迁移状态'])
+  assert.deepEqual(report.checks.map((c) => c.name), ['数据目录', '文件存在', '行数', '坏行', '封存一致性', '迁移状态', '文件分类'])
 
   const viaTool = run(path.join(root, 'tools/doctor.mjs'), [mem, '--json'], data)
   assert.equal(viaTool.status, 0, viaTool.stderr)
@@ -262,7 +262,7 @@ test('薄包装：adapters/cli/memory-cli.mjs 与 packages/core/bin/memory-cli.m
 
 test('薄包装：tools/doctor.mjs、backup.mjs、restore-check.mjs 的导出仍在，就是包里那一份', async () => {
   const pairs = [
-    ['tools/doctor.mjs', 'packages/core/lib/ops/doctor.js', ['VERSION', 'RECORDS_FILE', 'FILES', 'runDoctor', 'renderReport', 'main']],
+    ['tools/doctor.mjs', 'packages/core/lib/ops/doctor.js', ['VERSION', 'RECORDS_FILE', 'FILES', 'runDoctor', 'renderReport', 'main', 'CATEGORIES', 'CATEGORY_LABELS', 'KNOWN_FILES', 'classifyName', 'classifyEntry', 'inventory']],
     ['tools/backup.mjs', 'packages/core/lib/ops/backup.js', ['backup', 'main']],
     ['tools/restore-check.mjs', 'packages/core/lib/ops/restore-check.js', ['restoreCheck', 'main']]
   ]

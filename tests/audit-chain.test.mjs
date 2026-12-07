@@ -197,7 +197,7 @@ test('体检：审计链断了，「坏行」一项不过并指出第几行；�
   const bad = named(runDoctor(dir))
   assert.equal(bad.ok, false)
   assert.match(bad.detail, /audit\.jsonl 第 1 行审计链断了/)
-  assert.equal(runDoctor(dir).checks.length, 6, '不新开检查项，仍然是六项')
+  assert.equal(runDoctor(dir).checks.length, 7, '审计链不新开检查项：六项 + 0.37 起的「文件分类」')
 })
 
 test('上链以后插进一行无封印的伪造行：链核不了，不判失败，但 unchainedAfterChain 和体检都把它报出来', (t) => {

@@ -36,6 +36,7 @@
 
 ## 运维
 
+- [数据目录里的文件](storage-files-zh.md)：哪些必须备份、怎么搬家、哪些能删
 - [备份、恢复演练与体检；规模与观测](scale-zh.md)
 - [存储后端：JSONL 与 SQLite](storage-backend-zh.md)
 - [擦除与审计](erase-audit-zh.md)

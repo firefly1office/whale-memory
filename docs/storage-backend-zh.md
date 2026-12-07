@@ -36,7 +36,7 @@
 | `link` | `link-events.jsonl` | `from` 那条经历的 id |
 | `chapter` | `chapter-events.jsonl` | 章节 id（不是经历 id） |
 
-`unsaid.jsonl`（抽屉）不在 sqlite 里。
+`unsaid-events.jsonl`（抽屉）不在 sqlite 里。每个文件丢了会怎样、要不要备份，见[数据目录里的文件](storage-files-zh.md)。
 
 ## 迁移到 SQLite
 

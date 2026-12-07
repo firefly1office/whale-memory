@@ -579,10 +579,26 @@ export function eraseFromStore(dir, ids, { refreshSources = false } = {}) {
     db.exec('PRAGMA secure_delete = ON')
     beginImmediate(db)
     try {
+      // 先核对：事件的索引（exp_id）和内容（json 里的 id / from）指向的经历对不上、又牵涉到要删的 id，
+      // 按索引删就可能删掉别人的后记（第四轮复核实测）。不猜，整次拒绝；事务回滚，撤回那边会把 JSONL 也放回去。
+      const want = new Set(wanted)
+      let conflicts = 0
+      for (const row of db.prepare("SELECT kind, exp_id, json FROM events WHERE kind IN ('later', 'recall', 'unfinished', 'link')").all()) {
+        let body = null
+        try { body = JSON.parse(row.json) } catch { body = null }
+        const owner = body ? String(row.kind === 'link' ? body.from : body.id) : ''
+        const index = String(row.exp_id)
+        if (owner !== index && (want.has(owner) || want.has(index))) conflicts += 1
+      }
+      if (conflicts) {
+        throw coded(DB_FILE + ' 里有 ' + conflicts + ' 行事件的索引和内容指向的经历对不上，又牵涉到要撤回的经历：分不清归属，这次撤回不做（库和文件都没改）。先导出库里的内容核对，再重新迁移。', 'ERASE_STORE_INDEX_CONFLICT')
+      }
       const delRecord = db.prepare('DELETE FROM records WHERE id = ?')
       for (const id of wanted) records += Number(delRecord.run(id).changes || 0)
-      // 按 exp_id 删；seal 事件留着（封存状态不是正文）
-      const delEvent = db.prepare("DELETE FROM events WHERE exp_id = ? AND kind <> 'seal'")
+      // 按 exp_id 删，只删 exp_id 存的是经历 id 的那几类：后记、想起、没弄完。
+      // seal 留着（封存状态不是正文）；章节的 exp_id 存的是章节 id，不是经历 id——以前这里按「不是 seal 就删」，
+      // 经历 id 恰好和某个章节 id 同名时会把章节删掉（第三轮复核实测）；联想在下面按两头核。
+      const delEvent = db.prepare("DELETE FROM events WHERE exp_id = ? AND kind IN ('later', 'recall', 'unfinished')")
       for (const id of wanted) events += Number(delEvent.run(id).changes || 0)
       // 联想：exp_id 只存 from，to 那一头要自己看
       const delSeq = db.prepare('DELETE FROM events WHERE seq = ?')
