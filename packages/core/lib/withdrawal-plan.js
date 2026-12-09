@@ -17,7 +17,7 @@
 // 事件种类和撤回时一样：后记、想起、没弄完按 id，联想按两头，事实键按 expId。封存事件保留（撤回时也保留），章节不指向经历。
 import crypto from 'node:crypto'
 import { internals as expInternals } from './self-experience.js'
-import { openDatabase, beginImmediate, writeSources, sourceSizes, SOURCE_FILES } from './sqlite-store.js'
+import { openDatabase, beginImmediate, writeSources, sourceSizes, SOURCE_FILES, STORE_EVENT_OWNERS, judgeStoreEvent } from './sqlite-store.js'
 
 /** 一行的哈希：和墓碑里记的口径一样（不含行尾换行；CRLF 的 \r 也不算） */
 export const lineHash = (text) => crypto.createHash('sha256').update(String(text).replace(/\r$/, ''), 'utf8').digest('hex')
@@ -155,8 +155,8 @@ export function ownersOf(row, keys) {
   return out
 }
 
-// 库里的事件种类 → 指向经历的字段。exp_id 是写入时按同一字段算出来的索引（later/recall/unfinished 是 id，link 是 from）。
-export const STORE_EVENT_OWNERS = Object.freeze({ later: ['id'], recall: ['id'], unfinished: ['id'], link: ['from', 'to'] })
+// 库里的事件种类 → 指向经历的字段（定义在 sqlite-store.js，和撤回共用）
+export { STORE_EVENT_OWNERS }
 
 function coded(message, code) {
   return Object.assign(new Error(message), { code })
@@ -210,14 +210,9 @@ export function purgeStore(dir, entries, doomedIdx, keys, { refreshSources = fal
     const doomedSeqs = []
     let conflicts = 0
     for (const e of evRows) {
-      const fields = STORE_EVENT_OWNERS[e.kind]
-      if (!fields) continue
-      const owners = ownersOf(parseJson(e.json), fields)
-      const index = String(e.exp_id)
-      const touched = keys.has(index) || owners.some((id) => keys.has(id))
-      if (!touched) continue
-      if (!owners.length || owners[0] !== index) { conflicts += 1; continue }
-      if (owners.some((id) => keys.has(id))) doomedSeqs.push(e.seq)
+      const verdict = judgeStoreEvent(e.kind, e.exp_id, e.json, keys)
+      if (verdict === 'conflict') conflicts += 1
+      else if (verdict === 'drop') doomedSeqs.push(e.seq)
     }
     if (conflicts) {
       throw coded('memory.sqlite 里有 ' + conflicts + ' 行事件的索引和内容指向的经历对不上，又牵涉到撤回过的经历，分不清归属。', 'IMPORT_STORE_INDEX_CONFLICT')

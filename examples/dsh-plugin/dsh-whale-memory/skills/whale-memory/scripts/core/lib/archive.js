@@ -227,10 +227,15 @@ export function collectFiles(root) {
 function runtimeAlias(dir, name, type) {
   const lower = name.toLowerCase()
   if (lower === name || !skipInBackup(lower, type)) return false
+  return sameEntry(dir, name, lower)
+}
+
+// 两个名字在磁盘上是不是同一个条目（不分大小写的盘上，只差大小写的两个名字就是同一个）
+function sameEntry(dir, a, b) {
   try {
-    const a = fs.lstatSync(path.join(dir, name), { bigint: true })
-    const b = fs.lstatSync(path.join(dir, lower), { bigint: true })
-    return Boolean(a.ino) && a.ino === b.ino && a.dev === b.dev
+    const x = fs.lstatSync(path.join(dir, a), { bigint: true })
+    const y = fs.lstatSync(path.join(dir, b), { bigint: true })
+    return Boolean(x.ino) && x.ino === y.ino && x.dev === y.dev
   } catch { return false }
 }
 
@@ -280,13 +285,13 @@ const SQLITE_SIDE_FILES = new Set([DB_FILE + '-wal', DB_FILE + '-journal', DB_FI
 const EXPORT_ATTEMPTS = 3
 
 // 库能不能走 VACUUM INTO：主库是这次清单里的普通文件（不是链接，名字大小写和标准名一致）、不是 0 字节，
-// 旁文件（-wal / -journal）要么不存在、要么也是普通文件。别的情况原样拷，不去打开链接指向的库、
-// 也不让 SQLite 把 0 字节的坏库当空库打开再写出一个新库来。
+// 旁文件（-wal / -journal / -shm）要么不存在、要么也是普通文件。别的情况原样拷，不去打开链接指向的库、
+// 不让 SQLite 顺着链接往记忆目录外面写共享内存，也不让它把 0 字节的坏库当空库打开再写出一个新库来。
 function vacuumable(memDir, list) {
   if (!list.some((f) => f.name === DB_FILE)) return false
   try {
     if (fs.lstatSync(path.join(memDir, DB_FILE)).size === 0) return false
-    for (const side of [DB_FILE + '-wal', DB_FILE + '-journal']) {
+    for (const side of [DB_FILE + '-wal', DB_FILE + '-journal', DB_FILE + '-shm']) {
       let st = null
       try { st = fs.lstatSync(path.join(memDir, side)) } catch (error) {
         if (error && error.code === 'ENOENT') continue
@@ -398,7 +403,11 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
         add(f.name, content)
       }
       const all = collectFiles(memDir)
+      // 不分大小写的盘上，MEMORY.SQLITE-WAL 和 memory.sqlite-wal 是同一个文件：VACUUM 已经把它的内容收进库里了，
+      // 单独拷进包会被目标目录里新建的库当成自己的旁文件处理掉，清单里就多出一个包里没有的文件（第四轮复核实测）。
+      // 只认磁盘上确实是同一个条目的；分大小写的盘上那是用户自己的另一个文件，照常拷。
       const isDbFile = (f) => f.name === DB_FILE || SQLITE_SIDE_FILES.has(f.name)
+        || (!f.name.includes('/') && SQLITE_SIDE_FILES.has(f.name.toLowerCase()) && sameEntry(memDir, f.name, f.name.toLowerCase()))
       for (const f of all) if (!(db && isDbFile(f))) copy(f)
       if (db) {
         const dest = path.join(target, DB_FILE)
@@ -660,6 +669,12 @@ export function importArchive(fromDir, memDir, { force = false } = {}) {
       fs.renameSync(target, backup)
       backupMoved = true
       fsyncDir(path.dirname(target))
+      // 旧目录挪走之后，按路径写的人就写不进去了：这时再核一次墓碑，能接住「上一次核对到挪走之间」刚写下的撤回。
+      // 对不上就走下面的回滚，把旧目录原样挪回去（第四轮复核：这段窗口原来只靠文档里的「先停写」）。
+      // 已经打开着文件、还没写完的人仍然接不住，所以导入前停掉所有写入的要求不变。
+      if (readTextOrNull(path.join(backup, 'tombstones.jsonl')) !== liveTombAtMerge) {
+        throw new Error('Something was withdrawn in the target directory while importing. Import refused; stop all writers and import again.（导入期间目标目录里又有经历被撤回，拒绝导入；先停掉所有写入再导入）')
+      }
       writeImportJournal(target, { phase: 'backup-moved', backup, stage })
     } else if (fs.existsSync(target)) {
       // rmdir only accepts an empty directory; concurrent new data is preserved.

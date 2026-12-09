@@ -181,20 +181,36 @@ function badBreakdown(memDir) {
 }
 
 // 出处里指向找不到的经历的地方。指向撤回过的经历是合法的（撤回不改别的记录，读的时候显示「找不到了」），不算
-function danglingRefs(rows, withdrawn) {
-  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && !maybeWithdrawn(String(x.id), withdrawn)).map((x) => r.id + '→' + x.id))
+function danglingRefs(rows, withdrawn, unsettled) {
+  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && !maybeWithdrawn(String(x.id), unsettled)).map((x) => r.id + '→' + x.id))
 }
 
 // 旧格式经历的当前 id（exp_legacy_ + 14 位时间 + _ + 8 位指纹）里带着它按分钟算的旧 id（前 12 位）。
 // 早期的墓碑只记了那个旧 id：引用指向的经历找不到、它的旧 id 又在墓碑里，多半就是撤回过的那条——核实不了，单独提醒
 // 时间部分是 at 里的数字截到 14 位（只记到分钟的就是 12 位、只记日期的更短），旧 id 是同样的数字截到 12 位（self-experience.js 的 legacyId / preV010Id）
 const LEGACY_CURRENT = /^exp_legacy_([0-9]{1,14})_[0-9a-f]{8}$/
-function maybeWithdrawn(id, withdrawn) {
+const legacyAliasOf = (id) => {
   const m = LEGACY_CURRENT.exec(id)
-  return Boolean(m) && withdrawn.has('exp_legacy_' + m[1].slice(0, 12))
+  return m ? 'exp_legacy_' + m[1].slice(0, 12) : ''
 }
-function unverifiedRefs(rows, withdrawn) {
-  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && maybeWithdrawn(String(x.id), withdrawn)).map((x) => r.id + '→' + x.id))
+// 「身份没定」的旧 id：出现在某条墓碑里，而那条墓碑没记下同一分钟的当前 id。
+// 新墓碑记了当前 id（比如 A 的指纹），同一分钟、指纹不同的 B 找不到就是真的找不到，不能借 A 的墓碑豁免（第五轮复核实测）。
+function unsettledAliases(tombRows) {
+  const out = new Set()
+  for (const t of tombRows || []) {
+    if (!t) continue
+    const ids = [t.id, ...(Array.isArray(t.ids) ? t.ids : [])].filter(Boolean).map(String)
+    const settled = new Set(ids.map(legacyAliasOf).filter(Boolean))
+    for (const id of ids) if (/^exp_legacy_[0-9]{1,12}$/.test(id) && !settled.has(id)) out.add(id)
+  }
+  return out
+}
+function maybeWithdrawn(id, unsettled) {
+  const alias = legacyAliasOf(id)
+  return Boolean(alias) && unsettled.has(alias)
+}
+function unverifiedRefs(rows, withdrawn, unsettled) {
+  return rows.flatMap((r) => (r.refsInfo || []).filter((x) => x.missing && !withdrawn.has(String(x.id)) && maybeWithdrawn(String(x.id), unsettled)).map((x) => r.id + '→' + x.id))
 }
 
 export function restoreCheck({ from, data = '' }) {
@@ -216,7 +232,9 @@ export function restoreCheck({ from, data = '' }) {
     const imported = archive.importArchive(from, restored)
     const purged = (imported && imported.purged) || {}
     // 撤回过的：墓碑里的 id，加上导入按墓碑确认后剔掉的经历的当前 id（只靠旧 id 撤回的，墓碑里没有当前 id）
-    const withdrawn = withdrawnIds(tombstones.readAll(restored).rows)
+    const restoredTombs = tombstones.readAll(restored).rows
+    const withdrawn = withdrawnIds(restoredTombs)
+    const unsettled = unsettledAliases(restoredTombs)
     for (const id of (imported && imported.removedIds) || []) withdrawn.add(String(id))
     const manifestSha = new Map(manifest.files.map((f) => [String(f.name), String(f.sha256)]))
     const rows = loadAll(restored, { allowSealCorrupt: true })
@@ -289,20 +307,23 @@ export function restoreCheck({ from, data = '' }) {
 
     // 出处：按读得通的那个后端算（只写进库的经历 JSONL 里没有，按 JSONL 算会冒出假的悬空引用）
     const viewRows = storeRows || rows
-    const missing = danglingRefs(viewRows, withdrawn)
+    const missing = danglingRefs(viewRows, withdrawn, unsettled)
     let origMissing = null
     if (hasOrig) {
       try {
         const origRows = storeRows ? readStoreStrict(origMem) : { ok: true, rows: loadAll(origMem, { allowSealCorrupt: true }) }
         if (origRows.ok) {
-          const origGone = withdrawnIds(tombstones.readAll(origMem).rows)
+          const origTombs = tombstones.readAll(origMem).rows
+          const origGone = withdrawnIds(origTombs)
+          const origUnsettled = unsettledAliases(origTombs)
+          for (const id of unsettled) origUnsettled.add(id)
           for (const id of withdrawn) origGone.add(id)
-          origMissing = new Set(danglingRefs(origRows.rows, origGone))
+          origMissing = new Set(danglingRefs(origRows.rows, origGone, origUnsettled))
         }
       } catch { origMissing = null }
     }
     const fresh = origMissing ? missing.filter((m) => !origMissing.has(m)) : missing
-    const unverified = unverifiedRefs(viewRows, withdrawn)
+    const unverified = unverifiedRefs(viewRows, withdrawn, unsettled)
     if (unverified.length) check('出处核实', false, unverified.length + ' 处出处指向找不到的旧格式经历，它按分钟算的旧 id 在早期的墓碑里：多半是撤回过的那条，但没法核实', { fatal: false })
     if (!missing.length) {
       check('出处都在', true, '每条回想引用的经历都在' + (withdrawn.size ? '（指向撤回过的经历的不算）' : ''))

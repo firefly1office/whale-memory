@@ -28,7 +28,7 @@ import { readLines } from './jsonl-stream.js'
 import * as tombstones from './tombstones.js'
 import * as audit from './audit.js'
 import { internals as expInternals } from './self-experience.js'
-import { eraseReadiness, eraseFromStore, storeRecordJson } from './sqlite-store.js'
+import { eraseReadiness, eraseFromStore, storeRecordJson, storeAliasOf, storeOwnersOfAlias } from './sqlite-store.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -216,7 +216,19 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     }
     // 旧 id 上挂着的事件也要删：0.10 之前的后记/想起是挂在 12 位旧 id 上的，
     // 用当前 id 撤回时如果不带上它，后记正文会留在盘上（独立复审抓到的）。
-    const formerIds = [...new Set(doomed.map((i) => (i.row && i.row.formerId ? String(i.row.formerId) : '')).filter(Boolean))]
+    const jsonlFormerIds = [...new Set(doomed.map((i) => (i.row && i.row.formerId ? String(i.row.formerId) : '')).filter(Boolean))]
+    // JSONL 里看是独占的旧 id，库里可能还有只写进库的别的经历也在用（独写）：那它就是共用的，挂在上面的事件分不清归谁，不删
+    const doomedIds = new Set(doomed.map((i) => String(i.row.id)))
+    // 按旧 id 撤回，而库里有只写进库的经历也拿它当旧 id：JSONL 这边认不全，不猜。
+    // 不拦的话，JSONL 里没有这条时会按「已经没了」去清挂在旧 id 上的事件，把库里那条还在的经历的后记、事实删掉。
+    if (!doomedIds.has(key)) {
+      const others = storeOwnersOfAlias(dir, key).filter((owner) => !doomedIds.has(String(owner)))
+      if (others.length) {
+        throw coded('这个旧 id（' + key + '）库里还有 ' + others.length + ' 条只写进库的经历在用（当前 id：' + others.join('、') + '）：用当前 id 撤回。（legacy id is used by experiences stored only in ' + 'memory.sqlite; erase by current id）', 'ERASE_AMBIGUOUS_ID')
+      }
+    }
+    const storeShared = jsonlFormerIds.filter((former) => storeOwnersOfAlias(dir, former).some((owner) => !doomedIds.has(String(owner))))
+    const formerIds = jsonlFormerIds.filter((former) => !storeShared.includes(former))
     // 墓碑记下这一条用过的所有 id（当前 id / 旧 id）：按旧 id 撤回时，封存事件挂在当前 id 上，
     // 体检要靠 ids 把两边对上（复审抓到的：只记 key 会让 doctor 永远红灯）。
     // 共用旧 id：同一个旧 id 被两条以上经历用过，擦掉其中一条之后，剩下那条会"独占"这个旧 id，
@@ -227,7 +239,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     legacyCount.set(info.rawFormerId, (legacyCount.get(info.rawFormerId) || 0) + 1)
   }
   const ambiguousIds = [...new Set(doomed.map((i) => i.rawFormerId).filter(Boolean))]
-    .filter((oldId) => (legacyCount.get(oldId) || 0) > 1)
+    .filter((oldId) => (legacyCount.get(oldId) || 0) > 1 || storeShared.includes(oldId))
 
   const tombIds = [...new Set([key, ...analysed.target, ...formerIds])]
     const eventIds = new Set(tombIds)
@@ -236,6 +248,21 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     // 不然库里把它删了、这里却按"已经没了"返回、墓碑不写——撤回必留墓碑的保证就破了（S4 复审抓到的）。
     const storeJson = doomed.length ? '' : storeRecordJson(dir, tombIds)
     if (!hash && storeJson) hash = crypto.createHash('sha256').update(storeJson, 'utf8').digest('hex')
+    // 只在库里的旧格式经历：挂在它旧 id 上的事件（0.10 之前的后记、想起，以及按旧 id 记的事实）也要删，
+    // 以前只看 JSONL 认旧 id，这些会留下来，事实还能读到（第五轮复核记的 0.36 遗留）。
+    // 只有这个旧 id 是它独占的才删：JSONL 或库里还有别的经历也用它（当旧 id 或当主键），分不清，记进墓碑让体检提示。
+    if (storeJson) {
+      const alias = storeAliasOf(dir, key)
+      if (alias.formerId && !eventIds.has(alias.formerId)) {
+        const jsonlUses = analysed.infos.filter((info) => info.row && (info.rawFormerId === alias.formerId || String(info.row.id) === alias.formerId)).length
+        if (alias.storeOwners === 1 && !alias.pkTaken && !jsonlUses) {
+          tombIds.push(alias.formerId)
+          eventIds.add(alias.formerId)
+        } else if (!ambiguousIds.includes(alias.formerId)) {
+          ambiguousIds.push(alias.formerId)
+        }
+      }
+    }
 
     const journal = []
     let tombstoned = false

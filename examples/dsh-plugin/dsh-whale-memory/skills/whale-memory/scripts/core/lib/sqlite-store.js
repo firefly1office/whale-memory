@@ -323,6 +323,42 @@ export function legacyOwnersOfStore(db) {
   return owners
 }
 
+/**
+ * 只在库里的一条经历（按主键找）用过的旧 id，以及库里还有谁也在用它（给撤回用）。
+ * 返回 { formerId, storeOwners: 库里拿它当旧 id 的经历数（含自己）, pkTaken: 库里有没有记录拿它当主键 }；
+ * 没有库、找不到、没有旧 id 时 formerId 是 ''。
+ */
+export function storeAliasOf(dir, id) {
+  const none = { formerId: '', storeOwners: 0, pkTaken: false }
+  let db
+  try {
+    if (!statDatabase(dir)) return none
+    db = openDatabase(dir)
+  } catch { return none }
+  if (!db) return none
+  try {
+    const rec = recordOfStore(db, id)
+    const former = rec && rec.formerId ? String(rec.formerId) : ''
+    if (!former) return none
+    return {
+      formerId: former,
+      storeOwners: (legacyOwnersOfStore(db).get(former) || []).length,
+      pkTaken: Boolean(db.prepare('SELECT 1 AS x FROM records WHERE id = ?').get(former))
+    }
+  } catch { return none } finally { try { db.close() } catch { } }
+}
+
+/** 库里拿这个旧 id 当旧 id 的经历（当前 id 列表）；没有库或打不开时是 [] */
+export function storeOwnersOfAlias(dir, alias) {
+  let db
+  try {
+    if (!statDatabase(dir)) return []
+    db = openDatabase(dir)
+  } catch { return [] }
+  if (!db) return []
+  try { return legacyOwnersOfStore(db).get(String(alias)) || [] } catch { return [] } finally { try { db.close() } catch { } }
+}
+
 /** 这条经历在库里的最后一次封存动作：{ action:'seal'|'unseal'|'', at, day, note, bad }。bad>0 表示封存事件有坏行。 */
 export function lastSealOfStore(db, id) {
   const { rows, bad } = readEvents(db, 'seal')
@@ -559,6 +595,30 @@ function invalidateSources(db) {
   for (const name of SOURCE_FILES) st.run(name, STALE_SIZE, at)
 }
 
+// 库里的事件种类 → 指向经历的字段。exp_id 是写入时按同一字段算出来的索引（later/recall/unfinished 是 id，link 是 from）。
+export const STORE_EVENT_OWNERS = Object.freeze({ later: ['id'], recall: ['id'], unfinished: ['id'], link: ['from', 'to'] })
+
+/**
+ * 一行库事件和一组经历 id 的关系。撤回（eraseFromStore）和导入（withdrawal-plan 的 purgeStore）用同一套判据：
+ * 'skip'：不牵涉这组 id；'drop'：内容指向它们（联想看两头），索引也和内容对得上，删；
+ * 'conflict'：索引或内容里任一头牵涉到它们，但索引和内容指的不是同一条经历（或内容读不出来），分不清归属。
+ * 以前撤回只看联想的 from 和索引，漏了 to：正文 B→A、索引误记成 C，撤回 A 会删这条联想，导入同一包却拒绝（第五轮复核）。
+ */
+export function judgeStoreEvent(kind, expId, json, keys) {
+  const fields = STORE_EVENT_OWNERS[kind]
+  if (!fields) return 'skip'
+  let body = null
+  try { body = JSON.parse(json) } catch { body = null }
+  const owners = []
+  if (body && typeof body === 'object') {
+    for (const k of fields) if (body[k] !== undefined && body[k] !== null && body[k] !== '') owners.push(String(body[k]))
+  }
+  const index = String(expId)
+  if (!keys.has(index) && !owners.some((id) => keys.has(id))) return 'skip'
+  if (!owners.length || owners[0] !== index) return 'conflict'
+  return 'drop'
+}
+
 /**
  * 从 SQLite 副本里删掉这些 id 的经历与关联事件（seal 保留，章节不指向经历所以不动）。
  * 删除与 sources 更新在**同一个事务**里：要么都成，要么都不成（不会出现"记录删了、source 还挂着旧尺寸"）。
@@ -581,16 +641,16 @@ export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = n
     db.exec('PRAGMA secure_delete = ON')
     beginImmediate(db)
     try {
-      // 先核对：事件的索引（exp_id）和内容（json 里的 id / from）指向的经历对不上、又牵涉到要删的 id，
+      // 先核对：事件的索引（exp_id）和内容（json 里的 id / from / to）指向的经历对不上、又牵涉到要删的 id，
       // 按索引删就可能删掉别人的后记（第四轮复核实测）。不猜，整次拒绝；事务回滚，撤回那边会把 JSONL 也放回去。
+      // 判据和导入共用 judgeStoreEvent。seal 留着（封存状态不是正文）；章节的 exp_id 存的是章节 id，不在判据里。
       const want = new Set(wanted)
       let conflicts = 0
-      for (const row of db.prepare("SELECT kind, exp_id, json FROM events WHERE kind IN ('later', 'recall', 'unfinished', 'link')").all()) {
-        let body = null
-        try { body = JSON.parse(row.json) } catch { body = null }
-        const owner = body ? String(row.kind === 'link' ? body.from : body.id) : ''
-        const index = String(row.exp_id)
-        if (owner !== index && (want.has(owner) || want.has(index))) conflicts += 1
+      const dropSeqs = []
+      for (const row of db.prepare("SELECT seq, kind, exp_id, json FROM events WHERE kind IN ('later', 'recall', 'unfinished', 'link')").all()) {
+        const verdict = judgeStoreEvent(row.kind, row.exp_id, row.json, want)
+        if (verdict === 'conflict') conflicts += 1
+        else if (verdict === 'drop') dropSeqs.push(row.seq)
       }
       if (conflicts) {
         throw coded(DB_FILE + ' 里有 ' + conflicts + ' 行事件的索引和内容指向的经历对不上，又牵涉到要撤回的经历：分不清归属，这次撤回不做（库和文件都没改）。先导出库里的内容核对，再重新迁移。', 'ERASE_STORE_INDEX_CONFLICT')
@@ -614,20 +674,10 @@ export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = n
       }
       const delRecord = db.prepare('DELETE FROM records WHERE id = ?')
       for (const id of recIds) records += Number(delRecord.run(id).changes || 0)
-      // 按 exp_id 删，只删 exp_id 存的是经历 id 的那几类：后记、想起、没弄完。
-      // seal 留着（封存状态不是正文）；章节的 exp_id 存的是章节 id，不是经历 id——以前这里按「不是 seal 就删」，
-      // 经历 id 恰好和某个章节 id 同名时会把章节删掉（第三轮复核实测）；联想在下面按两头核。
-      const delEvent = db.prepare("DELETE FROM events WHERE exp_id = ? AND kind IN ('later', 'recall', 'unfinished')")
-      for (const id of wanted) events += Number(delEvent.run(id).changes || 0)
-      // 联想：exp_id 只存 from，to 那一头要自己看
+      // 事件：上面判成 drop 的（后记、想起、没弄完按 id，联想按两头），按行号删。
+      // 以前按「不是 seal 就按 exp_id 删」，经历 id 恰好和某个章节 id 同名时会把章节删掉（第三轮复核实测）。
       const delSeq = db.prepare('DELETE FROM events WHERE seq = ?')
-      for (const row of db.prepare("SELECT seq, json FROM events WHERE kind = 'link'").all()) {
-        let link
-        try { link = JSON.parse(row.json) } catch { continue }
-        if (wanted.includes(String(link.from)) || wanted.includes(String(link.to))) {
-          events += Number(delSeq.run(row.seq).changes || 0)
-        }
-      }
+      for (const seq of dropSeqs) events += Number(delSeq.run(seq).changes || 0)
       if (refreshSources) writeSources(db, sourceSizes(dir))
       else invalidateSources(db)
       db.exec('COMMIT')
