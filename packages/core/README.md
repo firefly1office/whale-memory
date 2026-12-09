@@ -8,6 +8,18 @@ import * as exp from 'whale-memory-core/self-experience'
 
 npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文件格式和错误形状列在[随包分发的 v1 契约 §0.1](./contract-v1-zh.md)。`exports` 列出可导入的路径，兼容承诺以契约点名的接口为准。
 
+### 哪些入口可以放心依赖
+
+每个导入路径、根入口的每个导出名都在随包分发的 `api-tiers.json` 里标了层：
+
+| 层 | 入口 | 升级时会怎样 |
+| --- | --- | --- |
+| `stable` | 根入口的 `selfExperience`、`book`、`archive`、`eraseExperience`、`exportMemory`；子路径 `/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 契约点名的函数 1.x 内不破坏。同一模块里契约没点名的其它函数按实验层对待 |
+| `ops` | `/ops/*`、`/storage/*`、`/serve`、`/tombstones`、`/audit`、`/file-lock` | 小版本里可能改，改了一定写进 CHANGELOG |
+| `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本，比如 `"whale-memory-core": "0.38.0"` |
+
+完整清单见包里的 `api-tiers.json`（装好后在 `node_modules/whale-memory-core/api-tiers.json`）。
+
 ## 包含什么、不包含什么
 
 包含：
@@ -25,7 +37,7 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 
 如果你要的是"一个 agent 的自传记忆"，这个包够用；如果你要的是"完整记忆系统"，看 [`docs/archive/architecture.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/architecture.md) 与 [`docs/archive/porting.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/porting.md)。
 
-包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的若干子路径（如 `/self-experience`、`/self-memory`、`/waking`、`/self-prompt`、`/self-settings`、`/hybrid-recall`、`/seal-events`，以及默认关的 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`）。
+包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的子路径。哪些能放心依赖，见上面的分层表。
 
 | 模块 | 作用 |
 |---|---|

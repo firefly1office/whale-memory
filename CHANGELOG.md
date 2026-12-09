@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Added
+
+- 入口分层：`exports` 的每个子路径、根入口的每个导出名都在随包分发的 `api-tiers.json` 里标了层。`stable` 是契约点名的动作所在的入口，1.x 内不破坏；`ops` 是命令行工具、本机服务、存储后端背后的模块，小版本里可能改，改了会写进这里；`experimental` 是其余全部，随时可能改。写法见包 README「哪些入口可以放心依赖」和契约 §0.2-2。这次只是标层，没有改动任何入口；新增入口没标层时测试会失败。
+
 ## [0.37.0] - 2026-12-08
 
 ### Added

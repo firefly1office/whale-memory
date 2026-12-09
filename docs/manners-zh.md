@@ -1,5 +1,7 @@
 # 知道不等于说（manners）
 
+> 实验层入口（见包里的 `api-tiers.json`）：`/manners` 可能在小版本里改名或改参数，用的话请锁定版本。
+
 角色记得的事，不一定都能说。`manners` 只管出口：在这个场合，这件事能原话说、只说个大概，还是这次不提。
 
 **默认关闭。** 不显式传 `enabled: true`，`decideManners` 恒返回「可以说」，`renderMannersHint` 返回空串，你的接入代码不需要多写分支。

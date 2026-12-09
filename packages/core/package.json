@@ -201,6 +201,7 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "api-tiers.json",
     "lib",
     "bin",
     "demo.mjs",

@@ -75,7 +75,7 @@ node tools/bench-growth.mjs --json         # 机器可读；--out=growth.json �
 
 ## 运行时指标
 
-`metrics` 按子路径引入：
+`metrics` 按子路径引入（实验层入口，见包里的 `api-tiers.json`，用的话请锁定版本）：
 
 ```js
 import * as metrics from 'whale-memory-core/metrics'
