@@ -5,7 +5,7 @@
   "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as whale-memory-core, under the name MCP clients expect.",
   "license": "MIT",
   "bin": {
-    "whale-memory-mcp": "./bin/whale-memory-mcp.mjs"
+    "whale-memory-mcp": "bin/whale-memory-mcp.mjs"
   },
   "files": [
     "bin",

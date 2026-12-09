@@ -78,9 +78,11 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与三个
   const files = new Set(info.files.map((f) => f.path.replace(/\\/g, '/')))
   for (const f of MUST_SHIP) assert.ok(files.has(f), '包里缺：' + f)
 
-  assert.equal(pkgJson.bin['whale-memory'], './bin/whale-memory.mjs')
-  assert.equal(pkgJson.bin['whale-memory-core'], './bin/whale-memory-mcp.mjs')
-  assert.equal(pkgJson.bin['whale-memory-mcp'], './bin/whale-memory-mcp.mjs')
+  assert.equal(pkgJson.bin['whale-memory'], 'bin/whale-memory.mjs')
+  assert.equal(pkgJson.bin['whale-memory-core'], 'bin/whale-memory-mcp.mjs')
+  assert.equal(pkgJson.bin['whale-memory-mcp'], 'bin/whale-memory-mcp.mjs')
+  // bin 不带 ./ 前缀：带了 npm publish 会报"invalid and removed"（实际没删，但提示误导人）
+  for (const [k, v] of Object.entries(pkgJson.bin)) assert.ok(!v.startsWith('./'), `bin[${k}] 别写 ./ 前缀：${v}`)
   const targets = [...Object.values(pkgJson.bin)]
   for (const v of Object.values(pkgJson.exports)) {
     if (typeof v === 'string') targets.push(v)

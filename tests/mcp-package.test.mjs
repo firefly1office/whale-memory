@@ -28,7 +28,7 @@ test('版本和 core 锁在一起：包版本、依赖版本都等于 core 的�
   assert.equal(mcpPkg.version, corePkg.version, 'packages/mcp 的 version 要和 core 一样')
   assert.deepEqual(mcpPkg.dependencies, { 'whale-memory-core': corePkg.version }, '依赖写死同一个 core 版本，不用范围')
   assert.equal(mcpPkg.private, undefined)
-  assert.equal(mcpPkg.bin['whale-memory-mcp'], './bin/whale-memory-mcp.mjs')
+  assert.equal(mcpPkg.bin['whale-memory-mcp'], 'bin/whale-memory-mcp.mjs')
   const binText = fs.readFileSync(path.join(mcpDir, 'bin/whale-memory-mcp.mjs'), 'utf8')
   assert.match(binText, /^#!\/usr\/bin\/env node\n/)
   assert.ok(!binText.includes(String.fromCharCode(13)), '入口文件不许有回车符：shebang 带回车在 macOS / Linux 上跑不起来（.gitattributes 钉了 LF）')

@@ -6,11 +6,11 @@
   "main": "./index.js",
   "types": "./index.d.ts",
   "bin": {
-    "whale-memory-core": "./bin/whale-memory-mcp.mjs",
-    "whale-memory": "./bin/whale-memory.mjs",
-    "whale-memory-mcp": "./bin/whale-memory-mcp.mjs",
-    "whale-memory-serve": "./bin/whale-memory-serve.mjs",
-    "whale-demo": "./bin/whale-demo.mjs"
+    "whale-memory-core": "bin/whale-memory-mcp.mjs",
+    "whale-memory": "bin/whale-memory.mjs",
+    "whale-memory-mcp": "bin/whale-memory-mcp.mjs",
+    "whale-memory-serve": "bin/whale-memory-serve.mjs",
+    "whale-demo": "bin/whale-demo.mjs"
   },
   "exports": {
     ".": {
