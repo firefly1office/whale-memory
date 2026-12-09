@@ -330,14 +330,10 @@ export function legacyOwnersOfStore(db) {
  */
 export function storeAliasOf(dir, id) {
   const none = { formerId: '', storeOwners: 0, pkTaken: false }
-  let db
-  try {
-    if (!statDatabase(dir)) return none
-    db = openDatabase(dir)
-  } catch { return none }
-  if (!db) return none
-  try {
-    const rec = recordOfStore(db, id)
+  return withEraseLookup(dir, none, (db) => {
+    const row = db.prepare('SELECT json FROM records WHERE id = ?').get(String(id))
+    if (!row) return none
+    const rec = JSON.parse(row.json)
     const former = rec && rec.formerId ? String(rec.formerId) : ''
     if (!former) return none
     return {
@@ -345,18 +341,12 @@ export function storeAliasOf(dir, id) {
       storeOwners: (legacyOwnersOfStore(db).get(former) || []).length,
       pkTaken: Boolean(db.prepare('SELECT 1 AS x FROM records WHERE id = ?').get(former))
     }
-  } catch { return none } finally { try { db.close() } catch { } }
+  })
 }
 
 /** 库里拿这个旧 id 当旧 id 的经历（当前 id 列表）；没有库或打不开时是 [] */
 export function storeOwnersOfAlias(dir, alias) {
-  let db
-  try {
-    if (!statDatabase(dir)) return []
-    db = openDatabase(dir)
-  } catch { return [] }
-  if (!db) return []
-  try { return legacyOwnersOfStore(db).get(String(alias)) || [] } catch { return [] } finally { try { db.close() } catch { } }
+  return withEraseLookup(dir, [], (db) => legacyOwnersOfStore(db).get(String(alias)) || [])
 }
 
 /** 这条经历在库里的最后一次封存动作：{ action:'seal'|'unseal'|'', at, day, note, bad }。bad>0 表示封存事件有坏行。 */
@@ -377,24 +367,36 @@ export function lastSealOfStore(db, id) {
  * 库里这条记录的**原始那一行 JSON**（给擦除用）；库里没有 / 打不开 / 没迁移 都返回 ''。
  * 为什么擦除要问库：`dualWrite:false` 时记录只在库里，JSONL 里根本没有这一行——
  * 只看 JSONL 会把它当成"已经没了"，于是库里的行被删掉、墓碑却不写（S4 复审抓到的）。
+ * 有库却查不了（被锁、坏了）就抛错：查不到不能当成"没有"，撤回会据此删错或漏删（0.38 复核实测）。
  */
 export function storeRecordJson(dir, ids) {
   const wanted = [...new Set((Array.isArray(ids) ? ids : [ids]).map((x) => String(x || '')).filter(Boolean))]
   if (!wanted.length) return ''
-  let db
-  try {
-    if (!statDatabase(dir)) return ''
-    db = openDatabase(dir)
-  } catch { return '' }
-  if (!db) return ''
-  try {
+  return withEraseLookup(dir, '', (db) => {
     const stmt = db.prepare('SELECT json FROM records WHERE id = ?')
     for (const id of wanted) {
       const row = stmt.get(id)
       if (row && row.json) return String(row.json)
     }
     return ''
-  } catch { return '' } finally { try { db.close() } catch { } }
+  })
+}
+
+// 撤回前查库：没有库就返回 empty；有库但打不开、查的时候出错（比如被别的连接锁着），一律抛错，不当成"没有"
+function withEraseLookup(dir, empty, fn) {
+  if (!statDatabase(dir)) return empty
+  let db
+  try {
+    db = openDatabase(dir)
+  } catch (error) {
+    throw coded(DB_FILE + ' 查不了（' + String(error && error.message ? error.message : error) + '）：没法确认归属，这次撤回不做。', 'ERASE_STORE_UNREADABLE')
+  }
+  if (!db) return empty
+  try {
+    return fn(db)
+  } catch (error) {
+    throw coded(DB_FILE + ' 查不了（' + String(error && error.message ? error.message : error) + '）：没法确认归属，这次撤回不做。', 'ERASE_STORE_UNREADABLE')
+  } finally { try { db.close() } catch { } }
 }
 
 // ---------------------------------------------------------------- 读

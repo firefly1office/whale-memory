@@ -56,6 +56,27 @@ test('§0.2-2 stable 名单只等于契约 0.1 点名的入口', () => {
   }
 })
 
+test('§0.2-2 stableFunctions：契约点名的动作对到实际函数，子路径和根入口上都真有', async () => {
+  const fns = tiers.stableFunctions
+  assert.deepEqual(sorted(Object.keys(fns).filter((k) => !k.startsWith('$'))), sorted(STABLE_EXPORTS.filter((s) => s !== '.')))
+  const root = await import(pathToFileURL(path.join(core, 'index.js')).href)
+  const rootName = { './self-experience': 'selfExperience', './book': 'book', './archive': 'archive' }
+  const contract = fs.readFileSync(path.join(repo, 'docs', 'contract-v1-zh.md'), 'utf8')
+  const readme = fs.readFileSync(path.join(core, 'README.md'), 'utf8')
+  for (const [sub, names] of Object.entries(fns)) {
+    if (sub.startsWith('$')) continue
+    const target = pkg.exports[sub].default
+    const mod = await import(pathToFileURL(path.join(core, target)).href)
+    for (const name of names) {
+      assert.equal(typeof mod[name], 'function', `${sub} 没有函数 ${name}`)
+      const viaRoot = rootName[sub] ? root[rootName[sub]] && root[rootName[sub]][name] : root[name]
+      assert.equal(typeof viaRoot, 'function', `根入口上取不到 ${sub} 的 ${name}`)
+      assert.ok(contract.includes('`' + name + '`'), '契约的入口分层表里没写 ' + name)
+      assert.ok(readme.includes(name), '包 README 的分层表里没写 ' + name)
+    }
+  }
+})
+
 test('§0.2-2 包 README 说明了分层并指向 api-tiers.json', () => {
   const readme = fs.readFileSync(path.join(core, 'README.md'), 'utf8')
   assert.match(readme, /api-tiers\.json/)

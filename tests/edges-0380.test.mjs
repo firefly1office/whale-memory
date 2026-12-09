@@ -16,6 +16,7 @@ import * as tombstones from '../packages/core/lib/tombstones.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { lineHash } from '../packages/core/lib/withdrawal-plan.js'
+import { storeOwnersOfAlias } from '../packages/core/lib/sqlite-store.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null
@@ -224,4 +225,115 @@ sq('按旧 id 撤回只写进库的经历：拒绝并给出当前 id，什么都
   assert.throws(() => eraseExperience(mem, { id: MINUTE_ID, reason: '测试', actor: 'self' }), (error) => error.code === 'ERASE_AMBIGUOUS_ID' && error.message.includes(A))
   assert.equal(factKey.currentFacts(mem).length, 1)
   assert.equal(tombstones.readAll(mem).rows.length, 0)
+})
+
+// ---- 0.38 复核（Codex）挖出来的，修完补的回归
+
+const storeCount = (mem, id) => {
+  const db = new sqlite.DatabaseSync(path.join(mem, 'memory.sqlite'))
+  try { return db.prepare('SELECT count(*) AS n FROM records WHERE id = ?').get(id).n } finally { db.close() }
+}
+
+sq('撤回：墓碑里只有旧 id 对得上的，不算同一条被带回来——另一条拿这个 id 当主键的经历撤回时要写自己的墓碑', async (t) => {
+  const { mem } = layout(t)
+  exp.addExperience(mem, { text: '迁移前的一条' })
+  migrate(mem)
+  const A = 'exp_legacy_20250301100000_aaaa1111'
+  await appendToStore(mem, modernRow(A, '只写进库的旧经历', { formerId: MINUTE_ID }))
+  eraseExperience(mem, { id: A, reason: '测试', actor: 'self' })
+  // 后来有一条显式主键就是这个分钟号的 B
+  await appendToStore(mem, modernRow(MINUTE_ID, '主键是分钟号的 B'))
+  factKey.setFact(mem, { key: '那天.天气', value: '晴', expId: MINUTE_ID })
+  const res = eraseExperience(mem, { id: MINUTE_ID, reason: '测试', actor: 'self' })
+  assert.equal(res.resurrected, false, '借了 A 的墓碑')
+  assert.equal(storeCount(mem, MINUTE_ID), 0)
+  assert.equal(factKey.currentFacts(mem).length, 0)
+  const marks = tombstones.readAll(mem).rows
+  assert.equal(marks.length, 2, JSON.stringify(marks))
+  assert.equal(marks[1].id, MINUTE_ID)
+})
+
+sq('撤回前查库归属：库被别的连接锁着时抛错，不当成「没有别人用」', (t) => {
+  const { mem } = layout(t)
+  exp.addExperience(mem, { text: '一条' })
+  migrate(mem)
+  const holder = new sqlite.DatabaseSync(path.join(mem, 'memory.sqlite'))
+  holder.exec('BEGIN EXCLUSIVE')
+  try {
+    assert.throws(() => storeOwnersOfAlias(mem, MINUTE_ID), (error) => error.code === 'ERASE_STORE_UNREADABLE')
+  } finally {
+    holder.exec('ROLLBACK')
+    holder.close()
+  }
+})
+
+sq('撤回：按只写进库的 B 的显式主键撤回，另一条旧经历 A 拿它当旧 id 也不拦——主键优先，删 B 留 A', async (t) => {
+  const { mem } = layout(t)
+  exp.addExperience(mem, { text: '迁移前的一条' })
+  migrate(mem)
+  const A = 'exp_legacy_20250301100000_aaaa1111'
+  await appendToStore(mem, modernRow(A, '拿分钟号当旧 id 的 A', { formerId: MINUTE_ID }))
+  await appendToStore(mem, modernRow(MINUTE_ID, '主键是分钟号的 B'))
+  const res = eraseExperience(mem, { id: MINUTE_ID, reason: '测试', actor: 'self' })
+  assert.equal(res.ok, true)
+  assert.equal(storeCount(mem, MINUTE_ID), 0)
+  assert.equal(storeCount(mem, A), 1, 'A 不该被删')
+})
+
+sq('导入：早期备份里只有 A 用这个旧 id，后来撤回 B 时墓碑记过「共用」，也照样能导回（剔掉 A 和它的事实）', async (t) => {
+  const { mem, out } = layout(t)
+  const A = 'exp_legacy_20250301100000_aaaa1111'
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), modern(A, '有旧 id 的 A', { formerId: MINUTE_ID }) + '\n', 'utf8')
+  exp.addExperience(mem, { text: '无关的一条' })
+  migrate(mem)
+  factKey.setFact(mem, { key: '那天.地点', value: '码头', expId: MINUTE_ID })
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
+  const B = 'exp_legacy_20250301100000_bbbb2222'
+  await appendToStore(mem, modernRow(B, '后来只写进库的 B', { formerId: MINUTE_ID }))
+  eraseExperience(mem, { id: B, reason: '测试', actor: 'self' })
+  eraseExperience(mem, { id: A, reason: '测试', actor: 'self' })
+  assert.equal(factKey.currentFacts(mem).length, 0)
+  assert.ok(tombstones.readAll(mem).rows.some((m) => Array.isArray(m.ambiguousIds) && m.ambiguousIds.includes(MINUTE_ID)))
+  const res = archive.importArchive(pkg.dir, mem, { force: true })
+  assert.equal(res.ok, true)
+  assert.deepEqual(exp.loadAll(mem).map((r) => r.then.text), ['无关的一条'])
+  assert.equal(factKey.currentFacts(mem).length, 0, '撤回过的事实借导入回来了')
+})
+
+test('导出：分大小写的盘上，用户自己的 MEMORY.SQLITE-WAL 和库的旁文件只差大小写，拒绝导出并说出文件名', (t) => {
+  const { mem, out } = layout(t)
+  if (caseInsensitive(mem)) return t.skip('这个盘不分大小写，造不出两个只差大小写的文件')
+  exp.addExperience(mem, { text: '一条' })
+  fs.writeFileSync(path.join(mem, 'memory.sqlite'), 'not really a database')
+  fs.writeFileSync(path.join(mem, 'MEMORY.SQLITE-WAL'), '用户自己的笔记')
+  assert.throws(() => archive.exportArchive(mem, out, { name: 'pkg' }), /MEMORY\.SQLITE-WAL/)
+})
+
+test('恢复演练：早期墓碑只有分钟号，但导入按哈希认出撤回的是 A——同一分钟的 B 找不到就判不可恢复', (t) => {
+  const { mem, out } = layout(t)
+  const lineA = legacy('同一分钟的 A')
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), lineA + '\n' + legacy('同一分钟的 B') + '\n', 'utf8')
+  const [, rb] = exp.loadAll(mem)
+  exp.addExperience(mem, { text: '引用了 B', refs: [rb.id] })
+  const lines = fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8').split('\n').filter((l) => l.trim())
+  // A 的原行还在（导入会按墓碑哈希剔掉它）；B 没了，也没有墓碑
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), [lines[0], ...lines.slice(2)].join('\n') + '\n', 'utf8')
+  fs.writeFileSync(path.join(mem, 'tombstones.jsonl'), JSON.stringify({ v: 1, id: MINUTE_ID, at: AT, reason: '测试', actor: 'self', hash: lineHash(lineA) }) + '\n', 'utf8')
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
+  const r = restoreCheck({ from: pkg.dir })
+  assert.equal(r.verdict, '不可恢复', JSON.stringify(r.checks))
+  assert.ok(!r.checks.some((c) => c.name === '出处核实'))
+})
+
+test('恢复演练：新墓碑 id=分钟号、ids=[分钟号]（撤回的是主键就是分钟号的那条），同一分钟别的指纹找不到就判不可恢复', (t) => {
+  const { mem, out } = layout(t)
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), legacy('同一分钟的 B') + '\n', 'utf8')
+  const [rb] = exp.loadAll(mem)
+  exp.addExperience(mem, { text: '引用了 B', refs: [rb.id] })
+  const lines = fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8').split('\n').filter((l) => l.trim())
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), lines.slice(1).join('\n') + '\n', 'utf8')
+  fs.writeFileSync(path.join(mem, 'tombstones.jsonl'), JSON.stringify({ v: 1, id: MINUTE_ID, ids: [MINUTE_ID], at: AT, reason: '测试', actor: 'self', hash: 'b'.repeat(64) }) + '\n', 'utf8')
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
+  const r = restoreCheck({ from: pkg.dir })
+  assert.equal(r.verdict, '不可恢复', JSON.stringify(r.checks))
 })

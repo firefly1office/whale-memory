@@ -193,17 +193,27 @@ const legacyAliasOf = (id) => {
   const m = LEGACY_CURRENT.exec(id)
   return m ? 'exp_legacy_' + m[1].slice(0, 12) : ''
 }
-// 「身份没定」的旧 id：出现在某条墓碑里，而那条墓碑没记下同一分钟的当前 id。
-// 新墓碑记了当前 id（比如 A 的指纹），同一分钟、指纹不同的 B 找不到就是真的找不到，不能借 A 的墓碑豁免（第五轮复核实测）。
-function unsettledAliases(tombRows) {
-  const out = new Set()
+// 「身份没定」的旧 id：只出现在早期墓碑里（没记 ids 的那种，只有一个按分钟算的旧 id），
+// 而且导入时也没能按墓碑里的哈希认出撤回的是哪一条（confirmedIds 是导入认定删掉的当前 id）。
+// 新墓碑（记了 ids）写明了撤回的是哪一条——包括显式主键本身就长得像旧 id 的情况；导入按哈希认出来的也一样。
+// 身份定了，同一分钟、指纹不同的另一条找不到就是真的找不到，不能借它的墓碑豁免（第五轮、0.38 复核实测）。
+function unsettledAliases(tombRows, confirmedIds = []) {
+  // 同一个旧 id 可能有几条早期墓碑（同一分钟撤回过几条）：认出来几条就抵掉几条，还有剩的才算身份没定
+  const early = new Map()
+  const namedByNew = new Set()
   for (const t of tombRows || []) {
-    if (!t) continue
-    const ids = [t.id, ...(Array.isArray(t.ids) ? t.ids : [])].filter(Boolean).map(String)
-    const settled = new Set(ids.map(legacyAliasOf).filter(Boolean))
-    for (const id of ids) if (/^exp_legacy_[0-9]{1,12}$/.test(id) && !settled.has(id)) out.add(id)
+    if (t && Array.isArray(t.ids)) for (const x of [t.id, ...t.ids]) if (x) namedByNew.add(String(x))
+    if (!t || Array.isArray(t.ids)) continue
+    const id = String(t.id || '')
+    if (/^exp_legacy_[0-9]{1,12}$/.test(id)) early.set(id, (early.get(id) || 0) + 1)
   }
-  return out
+  // 只抵按早期墓碑认出来的（新墓碑点了名的那些和早期墓碑无关）
+  for (const id of new Set([...confirmedIds].map(String))) {
+    if (namedByNew.has(id)) continue
+    const alias = legacyAliasOf(id)
+    if (early.has(alias)) early.set(alias, early.get(alias) - 1)
+  }
+  return new Set([...early].filter(([, n]) => n > 0).map(([id]) => id))
 }
 function maybeWithdrawn(id, unsettled) {
   const alias = legacyAliasOf(id)
@@ -234,7 +244,7 @@ export function restoreCheck({ from, data = '' }) {
     // 撤回过的：墓碑里的 id，加上导入按墓碑确认后剔掉的经历的当前 id（只靠旧 id 撤回的，墓碑里没有当前 id）
     const restoredTombs = tombstones.readAll(restored).rows
     const withdrawn = withdrawnIds(restoredTombs)
-    const unsettled = unsettledAliases(restoredTombs)
+    const unsettled = unsettledAliases(restoredTombs, (imported && imported.removedIds) || [])
     for (const id of (imported && imported.removedIds) || []) withdrawn.add(String(id))
     const manifestSha = new Map(manifest.files.map((f) => [String(f.name), String(f.sha256)]))
     const rows = loadAll(restored, { allowSealCorrupt: true })
@@ -315,7 +325,7 @@ export function restoreCheck({ from, data = '' }) {
         if (origRows.ok) {
           const origTombs = tombstones.readAll(origMem).rows
           const origGone = withdrawnIds(origTombs)
-          const origUnsettled = unsettledAliases(origTombs)
+          const origUnsettled = unsettledAliases(origTombs, (imported && imported.removedIds) || [])
           for (const id of unsettled) origUnsettled.add(id)
           for (const id of withdrawn) origGone.add(id)
           origMissing = new Set(danglingRefs(origRows.rows, origGone, origUnsettled))

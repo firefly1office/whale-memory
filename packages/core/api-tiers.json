@@ -1,9 +1,32 @@
 {
-  "$comment": "每个公开入口的层级。新增 exports 子路径或 index.js 导出名，必须先在这里标层（tests/api-tiers.test.mjs 会拦）。层级定义见 contract-v1-zh.md §0.1 末尾「入口分层」。",
+  "$comment": "每个公开入口的层级。新增 exports 子路径或 index.js 导出名，必须先在这里标层（tests/api-tiers.test.mjs 会拦）。层级定义见 contract-v1-zh.md §0.2-2「入口分层」。",
   "tiers": {
-    "stable": "契约 §0.1 承诺：1.x 内不破坏，破坏只能走 v2 通道。注意：稳定入口里只有契约点名的函数受承诺，同一模块里的其它导出按实验面对待",
+    "stable": "契约 §0.1 承诺：1.x 内不破坏，破坏只能走 v2 通道。受承诺的只是 stableFunctions 里列的函数，同一模块里的其它导出按实验层对待",
     "ops": "运维面：命令行工具、本机服务背后的模块，存储后端，撤回墓碑与审计的读写，写锁设置。小版本里可能改，改动一定写进 CHANGELOG",
     "experimental": "实验面：随时可能改名、改参数或移走，不另行通知；要用请锁定版本"
+  },
+  "stableFunctions": {
+    "$comment": "stable 入口里受契约 §0.1-1 承诺的函数。契约里的 book 动作就是 renderBook，archive 动作就是 exportArchive / importArchive。根入口按同名命名空间取（selfExperience.recall、book.renderBook、archive.exportArchive），eraseExperience、exportMemory 直接导出。",
+    "./self-experience": [
+      "addExperience",
+      "loadAll",
+      "recall",
+      "setSealed",
+      "reviseExperience"
+    ],
+    "./book": [
+      "renderBook"
+    ],
+    "./archive": [
+      "exportArchive",
+      "importArchive"
+    ],
+    "./erase": [
+      "eraseExperience"
+    ],
+    "./export-memory": [
+      "exportMemory"
+    ]
   },
   "exports": {
     ".": "stable",

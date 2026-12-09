@@ -14,7 +14,7 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 
 | 层 | 入口 | 升级时会怎样 |
 | --- | --- | --- |
-| `stable` | 根入口的 `selfExperience`、`book`、`archive`、`eraseExperience`、`exportMemory`；子路径 `/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 契约点名的函数 1.x 内不破坏。同一模块里契约没点名的其它函数按实验层对待 |
+| `stable` | 根入口的 `selfExperience`、`book`、`archive`、`eraseExperience`、`exportMemory`；子路径 `/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 契约点名的函数 1.x 内不破坏：`addExperience`、`loadAll`、`recall`、`setSealed`、`reviseExperience`，`book.renderBook`，`archive.exportArchive`、`archive.importArchive`，`eraseExperience`、`exportMemory`。同一模块里的其它函数按实验层对待 |
 | `ops` | `/ops/*`、`/storage/*`、`/serve`、`/tombstones`、`/audit`、`/file-lock` | 小版本里可能改，改了一定写进 CHANGELOG |
 | `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本，比如 `"whale-memory-core": "0.38.0"` |
 

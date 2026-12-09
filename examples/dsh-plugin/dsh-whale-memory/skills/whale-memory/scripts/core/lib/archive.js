@@ -357,6 +357,16 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   if (first.some((f) => f.name.toLowerCase() === 'manifest.json')) {
     throw new Error('The memory directory contains a file named manifest.json, which would clash with the export manifest. Rename or move it, then export again.（记忆目录里有一个叫 manifest.json 的文件，会和备份包的清单撞名；先把它改名或挪走再备份）')
   }
+  // 分大小写的盘上，用户自己的 MEMORY.SQLITE-WAL 这类文件和库的旁文件是两个文件；拷到不分大小写的盘上就成了同一个，
+  // SQLite 会把它当旁文件处理掉（或者当成库的一部分读坏）。磁盘上不是同一个条目的，拒绝导出，说清是哪个文件（0.38 复核实测）。
+  if (first.some((f) => f.name === DB_FILE)) {
+    const sqliteNames = new Set([DB_FILE, ...SQLITE_SIDE_FILES])
+    const clash = first.filter((f) => !f.name.includes('/') && !sqliteNames.has(f.name) && sqliteNames.has(f.name.toLowerCase()) && !sameEntry(memDir, f.name, f.name.toLowerCase()))
+    if (clash.length) {
+      const names = clash.map((f) => f.name).join(', ')
+      throw new Error('These files differ from the SQLite files only in letter case: ' + names + '. On a case-insensitive disk they would be taken as part of ' + DB_FILE + ' and lost. Rename or move them, then export again.（这些文件和 ' + DB_FILE + ' 自己的文件只差大小写：' + names + '。拷到不分大小写的盘上会被当成库的一部分、被删掉或读坏；先把它们改名或挪走再备份）')
+    }
+  }
 
   // 尽量拷出一个前后对得上的快照：文件是一个一个拷的，拷的时候有人在写，就可能拷到前后对不上的组合
   // （经历是撤回前的、墓碑是撤回后的；库和 -wal 不是同一时刻的）。所以拷之前、拷之后各看一遍每个文件的

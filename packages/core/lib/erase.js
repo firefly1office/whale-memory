@@ -93,14 +93,15 @@ const hashOfLine = (text) => crypto.createHash('sha256').update(String(text).rep
 
 // 把经历文件解析成一行一条，并按 identifyRaw 同一套规则认领旧 id。
 // 返回 { infos, target, ambiguous }：target 是要删掉的**当前 id** 集合（含通过旧 id 认领到的）
-function analyse(records, id) {
+function analyse(records, id, { explicitElsewhere = [] } = {}) {
   const key = String(id)
   const infos = records.lines.map((line) => {
     const row = recordOf(line.row)
     return { line, row, rawFormerId: row && row.formerId ? String(row.formerId) : '' }
   })
   const owners = new Map()
-  const explicit = new Set()
+  // explicitElsewhere：库里只写进库、拿这个 id 当主键的经历（读路径主键优先，和这里同一口径）
+  const explicit = new Set(explicitElsewhere.map(String))
   for (const info of infos) {
     if (!info.row) continue
     if (!info.row.formerId) explicit.add(info.row.id)
@@ -191,8 +192,9 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     const marks = tombstones.readAll(dir)
     if (marks.bad > 0) throw coded('墓碑文件有 ' + marks.bad + ' 行无法解析：先修好再撤回，不然没法确认这条是不是已经撤回过。（tombstones are corrupt）', 'ERASE_TOMBSTONES_CORRUPT', { bad: marks.bad })
     // 这条以前撤回过没有：有墓碑不代表"现在一定不在"——恢复旧备份会把记录带回来（复审抓到的：
-    // 恢复之后再撤，返回已撤回却没删，正文还读得到）。所以先记下墓碑，真正判断放到读完记录之后。
-    const oldMark = marks.rows.find((r) => r.id === key || (Array.isArray(r.ids) && r.ids.includes(key)))
+    // 恢复之后再撤，返回已撤回却没删，正文还读得到）。按 key 找到的墓碑只用于「已经没了」时的回报；
+    // 「是不是同一条被带回来了」放到认出要删哪几条之后再判（见下面 oldMark）。
+    const markByKey = marks.rows.find((r) => r.id === key || (Array.isArray(r.ids) && r.ids.includes(key)))
 
     // 2) 读全量 + 预检：坏行 / 读不出来都整次拒绝，一个字节都不改
     const records = readLinesOf(dir, RECORDS)
@@ -204,9 +206,11 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     // 3) 目录里有 SQLite 副本：先确认它打不开/不全（那就整次拒绝，不许只删一半），
     //    顺便记下它跟 JSONL 对不对得上——决定删完要不要刷新 sources
     const store = eraseReadiness(dir)
+    // 库里有只写进库、主键就是 key 的经历：key 说的是它（主键优先），不是别人的旧 id
+    const storeHasKey = storeRecordJson(dir, [key]) !== ''
 
     // 4) 认领要删的 id（含旧 id），并取出删除前那一行的哈希
-    const analysed = analyse(records, key)
+    const analysed = analyse(records, key, { explicitElsewhere: storeHasKey ? [key] : [] })
     const doomed = analysed.infos.filter((info) => info.row && analysed.target.has(String(info.row.id)))
     const removed = emptyRemoved()
     let hash = ''
@@ -221,7 +225,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     const doomedIds = new Set(doomed.map((i) => String(i.row.id)))
     // 按旧 id 撤回，而库里有只写进库的经历也拿它当旧 id：JSONL 这边认不全，不猜。
     // 不拦的话，JSONL 里没有这条时会按「已经没了」去清挂在旧 id 上的事件，把库里那条还在的经历的后记、事实删掉。
-    if (!doomedIds.has(key)) {
+    if (!doomedIds.has(key) && !storeHasKey) {
       const others = storeOwnersOfAlias(dir, key).filter((owner) => !doomedIds.has(String(owner)))
       if (others.length) {
         throw coded('这个旧 id（' + key + '）库里还有 ' + others.length + ' 条只写进库的经历在用（当前 id：' + others.join('、') + '）：用当前 id 撤回。（legacy id is used by experiences stored only in ' + 'memory.sqlite; erase by current id）', 'ERASE_AMBIGUOUS_ID')
@@ -248,6 +252,15 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     // 不然库里把它删了、这里却按"已经没了"返回、墓碑不写——撤回必留墓碑的保证就破了（S4 复审抓到的）。
     const storeJson = doomed.length ? '' : storeRecordJson(dir, tombIds)
     if (!hash && storeJson) hash = crypto.createHash('sha256').update(storeJson, 'utf8').digest('hex')
+    // 这一条以前撤回过、这次是被恢复备份带回来的：墓碑里有它的当前 id（不是旧 id 形状的），或者墓碑的哈希就是这一行。
+    // 只靠旧 id 对上不算——同一分钟的另一条经历也可能用（或拿它当主键），借了别人的墓碑就不会给自己写墓碑，
+    // 再导一次备份它就回来了（0.38 复核实测）。
+    const aliasShaped = (x) => /^exp_legacy_[0-9]{1,12}$/.test(x)
+    const currentIds = doomed.length ? [...doomedIds] : (storeJson ? [key] : [])
+    const idsOfMark = (r) => [r.id, ...(Array.isArray(r.ids) ? r.ids : [])].filter(Boolean).map(String)
+    const oldMark = currentIds.length
+      ? marks.rows.find((r) => (hash && String(r.hash || '') === hash) || idsOfMark(r).some((x) => currentIds.includes(x) && !aliasShaped(x)))
+      : markByKey
     // 只在库里的旧格式经历：挂在它旧 id 上的事件（0.10 之前的后记、想起，以及按旧 id 记的事实）也要删，
     // 以前只看 JSONL 认旧 id，这些会留下来，事实还能读到（第五轮复核记的 0.36 遗留）。
     // 只有这个旧 id 是它独占的才删：JSONL 或库里还有别的经历也用它（当旧 id 或当主键），分不清，记进墓碑让体检提示。

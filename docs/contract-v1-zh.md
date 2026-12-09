@@ -44,7 +44,7 @@
 
 | 层 | 是什么 | 改动规则 |
 | --- | --- | --- |
-| `stable` | 0.1 表里点名的动作所在的入口：根入口，`/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 按 0.1 承诺；同一模块里契约没点名的其它导出仍按实验层对待 |
+| `stable` | 0.1 表里点名的动作所在的入口：根入口，`/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 按 0.1 承诺。受承诺的函数是：`/self-experience` 的 `addExperience` / `loadAll` / `recall` / `setSealed` / `reviseExperience`，`book` 动作即 `/book` 的 `renderBook`，`archive` 动作即 `/archive` 的 `exportArchive` / `importArchive`，以及 `eraseExperience`、`exportMemory`（根入口上按同名命名空间取，如 `book.renderBook`）。同一模块里的其它导出按实验层对待 |
 | `ops` | 命令行工具和本机服务背后的模块：`/ops/*`、`/storage/*`、`/serve`、`/tombstones`、`/audit`、`/file-lock` | 小版本里可能改，改了一定写进 CHANGELOG |
 | `experimental` | 其余全部 | 随时可能改名、改参数或移走 |
 

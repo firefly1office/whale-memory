@@ -5,8 +5,10 @@
 //
 // 规则和撤回时（erase.js 的 analyse）一样，不另起一套：
 //   · 当前 id 在墓碑里 → 这条是撤回过的；同一个当前 id 在两个容器里一起处理。
-//   · 旧 id（0.10 之前按时间算的那个，最多到分钟）只在它**独占**时才算数：几条经历共用、被另一条经历当成显式 id 用了、
-//     或者墓碑里登记过它是共用的（ambiguousIds），就不算。
+//   · 旧 id（0.10 之前按时间算的那个，最多到分钟）只在它在**这份数据里**独占时才算数：几条经历共用、
+//     或者被另一条经历当成显式 id 用了，就不算。墓碑里的 ambiguousIds 说的是撤回那时现场的情况，不拿来判这份备份：
+//     备份是同一时刻的快照，旧 id 上的事件要是别人的，那个「别人」也一定在包里（0.38 复核：拿它判会让只有 A 用这个
+//     旧 id 的早期备份导不回来）。
 //   · 只靠旧 id 对上的，要用墓碑里记的「删除前那一行的哈希」核对是不是同一行（任何一个容器里那一行对上都算）。
 //     对不上：新格式墓碑（记了 ids，里面有撤回那条的当前 id）说明不是同一条，留着；
 //     旧格式墓碑（没记 ids）只有在它已经被别的行的哈希认领了时才算解决，否则分不清，报出来由调用方拒绝导入。
@@ -55,13 +57,11 @@ export function withdrawnIds(tombRows) {
 export function planJoint(containers, tombRows) {
   const withdrawn = withdrawnIds(tombRows)
   const marksOf = new Map()
-  const ambiguousInTombs = new Set()
   for (const t of tombRows || []) {
     for (const k of withdrawnIds([t])) {
       if (!marksOf.has(k)) marksOf.set(k, [])
       marksOf.get(k).push(t)
     }
-    if (t && Array.isArray(t.ambiguousIds)) for (const id of t.ambiguousIds) ambiguousInTombs.add(String(id))
   }
 
   const infos = []
@@ -82,8 +82,7 @@ export function planJoint(containers, tombRows) {
     owners.get(info.alias).add(info.id)
   }
   const shared = new Set()
-  for (const [alias, ids] of owners) if (ids.size > 1 || explicit.has(alias) || ambiguousInTombs.has(alias)) shared.add(alias)
-  for (const a of ambiguousInTombs) shared.add(a)
+  for (const [alias, ids] of owners) if (ids.size > 1 || explicit.has(alias)) shared.add(alias)
   const ownsAlias = (info) => Boolean(info.alias) && !shared.has(info.alias)
   const hashMatches = (key, info) => (marksOf.get(key) || []).some((t) => String(t.hash || '') === info.hash)
   const looksLikeAlias = (info) => !info.alias && LEGACY_ALIAS_SHAPE.test(info.id)
