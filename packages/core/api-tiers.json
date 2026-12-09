@@ -6,13 +6,14 @@
     "experimental": "实验面：随时可能改名、改参数或移走，不另行通知；要用请锁定版本"
   },
   "stableFunctions": {
-    "$comment": "stable 入口里受契约 §0.1-1 承诺的函数。契约里的 book 动作就是 renderBook，archive 动作就是 exportArchive / importArchive。根入口按同名命名空间取（selfExperience.recall、book.renderBook、archive.exportArchive），eraseExperience、exportMemory 直接导出。",
+    "$comment": "stable 入口里受契约 §0.1-1 承诺的函数。契约里的 book 动作就是 renderBook，archive 动作就是 exportArchive / importArchive。根入口按同名命名空间取（selfExperience.recall、book.renderBook、archive.exportArchive），eraseExperience、exportMemory 直接导出。 currentView 只承诺契约 §3.2-4 写的那部分：接受 backend 参数，sqlite 用不了或过期时抛错；它的其它细节按实验层对待。",
     "./self-experience": [
       "addExperience",
       "loadAll",
       "recall",
       "setSealed",
-      "reviseExperience"
+      "reviseExperience",
+      "currentView"
     ],
     "./book": [
       "renderBook"

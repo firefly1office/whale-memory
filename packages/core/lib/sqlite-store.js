@@ -323,32 +323,6 @@ export function legacyOwnersOfStore(db) {
   return owners
 }
 
-/**
- * 只在库里的一条经历（按主键找）用过的旧 id，以及库里还有谁也在用它（给撤回用）。
- * 返回 { formerId, storeOwners: 库里拿它当旧 id 的经历数（含自己）, pkTaken: 库里有没有记录拿它当主键 }；
- * 没有库、找不到、没有旧 id 时 formerId 是 ''。
- */
-export function storeAliasOf(dir, id) {
-  const none = { formerId: '', storeOwners: 0, pkTaken: false }
-  return withEraseLookup(dir, none, (db) => {
-    const row = db.prepare('SELECT json FROM records WHERE id = ?').get(String(id))
-    if (!row) return none
-    const rec = JSON.parse(row.json)
-    const former = rec && rec.formerId ? String(rec.formerId) : ''
-    if (!former) return none
-    return {
-      formerId: former,
-      storeOwners: (legacyOwnersOfStore(db).get(former) || []).length,
-      pkTaken: Boolean(db.prepare('SELECT 1 AS x FROM records WHERE id = ?').get(former))
-    }
-  })
-}
-
-/** 库里拿这个旧 id 当旧 id 的经历（当前 id 列表）；没有库或打不开时是 [] */
-export function storeOwnersOfAlias(dir, alias) {
-  return withEraseLookup(dir, [], (db) => legacyOwnersOfStore(db).get(String(alias)) || [])
-}
-
 /** 这条经历在库里的最后一次封存动作：{ action:'seal'|'unseal'|'', at, day, note, bad }。bad>0 表示封存事件有坏行。 */
 export function lastSealOfStore(db, id) {
   const { rows, bad } = readEvents(db, 'seal')
