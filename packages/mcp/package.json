@@ -1,6 +1,6 @@
 {
   "name": "whale-memory-mcp",
-  "version": "0.38.0",
+  "version": "0.39.0",
   "type": "module",
   "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as whale-memory-core, under the name MCP clients expect.",
   "license": "MIT",
@@ -13,7 +13,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "whale-memory-core": "0.38.0"
+    "whale-memory-core": "0.39.0"
   },
   "keywords": [
     "mcp",
