@@ -1,3 +1,5 @@
+import { imaginedEvent } from './event-evidence.js'
+
 // A date at the start of an event question can be supplied by the diary day.
 // Keep the date on the original query whenever the narrative's time is ambiguous.
 const monthDate = /(?:(\d{4}|[零〇一二三四五六七八九]{4})年)?(\d{1,2}|[一二三四五六七八九十]{1,3})月(?:份)?(?:(\d{1,2}|[一二三四五六七八九十]{1,3})[日号]|(上旬|中旬|下旬|初(?!级|学|中|试|始)|中(?!学|考|午|心|毒|国|间)|末|底))?/u
@@ -42,9 +44,9 @@ function diaryDate(day) {
 // true: the date qualifies this event. false: its date contradicts the query.
 // null: date belongs to a plan, another clause, or an unresolved reference;
 // in that case the unstripped question must stand on its own lexical evidence.
-function relation(wanted, row) {
+function relation(wanted, row, asksAboutImagined) {
   const source = String(row.then?.text || '').trim()
-  if (relativeTime.test(source) || displacedEvent.test(source) || otherPeriod.test(source) ||
+  if ((!asksAboutImagined && imaginedEvent.test(source)) || relativeTime.test(source) || displacedEvent.test(source) || otherPeriod.test(source) ||
       /听说|据说|传闻|听闻|听人说|假设|假想|如果|假如|要是|讨论是否/u.test(source)) return null
   const otherFields = [row.then?.scene, row.then?.thought, row.then?.quote?.text, ...(row.then?.feeling || []),
     ...(row.later || []).flatMap(note => [note.thought, ...(Array.isArray(note.feeling) ? note.feeling : [])])]
@@ -85,5 +87,6 @@ export function calendarEventQuery(query) {
       monthDate.test(tail) || relativeTime.test(tail) || displacedEvent.test(tail)) return null
   const event = tail.replace(/^(?:的)?[，,\s]*/u, '').trim()
   if (!event) return null
-  return { event, relation: row => relation(wanted, row) }
+  const asksAboutImagined = imaginedEvent.test(event)
+  return { event, relation: row => relation(wanted, row, asksAboutImagined) }
 }

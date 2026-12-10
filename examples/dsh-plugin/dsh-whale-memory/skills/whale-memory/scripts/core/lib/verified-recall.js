@@ -1,5 +1,5 @@
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { makeEventEvidenceCheck } from './event-evidence.js'
+import { factualWitness, makeEventEvidenceCheck, occurrenceClues } from './event-evidence.js'
 import { makeRoleCheck, reversedTransfer } from './verified-roles.js'
 
 // These forms normalize lexical identity. Related objects or actions belong in
@@ -278,7 +278,12 @@ function continuesEvent(first, second) {
 export function explicitEvidenceAllows(query, texts, context = '', guard = 'literal') {
   const q = canonical(query)
   if (!texts.some(makeEventEvidenceCheck(query))) return false
-  const p = canonical(texts.join('。'))
+  const source = texts.join('。')
+  if (texts.length > 1) {
+    const accepts = factualWitness(occurrenceClues(query), source)
+    if (accepts && !texts.some(accepts)) return false
+  }
+  const p = canonical(source)
   const rules = constraintsOf(q)
   // The model handles paraphrases of actions and places. Keep hard factual
   // constraints (named people, values, requested attributes) as independent vetoes.

@@ -120,7 +120,7 @@ test('封存正文按字节搜不到；抽屉正文也搜不到；可见正文�
   }
   assert.ok(checked >= 6, '封存正文的检查不能是空跑')
 
-  // 2) 抽屉（unsaid-events.jsonl / 契约旧名 unsaid.jsonl）里的话，一个字节也不许出现
+  // 2) 抽屉（unsaid-events.jsonl）里的话，一个字节也不许出现
   for (const marker of corpus.unsaidMarkers) assert.ok(!has(bytes, marker), '抽屉里的话漏进了 HTML：' + marker)
 
   // 3) 反证：可见正文必须在，否则上面两条可能只是"整份都没读进来"

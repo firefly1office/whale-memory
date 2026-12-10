@@ -25,6 +25,71 @@ test('月份和事件线索一起匹配，只借出不能证明后来归还', ()
   assert.deepEqual(find('把旧唱片还给了同学', [borrowed]), [])
 })
 
+function assertOccurrence(text, query, occurred, later = []) {
+  const row = { id: 'diary', then: { text }, later }
+  const options = { rows: [row], query, passageFallback: true }
+  const expected = occurred ? [row.id] : []
+  assert.deepEqual(ids(hybridRank(options)), expected, 'hybrid')
+  assert.deepEqual(ids(hybridRank({ ...options, verified: true })), expected, 'verified')
+  // High similarity alone cannot establish that an event happened.
+  assert.deepEqual(ids(hybridRank({ ...options, embed: () => [1] })), expected, 'hybrid with an embedding')
+}
+
+for (const [text, query, occurred] of [
+  ['盼着下周和他去看海', '我们去看海了吗', false],
+  ['昨晚梦见我们去了海边', '我们去过海边吗', false],
+  ['希望他明天能来', '他来了吗', false],
+  ['要是能一起过生日就好了', '一起过生日了吗', false],
+  ['今天我们去看海了', '我们去看海了吗', true],
+  ['我想起来上次去过海边', '我们去过海边吗', true],
+  ['梦想成真，我们真的去了海边', '我们去过海边吗', true],
+  ['今天和希望小学的同学去了海边', '我们去过海边吗', true],
+  ['海边比想象中更美，我们在那里看海了', '我们看海了吗', true],
+  ['昨晚我梦见，我们去了海边。', '我们去过海边吗', false],
+  ['我一直幻想着，我们能一起去海边。', '我们去过海边吗', false],
+  ['今天我们去了充满希望的海边。', '我们去过海边吗', true],
+  ['怀着对未来的憧憬我们去了海边。', '我们去过海边吗', true],
+  ['昨晚梦见我们去了海边', '昨晚梦见去海边了吗', true]
+]) {
+  test(`发生过的事：${query} / ${text}`, () => {
+    assertOccurrence(text, query, occurred)
+  })
+}
+
+test('过去事件可由真实后记作证，后记中的梦不能补足正文', () => {
+  const query = '我们去过海边吗'
+  assertOccurrence('昨天在家做饭。', query, false, [{ at: '2026-01-02', thought: '昨晚梦见我们去了海边。' }])
+  const later = [{ at: '2026-01-02', thought: '今天我们真的去了海边。' }]
+  assertOccurrence('昨晚梦见我们去了海边。', query, true, later)
+  const row = { id: 'diary', then: { text: '昨晚梦见我们去了海边。' }, later }
+  for (const mode of [{}, { verified: true }, { embed: () => [1] }]) {
+    const [hit] = hybridRank({ rows: [row], query, passageFallback: true, ...mode })
+    assert.equal(hit.hybridEvidence.source, 'later[0].thought')
+    assert.equal(hit.hybridEvidence.text, '今天我们真的去了海边')
+  }
+  assertOccurrence('昨晚梦见我们去了海边。我们做了海边纪念册。', query, false)
+})
+
+test('愿望与事实写在同一条经历时按所问的事件取证', () => {
+  const sea = '今天我们去看海了，盼着一起过生日'
+  assertOccurrence(sea, '一起过生日了吗', false)
+  assertOccurrence(sea, '我们去看海了吗', true)
+  const birthday = '希望能一起去看海，我们今天一起过生日了'
+  assertOccurrence(birthday, '我们去看海了吗', false)
+  assertOccurrence(birthday, '一起过生日了吗', true)
+})
+
+test('同一天的日记只给已发生的分句补日期', () => {
+  const row = { id: 'diary', day: '2028-02-14', then: { text: '收起了展板，梦见点亮了灯笼。' }, later: [] }
+  const find = query => ids(hybridRank({ rows: [row], query, passageFallback: true }))
+  assert.deepEqual(find('二月展板'), [row.id])
+  assert.deepEqual(find('二月灯笼'), [])
+  row.then.text = '二月梦见点亮了灯笼。'
+  assert.deepEqual(find('二月灯笼'), [])
+  row.then.text = '梦见点亮了展板。二月我们真的点亮了灯笼。'
+  assert.deepEqual(find('二月灯笼'), [row.id])
+})
+
 test('默认还是字面检索：换个说法不会硬凑', (t) => {
   const dir = tmp(t)
   const flower = exp.addExperience(dir, { text: '去花店买了一束小雏菊，插在窗台的玻璃瓶里' })

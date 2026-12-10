@@ -1,4 +1,5 @@
 import { canonicalRecallText, makePassageVerifier } from './verified-recall.js'
+import { eventClauseEnd, imaginedEvent } from './event-evidence.js'
 import { coverage, contentUnits } from './query-match.js'
 
 // Normalize register, keeping the surface sentence for the returned citation.
@@ -39,17 +40,19 @@ export function otherRelative(query) {
   return null
 }
 
-// When a distinguishing topic occurs only in a proposed future event,
-// it cannot corroborate a query about having already experienced it.
+const plannedEvent = /(?:等(?:到|攒够)|到时候|明年想|计划|打算|想邀请|想拉|一定(?:请|要)|(?:通知|说)[^，,。]{0,12}(?:[一二三四五六七八九十\d]+月|下周|下月|明天)[^，,。]{0,8}(?:要|去|请))/u
+const unobservedEvent = new RegExp(plannedEvent.source + '|' + imaginedEvent.source, 'u')
+
+// A plan, wish or dream cannot establish that its subject actually happened.
 export function plannedOnly(query, index) {
   if (!/(?:了|那[次回趟天]|过[哪的]|时都|上都|^去)/u.test(query) ||
       /想|打算|准备|计划|安排|通知|约|以后|明[天年]|下[周月次]|是否|有没有/u.test(query)) return null
   const clues = anchors(query).filter(w => index.df.has(w) && index.df.get(w) <= Math.max(2, index.n / 8))
   if (!clues.length) return null
-  const future = /(?:等(?:到|攒够)|到时候|明年想|计划|打算|想邀请|想拉|一定(?:请|要)|(?:通知|说)[^，,。]{0,12}(?:[一二三四五六七八九十\d]+月|下周|下月|明天)[^，,。]{0,8}(?:要|去|请))/u
+  const future = imaginedEvent.test(query) ? plannedEvent : unobservedEvent
   return source => {
     const intended = [], observed = []
-    for (const clause of source.split(/[，,。！？!?；;\n]/u)) {
+    for (const clause of source.split(eventClauseEnd)) {
       const m = future.exec(clause)
       if (!m) observed.push(clause)
       else { observed.push(clause.slice(0, m.index)); intended.push(clause.slice(m.index)) }
@@ -77,8 +80,10 @@ export function interpersonalConflict(query) {
     const sentences = source.split(/[。！？!?；;\n]/u)
     let reversed = false
     for (const sentence of sentences) {
-      if (!cues.every(c => sentence.includes(c)) || !sentence.includes(activity)) continue
-      for (const clause of sentence.split(/[，,]/u)) {
+      const clauses = sentence.split(eventClauseEnd).filter(clause => !imaginedEvent.test(clause))
+      const observed = clauses.join('，')
+      if (!cues.every(c => observed.includes(c)) || !observed.includes(activity)) continue
+      for (const clause of clauses) {
         if (!clause.includes(verb) || /没|不|打算|计划|如果/u.test(clause)) continue
         if (clause.includes(verb + receiver) || (receiver !== '我' && /[他她]/u.test(clause.slice(clause.indexOf(verb) + 1, clause.indexOf(verb) + 2)) && clause.includes('我'))) return false
         if (giver === '我') {
@@ -107,9 +112,8 @@ export function eventClueMatcher(query, context, index) {
   const object = /(?:上门|帮忙|帮我)(?:来|去)?(?:修理|修|换|装|拆)([\p{Script=Han}]{2,6})$/u.exec(q)?.[1]
   const units = contentUnits(q)
   const verify = makePassageVerifier(q)
-  return passage => {
-    if (passage.question || passage.source !== 'then.text') return false
-    const text = normalize(passage.text)
+  const asksImagined = imaginedEvent.test(query)
+  function matchesText(passage, text) {
     if (directional && !text.includes(directional[1])) return false
     if ((location && !text.includes(location)) || (object && !text.includes(object))) return false
     const matches = clues.filter(c => text.includes(c))
@@ -125,8 +129,14 @@ export function eventClueMatcher(query, context, index) {
     const full = matches.length === clues.length && cover >= 0.53
     if (!full && !(separated && cover >= 0.44) &&
         !(matches.length >= 3 && cover >= 0.38 && matches.length >= clues.length / 2)) return false
-    return !/假如|假设|本打算|原计划|听说|并非|记错了/u.test(text) &&
-      Boolean(verify([{ ...passage, text, adjacent: null }], { direct: true }).passage)
+    return Boolean(verify([{ ...passage, text, adjacent: null }], { direct: true }).passage)
+  }
+  return passage => {
+    if (passage.question || passage.source !== 'then.text') return false
+    const text = normalize(passage.text)
+    if (/假如|假设|本打算|原计划|听说|并非|记错了/u.test(text)) return false
+    if (asksImagined || !imaginedEvent.test(text)) return matchesText(passage, text)
+    return text.split(eventClauseEnd).some(clause => !imaginedEvent.test(clause) && matchesText(passage, clause))
   }
 }
 
@@ -142,7 +152,8 @@ export function giftFollowUp(query, context, knownPeople) {
   const relation = action === '借' ? '借给(?:了)?' : action + '(?:给了?|了)?'
   const frame = new RegExp(name + '(?:曾经|亲手|当时|还)?' + relation + '我(.+)$', 'u')
   return p => p.source === 'then.text' && !p.question && !/[「“]|计划|本想|打算|准备|如果|据说|听说/u.test(p.text) &&
-    p.text.split(/[，,；;。]/u).some(clause => {
+    p.text.split(eventClauseEnd).some(clause => {
+      if (imaginedEvent.test(clause)) return false
       const item = frame.exec(clause)?.[1]
       return item && /^(?:一|两|三|四|几|半|这|那|\d)/u.test(item) &&
         (!m[2] || item.endsWith(m[2])) && !/但|而是|没有|并非/u.test(clause)
@@ -157,9 +168,9 @@ export function recipientFollowUp(query, context) {
   const topic = anchors(normalize(context))
   if (!topic.length) return null
   const transfer = new RegExp(ask[1] + '(?:了(?:一|两|几)[包袋份件箱本把封张支个])?给(?:了)?(.+)$', 'u')
-  return p => p.source === 'then.text' && !p.question && p.text.split(/[，,；;。]/u).some(clause => {
+  return p => p.source === 'then.text' && !p.question && p.text.split(eventClauseEnd).some(clause => {
     const match = transfer.exec(clause)
-    if (!match || /想|打算|准备|假如|还没|没有|不曾|要不要|应该|听说/u.test(clause)) return false
+    if (!match || imaginedEvent.test(clause) || /想|打算|准备|假如|还没|没有|不曾|要不要|应该|听说/u.test(clause)) return false
     return topic.every(word => normalize(clause.slice(0, match.index)).includes(word)) &&
       /^(?:[\p{Script=Han}]{1,6}的)?(?:[\p{Script=Han}]{1,3}(?:阿姨|叔叔|老师|师傅|同学|医生)|妈妈|爸爸|姐姐|哥哥|妹妹|弟弟|同事|邻居|朋友|店员)$/u.test(match[1])
   })

@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process'
 import { addExperience, loadAll, setSealed, reviseExperience, recall } from '../packages/core/lib/self-experience.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { exportMemory } from '../packages/core/lib/export-memory.js'
+import { leaveUnsaid } from '../packages/core/lib/unsaid.js'
 import * as book from '../packages/core/lib/book.js'
 import * as audit from '../packages/core/lib/audit.js'
 import { sqliteAvailable } from '../packages/core/lib/sqlite-store.js'
@@ -85,12 +86,16 @@ test('契约 §0.1-3 / §2.1-1：文件名清单是契约，写完的文件就�
   setSealed(dir, { id: made.id, sealed: true, note: '理由' })
   eraseExperience(dir, { id: made.id, reason: '撤回', actor: 'self' })
   audit.noteRead(dir, { actor: 'self', ids: [] })
+  const draft = leaveUnsaid(dir, { chatKey: 'local:owner', text: '文件布局测试草稿' })
+  assert.equal(draft.ok, true)
   const allowed = new Set([
     'self-experience.jsonl', 'later-events.jsonl', 'seal-events.jsonl', 'recall-events.jsonl',
-    'unfinished-events.jsonl', 'unsaid.jsonl', 'tombstones.jsonl', 'audit.jsonl', 'fact-events.jsonl'
+    'unfinished-events.jsonl', 'unsaid-events.jsonl', 'tombstones.jsonl', 'audit.jsonl', 'fact-events.jsonl'
   ])
   const present = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'))
   assert.deepEqual(present.filter((f) => !allowed.has(f)), [], '出现了清单外的 JSONL 文件名')
+  const drawerLines = readIf(dir, 'unsaid-events.jsonl').split('\n').filter(Boolean)
+  assert.deepEqual(drawerLines.map((line) => JSON.parse(line).id), [draft.id])
   for (const name of ['self-experience.jsonl', 'later-events.jsonl', 'seal-events.jsonl', 'tombstones.jsonl', 'audit.jsonl']) {
     assert.ok(present.includes(name), '缺文件：' + name)
     for (const line of readIf(dir, name).split('\n').filter(Boolean)) {

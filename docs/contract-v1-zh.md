@@ -75,7 +75,7 @@
   seal-events.jsonl            封存 / 解封
   recall-events.jsonl          想起次数
   unfinished-events.jsonl      没弄完的事后来怎么样了
-  unsaid.jsonl                 没说出口的抽屉（独立空间，永不自动注入）
+  unsaid-events.jsonl          没说出口的抽屉（独立空间，永不自动注入）
   tombstones.jsonl             撤回墓碑（0.26 起；{v, id, ids, at, reason, actor, hash}，不含正文）
   audit.jsonl                  审计（0.26 起；{at, actor, action, ids, note}，只记 id 与动作；新写的行另带 prev / hash 哈希链）
   fact-events.jsonl            事实键事件（v1.2 起、可选；只在调用 factKey.setFact 时出现）

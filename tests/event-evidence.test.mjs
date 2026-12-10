@@ -108,3 +108,46 @@ test('引文不能跨数组元素，也不能用截断范围外的同文冒充�
   assert.deepEqual(await reviewCandidate(shown, query, '', 18473, 'grounded'),
     { source: 'then.feeling[1]', text: quote })
 })
+
+test('愿望与梦境不能证明动作顺序或全程连续', () => {
+  const allows = (query, text) => explicitEvidenceAllows(query, [text], '', 'semantic')
+  const order = '先关机再拔插头了吗？'
+  assert.equal(allows(order, '梦到值班员先关机再拔插头。'), false)
+  assert.equal(allows(order, '梦到停电。值班员先关机再拔插头。'), true)
+  const nonstop = '那次测试全程没有中断吗？'
+  assert.equal(allows(nonstop, '但愿那次测试全程没有中断。'), false)
+  assert.equal(allows(nonstop, '那次测试全程没有中断。'), true)
+})
+
+test('问句中的梦见仍保留原有动作顺序核验', () => {
+  const query = '梦见值班员先关机再拔插头了吗？'
+  assert.equal(explicitEvidenceAllows(query, ['值班员先拔插头再关机。'], '', 'semantic'), false)
+})
+
+test('一般过去事件只能由与问句有关的实情作证', () => {
+  const cases = [
+    ['我们去看海了吗', '盼着下周和他去看海', false],
+    ['我们去过海边吗', '昨晚梦见我们去了海边', false],
+    ['他来了吗', '希望他明天能来', false],
+    ['一起过生日了吗', '要是能一起过生日就好了', false],
+    ['我们去看海了吗', '今天我们去看海了', true],
+    ['我们去过海边吗', '我想起来上次去过海边', true],
+    ['我们去过海边吗', '梦想成真，我们真的去了海边', true],
+    ['我们去过海边吗', '昨晚我梦见，我们去了海边。', false],
+    ['我们去过海边吗', '我一直幻想着，我们能一起去海边。', false],
+    ['我们去过海边吗', '今天我们去了充满希望的海边。', true],
+    ['我们去过海边吗', '怀着对未来的憧憬我们去了海边。', true],
+    ['我们去过海边吗', '昨晚梦见我们去了海边，今天我们在家做饭。', false],
+    ['我们去过海边吗', '昨晚梦见我们去了海边，今天我们真的去了海边。', true]
+  ]
+  const mismatches = cases.filter(([query, text, expected]) =>
+    explicitEvidenceAllows(query, [text], '', 'semantic') !== expected)
+  assert.deepEqual(mismatches, [])
+})
+
+test('只有梦境涉及海边时，无关字段不能作为实情', () => {
+  const query = '我们去过海边吗'
+  const dream = '昨晚梦见我们去了海边。'
+  assert.equal(explicitEvidenceAllows(query, ['昨天在家做饭。', dream], '', 'semantic'), false)
+  assert.equal(explicitEvidenceAllows(query, [dream, '今天我们真的去了海边。'], '', 'semantic'), true)
+})

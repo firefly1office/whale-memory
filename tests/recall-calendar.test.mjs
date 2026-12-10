@@ -40,6 +40,19 @@ test('a different event date overrides the diary date only when explicit', () =>
   for (const item of ambiguous) assert.equal(calendarEventQuery('五月收展板').relation(item), null)
 })
 
+test('diary dates do not establish the date of a wish, dream or imagined event', () => {
+  const scope = calendarEventQuery('五月看海')
+  for (const text of ['盼着一起看海', '希望一起看海', '但愿一起看海', '想象一起看海',
+    '幻想一起看海', '憧憬一起看海', '梦见一起看海', '梦到一起看海', '要是能一起看海', '多想一起看海']) {
+    assert.equal(scope.relation(row('2028-05-19', text)), null, text)
+  }
+  assert.equal(scope.relation(row('2028-05-19', '梦想成真，我们真的去看海了')), true)
+})
+
+test('a dated question can still ask about a dream', () => {
+  assert.equal(calendarEventQuery('五月梦见看海').event, '梦见看海')
+})
+
 test('an approximate month part leaves borderline days available to the original query', () => {
   const april = day => row('2028-04-' + day, '和同事收了展板。')
   assert.equal(calendarEventQuery('四月底收展板').relation(april('28')), true)

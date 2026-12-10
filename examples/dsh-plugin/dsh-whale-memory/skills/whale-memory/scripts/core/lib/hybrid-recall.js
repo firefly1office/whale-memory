@@ -11,6 +11,7 @@
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { createHash } from 'node:crypto'
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { eventClauseEnd, factualWitness, imaginedEvent, occurrenceClues } from './event-evidence.js'
 import { calendarEventQuery } from './recall-calendar.js'
 import { quantityConflict } from './event-quantity.js'
 import { eventClueMatcher, giftFollowUp, interpersonalConflict, otherRelative, plannedOnly, recipientFollowUp } from './event-clues.js'
@@ -80,7 +81,7 @@ function wordAnchors(query) {
 }
 
 // Additional ranking signals only corroborate affirmative event descriptions.
-const tentativeOrNegative = /没|未|不|拒绝|取消|假如|如果|原计划|打算|可能/u
+const tentativeOrNegative = new RegExp(`没|未|不|拒绝|取消|假如|如果|原计划|打算|可能|${imaginedEvent.source}`, 'u')
 const hypotheticalReport = /计划|目标|预计|希望|据说|听说|听闻|听人说|广告|想去|假设|假想|要是|据称|传闻/u
 
 function containsOrderedClues(text, words) {
@@ -130,7 +131,7 @@ function followUpEvidence(query, context) {
 
   const units = contentUnits(context)
   const terms = queryTerms(context).terms
-  return p => !p.question && slot.test(p.text) &&
+  return p => !p.question && slot.test(p.text) && !imaginedEvent.test(p.text) &&
     !/(?:如果|假如|打算|计划|可能|也许|(?:还没|没有|尚未|未|没|待)(?:交|缴|付)|免缴|更正|记错|别把|不要把)/u.test(p.text) &&
     (Boolean(choice) || (coverage(units, p.text) >= HYBRID_MIN_COVER && matchedTerms(terms, p.text).size > 0 &&
       explicitEvidenceAllows(context, [p.text], '', 'literal')))
@@ -147,7 +148,7 @@ function narrativeSubject(query) {
 
 // Require one identifiable event for a request to recount a subject.
 // All the topic words must occur together in an actual source sentence.
-function narrativeWitness(rows, query, context) {
+function narrativeWitness(rows, query, context, passagesFor) {
   const subject = narrativeSubject(query)
   if (!subject) return null
   const topic = context.trim().replace(/^(?:刚才|之前|上次|上回)?(?:你|我|我们)?(?:说到|提到|聊到|谈到|说起|提起)(?:的)?/u, '')
@@ -156,7 +157,7 @@ function narrativeWitness(rows, query, context) {
   if (!clues.length || clues.some(clue => !queryTerms(clue).terms.size || contentUnits(clue).length < 2)) return null
   let match = null
   for (const [i, row] of rows.entries()) {
-    const witness = passagesOf(row, { verified: true }).find(p => {
+    const witness = passagesFor(row, { verified: true }).find(p => {
       if (p.question || p.source !== 'then.text') return false
       const sentence = canonicalRecallText(p.text)
       return clues.every(clue => sentence.includes(clue)) && !tentativeOrNegative.test(sentence) && !hypotheticalReport.test(sentence)
@@ -391,13 +392,13 @@ function cosine(a, b) {
   for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i] }
   return na && nb ? dot / Math.sqrt(na * nb) : 0
 }
-function semanticPick({ rows, texts, query, context, embed, min, margin, onScores }) {
+function semanticPick({ rows, texts, query, context, embed, min, margin, onScores, passagesFor }) {
   const own = embed(query)
   const joint = context ? embed(context + '，' + query) : own
   const scored = []
   for (let i = 0; i < rows.length; i++) {
     let best = null
-    for (const passage of passagesOf(rows[i], { verified: true })) {
+    for (const passage of passagesFor(rows[i], { verified: true })) {
       if (passage.question || !passage.text?.trim()) continue
       const v = embed(passage.text)
       const sim = cosine(joint, v)
@@ -444,6 +445,8 @@ function preferMoreClues(ranked, query) {
   return head.sort((a, b) => a.dominated - b.dominated).map(item => item.hit).concat(ranked.slice(head.length))
 }
 
+const laterProposal = new RegExp(String.raw`[，,。！；;](?=[^，,。！？；;\n]*(?:明年|明天|下次|下个月|下周|打算|计划|到时候|[一二三四五六七八九十\d]+月(?:就|将|要)|${imaginedEvent.source}))`, 'u')
+
 export function hybridRank(options = {}) {
   if (options.passageFallback && !options.verified && !options.onAudit && !options.context) {
     const calendar = calendarEventQuery(options.query)
@@ -457,7 +460,14 @@ export function hybridRank(options = {}) {
       const limit = options.limit ?? 3
       const hits = confirmed.length ? rankHybridRows({ ...options, rows: confirmed, query: calendar.event }) : []
       if (!uncertain.length || hits.length >= limit) return hits
-      const fullQuery = rankHybridRows({ ...options, rows: uncertain, limit: limit - hits.length })
+      // Repeating the requested month inside a dream cannot date the event itself.
+      const datedClues = occurrenceClues(options.query, { dated: true })
+      const fullRows = uncertain.filter(row => {
+        const body = row.then?.text || ''
+        const accepts = factualWitness(datedClues, body)
+        return !accepts || accepts(body)
+      })
+      const fullQuery = fullRows.length ? rankHybridRows({ ...options, rows: fullRows, limit: limit - hits.length }) : []
       if (fullQuery.length || hits.length || options.embed || options.minCover != null) return hits.concat(fullQuery)
       // A dated diary entry may end with a separate plan for another day.
       // Only the opening statement may borrow the diary date; rank its own
@@ -466,7 +476,7 @@ export function hybridRank(options = {}) {
       const originals = new Map()
       for (const row of uncertain) {
         const body = row.then?.text || ''
-        const future = /[，,。！；;](?=[^，,。！？；;\n]*(?:明年|明天|下次|下个月|下周|打算|计划|到时候|[一二三四五六七八九十\d]+月(?:就|将|要)))/u.exec(body)
+        const future = laterProposal.exec(body)
         if (!future || /其实|记错|更正|原来|并非|不是/u.test(body.slice(future.index))) continue
         const first = body.slice(0, future.index)
         if (!first || /[？?]/u.test(first)) continue
@@ -547,8 +557,33 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
   const attendanceFocus = passageFallback && !verified && ctx && /^(?:最后|后来)去了吗[？?]?$/u.test(q.trim())
     ? topicFocus(rows, q, ctx, index) : null
   const scoreEvidence = passageFallback && !verified && ctx && minCover === HYBRID_MIN_COVER ? scoreFollowUp(q, ctx) : null
+  const occurrence = (passageFallback || verified) ? occurrenceClues(q) : []
+  const factualByRow = new Map()
+  if (occurrence.length) {
+    for (const [i, row] of rows.entries()) {
+      if (!imaginedEvent.test(texts[i])) continue
+      const passages = passagesOf(row, { verified: true })
+      // A later note can confirm an earlier wish. Each candidate must carry
+      // the actual action and object in its own field, including on fallback.
+      const source = passages.map(p => p.text).join('。')
+      const accepts = factualWitness(occurrence, source)
+      if (!accepts) continue
+      const factual = passages.filter(p => !p.question).flatMap(p => {
+        const clauses = imaginedEvent.test(p.text) ? p.text.split(eventClauseEnd) : [p.text]
+        return clauses.flatMap(clause => {
+          const mark = imaginedEvent.exec(clause)
+          const text = mark ? clause.slice(0, mark.index) : clause
+          return text.trim() && accepts(text) ? [{ ...p, text, adjacent: null }] : []
+        })
+      })
+      factualByRow.set(row, factual)
+    }
+  }
+  const passagesFor = (row, options) => factualByRow.get(row) ?? passagesOf(row, options)
   const picked = []
   for (let i = 0; i < rows.length; i++) {
+    const factual = factualByRow.get(rows[i])
+    if (factual && !factual.length) continue
     if (attendanceFocus && !attendanceFocus.has(rows[i].id)) continue
     if (scoreEvidence && !/[零〇一二两三四五六七八九十百\d]\s*分(?!钟|贝|米|钱|期|之)/u.test(texts[i])) continue
     // “猫呢？” still asks about a cat, even when the previous topic matches perfectly.
@@ -561,8 +596,13 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     }
     let direct = best.hits >= 1 && best.cover >= gateCover
     let evidence
+    if (direct && factual) {
+      evidence = factual.find(p => prepared.some(({ units, terms }) =>
+        matchedTerms(terms, p.text).size && coverage(units, p.text) >= gateCover))
+      direct = Boolean(evidence)
+    }
     if (!direct && alternate && matchedTerms(alternate.terms, texts[i]).size && coverage(alternate.units, texts[i]) >= gateCover) {
-      const hit = alternate.verify(passagesOf(rows[i], { verified: true }), { direct: true })
+      const hit = alternate.verify(passagesFor(rows[i], { verified: true }), { direct: true })
       if (hit?.passage && !hit.passage.question && (!quantity || quantity.test(hit.passage.text))
         && !tentativeOrNegative.test(hit.passage.text)
         && matchedTerms(alternate.terms, hit.passage.text).size && coverage(alternate.units, hit.passage.text) >= gateCover) {
@@ -577,7 +617,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
       let passages
       for (const { variant, units, anchors } of prepared) {
         if (!anchors.length || !anchors.every(({ word }) => [...word].every(ch => texts[i].includes(ch)))) continue
-        passages ??= passagesOf(rows[i])
+        passages ??= passagesFor(rows[i])
         evidence = passages.find(p => {
           if (quantity && !quantity.test(p.text)) return false
           if (!hasContext && anchors.length === 1) return Boolean(anchors[0].splitVerb?.test(p.text))
@@ -589,7 +629,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
           break
         }
       }
-      if (!evidence && rows[i].kind === '读书' && readingWords.some(({ word }) => word.length >= 2)) {
+      if (!evidence && !factual && rows[i].kind === '读书' && readingWords.some(({ word }) => word.length >= 2)) {
         const t = rows[i].then
         for (const [field, raw] of [['then', t.text], ['quote', t.quote?.text]]) {
           if (raw?.split(/[。！？!?；;\n]/u).some(p => readingWords.every(({ word }) => p.includes(word)) && (!quantity || quantity.test(p)))) {
@@ -602,7 +642,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     }
     const score = (0.75 * (bm[i] / maxBm) + 0.25 * best.cover) * (WEIGHT_FACTOR[rows[i].weight] || 1)
     picked.push({ i, row: rows[i], score, cover: best.cover, variant: best.variant, direct, evidence,
-      ...(direct && evidence ? { witness: evidence } : {}) })
+      ...((direct || factual) && evidence ? { witness: evidence } : {}) })
   }
 
   // A remembered quotation or a short list of clues in their original order
@@ -612,7 +652,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     if (words.length >= 2) {
       let verify = alternate?.verify
       for (const hit of picked) {
-        const samePassage = passagesOf(hit.row, { verified: true }).some(p => {
+        const samePassage = passagesFor(hit.row, { verified: true }).some(p => {
           if (p.question || !containsOrderedClues(p.text, words)) return false
           verify ??= makePassageVerifier(q, { headKnown: known })
           return Boolean(verify([p], hit).passage)
@@ -677,7 +717,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
           continue
         }
         const allowNew = minCover === HYBRID_MIN_COVER && (!ctx || ownUnits.length !== 1 || coverage(ownUnits, texts[i]) > 0)
-        let passages = passagesOf(row, { verified: true })
+        let passages = passagesFor(row, { verified: true })
         if (topic) passages = row.kind === '读书' ? passages.filter(p => p.source === 'then.text' || p.source === 'then.quote.text') : []
         const hit = (old || allowNew) && !stageConflict(q, row.then?.text) && verify(passages, old)
         accepted = Boolean(hit?.passage)
@@ -692,7 +732,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     }
     if (followUp && !ranked.length) {
       for (const { i } of bmPool) {
-        const witness = passagesOf(rows[i], { verified: true }).find(followUp)
+        const witness = passagesFor(rows[i], { verified: true }).find(followUp)
         if (!witness) continue
         ranked.push({ row: rows[i], variant: q, cover: coverage(ownUnits, witness.text),
           score: bm[i] / maxBm, evidence: witness, witness, i })
@@ -707,7 +747,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
         for (const { i } of bmPool) {
           const row = rows[i]
           if (stageConflict(q, row.then?.text)) continue
-          const witness = passagesOf(row, { verified: true }).find(match)
+          const witness = passagesFor(row, { verified: true }).find(match)
           if (witness) hits.push({ row, i, witness, supplemental: true,
             cover: coverage(ownUnits, witness.text), score: bm[i] / maxBm })
           if (hits.length > 1) break
@@ -724,7 +764,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
   }
   if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) {
     if (!ranked.length) {
-      const hit = narrativeWitness(rows, q, ctx)
+      const hit = narrativeWitness(rows, q, ctx, passagesFor)
       if (hit && !stageConflict(q, hit.witness.text)) ranked = [hit]
     }
     const names = [...new Set([...namedPeople(q, { known }), ...knownTitledPeople(q, known)])]
@@ -739,7 +779,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     const wrongQuantity = quantityConflict(q)
     if (wrongQuantity) ranked = ranked.filter(p => !wrongQuantity(texts[p.i]))
     const futureOnly = ranked.length && plannedOnly(q, index)
-    if (futureOnly) ranked = ranked.filter(p => !futureOnly(texts[p.i]))
+    if (futureOnly) ranked = ranked.filter(p => !futureOnly(factualByRow.has(p.row) ? p.witness.text : texts[p.i]))
     const relative = ranked.length && otherRelative(q)
     if (relative) ranked = ranked.filter(p => !relative(texts[p.i]))
     // Lending establishes possession, but does not establish a later return.
@@ -749,7 +789,7 @@ function rankHybridRows({ rows, query, context = '', limit = 3, minCover = HYBRI
     }
   }
   if (embed && !ranked.length && !verified && passageFallback && minCover === HYBRID_MIN_COVER) {
-    const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic })
+    const hit = semanticPick({ rows, texts, query: q, context: ctx, embed, min: semanticMin, margin: semanticMargin, onScores: onSemantic, passagesFor })
     if (hit) ranked = [hit]
   }
   if (!verified && passageFallback && minCover === HYBRID_MIN_COVER) ranked = preferMoreClues(ranked, q)
