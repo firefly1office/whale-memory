@@ -1,6 +1,6 @@
 {
   "name": "whale-memory-core",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Autobiographical memory for AI characters: what happened then and what she thinks later, append-only. MCP server, CLI and library.",
   "type": "module",
   "main": "./index.js",
