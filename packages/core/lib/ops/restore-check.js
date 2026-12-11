@@ -25,6 +25,8 @@ import * as sealEvents from '../seal-events.js'
 import * as linkEvents from '../link-events.js'
 import * as chapterEvents from '../chapter-events.js'
 import * as unsaid from '../unsaid.js'
+import * as imagined from '../imagined.js'
+import { isImaginedRow } from '../imagined-mark.js'
 import * as factKey from '../fact-key.js'
 import * as tombstones from '../tombstones.js'
 import { DB_FILE, sqliteAvailable, openDatabase, readSnapshot } from '../sqlite-store.js'
@@ -159,6 +161,8 @@ function badExperiences(memDir) {
     try {
       const r = JSON.parse(line)
       // 合法旧记录可能没有 id 但顶层 text；只有"没有正文"或"解析失败"才算坏。
+      // 0.40：想象抽屉的行混进经历文件也算坏（和 self-experience 读经历同一条判据）
+      if (isImaginedRow(r)) { bad += 1; continue }
       const body = (r.then && typeof r.then === 'object') ? r.then.text : r.text
       if (!r || !String(body || '').trim()) bad += 1
     } catch { bad += 1 }
@@ -168,7 +172,7 @@ function badExperiences(memDir) {
 
 // 事实键（fact-events.jsonl）也算：它有坏行时，现行事实整份拒读
 function badLines(memDir) {
-  return badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir)
+  return badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir) + imagined.badLines(memDir)
 }
 
 // 坏行分布：封存日志的坏行可以"按字节保全 + 展示前修复"，
@@ -176,7 +180,7 @@ function badLines(memDir) {
 function badBreakdown(memDir) {
   const seal = sealEvents.readAll(memDir).bad
   const other = badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, linkEvents, chapterEvents, factKey]
-    .reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir)
+    .reduce((n, m) => n + m.readAll(memDir).bad, 0) + unsaid.badLines(memDir) + imagined.badLines(memDir)
   return { seal, other }
 }
 

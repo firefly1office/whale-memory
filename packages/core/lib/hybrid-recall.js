@@ -11,7 +11,7 @@
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { createHash } from 'node:crypto'
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { eventClauseEnd, factualWitness, imaginedEvent, occurrenceClues } from './event-evidence.js'
+import { beforeImaginedLabel, eventClauseEnd, factualWitness, imaginedEvent, occurrenceClues } from './event-evidence.js'
 import { calendarEventQuery } from './recall-calendar.js'
 import { quantityConflict } from './event-quantity.js'
 import { eventClueMatcher, giftFollowUp, interpersonalConflict, otherRelative, plannedOnly, recipientFollowUp } from './event-clues.js'
@@ -204,7 +204,10 @@ function passagesOf(row, { verified = false } = {}) {
         ...(Array.isArray(note.feeling) ? note.feeling : []).map((v, j) => ['later', path + '.feeling[' + j + ']', v, note])]
     })
   ]
-  return fields.flatMap(([field, source, value, note]) => {
+  return fields.flatMap(([field, source, raw, note]) => {
+    // An imagined label covers the rest of its field, whatever the sentence
+    // splitting below would make of it (0.40).
+    const value = raw && beforeImaginedLabel(raw)
     if (!value) return []
     if (!verified) return value.split(/[。！？!?；;\n]/u).filter(Boolean).map(text => ({ field, source, text, note }))
     const sentences = [...value.matchAll(/[^。！？!?；;\r\n]+/gu)]
@@ -344,12 +347,15 @@ export function bm25Scores(index, tokens) {
 }
 
 // 一条经历的可检索文本，按字段拆开（用来标 matchedIn / matchedLater）
+// 每个字段先去掉「（想象）」标签及其后面的部分（0.40）：标签后面是想象，不参与检索和打分
 function partsOf(row) {
   const t = (row && row.then) || {}
+  // 没有标签的文本逐字节不变（拼接方式和 0.39 一样）
+  const f = (v) => (typeof v === 'string' && v ? beforeImaginedLabel(v) : v)
   return {
-    then: [t.text, t.thought, t.scene, (t.feeling || []).join(' ')].filter(Boolean).join(' '),
-    quote: t.quote ? [t.quote.text, t.quote.source].filter(Boolean).join(' ') : '',
-    later: (row.later || []).map((l) => [l.thought, Array.isArray(l.feeling) ? l.feeling.join(' ') : ''].filter(Boolean).join(' ')).join(' ')
+    then: [f(t.text), f(t.thought), f(t.scene), (t.feeling || []).map(f).join(' ')].filter(Boolean).join(' '),
+    quote: t.quote ? [f(t.quote.text), f(t.quote.source)].filter(Boolean).join(' ') : '',
+    later: (row.later || []).map((l) => [f(l.thought), Array.isArray(l.feeling) ? l.feeling.map(f).join(' ') : ''].filter(Boolean).join(' ')).join(' ')
   }
 }
 

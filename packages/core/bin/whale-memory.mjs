@@ -24,7 +24,7 @@ const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE,
 /** 记忆 CLI 的命令（doctor 除外：它在这里叫 selftest）。和 bin/memory-cli.mjs 的分支对齐，测试会核对。 */
 export const MEMORY_COMMANDS = Object.freeze([
   'write', 'detail', 'recall', 'recall-dual', 'recall-local', 'memory-layers', 'read', 'changed', 'revise', 'unfinished', 'seal', 'unseal', 'recap', 'link',
-  'chapter', 'book', 'unsaid', 'waking', 'memory', 'prompt', 'settings', 'export', 'import', 'purge'
+  'chapter', 'book', 'unsaid', 'imagined', 'waking', 'memory', 'prompt', 'settings', 'export', 'import', 'purge'
 ])
 
 const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（then / later，只追加）
@@ -35,7 +35,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
 不给就用 WHALE_DATA_DIR，再不给用 ./data）：
   write  detail  recall  recall-dual  recall-local  memory-layers  read  changed  revise
   unfinished  seal  unseal  recap  link
-  chapter  book  unsaid  waking  memory  prompt  settings  export  import  purge
+  chapter  book  unsaid  imagined  waking  memory  prompt  settings  export  import  purge
   例：whale-memory write --data ./data --text "读完灯塔那一章"
       whale-memory recall --data ./data --query 灯塔
   不带参数跑 whale-memory cli 可以看每个命令的参数。

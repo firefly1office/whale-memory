@@ -1,5 +1,6 @@
 import { loadAll, recall } from './self-experience.js'
 import { queryTerms, matchedTerms } from './query-match.js'
+import { beforeImaginedLabel } from './event-evidence.js'
 
 // Strip only the requested attribute and conversational wrappers. The remaining
 // subject keeps names, quantities, negation, and time qualifiers together.
@@ -92,7 +93,8 @@ function candidate(row, topic, attribute, terms, clues) {
       ['later.thought', note.thought, note.at],
       ...(Array.isArray(note.feeling) ? note.feeling : []).map(feeling => ['later.feeling', feeling, note.at])
     ])
-  ]
+    // 0.40：「（想象）」标签后面的部分不当作这件事的原文（见 event-evidence.js）；没有标签的逐字不变
+  ].map(([field, text, at]) => [field, typeof text === 'string' ? beforeImaginedLabel(text) : text, at])
   let hit = fields.find(([, text]) => typeof text === 'string' && text.includes(topic))
   let anchor = topic
   let match = hit ? 'phrase' : 'terms'

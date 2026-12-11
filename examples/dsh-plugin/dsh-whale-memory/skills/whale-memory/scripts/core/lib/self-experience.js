@@ -10,6 +10,7 @@ import * as sealEvents from './seal-events.js'
 import * as linkEvents from './link-events.js'
 import * as chapterEvents from './chapter-events.js'
 import { evidenceWindows } from './evidence-windows.js'
+import { relabelWindows } from './event-evidence.js'
 import { queryTerms, requiredOverlap, matchedTerms, normalizeText, contentUnits, coverage, MIN_COVER } from './query-match.js'
 import { hybridRank } from './hybrid-recall.js'
 import { embedRank } from './embed-recall.js'
@@ -19,6 +20,7 @@ import { readSnapshot, appendToStore, readFromStore, recordOfStore, legacyOwners
 import { readLines, readLinesAsync } from './jsonl-stream.js'
 import { withWriteLock } from './file-lock.js'
 import * as metrics from './metrics.js'
+import { isImaginedRow, carriesImagined, NOT_AN_EXPERIENCE } from './imagined-mark.js'
 
 const FILE = 'self-experience.jsonl'
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
@@ -26,8 +28,17 @@ const WEIGHTS = new Set(['important', 'normal', 'minor'])
 // 坏行不再静默跳过：返回解析失败的行数，展示路径（strict）遇到坏行直接拒绝。
 // 写入路径用非 strict：追加一条新记录不会碰坏行，坏行原样留在文件里等人工修复。
 //
-// 逐行读，不整读文件（见 jsonl-stream.js）。坏行口径一个字没改：只跳过 trim 后为空的行，
+// 逐行读，不整读文件（见 jsonl-stream.js）。只跳过 trim 后为空的行，
 // 解析的是**原样那一行**（不先 trim，行首带 BOM 的行照旧算坏行）。
+// 0.40 起多一种坏行：想象抽屉的行（imagined: true）混进了经历文件。它不是一件发生过的事，
+// 不能读成经历；原始字节不动，按坏行报出来（默认读取照旧 fail closed，见 readAll）。
+function parseRecordLine(text) {
+  let row
+  try { row = JSON.parse(text) } catch { return { bad: true } }
+  if (isImaginedRow(row)) return { bad: true, imagined: true }
+  return { row }
+}
+
 function* recordLines(dir, { withOffset = false } = {}) {
   const file = path.join(dir, FILE)
   let fd
@@ -41,10 +52,8 @@ function* recordLines(dir, { withOffset = false } = {}) {
   try {
     for (const line of readLines(fd)) {
       if (!line.text.trim()) continue
-      let row
-      try { row = JSON.parse(line.text) } catch { row = undefined }
-      if (withOffset) yield row === undefined ? { bad: true, offset: line.offset, bytes: line.bytes } : { row, offset: line.offset, bytes: line.bytes }
-      else yield row === undefined ? { bad: true } : { row }
+      const rec = parseRecordLine(line.text)
+      yield withOffset ? { ...rec, offset: line.offset, bytes: line.bytes } : rec
     }
   } finally {
     fs.closeSync(fd)
@@ -65,10 +74,8 @@ async function* recordLinesAsync(dir, { withOffset = false } = {}) {
   try {
     for await (const line of readLinesAsync(fh)) {
       if (!line.text.trim()) continue
-      let row
-      try { row = JSON.parse(line.text) } catch { row = undefined }
-      if (withOffset) yield row === undefined ? { bad: true, offset: line.offset, bytes: line.bytes } : { row, offset: line.offset, bytes: line.bytes }
-      else yield row === undefined ? { bad: true } : { row }
+      const rec = parseRecordLine(line.text)
+      yield withOffset ? { ...rec, offset: line.offset, bytes: line.bytes } : rec
     }
   } finally {
     await fh.close()
@@ -78,16 +85,20 @@ async function* recordLinesAsync(dir, { withOffset = false } = {}) {
 function readAll(dir, { strict = false } = {}) {
   const rows = []
   let bad = 0
+  let imagined = 0
   for (const rec of recordLines(dir)) {
-    if (rec.bad) bad += 1
-    else rows.push(rec.row)
+    if (rec.bad) {
+      bad += 1
+      if (rec.imagined) imagined += 1
+    } else rows.push(rec.row)
   }
-  if (strict && bad > 0) throw experienceCorrupt(bad)
+  if (strict && bad > 0) throw experienceCorrupt(bad, imagined)
   return { rows, bad }
 }
 
-function experienceCorrupt(bad) {
-  const error = new Error('经历文件有 ' + bad + ' 行无法解析：这里少了她写下的记录，不能当成空的照常展示（先备份再修复）。')
+function experienceCorrupt(bad, imagined = 0) {
+  const note = imagined > 0 ? '（其中 ' + imagined + ' 行是想象抽屉的行，不该在经历文件里）' : ''
+  const error = new Error('经历文件有 ' + bad + ' 行无法解析' + note + '：这里少了她写下的记录，不能当成空的照常展示（先备份再修复）。')
   error.code = 'EXPERIENCE_CORRUPT'
   error.bad = bad
   return error
@@ -924,6 +935,8 @@ function resolveIdInStore(dir, id) {
 // 写下时的"当时"：她写的 + 系统能自动带的状态（情绪/时间/场合）
 // refs：这条是从哪几件事想到的（回想、归纳时用）。写入时就校验，引用不存在的经历直接拒绝
 export function addExperience(dir, input = {}, opts = {}) {
+  // 0.40：想象抽屉里的东西不能写成经历（带 imagined: true 或 imagining 的输入一律拒收，见 imagined-mark.js）
+  if (carriesImagined(input)) throw Object.assign(new Error(NOT_AN_EXPERIENCE), { code: 'IMAGINED_NOT_EXPERIENCE' })
   // 指标：写入延迟（含 refs 的存在性校验，那是这条路径真实的一部分）
   const t0 = process.hrtime.bigint()
   const target = writeTarget(opts)
@@ -1305,7 +1318,8 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
     shortened = true
     const { query, maxChars } = excerpt
     const matched = matchedTerms(queryTerms(query).terms, text)
-    const { windows } = evidenceWindows(text, query, matched, maxChars)
+    // 0.40：窗口起点落在「（想象）」标签后面的，把标签补回窗口前面，节选里不出现不带标签的想象
+    const windows = relabelWindows(text, evidenceWindows(text, query, matched, maxChars).windows)
     const sample = windows.length ? windows.map(w => w.text).join(' …… ') : text.slice(0, maxChars)
     const suffix = lang === 'en' ? ' (excerpt of ' + text.length + ' chars, read by id for full text): '
       : '（节选，全文 ' + text.length + ' 字，可以按 id 翻全文）：'

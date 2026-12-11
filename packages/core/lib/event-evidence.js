@@ -17,6 +17,30 @@ const instrument = /(?:用|拿)([^，,。；;！？!?\n]{1,14}?)(?:去|来)?(剪
 // These markers introduce the contents of a wish or dream. Keep noun uses
 // such as 希望小学 and 想象力, and the fulfilled 梦想成真, eligible.
 export const imaginedEvent = /盼着|但愿|梦见|梦到|要是能|(?<!充满|带着|怀着|抱着|满怀|的)希望(?!小学|工程|的)(?=[\p{Script=Han}，,])|想象(?!力|中|的)(?=[\p{Script=Han}，,])|幻想(?!曲|小说)(?=[\p{Script=Han}，,])|(?<!充满|带着|怀着|满怀|的)憧憬(?=[\p{Script=Han}，,])|(?<![许很更])多想(?=能|再|和|跟|与|一起|去|来|见|回|看|听|让|把|有|陪|[你我他她])/u
+// The library's own display label for an entry from the imagined drawer
+// (0.40). Unlike the introducers above it is not part of the sentence: it
+// marks everything after it, in the same field, as imagined, so it is applied
+// to the whole field before any clause or sentence splitting.
+export const imaginedLabel = /[（(]\s*(?:想象|imagined)\s*[）)]/iu
+
+// The part of a field that can still witness an event: the text before the
+// first imagined label. A field that starts with the label has nothing left.
+export function beforeImaginedLabel(text) {
+  const value = String(text ?? '')
+  const mark = imaginedLabel.exec(value)
+  return mark ? value.slice(0, mark.index) : value
+}
+
+// Excerpt windows cut from a displayed field (offsets into `text`). A window
+// that starts after the label gets the label put back in front of it, so an
+// excerpt never shows imagined text without its label. Windows before the
+// label, or spanning it, are returned unchanged.
+export function relabelWindows(text, windows) {
+  const mark = imaginedLabel.exec(String(text ?? ''))
+  if (!mark) return windows
+  return windows.map((w) => (w.offset > mark.index ? { ...w, text: mark[0] + '…' + w.text } : w))
+}
+
 // A comma after a bare introducer (梦见，我们去了海边) still introduces its complement.
 export const eventClauseEnd = new RegExp(String.raw`(?<!(?:${imaginedEvent.source})(?:着|了)?)[，,]|[。；;！？!?\n]`, 'u')
 

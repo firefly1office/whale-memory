@@ -326,7 +326,9 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
     if (typeof cfg.data !== 'string' || !cfg.data) throw new Error('createApp needs cfg.data (the data root) or cfg.mem (the memory directory)（createApp 需要 cfg.data（数据根）或 cfg.mem（记忆目录））')
     cfg = { ...cfg, mem: path.join(cfg.data, 'plugin-data', 'biomimetic-memory') }
   }
-  const tools = toolsOverride || buildTools(cfg)
+  // 想象抽屉（0.40）第一版不走本机 HTTP：这里按工具名统计调用、记请求日志，等于在数用量；
+  // 远程入口也把「谁的一对一」推得更远。不管 cfg 和 toolsOverride 怎么给，都滤掉
+  const tools = (toolsOverride || buildTools(cfg)).filter((t) => t.name !== 'memory_imagined')
   const byName = new Map(tools.map((t) => [t.name, t]))
   const schemas = new Map(tools.map((t) => [t.name, httpSchema(t.name, t.inputSchema)]))
   const publicTools = tools.map(({ run, ...t }) => t)

@@ -1,5 +1,5 @@
 import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
-import { factualWitness, makeEventEvidenceCheck, occurrenceClues } from './event-evidence.js'
+import { beforeImaginedLabel, factualWitness, makeEventEvidenceCheck, occurrenceClues } from './event-evidence.js'
 import { makeRoleCheck, reversedTransfer } from './verified-roles.js'
 
 // These forms normalize lexical identity. Related objects or actions belong in
@@ -141,7 +141,8 @@ export function familyAlias(query, rows) {
     '([\\p{Script=Han}]{2,3}?)(?=[，。；,]|打电话|发消息|发微信|坐|来了|走了|回家|说|从|要去)', 'gu')
   const names = new Set()
   for (const row of rows) {
-    const text = row.then?.text || ''
+    // 0.40：「（想象）」标签后面的名字不拿来认人（见 event-evidence.js）
+    const text = beforeImaginedLabel(row.then?.text || '')
     if (/[“「？?]/u.test(text)) continue
     for (const match of text.matchAll(pattern)) if (BROAD_SURNAMES.has(match[1][0])) names.add(match[1])
   }

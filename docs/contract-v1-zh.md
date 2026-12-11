@@ -76,6 +76,7 @@
   recall-events.jsonl          想起次数
   unfinished-events.jsonl      没弄完的事后来怎么样了
   unsaid-events.jsonl          没说出口的抽屉（独立空间，永不自动注入）
+  imagined-events.jsonl        想象的抽屉（0.40 起、可选；独立空间，永不自动注入；每行带 imagined: true）
   tombstones.jsonl             撤回墓碑（0.26 起；{v, id, ids, at, reason, actor, hash}，不含正文）
   audit.jsonl                  审计（0.26 起；{at, actor, action, ids, note}，只记 id 与动作；新写的行另带 prev / hash 哈希链）
   fact-events.jsonl            事实键事件（v1.2 起、可选；只在调用 factKey.setFact 时出现）
@@ -87,6 +88,8 @@
 （`§2.1-2`）解析方必须容忍**最后一行没有换行**，以及**坏行**——坏行要报出来，不能当空。
 
 （`§2.1-3`）可选（阶段 1 起）：`memory.sqlite`——同一份数据换一个容器（见 [存储后端](storage-backend-zh.md)）。
+
+（`§2.1-4`）`imagined-events.jsonl`（0.40 起，可选）：想象的抽屉，放写下的「以后」。**每一行都带 `imagined: true`**，写下的正文放在 `imagining.text` 里、不放顶层；没有这个标记的行算坏行。抽屉只追加、不进 SQLite，任何自动路径（召回、证据、醒来块、注入、回顾、书、数据导出 `exportMemory`）都不读它；整库备份（`archive`）按字节带上它。抽屉的门只判断是不是一对一会话，不判断是谁的，宿主负责（见宿主边界）。
 记录与事件的 JSON 形状和上面的 JSONL 逐条相同；**迁移是叠加，JSONL 不删、不改**。
 
 ### 2.2 记录（`self-experience.jsonl`）
@@ -126,6 +129,7 @@
 - （`§3.1-2`）**失败**：**抛异常**，不返回半成品。空 `text`、超长字段、`feeling` 超过 8 项都抛。
 - （`§3.1-3`）**幂等性**：**不幂等**。每次调用都是一条新记录；宿主若要去重，自己按内容判断。
 - （`§3.1-4`）写入是"追加 + 必要时补换行"，不重写文件：追加之前已经在文件里的字节，一个都不变。
+- （`§3.1-5`）**想象写不成经历**（0.40 起）：带 `imagined: true` 或 `imagining` 字段的输入，`addExperience` 抛错（`code: 'IMAGINED_NOT_EXPERIENCE'`）。经历文件（或 SQLite 的 records）里带 `imagined: true` 的行算坏行，不产生经历视图：默认读取照 §3.2-3 fail closed，原始字节不动。
 
 ### 3.2 读取 `loadAll(dir, { asOf }) → rows`
 
@@ -221,6 +225,7 @@
 | §2.1-1 | 承诺 | |
 | §2.1-2 | 承诺 | |
 | §2.1-3 | 承诺 | |
+| §2.1-4 | 承诺 | |
 | §2.2-1 | 承诺 | |
 | §2.2-2 | 承诺 | |
 | §2.2-3 | 承诺 | |
@@ -234,6 +239,7 @@
 | §3.1-2 | 承诺 | |
 | §3.1-3 | 承诺 | |
 | §3.1-4 | 承诺 | |
+| §3.1-5 | 承诺 | |
 | §3.2-1 | 承诺 | |
 | §3.2-2 | 承诺 | |
 | §3.2-3 | 承诺 | |

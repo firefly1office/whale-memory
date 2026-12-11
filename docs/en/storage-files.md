@@ -40,6 +40,7 @@ With the `sqlite` backend, experiences and the six event kinds (later notes, sea
 | `tombstones.jsonl` | Whole-record withdrawals: id, time, reason, who asked, hash; no text | **Importing a backup made before a withdrawal brings the withdrawn experience back**; in data written before 0.10, later notes on a shared legacy id may be attributed to another experience; the health check reports seals that point to withdrawn experiences as mismatched |
 | `autobiography.jsonl` | Diary, written by the host | The diary is gone |
 | `unsaid-events.jsonl` | The drawer of things left unsaid | What was in the drawer is gone |
+| `imagined-events.jsonl` | The imagined drawer (0.40+; writes take the whole-library write lock, no lock of its own) | What was in the imagined drawer is gone |
 | `notes-to-tomorrow.jsonl` | Notes left for tomorrow | All notes are gone |
 | `fact-cards.jsonl` | Fact cards | The cards are gone; experiences are unaffected, but the cards must be rebuilt |
 | `fact-events.jsonl` | Fact keys: facts that can be superseded, with history | The facts and their history are gone |

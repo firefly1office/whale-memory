@@ -23,6 +23,9 @@ After sealing, it is no longer actively recalled, but the original text, later n
 - Backup packages are plain text and contain the original text of sealed items and of the drawer.
 - Before promising "delete this memory", read [erase and audit](../erase-audit-zh.md) (Chinese): once the text is deleted, the tombstone still holds id, time, reason and hash; copies in backups are not retroactive.
 - "Discarding" in the drawer is only a state; the original text is still in the file (drawer items have no `exp_` id, so the retraction interface cannot reach them).
+- The imagined drawer (0.40+) is plain text too and goes along with backups. "Letting go" only hides an item by default; it is still there when you list all. There is no single-item withdrawal in the first version; the only way to delete is `purge` for the whole library.
+- The migration drill (`tools/migrate-drill.mjs`) copies the whole library into the work directory you give it and leaves it there, so that directory holds a plain-text copy of the drawers.
+- The evidence check only knows the listed phrasings (盼着, 梦见, 要是能 …) and the library's own display label "（想象）" / "(imagined)". An experience written as "在想象中我们去了海边" may still be taken as having happened, and a real event written after the label in the same field is taken as not having happened.
 
 ## 4. One writer only
 
@@ -35,7 +38,7 @@ The contract does not promise concurrent writers (see [contract §6-2](../contra
 
 ## 5. The core layer only distinguishes "one-to-one / not one-to-one"
 
-The session gates of the waking block (`waking`) and the drawer (`unsaid`) only check whether a session is one-to-one; they **do not check whose** one-to-one it is.
+The session gates of the waking block (`waking`), the unsaid drawer (`unsaid`) and the imagined drawer (`imagined`) only check whether a session is one-to-one; they **do not check whose** one-to-one it is.
 
 - "Only the owner can see this" must be guaranteed by your host.
 - If the host passes a wrong `chatKey`, private content can end up in a group chat.

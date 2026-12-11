@@ -27,6 +27,8 @@ import * as factKey from '../lib/fact-key.js'
 import * as book from '../lib/book.js'
 import * as archive from '../lib/archive.js'
 import * as unsaid from '../lib/unsaid.js'
+import * as imagined from '../lib/imagined.js'
+import { NOT_AN_EXPERIENCE } from '../lib/imagined-mark.js'
 import { parseAsOf } from '../lib/as-of.js'
 import { changedSince } from '../lib/changed.js'
 
@@ -112,6 +114,13 @@ function doDoctor() {
     if (!fs.existsSync(MEM_DIR)) return { ok: true, detail: '没有数据目录，跳过' }
     const bad = [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].reduce((n, m) => n + m.readAll(MEM_DIR).bad, 0) + unsaid.badLines(MEM_DIR)
     return { ok: bad === 0, detail: bad === 0 ? '没有坏行' : '有 ' + bad + ' 行解析失败' }
+  })
+
+  // 想象的抽屉（0.40）单列一项：只有抽屉坏了时，别让人以为是经历或事件文件坏了。只给个数
+  add('想象抽屉可解析', () => {
+    if (!fs.existsSync(MEM_DIR)) return { ok: true, detail: '没有数据目录，跳过' }
+    const bad = imagined.badLines(MEM_DIR)
+    return { ok: bad === 0, detail: bad === 0 ? '没有认不出的行' : '有 ' + bad + ' 行认不出来（抽屉在修好之前不读也不写）' }
   })
 
   add('写入→读回（临时目录）', () => {
@@ -223,6 +232,8 @@ try {
   LANG = (arg('lang', '') || process.env.WHALE_LANG || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
   MEM_DIR = path.join(DATA, 'plugin-data', 'biomimetic-memory')
   if (cmd === 'write') {
+    // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
+    if (process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
     const text = arg('text')
     if (typeof text !== 'string' || !text.trim()) throw new Error('Missing --text (it cannot be blank)（缺少 --text（不能是空白））')
     const row = exp.addExperience(MEM_DIR, {
@@ -402,6 +413,19 @@ try {
     else throw new Error('unsaid subcommands: leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id .. (all require --chat)（unsaid 子命令：leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id ..（均须提供 --chat））')
     out(res)
     if (!res.ok) process.exitCode = 1
+  } else if (cmd === 'imagined') {
+    // 想象的抽屉（0.40）：只出 JSON（成功、失败都是），不做人读渲染——适配器按 JSON 解析，
+    // 解析失败会把输出带进异常和日志
+    const sub = SUB
+    const chatKey = arg('chat', '').trim()
+    if (!chatKey) throw new Error('--chat is required（打开抽屉需要明确的会话）')
+    let res
+    if (sub === 'leave') res = imagined.leaveImagined(MEM_DIR, { chatKey, text: arg('text', '') || '' })
+    else if (sub === 'list') res = imagined.listImagined(MEM_DIR, { chatKey, all: String(arg('all', 'false')) === 'true' })
+    else if (sub === 'letgo') res = imagined.letGoImagined(MEM_DIR, { chatKey, id: arg('id', '') || '' })
+    else throw new Error('imagined subcommands: leave --text ".." / list [--all true] / letgo --id .. (all require --chat)（imagined 子命令：leave --text ".." / list [--all true] / letgo --id ..（均须提供 --chat））')
+    out(res)
+    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'book') {
     // 她的书：人能读的 Markdown 自传；封存的默认不收；--as-of 导出那时的她
     const md = book.renderBook(MEM_DIR, { asOf: arg('as-of', '') || null, includeSealed: String(arg('sealed', 'false')) === 'true', title: arg('title', '') || undefined })
@@ -463,6 +487,7 @@ try {
         'link --from .. --to .. --reason "..."   link two experiences she later sees as related (a reason is required; each pair is linked once)（事后联想：她发现两件事有关，亲手连起来（必须说为什么；同一对只连一次））',
         'chapter open --name ".." [--from 2026-11-01 --to ..] | rename --id .. --name .. | close --id .. [--to ..] | list [--as-of ..]   life chapters: give a stretch of days a name（人生章节：给一段日子起名字）',
         'book [--out her-book.md] [--as-of ..] [--sealed true] [--title ..]   export a human-readable autobiography (by chapter; sealed ones are left out by default)（导出人能读的自传（按章节；封存的默认不收））',
+        'imagined leave --text ".." | list [--all true] | letgo --id ..   the imagined drawer (0.40): one-to-one chats only, never brought up automatically, JSON output only (all require --chat)（想象的抽屉：只在一对一里开，不会被自动提起，只出 JSON；均须提供 --chat）',
         'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat required)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（必须传 --chat））',
         'export --out <dir>   pack the whole memory (with manifest and checksums)（把整份记忆打包（含 manifest 与校验和））',
         'import --from <export-dir> [--force true]   restore; --force backs up the existing directory first（恢复；--force 会先备份现有目录）',

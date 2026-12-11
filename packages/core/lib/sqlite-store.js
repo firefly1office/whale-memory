@@ -14,6 +14,7 @@ import * as recallEvents from './recall-events.js'
 import * as unfinishedEvents from './unfinished-events.js'
 import * as linkEvents from './link-events.js'
 import * as chapterEvents from './chapter-events.js'
+import { isImaginedRow } from './imagined-mark.js'
 
 export const DB_FILE = 'memory.sqlite'
 export const RECORDS_FILE = 'self-experience.jsonl'
@@ -391,6 +392,9 @@ export function sourceSizes(dir) {
   return out
 }
 
+// 经历记录：想象抽屉的行（imagined: true）不是经历，算不合格（0.40，见 imagined-mark.js）
+const notImagined = (r) => !isImaginedRow(r)
+
 // 一列 json 文本 → { rows, bad }：解析不了或不合格的算坏行（和读 JSONL 时同一条判据）
 function parseColumn(texts, valid = null) {
   const rows = []
@@ -456,7 +460,7 @@ export function readSnapshot(dir) {
       }
     } catch (error) { throw unreadable(error) }
     const snap = emptySnapshot()
-    snap.records = parseColumn(recordTexts)
+    snap.records = parseColumn(recordTexts, notImagined)
     const texts = {}
     for (const k of KIND_NAMES) texts[k] = []
     // 不认识的事件种类（更新版本写进来的）：契约里新增事件类型算兼容，这里不认识就不读，也不当坏行
@@ -495,9 +499,9 @@ export function readEvents(db, kind) {
   return parseColumn(texts, k.valid)
 }
 
-/** 全部记录（按写入顺序），坏行计数。 */
+/** 全部记录（按写入顺序），坏行计数。想象抽屉的行（imagined: true）混进来也算坏行，和读 JSONL 同一条判据。 */
 export function readRecords(db) {
-  return parseColumn(db.prepare('SELECT json FROM records ORDER BY rowid').all().map((r) => r.json))
+  return parseColumn(db.prepare('SELECT json FROM records ORDER BY rowid').all().map((r) => r.json), notImagined)
 }
 
 // ---------------------------------------------------------------- 擦除（阶段 4）

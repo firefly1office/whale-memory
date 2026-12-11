@@ -7,6 +7,7 @@
 // 为了不让原文从"原始接口"漏出去，这里不导出任何返回原始行的函数
 import { createLog, stamp } from './event-log.js'
 import { isPrivateKey } from './waking.js'
+import { carriesImagined } from './imagined-mark.js'
 
 export const KINDS = new Set(['draft', 'question', 'held'])
 const STATUSES = new Set(['open', 'spoken', 'discarded'])
@@ -49,9 +50,12 @@ const tooLong = (name, v, max) => {
 }
 
 // 留下一句没说出口的话。同一句（同 kind、同原文）还开着时，重复提交是 noop
-export function leaveUnsaid(dir, { chatKey, kind = 'draft', text, reason = '' } = {}) {
+export function leaveUnsaid(dir, opts = {}) {
+  const { chatKey, kind = 'draft', text, reason = '' } = opts || {}
   try {
     gate(chatKey)
+    // 0.40：想象抽屉里的一条整个塞进来，会丢掉 imagined 标记；它该留在想象的抽屉里
+    if (carriesImagined(opts)) throw new Error('This comes from the imagined drawer; keep it there.（这是想象抽屉里的一条，留在想象的抽屉里，不要搬进这个抽屉。）')
     if (!KINDS.has(kind)) throw new Error('kind must be draft (typed but not sent) / question (wanted to ask but did not) / held (held back).（kind 只能是 draft（打了没发）/ question（想问没问）/ held（忍住了）。）')
     const t = tooLong('text', String(text || '').trim(), LIMITS.text)
     if (!t) throw new Error('text cannot be empty.（text 不能是空的。）')

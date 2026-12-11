@@ -96,7 +96,7 @@ dry-run 结束：没有写任何文件。要落盘加 --write（只追加 consol
 - 一个建议 id 一旦出现过（哪怕后来被撤销），`--write` 就不再写它。
 - 写盘用 `consolidate-events.jsonl.lock` 这把锁，追加前检查文件末尾有没有换行，不重写文件。没有任何建议时不建空文件。
 
-`self-experience.jsonl` 和六类既有事件文件一个字节都不会动，`unsaid.jsonl`（抽屉）根本不读。
+`self-experience.jsonl` 和六类既有事件文件一个字节都不会动，`unsaid-events.jsonl`（没说出口的抽屉）和 `imagined-events.jsonl`（想象的抽屉）根本不读。
 
 ## 怎么撤回
 

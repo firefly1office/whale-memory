@@ -17,6 +17,7 @@ whale-memory 里的各条规矩，有的有测试守着，有的只有评测，�
 | 封存的内容不会出现在展示型导出里 | `book` / `recap` 的封存过滤；`tests/book-as-of-seal.test.mjs` |
 | 整条撤回会留墓碑，且墓碑不含正文 | `erase.js` + `tombstones.js`；`tests/erase-audit-*.test.mjs`；`doctor` 核对墓碑与封存事件 |
 | 没说出口的抽屉永不自动注入 | `unsaid.js` 与注入路径隔离；`tests/unsaid-backup.test.mjs` |
+| 想象的抽屉永不自动注入，每行带 `imagined: true`，写不成经历 | `imagined.js` 与读路径隔离（监视实际打开、金丝雀、静态扫描）；`tests/imagined.test.mjs`、`tests/imagined-isolation.test.mjs` |
 | 新增能力默认关：不传参数时行为与不加它完全一样 | 每个新模块的"默认关"测试 |
 | 读到坏行时 fail closed，不当成"没有" | 事件文件读路径；`jsonl-fuzz`、`experience-corrupt` 等测试 |
 

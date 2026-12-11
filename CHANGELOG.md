@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### Added
+
+- 想象的抽屉（`imagined`，实验层）：角色自己写下的「以后」——盼的、怕的、随便想想的——放进独立的 `imagined-events.jsonl`。三个动作：写下（`leaveImagined`）、放下（`letGoImagined`，默认不再显示，查看全部时还在，原文不删）、打开看（`listImagined`）。只在一对一会话里打开；召回、证据、醒来块、注入、回顾、书、数据导出都不读它。每一行都带 `imagined: true`，正文放在 `imagining.text` 里；读出来的结果顶层和每一条也都带这个标记，并附一句「这是写下的想象，不能用来证明事情发生过」。写入用整库写锁，不新增锁名。第一版没有单条撤回。见契约 §2.1-4。
+- MCP：新开关 `--imagined true`（要和 `--owner true` 一起用）打开工具 `memory_imagined`。默认不开：已经开着 `--owner` 的连接升级后不会自动多出它。本机 HTTP 服务（`whale-memory-serve`）第一版不提供这个工具。
+- CLI：`imagined leave | list | letgo`（都要 `--chat`，只输出 JSON）。
+- 「没说出口」的抽屉（`leaveUnsaid`、MCP `memory_unsaid`）拒收想象抽屉里的一条，免得它丢掉标记、换个抽屉存着。
+- 体检报想象抽屉的坏行：库内体检（`whale-memory doctor`、`/v1/doctor`）并在「坏行」那一项里报，审计链照样核；CLI 能力自检单列一项「想象抽屉可解析」。恢复演练核它读得出来。都只给个数，不给内容，也不数条数。
+
+### Changed
+
+- **想象写不成经历**（契约 §3.1-5）：带 `imagined: true` 或 `imagining` 字段的输入，`addExperience` 抛错（`IMAGINED_NOT_EXPERIENCE`）；MCP 的 `memory_write` 和 CLI 的 `write` 在整理参数之前就拒收。经历文件（或 SQLite 的 records）里混进带 `imagined: true` 的行算坏行：默认读取报 `EXPERIENCE_CORRUPT`，保全读取跳过它，原始字节不动。这是对稳定面的改动：只多一种报错、只少收一种本来就不该收的行。0.39 及以前的库从不写 `imagined` 字段；如果你手写过带 `imagined: true` 的经历行，升级后它会被当成坏行，默认读取整次报错，用 `allowCorrupt` 可以保全读取，改掉那个字段即可恢复。
+- 证据核对认得库自己的显示标签「（想象）」「(想象)」「(imagined)」：从标签开始到这个字段结尾都不算发生，在切句之前判断。同一段里写在标签后面的真事也会被当成不算发生；单独写的真事不受影响。细节核对、分层视图（双路召回和宿主回合钩子用它）、认人、候选原文、本地模型那条路也按同一条规矩截掉标签后面的部分；展示一条经历时，节选窗口若落在标签后面，会把标签补回窗口前面，节选里不会出现不带标签的想象。日历那一路更保守：正文里只要有标签，这条经历的日期就不拿来对日子。
+
 ## [0.39.0] - 2026-12-10
 
 ### Fixed

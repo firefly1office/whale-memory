@@ -1,5 +1,6 @@
 import { loadAll } from './self-experience.js'
 import { readAll as readTombstones } from './tombstones.js'
+import { beforeImaginedLabel } from './event-evidence.js'
 
 export const layers = ['working', 'episodic', 'reflective', 'then', 'later']
 
@@ -101,7 +102,9 @@ function projectLayers(dir, options, includeBackground) {
   const entries = []
   for (const row of visibleEvents(dir, options)) {
     const fields = []
-    const add = (kind, source, text, at = row.at) => {
+    const add = (kind, source, raw, at = row.at) => {
+      // 0.40：「（想象）」标签后面的部分不当作可引用的原文（见 event-evidence.js）
+      const text = typeof raw === 'string' ? beforeImaginedLabel(raw) : raw
       if ((layer === 'all' || layer === kind) && typeof text === 'string' && text.trim()) {
         fields.push({ layer: kind, source, text, at })
       }
@@ -128,8 +131,9 @@ function projectLayers(dir, options, includeBackground) {
     if (contextual) {
       entry.background = []
       for (const key of ['text', 'scene']) {
-        if (typeof t[key] === 'string' && t[key].trim()) {
-          entry.background.push({ source: 'then.' + key, text: Array.from(t[key]).slice(0, 160).join(''), at: row.at })
+        const value = typeof t[key] === 'string' ? beforeImaginedLabel(t[key]) : ''
+        if (value.trim()) {
+          entry.background.push({ source: 'then.' + key, text: Array.from(value).slice(0, 160).join(''), at: row.at })
         }
       }
       if (!fields.length && !entry.background.length) continue

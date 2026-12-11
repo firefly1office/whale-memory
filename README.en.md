@@ -77,6 +77,7 @@ So you can ask her "what did you think then" and "how do you see it now", and ea
 - **No user profiling.** It stores *her* experiences, not a file on you.
 - **No guessing.** If it cannot find it, it says so; if it is unsure, it says that.
 - **It never brings up what she sealed or never said.** Sealing means "not mentioned again", not "deleted"; real deletion is a separate erase.
+- **It never treats an imagining as something that happened.** The futures she imagines (hopes, fears) live in a separate drawer that never comes up by itself and can never be used to show that anything happened (0.40+, off by default; see section 4 of [host-boundary-zh.md](docs/host-boundary-zh.md)).
 
 ## Use it from code
 

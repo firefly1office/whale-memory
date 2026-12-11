@@ -1,5 +1,5 @@
 // 类型冒烟：CI 里用 tsc --strict 跑这个文件，保证 .d.ts 与导出对得上
-import { selfExperience, evidencePolicy, evidenceFromExperience, selfPrompt, waking, unfinishedEvents, sealEvents, recap, linkEvents, chapterEvents, book, unsaid, archive, hybridRecall } from '../packages/core/index.js'
+import { selfExperience, evidencePolicy, evidenceFromExperience, selfPrompt, waking, unfinishedEvents, sealEvents, recap, linkEvents, chapterEvents, book, unsaid, imagined, archive, hybridRecall } from '../packages/core/index.js'
 
 import { recallDetail, timeSense, relativeWindow, personCard } from '../packages/core/index.js'
 // 包入口上其余的模块：每个都要 import 一次，缺任何一个导出都会让这条冒烟测编译失败
@@ -69,6 +69,15 @@ const spokenRes = drawerLeft.ok ? unsaid.markUnsaidSpoken('/tmp/whale', { chatKe
 const pack = archive.exportArchive('/tmp/whale', '/tmp/out')
 const mf = archive.verifyArchive(pack.dir)
 console.log(firstDrawer, spokenRes.ok, unsaid.badLines('/tmp/whale'), mf.files.length, archive.inside('/a/b', '/a'))
+
+// 0.40：想象的抽屉（只在一对一里开；结果顶层和每一条都带 imagined: true）
+const imagLeft = imagined.leaveImagined('/tmp/whale', { chatKey: 'local:owner', text: '想明年春天去看海' })
+const imagList = imagined.listImagined('/tmp/whale', { chatKey: 'local:owner', all: true })
+const firstImagined: string = imagList.ok ? (imagList.items[0]?.text ?? '') : imagList.error
+const imagFlag: true | undefined = imagList.ok ? imagList.items[0]?.imagined : undefined
+const imagLetGo = imagLeft.ok ? imagined.letGoImagined('/tmp/whale', { chatKey: 'local:owner', id: imagLeft.id }) : imagLeft
+const imagCode: string | undefined = imagLetGo.ok ? undefined : imagLetGo.code
+console.log(firstImagined, imagFlag, imagLetGo.ok, imagCode, imagined.badLines('/tmp/whale'), imagined.NOTE.length, imagined.LIMITS.text)
 
 const when: string = timeSense.humanTime(Date.now())
 const from: number | undefined = relativeWindow.parseRelativeWindow('上周三')?.from

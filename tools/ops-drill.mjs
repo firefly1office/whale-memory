@@ -41,6 +41,7 @@ const chapterEvents = await import(libUrl('chapter-events.js'))
 const tombstones = await import(libUrl('tombstones.js'))
 const audit = await import(libUrl('audit.js'))
 const unsaid = await import(libUrl('unsaid.js'))
+const imagined = await import(libUrl('imagined.js'))
 const { backup } = await import(pathToFileURL(path.join(root, 'tools', 'backup.mjs')).href)
 const { restoreCheck } = await import(pathToFileURL(path.join(root, 'tools', 'restore-check.mjs')).href)
 
@@ -95,9 +96,18 @@ function countsOf(mem) {
     links: list(linkEvents),
     chapters: list(chapterEvents),
     unsaid: (unsaid.listUnsaid(mem, { chatKey: 'local:owner', all: true }).items || []).length,
+    // 想象抽屉（0.40）：不数条数，只核文件字节有没有原样回来、抽屉读不读得出
+    imagined: drawerPrint(mem),
     tombstones: tombstones.readAll(mem).rows.length,
     auditErase: (audit.read(mem, { action: 'erase' }) || []).length
   }
+}
+
+function drawerPrint(mem) {
+  const file = imagined.eventsFile(mem)
+  const res = imagined.listImagined(mem, { chatKey: 'local:owner', all: true })
+  if (!res.ok) throw new Error('想象抽屉读不出来：' + String(res.code || res.error || ''))
+  return fs.existsSync(file) ? crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex') : ''
 }
 
 function doctor(mem) {
@@ -162,6 +172,8 @@ function main() {
     chapterEvents.open(mem, { name: '演练章节', from: createdAt.slice(0, 10) })
     const drawer = unsaid.leaveUnsaid(mem, { chatKey: 'local:owner', kind: 'draft', text: '演练没说出口的一句话' })
     if (!drawer.ok) throw new Error('抽屉写入失败：' + String(drawer.error || ''))
+    const hope = imagined.leaveImagined(mem, { chatKey: 'local:owner', text: '演练想象的一句：等春天去看海' })
+    if (!hope.ok) throw new Error('想象抽屉写入失败：' + String(hope.error || ''))
     before = countsOf(mem)
     if (before.records !== 12) throw new Error('造出来不是 12 条：' + before.records)
     return '12 条经历 / 后记 ' + before.later + ' / 封存 ' + before.seal + ' / 结案 ' + before.unfinished +
@@ -208,6 +220,7 @@ function main() {
     const after = countsOf(mem)
     if (after.records !== before.records - 1) throw new Error('恢复后条数不对（countsOf）：' + after.records)
     if (after.seal !== before.seal || after.chapters !== before.chapters || after.unsaid !== before.unsaid) throw new Error('封存/章节/抽屉没恢复齐：' + JSON.stringify({ before, after }))
+    if (!before.imagined || after.imagined !== before.imagined) throw new Error('想象抽屉没按字节原样恢复')
     // 恢复只剔「记录」不剔「事件」：指向已撤回记录的事件行还会留在盘上（loadAll 不展示，但字节在）。
     // 这是本轮演练量到的现状，写成 finding，不在本段偷偷改核心行为。
     const orphan = fs.readFileSync(path.join(mem, 'later-events.jsonl'), 'utf8').split('\n')

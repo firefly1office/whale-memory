@@ -93,6 +93,10 @@
       "types": "./lib/unsaid.d.ts",
       "default": "./lib/unsaid.js"
     },
+    "./imagined": {
+      "types": "./lib/imagined.d.ts",
+      "default": "./lib/imagined.js"
+    },
     "./archive": {
       "types": "./lib/archive.d.ts",
       "default": "./lib/archive.js"

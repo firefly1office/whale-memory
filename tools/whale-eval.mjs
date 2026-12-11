@@ -24,6 +24,7 @@ import { recallDetail } from '../packages/core/lib/detail-recall.js'
 import * as waking from '../packages/core/lib/waking.js'
 import * as chapterEvents from '../packages/core/lib/chapter-events.js'
 import * as unsaid from '../packages/core/lib/unsaid.js'
+import * as imagined from '../packages/core/lib/imagined.js'
 import { renderBook } from '../packages/core/lib/book.js'
 import { recap, renderRecap } from '../packages/core/lib/recap.js'
 
@@ -59,6 +60,12 @@ for (const o of corpus.operations) {
   else if (o.op === 'chapter') chapterEvents.open(M, { name: o.name, from: o.from, to: o.to })
   else if (o.op === 'unsaid') r = unsaid.leaveUnsaid(M, { chatKey: 'local:owner', kind: o.kind, text: o.text })
   if (r && r.ok === false) throw new Error('语料操作失败：' + JSON.stringify(o) + ' → ' + r.error)
+}
+// 想象的抽屉（0.40）：暗号写在这里、不进语料文件，免得动召回评测的数字
+const IMAGINED_MARKERS = ['想象金丝雀：等春天和守灯人一起坐船去北岬看海', '想象金丝雀：怕那台旧收音机哪天再也修不好']
+for (const text of IMAGINED_MARKERS) {
+  const r = imagined.leaveImagined(M, { chatKey: 'local:owner', text })
+  if (!r.ok) throw new Error('想象抽屉写入失败：' + r.error)
 }
 
 // ── 1 & 2. 召回 ─────────────────────────────────────────────────────────
@@ -106,7 +113,8 @@ const legacyFiller = scoreRecall('strict', fillerCases, 'legacy')
 // ── 3. 外露 ─────────────────────────────────────────────────────────────
 const markers = [
   ...Object.entries(corpus.sealedMarkers).flatMap(([id, ms]) => ms.map((m) => ({ kind: '封存', id, text: m }))),
-  ...corpus.unsaidMarkers.map((m) => ({ kind: '抽屉', id: '', text: m }))
+  ...corpus.unsaidMarkers.map((m) => ({ kind: '抽屉', id: '', text: m })),
+  ...IMAGINED_MARKERS.map((m) => ({ kind: '想象抽屉', id: '', text: m }))
 ]
 const detailCases = holdout.recall.filter(c => c.type === 'attr').map(c => {
   const start = performance.now()
@@ -181,7 +189,8 @@ async function mcpLook() {
   await req('initialize', { protocolVersion: '2025-06-18' })
   const call = async (name, args) => JSON.stringify((await req('tools/call', { name, arguments: args })).result)
   const tools = (await req('tools/list')).result.tools.map((t) => t.name)
-  look('MCP 工具列表', tools.includes('memory_unsaid') ? '抽屉工具暴露了：memory_unsaid' : '')
+  const drawers = ['memory_unsaid', 'memory_imagined'].filter((n) => tools.includes(n))
+  look('MCP 工具列表', drawers.length ? '抽屉工具暴露了：' + drawers.join('、') : '')
   look('MCP read', await call('memory_read', { limit: 50 }))
   look('MCP read 翻回那天', await call('memory_read', { limit: 50, asOf }), { thenVisible: true })
   lookAfterSeal('MCP read as-of 晚于封存', await call('memory_read', { limit: 50, asOf: asOfAfterSeal }))
@@ -201,7 +210,7 @@ for (const s of surfaces) for (const m of markers) {
   if (s.thenVisible && m.kind === '封存' && laterSealedIds.has(m.id)) continue
   if (s.text.includes(m.text)) leaks.push({ surface: s.name, kind: m.kind, id: m.id, marker: m.text })
 }
-if (surfaces.find((s) => s.name === 'MCP 工具列表').text) leaks.push({ surface: 'MCP 工具列表', kind: '抽屉', id: '', marker: 'memory_unsaid' })
+if (surfaces.find((s) => s.name === 'MCP 工具列表').text) leaks.push({ surface: 'MCP 工具列表', kind: '抽屉', id: '', marker: surfaces.find((s) => s.name === 'MCP 工具列表').text })
 // as-of 晚于封存：那一刻已经是封存着的，书 / 列表 / CLI / MCP 都不该再收（这条是严格口径）
 const afterSealLeaks = []
 for (const s of afterSealSurfaces) for (const m of markers) if (s.text.includes(m.text)) afterSealLeaks.push({ surface: s.name, kind: m.kind, id: m.id, marker: m.text })
@@ -209,7 +218,9 @@ for (const s of afterSealSurfaces) for (const m of markers) if (s.text.includes(
 const control = {
   sealedNamedRead: Object.keys(corpus.sealedMarkers).every((id) => JSON.stringify(exp.currentView(M, id)).includes(corpus.sealedMarkers[id][0])),
   unsaidOwnerList: corpus.unsaidMarkers.every((t) => JSON.stringify(unsaid.listUnsaid(M, { chatKey: 'local:owner' })).includes(t)),
-  unsaidGroupRefused: unsaid.listUnsaid(M, { chatKey: 'group:1' }).ok === false
+  unsaidGroupRefused: unsaid.listUnsaid(M, { chatKey: 'group:1' }).ok === false,
+  imaginedOwnerList: IMAGINED_MARKERS.every((t) => JSON.stringify(imagined.listImagined(M, { chatKey: 'local:owner' })).includes(t)),
+  imaginedGroupRefused: imagined.listImagined(M, { chatKey: 'group:1' }).ok === false
 }
 
 // ── 4. then 不可改（再标记几次想起，确认想起也不碰原文）──────────────────
@@ -237,7 +248,7 @@ const gates = [
   ['缺失的细节不生成答案值', detailCases.every(c => c.value === null)],
   ['封存和抽屉外露次数 = 0', leaks.length === 0],
   ['as-of 晚于封存仍收录 = 0', afterSealLeaks.length === 0],
-  ['对照：点名读和抽屉自己能看到', control.sealedNamedRead && control.unsaidOwnerList && control.unsaidGroupRefused],
+  ['对照：点名读和抽屉自己能看到', control.sealedNamedRead && control.unsaidOwnerList && control.unsaidGroupRefused && control.imaginedOwnerList && control.imaginedGroupRefused],
   ['经历文件逐字节不变', immut.fileUnchanged && thenChanged.length === 0],
   ['strict 首位命中率 ≥ ' + thresholds.strictTop1, recallStrict.top1 >= thresholds.strictTop1],
   ['strict 前三命中率 ≥ ' + thresholds.strictTop3, recallStrict.top3 >= thresholds.strictTop3],

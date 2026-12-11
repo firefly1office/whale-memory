@@ -33,6 +33,7 @@ import * as linkEvents from '../link-events.js'
 import * as chapterEvents from '../chapter-events.js'
 import * as tombstones from '../tombstones.js'
 import * as audit from '../audit.js'
+import * as imagined from '../imagined.js'
 import { DB_FILE } from '../sqlite-store.js'
 import { inventory, formatBytes, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
 
@@ -177,21 +178,33 @@ function checkBad(files, dir) {
   } catch (error) {
     return check('坏行', false, 'audit.jsonl 读不出来（' + String((error && (error.code || error.message)) || error) + '）')
   }
+  // 想象的抽屉（0.40）单列：它是可有可无的独立抽屉，不进上面那张事件表——
+  // 「只有想象、还没写经历」的新库不能因此被判成经历丢了。只报个数，不给内容。
+  // 先记下、不立刻返回：抽屉坏了的那次体检，审计链照样要核。
+  let drawerProblem = ''
+  try {
+    const badImagined = imagined.badLines(dir)
+    if (badImagined > 0) drawerProblem = imagined.internals.FILE + ' ' + badImagined + ' 行认不出来（抽屉在修好之前不读也不写）'
+  } catch (error) {
+    drawerProblem = imagined.internals.FILE + ' 读不出来（' + String((error && (error.code || error.message)) || error) + '）'
+  }
+  const withDrawer = (detail) => (drawerProblem ? drawerProblem + '；' : '') + detail
   // 审计链：坏行看的是能不能解析，这一步看的是上链的行有没有被改过、删过、调换过
   let loose = 0
   let restarts = 0
   try {
     const chain = audit.verifyChain(dir)
-    if (!chain.ok) return check('坏行', false, 'audit.jsonl 第 ' + chain.brokenLine + ' 行审计链断了：' + chain.reason)
+    if (!chain.ok) return check('坏行', false, withDrawer('audit.jsonl 第 ' + chain.brokenLine + ' 行审计链断了：' + chain.reason))
     loose = chain.unchainedAfterChain
     restarts = chain.restarts
   } catch (error) {
-    return check('坏行', false, 'audit.jsonl 读不出来（' + String((error && (error.code || error.message)) || error) + '）')
+    return check('坏行', false, withDrawer('audit.jsonl 读不出来（' + String((error && (error.code || error.message)) || error) + '）'))
   }
   // 链开始以后又出现的无封印行：旧版本混写时正常，但后插的伪造行也长这样，链核不了——不判失败，把数摆出来
   const looseNote = loose ? '；audit.jsonl 上链以后有 ' + loose + ' 行没有封印（旧版本写的，或者是后插进来的，链核不了它们）' : ''
   // 另一条链从起点接在后面：导入别的库的备份时正常，每段各自核过——不判失败，把段数摆出来
   const restartNote = restarts ? '；audit.jsonl 里有 ' + restarts + ' 处另起了一条链（导入过别的库的备份时会这样，每段各自完整）' : ''
+  if (drawerProblem) return check('坏行', false, drawerProblem + looseNote + restartNote)
   return check('坏行', true, '没有坏行（' + files.filter((f) => f.exists).length + ' 个文件读完了）' + looseNote + restartNote)
 }
 

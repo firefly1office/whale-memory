@@ -27,6 +27,7 @@ export const KNOWN_FILES = Object.freeze({
   'tombstones.jsonl': { category: 'memory', what: '整条撤回的记录：id、时间、理由、谁要求的、哈希，没有正文' },
   'autobiography.jsonl': { category: 'memory', what: '日记（宿主写，库只读）' },
   'unsaid-events.jsonl': { category: 'memory', what: '没说出口的抽屉' },
+  'imagined-events.jsonl': { category: 'memory', what: '想象的抽屉（0.40 起；写入用整库写锁，没有自己的 .lock）' },
   'notes-to-tomorrow.jsonl': { category: 'memory', what: '留给明天的话' },
   'fact-cards.jsonl': { category: 'memory', what: '事实卡' },
   'fact-events.jsonl': { category: 'memory', what: '事实键（可被取代的事实）' },

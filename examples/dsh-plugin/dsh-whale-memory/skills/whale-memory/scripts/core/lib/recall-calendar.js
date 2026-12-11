@@ -1,4 +1,4 @@
-import { imaginedEvent } from './event-evidence.js'
+import { imaginedEvent, imaginedLabel } from './event-evidence.js'
 
 // A date at the start of an event question can be supplied by the diary day.
 // Keep the date on the original query whenever the narrative's time is ambiguous.
@@ -46,7 +46,7 @@ function diaryDate(day) {
 // in that case the unstripped question must stand on its own lexical evidence.
 function relation(wanted, row, asksAboutImagined) {
   const source = String(row.then?.text || '').trim()
-  if ((!asksAboutImagined && imaginedEvent.test(source)) || relativeTime.test(source) || displacedEvent.test(source) || otherPeriod.test(source) ||
+  if ((!asksAboutImagined && imaginedEvent.test(source)) || imaginedLabel.test(source) || relativeTime.test(source) || displacedEvent.test(source) || otherPeriod.test(source) ||
       /听说|据说|传闻|听闻|听人说|假设|假想|如果|假如|要是|讨论是否/u.test(source)) return null
   const otherFields = [row.then?.scene, row.then?.thought, row.then?.quote?.text, ...(row.then?.feeling || []),
     ...(row.later || []).flatMap(note => [note.thought, ...(Array.isArray(note.feeling) ? note.feeling : [])])]

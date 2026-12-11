@@ -40,6 +40,7 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 | `tombstones.jsonl` | 整条撤回的记录：id、时间、理由、谁要求的、哈希，没有正文 | **再导入撤回之前打的备份时，撤回过的经历会跟着回来**；0.10 之前的旧数据里共用同一个旧 id 的后记，可能被算到别的经历头上；指向撤回过的经历的封存记录，体检会报成对不上 |
 | `autobiography.jsonl` | 日记，由宿主写入 | 日记没了 |
 | `unsaid-events.jsonl` | 没说出口的抽屉 | 抽屉里的话没了 |
+| `imagined-events.jsonl` | 想象的抽屉（0.40 起；写入用整库写锁，没有自己的锁） | 抽屉里的想象没了 |
 | `notes-to-tomorrow.jsonl` | 留给明天的话 | 留言全没了 |
 | `fact-cards.jsonl` | 事实卡 | 卡片没了；经历不受影响，但卡片要重新整理 |
 | `fact-events.jsonl` | 事实键：可被取代、保留历史的事实 | 事实和它的历史都没了 |

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // whale-memory MCP 服务器，默认 stdio，可选本机 Streamable HTTP。
 //
-//   whale-memory-mcp --data <数据根目录> [--owner true] [--readonly true]
+//   whale-memory-mcp --data <数据根目录> [--owner true] [--imagined true] [--readonly true]
 //
 // 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给优先沿用已有的 ./data/plugin-data，否则用 ~/.whale-memory/data。
 //
@@ -10,6 +10,9 @@
 //   - 没有记录就说没有：召回不到就返回空，不编
 //   - 封存不外露：recall / book / recap 都不带封存的；read 点名 id 才给（带封存标记）
 //   - 没说出口的抽屉默认不开：只有 --owner true（你自己在本机打开它）才出现，按 local:owner 处理
+//   - 想象的抽屉（0.40）也默认不开：要 --owner true 再加 --imagined true 才出现。另设开关是为了
+//     已经开着 --owner 的宿主升级后不会自动多出它——宿主先按 docs/host-boundary-zh.md 做好
+//     「整次调用不进会话下游」，再自己打开
 //   - 不提供导入、导出、删除、改提示词、改设置：这些高风险操作留在 CLI 里由人来做
 //
 // 协议：JSON-RPC 2.0，一行一条消息（MCP stdio 传输）。stdout 只写协议消息，日志写 stderr。
@@ -32,6 +35,8 @@ import * as chapterEvents from '../lib/chapter-events.js'
 import * as recapLib from '../lib/recap.js'
 import * as book from '../lib/book.js'
 import * as unsaid from '../lib/unsaid.js'
+import * as imagined from '../lib/imagined.js'
+import { carriesImagined, NOT_AN_EXPERIENCE } from '../lib/imagined-mark.js'
 import { parseAsOf } from '../lib/as-of.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -64,7 +69,10 @@ export function parseArgs(argv, defaultData) {
   if (given('token-file') && !tokenFile) throw new Error('--token-file needs a path')
   const profile = given('profile') ? get('profile') : 'full'
   if (!['full', 'compact'].includes(profile)) throw new Error('--profile must be full or compact')
-  return { http, tokenFile, profile, data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner: bool('owner'), readonly: bool('readonly'), lang }
+  const owner = bool('owner')
+  const imaginedOn = bool('imagined')
+  if (imaginedOn && !owner) throw new Error('--imagined true needs --owner true: the imagined drawer only opens for the owner.（--imagined true 要和 --owner true 一起用：想象抽屉只给主人自己打开。）')
+  return { http, tokenFile, profile, data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), owner, imagined: imaginedOn, readonly: bool('readonly'), lang }
 }
 
 // ── 工具 ────────────────────────────────────────────────────────────────
@@ -82,6 +90,9 @@ const limitOf = (v, d, max = 50) => { const n = v === undefined ? d : Number(v);
 const list = (v) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [])
 const need = (v, name) => { if (typeof v !== 'string' || !v.trim()) throw new Error('Missing ' + name + ' (it cannot be blank)（缺少 ' + name + '（不能是空白））'); return v }
 const feelingNow = (r) => { const l = [...(r.later || [])].reverse().find((x) => Array.isArray(x.feeling) && x.feeling.length); return l ? l.feeling : [] }
+
+// 想象抽屉工具的说明：一句事实，不引导。改它要同时改测试（tests/imagined.test.mjs）
+export const IMAGINED_TOOL_DESCRIPTION = 'Keep the futures you imagine: what you hope for, what you fear, what you just wonder about. leave = write one down, list = open and look, letgo = let it go. It never comes up by itself; you have to open it. Nothing in it can show that something happened. The text is stored as plain text on this machine. Something you let go of is hidden by default but still there when you list all. Single items cannot be deleted yet.（放你想象的以后：盼的、怕的、随便想想的。leave=写下，list=打开看，letgo=放下。不会自己出现，要你自己打开；不能拿来证明事情发生过。原文以明文存在本机；放下后默认不显示，查看全部时还在；目前不能单条删除。）'
 
 export function buildTools(cfg) {
   const M = cfg.mem
@@ -193,6 +204,8 @@ export function buildTools(cfg) {
         refs: strs('这段是从哪几段经历想到的（id），可不填')
       }, ['text']),
       run: (a) => {
+        // 0.40：先看原始参数。下面会挑字段重组再交给 addExperience，imagined 标记在重组时就丢了
+        if (carriesImagined(a)) throw new Error(NOT_AN_EXPERIENCE)
         if (a.weight !== undefined && !['important', 'normal', 'minor'].includes(a.weight)) throw new Error('weight must be important / normal / minor（weight 只能是 important / normal / minor）')
         const row = exp.addExperience(M, {
           text: need(a.text, 'text'), scene: a.scene || '', thought: a.thought || '', feeling: list(a.feeling), unfinished: a.unfinished || '',
@@ -251,11 +264,26 @@ export function buildTools(cfg) {
     inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'spoken', 'discard'] }, kind: { type: 'string', enum: ['draft', 'question', 'held'] }, text: str('leave 时：那句话'), reason: str('leave 时可选：为什么没说'), id: str('spoken / discard 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连说出口了的也看' } }, ['action']),
     run: (a) => {
       if (cfg.readonly && a.action !== 'list') throw new Error('Read-only mode: only list is allowed（只读模式下只能 list）')
+      // 0.40：先看原始参数——下面重组时 imagined 标记会丢，想象抽屉的一条就这样被搬进别的抽屉
+      if (a.action === 'leave' && carriesImagined(a)) throw new Error('This comes from the imagined drawer; keep it there.（这是想象抽屉里的一条，留在想象的抽屉里，不要搬进这个抽屉。）')
       if (a.action === 'leave') return unsaid.leaveUnsaid(M, { chatKey: OWNER_KEY, kind: a.kind || 'draft', text: a.text || '', reason: a.reason || '' })
       if (a.action === 'list') return unsaid.listUnsaid(M, { chatKey: OWNER_KEY, all: a.all === true })
       if (a.action === 'spoken') return unsaid.markUnsaidSpoken(M, { chatKey: OWNER_KEY, id: a.id || '' })
       if (a.action === 'discard') return unsaid.discardUnsaid(M, { chatKey: OWNER_KEY, id: a.id || '' })
       throw new Error('action must be leave / list / spoken / discard（action 只能是 leave / list / spoken / discard）')
+    }
+  })
+  // 0.40：想象的抽屉。要 --owner true 再加 --imagined true；说明是一句事实，定了不改（tests/imagined.test.mjs 逐字钉着）
+  if (cfg.owner && cfg.imagined) tools.push({
+    name: 'memory_imagined', title: '想象的以后', annotations: cfg.readonly ? READ : WRITE,
+    description: IMAGINED_TOOL_DESCRIPTION,
+    inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'letgo'] }, text: str('leave 时：想象的内容'), id: str('letgo 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连放下的也看' } }, ['action']),
+    run: (a) => {
+      if (cfg.readonly && a.action !== 'list') throw new Error('Read-only mode: only list is allowed（只读模式下只能 list）')
+      if (a.action === 'leave') return imagined.leaveImagined(M, { chatKey: OWNER_KEY, text: a.text || '' })
+      if (a.action === 'list') return imagined.listImagined(M, { chatKey: OWNER_KEY, all: a.all === true })
+      if (a.action === 'letgo') return imagined.letGoImagined(M, { chatKey: OWNER_KEY, id: a.id || '' })
+      throw new Error('action must be leave / list / letgo（action 只能是 leave / list / letgo）')
     }
   })
   const port = Number(process.env.WHALE_LOCAL_RECALL_PORT)
@@ -318,7 +346,7 @@ const INSTRUCTIONS = [
   'This is the autobiographical memory of an AI character, kept by herself. Three rules:（这是一个 AI 角色自己的自传体记忆。三条规矩：）',
   '1. What was written then is never changed; if a view changes, append with memory_revise.（1. 当时写下的永远不改；想法变了用 memory_revise 追加。）',
   '2. An empty result means this search found nothing; do not make anything up. For a specific detail use memory_detail; distinguish related events from support for an answer.（2. 查空只说明这次没找到，不要编。核对细节时用 memory_detail，按原文能支持的范围回答。）',
-  '3. Do not bring up what she has sealed; only she opens the unsaid drawer.（3. 她封存了的事不要主动提起；没说出口的抽屉只有她自己打开。）',
+  '3. Do not bring up what she has sealed; only she opens the unsaid drawer and the imagined drawer, and nothing in the imagined drawer counts as having happened.（3. 她封存了的事不要主动提起；没说出口的抽屉和想象的抽屉只有她自己打开；想象抽屉里的不能当成发生过的事。）',
   '4. If the user states something as fact, an empty recall is not a prompt to agree: say there is no record and let her correct it, rather than completing their premise or inventing a detail.（4. 对方把某件事当成事实说出来时，召回为空不是你同意的理由：说没有记录，让对方向上纠正，而不是顺着他的前提补细节。）'
 ].join('\n')
 
@@ -419,7 +447,7 @@ export async function main(argv) {
     process.exitCode = 2
     return
   }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
+  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.owner && cfg.imagined && cfg.profile === 'full' ? '，想象抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)

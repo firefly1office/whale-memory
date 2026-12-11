@@ -3,11 +3,15 @@ import { readOnlyOptions } from './recall-view.js'
 import { tokensOf, buildIndex, bm25Scores } from './hybrid-recall.js'
 import { queryTerms, matchedTerms, contentUnits, coverage } from './query-match.js'
 import { evidenceWindows } from './evidence-windows.js'
+import { beforeImaginedLabel } from './event-evidence.js'
 
+// 0.40：每个字段先截掉「（想象）」标签及其后面的部分——候选和它的原文窗口都不从想象里出（见 event-evidence.js）。
+// 没有标签的字段逐字不变。
 function searchableText(row) {
   const t = row.then
-  return [t.text, t.thought, ...(t.feeling || []), t.quote?.text, t.quote?.source,
-    ...row.later.flatMap(note => [note.thought, ...(note.feeling || [])])].filter(Boolean).join('\n')
+  const f = (v) => (typeof v === 'string' && v ? beforeImaginedLabel(v) : v)
+  return [f(t.text), f(t.thought), ...(t.feeling || []).map(f), f(t.quote?.text), f(t.quote?.source),
+    ...row.later.flatMap(note => [f(note.thought), ...(note.feeling || []).map(f)])].filter(Boolean).join('\n')
 }
 
 function candidateEvidence(text, query, matched) {
