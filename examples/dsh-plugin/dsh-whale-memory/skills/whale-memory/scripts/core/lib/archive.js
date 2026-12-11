@@ -28,16 +28,18 @@ function readJson(file) {
   try { return { json: JSON.parse(fs.readFileSync(file, 'utf8')) } } catch (error) { return { error } }
 }
 
-// 找包的清单：第一层的 manifest.json 是包清单就用它（老包、平常的包都是这样）；
-// 不是（它是记忆目录里原有的文件），再看 whale-memory-export.json：得是包清单，而且点名了第一层那个 manifest.json。
+// 找包的清单：先看 whale-memory-export.json——是包清单、而且点名了第一层的 manifest.json，就用它
+// （这时第一层的 manifest.json 是记忆目录里原有的文件，它自己也可能是一份旧的包清单，所以先看改名的这个）；
+// 否则第一层的 manifest.json 是包清单就用它（老包、平常的包都是这样）。
+// 打包时保证了记忆目录里不会同时有这两个名字，也不会有一个本身就是包清单的 whale-memory-export.json，所以不会认错。
 // 两个都不对时，按老包的说法报 manifest.json 的问题；只有 whale-memory-export.json 一个文件时报它的问题。
 function findManifest(src) {
   const main = path.join(src, MANIFEST)
   const alt = path.join(src, ALT_MANIFEST)
-  const m = fs.existsSync(main) ? readJson(main) : null
-  if (m && isPackManifest(m.json)) return { name: MANIFEST, manifest: m.json }
   const a = fs.existsSync(alt) ? readJson(alt) : null
   if (a && isPackManifest(a.json) && namesTopManifest(a.json)) return { name: ALT_MANIFEST, manifest: a.json }
+  const m = fs.existsSync(main) ? readJson(main) : null
+  if (m && isPackManifest(m.json)) return { name: MANIFEST, manifest: m.json }
   const bad = m ? { r: m, file: main, name: MANIFEST } : a ? { r: a, file: alt, name: ALT_MANIFEST } : null
   if (!bad) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
   if (bad.r.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
@@ -375,18 +377,21 @@ export function safeJoin(root, name) {
 // manifest.json 是同一个文件；叫这个名字的目录也算）：它按原名原样打进包里，包的清单改叫 whale-memory-export.json。
 function manifestNameFor(files) {
   const topNamed = (lower) => files.filter((f) => f.name.split('/')[0].toLowerCase() === lower)
-  const own = topNamed(MANIFEST)
-  if (!own.length) return MANIFEST
-  if (topNamed(ALT_MANIFEST).length) {
-    throw new Error('The memory directory contains both manifest.json and ' + ALT_MANIFEST + ', so there is no free name for the export manifest. Rename or move one of them, then export again.（记忆目录里同时有 manifest.json 和 ' + ALT_MANIFEST + '，备份包的清单没有名字可用；先把其中一个改名或挪走再备份）')
+  const alt = topNamed(ALT_MANIFEST)
+  if (topNamed(MANIFEST).length) {
+    if (alt.length) {
+      throw new Error('The memory directory contains both manifest.json and ' + ALT_MANIFEST + ', so there is no free name for the export manifest. Rename or move one of them, then export again.（记忆目录里同时有 manifest.json 和 ' + ALT_MANIFEST + '，备份包的清单没有名字可用；先把其中一个改名或挪走再备份）')
+    }
+    // 原有的 manifest.json 本身是一份旧的包清单也照样打包（比如以前把备份包整个拷回记忆目录时留下的）：校验时先认改名的清单
+    return ALT_MANIFEST
   }
-  // 它本身就是一份 whale-memory 的包清单：这个目录多半就是一个备份包，不是记忆目录。别把包再打进包里，也免得校验时认错清单
-  for (const f of own.filter((x) => !x.name.includes('/'))) {
+  // 记忆目录里一个本身就是包清单的 whale-memory-export.json：校验时会被先认成这个包的清单，拒绝，说清楚
+  for (const f of alt.filter((x) => !x.name.includes('/'))) {
     if (isPackManifest(readJson(f.abs).json)) {
-      throw new Error('The memory directory contains ' + f.name + ', which is itself a whale-memory export manifest: this directory looks like an export, not a memory directory. Check the path.（记忆目录里的 ' + f.name + ' 本身就是一份 whale-memory 备份包的清单：这个目录看起来是个备份包，不是记忆目录；先核对路径）')
+      throw new Error('The memory directory contains ' + f.name + ', which is itself a whale-memory export manifest and would be taken for the package manifest. Rename or move it, then export again.（记忆目录里的 ' + f.name + ' 本身就是一份 whale-memory 备份包的清单，校验时会被当成这个包的清单；先把它改名或挪走再备份）')
     }
   }
-  return ALT_MANIFEST
+  return MANIFEST
 }
 
 // 打包：outDir 下新建 <name>/（默认 memory-export-<时间>），不能和记忆目录互相包含

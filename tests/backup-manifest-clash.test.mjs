@@ -112,9 +112,28 @@ test('同时有 manifest.json 和 whale-memory-export.json：拒绝备份，说�
   assert.ok(!fs.existsSync(path.join(out, 'pkg')), '不留半成品')
 })
 
-test('记忆目录里的 manifest.json 本身就是 whale-memory 的包清单（多半是把备份包当成了记忆目录）：拒绝，不留半成品', (t) => {
+test('记忆目录里原有的 manifest.json 本身是一份旧的包清单（以前把备份包整个拷回记忆目录时留下的）：照样打包，校验认改名的清单，导回来原样', (t) => {
+  const { data, mem, out } = layout(t, { pluginManifest: false })
+  // 一份旧包清单：点名的文件和现在的记忆目录对不上（也点名了 manifest.json 以外的东西）
+  const stale = JSON.stringify({ format: archive.FORMAT, version: 1, exportedAt: '2026-11-21T00:00:00.000Z', files: [{ name: 'self-experience.jsonl', bytes: 1, sha256: '0'.repeat(64) }, { name: 'gone.jsonl', bytes: 1, sha256: '1'.repeat(64) }], counts: {} }, null, 2) + '\n'
+  fs.writeFileSync(path.join(mem, 'manifest.json'), stale, 'utf8')
+  const r = backup({ data, out, keep: 0 })
+  assert.deepEqual(top(r.dir), ['manifest.json', 'self-experience.jsonl', ALT])
+  assert.equal(fs.readFileSync(path.join(r.dir, 'manifest.json'), 'utf8'), stale, '旧清单原样在包里')
+  assert.deepEqual(listed(archive.verifyArchive(r.dir)), ['manifest.json', 'self-experience.jsonl'], '认的是改名的清单')
+  const back = path.join(tmp(t), 'mem')
+  archive.importArchive(r.dir, back)
+  assert.equal(fs.readFileSync(path.join(back, 'manifest.json'), 'utf8'), stale)
+  assert.ok(!fs.existsSync(path.join(back, ALT)))
+  assert.equal(restoreCheck({ from: r.dir, data }).verdict, '可恢复，且与原数据一致')
+  // 改名的清单丢了：剩下的旧清单对不上包里的东西，校验不通过
+  fs.rmSync(path.join(r.dir, ALT))
+  assert.throws(() => archive.verifyArchive(r.dir))
+})
+
+test('记忆目录里有一个本身就是包清单的 whale-memory-export.json（没有 manifest.json）：校验时会被认成这个包的清单，拒绝，不留半成品', (t) => {
   const { mem, out } = layout(t, { pluginManifest: false })
-  fs.writeFileSync(path.join(mem, 'manifest.json'), JSON.stringify({ format: archive.FORMAT, version: 1, files: [] }), 'utf8')
+  fs.writeFileSync(path.join(mem, ALT), JSON.stringify({ format: archive.FORMAT, version: 1, files: [{ name: 'manifest.json', bytes: 1, sha256: '0'.repeat(64) }] }), 'utf8')
   assert.throws(() => archive.exportArchive(mem, out, { name: 'pkg' }), /export manifest|备份包的清单/)
   assert.ok(!fs.existsSync(path.join(out, 'pkg')), '不留半成品')
 })
