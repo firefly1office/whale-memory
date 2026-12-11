@@ -2,6 +2,14 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Fixed
+
+- 记忆目录第一层有你自己的 `manifest.json`（不分大小写，比如宿主插件自己的快照清单）时，`backup` 和 `export` 不再报错拒绝：它按原名原样打进包里，包的清单改叫 `whale-memory-export.json`，谁也不覆盖谁。`import`、`restore-check` 两种包都认；没有这个文件的记忆目录，打出来的包和以前一模一样。以前遇到这种目录，备份一直打不成。
+- 记忆目录里同时还有 `whale-memory-export.json`，或者那个 `manifest.json` 本身就是 whale-memory 的包清单（多半是把备份包当成了记忆目录）时，照旧报错，不留半成品。
+- 0.40.0 及更早的版本读不了改名清单的包：校验和导入都会报「manifest.json 格式不对」并拒绝，不会导错，也不会建目标目录。
+
 ## [0.40.0] - 2026-12-11
 
 ### Added

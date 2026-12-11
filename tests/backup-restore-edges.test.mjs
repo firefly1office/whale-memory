@@ -171,12 +171,15 @@ test('备份不漏 prompt-overlay 里你自己的文件；库自己的锁和临�
   for (const n of ['prompt-overlay/.lock/owner.json', 'prompt-overlay/prompt-overlay.md.tmp-123-k3x9a1', 'prompt-overlay/versions/2026-12-07T15-24-21-561.md.tmp-9-x']) assert.ok(!names.includes(n), '不该打包 ' + n)
 })
 
-test('记忆目录里有你自己的 manifest.json：拒绝备份，不让它被备份清单覆盖', (t) => {
+test('记忆目录里有你自己的 manifest.json：原样打进包里，不被备份清单覆盖（包的清单改叫 whale-memory-export.json）', (t) => {
   const { mem, out } = layout(t)
   exp.addExperience(mem, { text: '一条' })
   fs.writeFileSync(path.join(mem, 'manifest.json'), '{"mine":true}', 'utf8')
-  assert.throws(() => archive.exportArchive(mem, out, { name: 'pkg' }), /manifest[.]json/)
-  assert.ok(!fs.existsSync(path.join(out, 'pkg')), '不留半成品')
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
+  assert.equal(fs.readFileSync(path.join(pkg.dir, 'manifest.json'), 'utf8'), '{"mine":true}', '你的 manifest.json 原样在包里')
+  const m = JSON.parse(fs.readFileSync(path.join(pkg.dir, 'whale-memory-export.json'), 'utf8'))
+  assert.ok(m.files.some((f) => f.name === 'manifest.json'), '包的清单点名了它')
+  assert.equal(archive.verifyArchive(pkg.dir).format, archive.FORMAT)
 })
 
 sq('0 字节的 memory.sqlite：原样留下，不被 SQLite 当空库写成一个新库', (t) => {

@@ -193,11 +193,14 @@ test('备份包里有清单外的文件（清单被改过、或者有人往包�
   assert.equal(restoreCheck({ from: pkg.dir }).verdict, '不可恢复')
 })
 
-test('记忆目录里有大小写不同的 Manifest.json：一样拒绝备份', (t) => {
+test('记忆目录里有大小写不同的 Manifest.json：一样按你的文件原样打包，包的清单让开（不分大小写的盘上它们是同一个文件）', (t) => {
   const { mem, out } = layout(t)
   exp.addExperience(mem, { text: '一条' })
   fs.writeFileSync(path.join(mem, 'Manifest.json'), '{"mine":true}', 'utf8')
-  assert.throws(() => archive.exportArchive(mem, out, { name: 'pkg' }), /manifest[.]json/i)
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
+  assert.ok(fs.existsSync(path.join(pkg.dir, 'whale-memory-export.json')), '包的清单改叫 whale-memory-export.json')
+  assert.equal(fs.readFileSync(path.join(pkg.dir, 'Manifest.json'), 'utf8'), '{"mine":true}')
+  assert.ok(archive.verifyArchive(pkg.dir).files.some((f) => f.name === 'Manifest.json'))
 })
 
 test('备份轮换不删你手工起名的 memory-backup-* 目录，也不删放了你自己东西的旧备份', (t) => {

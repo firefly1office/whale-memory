@@ -1,5 +1,6 @@
 // 记忆目录的打包与恢复：导出、校验、导入共用这一份。CLI 的 export/import、tools/backup.mjs、tools/restore-check.mjs 都走这里
 // 导出包 = 记忆目录里每个文件的原样副本 + manifest.json（每个文件的大小与 SHA-256）
+// 记忆目录里自己就有一个 manifest.json 时，它按原名原样打进包里，包的清单改叫 whale-memory-export.json
 // 导入前先校验全部文件，坏一个就一个字节都不写；路径越界（正反斜杠、绝对路径、盘符、..）一律拒绝
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,6 +14,36 @@ import * as tombstones from './tombstones.js'
 import { planJoint, readStoreEntries, storeEventsOn, purgeStore, storeLeftovers, EVENT_OWNERS, ownersOf } from './withdrawal-plan.js'
 
 export const FORMAT = 'whale-memory-export'
+
+// 包的清单平常叫 manifest.json。记忆目录第一层自己就有一个 manifest.json（不分大小写；比如宿主插件自己的快照清单）时，
+// 那个文件按原名原样打进包里，包的清单改叫 whale-memory-export.json，谁也不覆盖谁。校验、导入两种包都认。
+// 以前遇到这种目录是报错拒绝备份，结果备份一直打不成。
+const MANIFEST = 'manifest.json'
+const ALT_MANIFEST = 'whale-memory-export.json'
+const isPackManifest = (m) => Boolean(m) && typeof m === 'object' && m.format === FORMAT && Array.isArray(m.files)
+// 清单里点名了第一层的 manifest.json（不分大小写；叫这个名字的目录里的文件也算）：改名的清单就是为它才改的
+const namesTopManifest = (m) => m.files.some((f) => String((f && f.name) || '').split('/')[0].toLowerCase() === MANIFEST)
+
+function readJson(file) {
+  try { return { json: JSON.parse(fs.readFileSync(file, 'utf8')) } } catch (error) { return { error } }
+}
+
+// 找包的清单：第一层的 manifest.json 是包清单就用它（老包、平常的包都是这样）；
+// 不是（它是记忆目录里原有的文件），再看 whale-memory-export.json：得是包清单，而且点名了第一层那个 manifest.json。
+// 两个都不对时，按老包的说法报 manifest.json 的问题；只有 whale-memory-export.json 一个文件时报它的问题。
+function findManifest(src) {
+  const main = path.join(src, MANIFEST)
+  const alt = path.join(src, ALT_MANIFEST)
+  const m = fs.existsSync(main) ? readJson(main) : null
+  if (m && isPackManifest(m.json)) return { name: MANIFEST, manifest: m.json }
+  const a = fs.existsSync(alt) ? readJson(alt) : null
+  if (a && isPackManifest(a.json) && namesTopManifest(a.json)) return { name: ALT_MANIFEST, manifest: a.json }
+  const bad = m ? { r: m, file: main, name: MANIFEST } : a ? { r: a, file: alt, name: ALT_MANIFEST } : null
+  if (!bad) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
+  if (bad.r.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
+  throw new Error(bad.name + ' is malformed: ' + bad.file + '（' + bad.name + ' 格式不对：' + bad.file + '）')
+}
+
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
 export const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
 
@@ -340,6 +371,24 @@ export function safeJoin(root, name) {
   return abs
 }
 
+// 包的清单用哪个名字。记忆目录第一层自己就有一个 manifest.json（不分大小写：不分大小写的盘上 Manifest.json 和
+// manifest.json 是同一个文件；叫这个名字的目录也算）：它按原名原样打进包里，包的清单改叫 whale-memory-export.json。
+function manifestNameFor(files) {
+  const topNamed = (lower) => files.filter((f) => f.name.split('/')[0].toLowerCase() === lower)
+  const own = topNamed(MANIFEST)
+  if (!own.length) return MANIFEST
+  if (topNamed(ALT_MANIFEST).length) {
+    throw new Error('The memory directory contains both manifest.json and ' + ALT_MANIFEST + ', so there is no free name for the export manifest. Rename or move one of them, then export again.（记忆目录里同时有 manifest.json 和 ' + ALT_MANIFEST + '，备份包的清单没有名字可用；先把其中一个改名或挪走再备份）')
+  }
+  // 它本身就是一份 whale-memory 的包清单：这个目录多半就是一个备份包，不是记忆目录。别把包再打进包里，也免得校验时认错清单
+  for (const f of own.filter((x) => !x.name.includes('/'))) {
+    if (isPackManifest(readJson(f.abs).json)) {
+      throw new Error('The memory directory contains ' + f.name + ', which is itself a whale-memory export manifest: this directory looks like an export, not a memory directory. Check the path.（记忆目录里的 ' + f.name + ' 本身就是一份 whale-memory 备份包的清单：这个目录看起来是个备份包，不是记忆目录；先核对路径）')
+    }
+  }
+  return ALT_MANIFEST
+}
+
 // 打包：outDir 下新建 <name>/（默认 memory-export-<时间>），不能和记忆目录互相包含
 export function exportArchive(memDir, outDir, { name = '' } = {}) {
   // 若上次导入正好崩在两次 rename 之间，先自动恢复，别对着一个不存在的目录导出
@@ -351,12 +400,9 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   if (inside(target, memDir) || inside(memDir, target)) throw new Error('Export directory and memory directory must not be inside each other: ' + target + '（导出目录不能和记忆目录互相包含：' + target + '）')
   if (fs.existsSync(target)) throw new Error('Export directory already exists: ' + target + '（导出目录已存在：' + target + '）')
 
-  // 记忆目录里自己就有一个 manifest.json：会和备份包的清单撞名、被它覆盖。不替用户改名，直接说清楚。
+  // 包的清单叫什么：先按拷之前的文件定一次（要拒绝的话，一个文件都还没拷）；每一轮拷的时候再按那一轮的文件定一次
   const first = collectFiles(memDir)
-  // 不分大小写的盘上 Manifest.json 和 manifest.json 是同一个文件，一样会被覆盖
-  if (first.some((f) => f.name.toLowerCase() === 'manifest.json')) {
-    throw new Error('The memory directory contains a file named manifest.json, which would clash with the export manifest. Rename or move it, then export again.（记忆目录里有一个叫 manifest.json 的文件，会和备份包的清单撞名；先把它改名或挪走再备份）')
-  }
+  let manifestName = manifestNameFor(first)
   // 分大小写的盘上，用户自己的 MEMORY.SQLITE-WAL 这类文件和库的旁文件是两个文件；拷到不分大小写的盘上就成了同一个，
   // SQLite 会把它当旁文件处理掉（或者当成库的一部分读坏）。磁盘上不是同一个条目的，拒绝导出，说清是哪个文件（0.38 复核实测）。
   if (first.some((f) => f.name === DB_FILE)) {
@@ -413,6 +459,8 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
         add(f.name, content)
       }
       const all = collectFiles(memDir)
+      // 拷的时候才冒出来（或才没了）的 manifest.json 也要算上，不然它会被包的清单覆盖
+      manifestName = manifestNameFor(all)
       // 不分大小写的盘上，MEMORY.SQLITE-WAL 和 memory.sqlite-wal 是同一个文件：VACUUM 已经把它的内容收进库里了，
       // 单独拷进包会被目标目录里新建的库当成自己的旁文件处理掉，清单里就多出一个包里没有的文件（第四轮复核实测）。
       // 只认磁盘上确实是同一个条目的；分大小写的盘上那是用户自己的另一个文件，照常拷。
@@ -472,22 +520,15 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
       unsaidEvents: countLines(path.join(target, 'unsaid-events.jsonl'))
     }
   }
-  fs.writeFileSync(path.join(target, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+  fs.writeFileSync(path.join(target, manifestName), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
   return { ok: true, dir: target, files: manifestFiles.length, bytes, counts: manifest.counts }
 }
 
-// 校验导出包：manifest 读得出、格式对、每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个
+// 校验导出包：清单读得出、格式对、每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个。
+// 清单平常是 manifest.json；记忆目录里原有 manifest.json 的包，清单是 whale-memory-export.json（见 findManifest）
 export function verifyArchive(fromDir) {
   const src = path.resolve(fromDir)
-  const manifestFile = path.join(src, 'manifest.json')
-  if (!fs.existsSync(manifestFile)) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
-  let manifest
-  try { manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) } catch {
-    throw new Error('Cannot read manifest.json: ' + manifestFile + '（manifest.json 读不出来：' + manifestFile + '）')
-  }
-  if (!manifest || manifest.format !== FORMAT || !Array.isArray(manifest.files)) {
-    throw new Error('manifest.json is malformed: ' + manifestFile + '（manifest.json 格式不对：' + manifestFile + '）')
-  }
+  const { name: manifestName, manifest } = findManifest(src)
   for (const f of manifest.files) {
     const n = String(f.name || '')
     const abs = safeJoin(src, n)
@@ -505,14 +546,14 @@ export function verifyArchive(fromDir) {
   const walk = (dir, rel) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const next = rel ? rel + '/' + e.name : e.name
-      if (!rel && e.name === 'manifest.json') continue
+      if (!rel && e.name === manifestName) continue
       if (e.isDirectory() && !e.isSymbolicLink()) { walk(path.join(dir, e.name), next); continue }
       if (!listed.has(next)) extra.push(next)
     }
   }
   walk(src, '')
   if (extra.length) {
-    throw new Error('Files in the export that are not in manifest.json: ' + extra.slice(0, 5).join(', ') + (extra.length > 5 ? ' …' : '') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + extra.slice(0, 5).join('、') + '。导入只按清单拷，它们会被丢掉）')
+    throw new Error('Files in the export that are not in ' + manifestName + ': ' + extra.slice(0, 5).join(', ') + (extra.length > 5 ? ' …' : '') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + extra.slice(0, 5).join('、') + '。导入只按清单拷，它们会被丢掉）')
   }
   return manifest
 }

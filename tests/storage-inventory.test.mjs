@@ -44,7 +44,8 @@ const record = (id, text) => JSON.stringify({ id, at: AT, day: '2026-11-20', aut
 
 test('分类表和代码对得上：core 里出现的每个数据文件名都有类别', () => {
   // 只在记忆目录外面、或者在子目录里面的名字：不在记忆目录第一层出现
-  const elsewhere = new Set(['manifest.json', 'owner.json', 'history.jsonl', 'package.json'])
+  // （manifest.json、whale-memory-export.json 是备份包的清单，在包里，不在记忆目录里）
+  const elsewhere = new Set(['manifest.json', 'whale-memory-export.json', 'owner.json', 'history.jsonl', 'package.json'])
   const found = new Set()
   const walk = (d) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
