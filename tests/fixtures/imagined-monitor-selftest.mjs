@@ -9,7 +9,15 @@ const step = async (name, fn) => { globalThis.__whaleOpenPhase = 'self:' + name;
 
 await step('readFileSync', () => fs.readFileSync(file))
 await step('openSync', () => fs.closeSync(fs.openSync(file, 'r')))
-await step('upperCase', () => fs.readFileSync(path.join(path.dirname(file), path.basename(file).toUpperCase())))
+// 换大小写读：Windows、macOS 的盘默认不分大小写，读到的就是抽屉本身；分大小写的盘（比如 Linux）上那是另一个、
+// 并不存在的文件，读不到不算错——监视器在真正打开之前就按文件名（不分大小写）记下了这一次。
+await step('upperCase', () => {
+  try {
+    fs.readFileSync(path.join(path.dirname(file), path.basename(file).toUpperCase()))
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+  }
+})
 await step('promises.readFile', () => fs.promises.readFile(file))
 await step('promises.open', async () => (await fs.promises.open(file, 'r')).close())
 await step('createReadStream', () => new Promise((resolve, reject) => fs.createReadStream(file).on('end', resolve).on('error', reject).resume()))
