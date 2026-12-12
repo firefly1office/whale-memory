@@ -130,7 +130,7 @@ function acquire(lockPath, owner) {
   try {
     fs.writeFileSync(path.join(lockPath, OWNER_FILE), JSON.stringify(owner), 'utf8')
   } catch (error) {
-    try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
+    try { fs.rmSync(lockPath, { recursive: true, force: true, maxRetries: 8, retryDelay: 5 }) } catch { }
     throw error
   }
   return true
@@ -198,7 +198,9 @@ function release(lockPath, token) {
   const owner = readOwner(lockPath)
   // 锁已经被别人回收/替换时不能删：只释放自己拿到的这一把。
   if (!owner || owner.token !== token) return
-  try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
+  // Windows 上别的进程正好在读 owner.json 时，删目录会失败（ENOTEMPTY/EPERM）：owner.json 删掉了、空目录还在。
+  // 以前吞掉这个错，留下的空锁目录认不出是谁的，等的人要熬到 staleMs 才回收；所以这里重试几次。
+  try { fs.rmSync(lockPath, { recursive: true, force: true, maxRetries: 8, retryDelay: 5 }) } catch { }
 }
 
 // 阻塞式小睡，不空转 CPU；Node 主线程允许 Atomics.wait
