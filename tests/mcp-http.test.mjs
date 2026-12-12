@@ -63,6 +63,18 @@ test('stateless Streamable HTTP on a random loopback port', async t => {
   assert.equal((await post([rpc('ping')])).status, 400)
   const over = Buffer.alloc(1024 * 1024 + 1)
   for (const body of [over, Readable.from([over.subarray(0, 100), over.subarray(100)])]) {
-    assert.equal((await fetch(url, { method: 'POST', headers, body, duplex: 'half' })).status, 413)
+    // 服务器回 413 后就关连接，不等客户端传完。客户端还在上传时，Windows 关掉有未读数据的连接会发 RST，
+    // 机器一忙客户端可能先收到重置、读不到 413（CI windows/Node 22 偶发过）。拒收的两种样子都算对，
+    // 但不能是别的状态码；之后服务器必须还能正常应答
+    let rejected
+    try {
+      rejected = (await fetch(url, { method: 'POST', headers, body, duplex: 'half' })).status
+    } catch (e) {
+      assert.equal(e.message, 'fetch failed', '只容忍连接被服务器断开，别的错照样算失败')
+      t.diagnostic('超大请求体：连接被重置，没读到 413（' + (e.cause?.code || e.cause?.message || '?') + '）')
+      rejected = 'reset'
+    }
+    assert.ok(rejected === 413 || rejected === 'reset', String(rejected))
+    assert.deepEqual((await (await post(rpc('ping'))).json()).result, {}, '拒收超大请求体之后服务器还要能应答')
   }
 })
