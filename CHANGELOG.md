@@ -2,6 +2,12 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+
+- MCP：想象的抽屉（`memory_imagined`）是测试功能，现在工具表里一直列着它，不再要开关才出现。没加 `--owner true --imagined true` 时列出的是关着的一版：标题和说明开头带「Test feature / 测试功能」，只读、不收参数、不读也不写抽屉文件，调用只返回 `IMAGINED_OFF`、测试提示和打开方法。打开以后行为和 0.40 一样，说明前面多一句测试提示。本机 REST 服务（`whale-memory-serve`）也列出关着的一版，开了也不提供真抽屉。启动日志写明想象抽屉开没开。`--profile compact` 照旧不带任何抽屉。
+
 ## [0.40.1] - 2026-12-11
 
 ### Fixed

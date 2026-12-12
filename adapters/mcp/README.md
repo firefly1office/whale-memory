@@ -17,7 +17,7 @@ npx -y whale-memory-mcp
 | 开关 | 作用 |
 | --- | --- |
 | `--owner true` | 打开**没说出口的抽屉**（`memory_unsaid`），按 `local:owner` 处理。只在你自己的机器上、给角色自己用时才打开 |
-| `--imagined true` | 再打开**想象的抽屉**（`memory_imagined`，0.40 起），要和 `--owner true` 一起用。默认不开：已经开着 `--owner` 的连接升级后不会自动多出它。打开之前，先按 [宿主边界](../../docs/host-boundary-zh.md) 第四节做到「整次调用不进会话下游」 |
+| `--imagined true` | 再打开**想象的抽屉**（`memory_imagined`，0.40 起，测试功能），要和 `--owner true` 一起用。默认关闭：工具表里有它，但只是关着的一版（不收参数、不存东西，调用只返回测试提示和打开方法）；已经开着 `--owner` 的连接升级后也不会自动打开。打开之前，先按 [宿主边界](../../docs/host-boundary-zh.md) 第四节做到「整次调用不进会话下游」 |
 | `--readonly true` | 只给读的工具；醒来块只看，不占用当天那一次 |
 
 ## 接到 Claude Code
@@ -47,7 +47,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `memory_link` | 写 | 两段经历有关，亲手连起来（必须说为什么） |
 | `memory_chapter` | 写 | 给一段日子起名字：`open` / `rename` / `close` |
 | `memory_unsaid` | 写 | 没说出口的话（需要 `--owner true`） |
-| `memory_imagined` | 写 | 想象的以后：盼的、怕的、随便想想的（需要 `--owner true --imagined true`）。不会自己出现，不能拿来证明事情发生过；本机 HTTP 服务（serve）第一版不提供它 |
+| `memory_imagined` | 写 | 测试功能。想象的以后：盼的、怕的、随便想想的（要 `--owner true --imagined true` 才打开；没打开时列出的是关着的一版，调用只返回打开方法）。不会自己出现，不能拿来证明事情发生过；本机 HTTP 服务（serve）第一版只列关着的一版 |
 
 所有工具都有 `annotations`（`readOnlyHint` 等），结果里同时有文字和 `structuredContent`。`ok: false` 的结果会标 `isError: true`。
 

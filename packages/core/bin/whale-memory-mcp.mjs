@@ -10,9 +10,10 @@
 //   - 没有记录就说没有：召回不到就返回空，不编
 //   - 封存不外露：recall / book / recap 都不带封存的；read 点名 id 才给（带封存标记）
 //   - 没说出口的抽屉默认不开：只有 --owner true（你自己在本机打开它）才出现，按 local:owner 处理
-//   - 想象的抽屉（0.40）也默认不开：要 --owner true 再加 --imagined true 才出现。另设开关是为了
-//     已经开着 --owner 的宿主升级后不会自动多出它——宿主先按 docs/host-boundary-zh.md 做好
-//     「整次调用不进会话下游」，再自己打开
+//   - 想象的抽屉（0.40，测试功能）也默认不开：要 --owner true 再加 --imagined true 才打开。另设开关是为了
+//     已经开着 --owner 的宿主升级后不会自动打开它——宿主先按 docs/host-boundary-zh.md 做好
+//     「整次调用不进会话下游」，再自己打开。0.40.2 起没打开时工具表里也有它（测试功能），只是关着的
+//     一版：带测试提示、不收参数、不碰抽屉文件，调用只回打开方法
 //   - 不提供导入、导出、删除、改提示词、改设置：这些高风险操作留在 CLI 里由人来做
 //
 // 协议：JSON-RPC 2.0，一行一条消息（MCP stdio 传输）。stdout 只写协议消息，日志写 stderr。
@@ -90,6 +91,27 @@ const limitOf = (v, d, max = 50) => { const n = v === undefined ? d : Number(v);
 const list = (v) => (Array.isArray(v) ? v.map(String).map((s) => s.trim()).filter(Boolean) : typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [])
 const need = (v, name) => { if (typeof v !== 'string' || !v.trim()) throw new Error('Missing ' + name + ' (it cannot be blank)（缺少 ' + name + '（不能是空白））'); return v }
 const feelingNow = (r) => { const l = [...(r.later || [])].reverse().find((x) => Array.isArray(x.feeling) && x.feeling.length); return l ? l.feeling : [] }
+
+// 0.40.2：想象抽屉是测试功能。工具表里一直有它，默认是关着的那一版；打开后说明前面也带这句测试提示。
+export const IMAGINED_TEST_NOTE = 'Test feature. '
+// 说明一律英文在前、中文在全角括号里：测试提示也分两半放
+export const withTestNote = (d) => IMAGINED_TEST_NOTE + d.replace('（', '（测试功能。')
+// 关着时的说明和回执。关着的这一版不收正文参数、不碰抽屉文件：想象的话一旦写进调用参数，就会跟着会话
+// 进摘要、抽事实——那正是打开前要宿主先挡住的事，所以关着时干脆不给地方写。
+export const IMAGINED_OFF_DESCRIPTION = withTestNote('The imagined drawer (a place to keep the futures you imagine: what you hope for, what you fear, what you just wonder about) is off on this server. Calling it stores nothing and only tells you how it gets turned on.（想象的抽屉（放你想象的以后：盼的、怕的、随便想想的）在这台服务器上没有打开。现在调用不会存任何东西，只会告诉你怎么打开。）')
+export const IMAGINED_OFF_RESULT = Object.freeze({
+  ok: false,
+  code: 'IMAGINED_OFF',
+  warning: 'Test feature, off by default. Nothing was stored.（测试功能，默认关闭。什么都没有存。）',
+  enable: 'Whoever runs this server starts whale-memory-mcp with --owner true --imagined true (the local REST service whale-memory-serve does not provide it yet), after making sure the host keeps every call to this tool out of summaries, fact extraction, experiences and the next turn\'s context (docs/host-boundary-zh.md, section 4).（由运行服务器的人给 whale-memory-mcp 加 --owner true --imagined true 启动（本机 REST 服务 whale-memory-serve 暂不提供）；打开之前，宿主要先做到调用这个工具的那一整次对话不进摘要、抽事实、写经历和下一轮的上下文（docs/host-boundary-zh.md 第四节）。）'
+})
+// 关着的那一版工具。serve 也用它顶替真抽屉
+export const imaginedOffTool = () => ({
+  name: 'memory_imagined', title: '想象的以后（测试功能，未打开）', annotations: READ,
+  description: IMAGINED_OFF_DESCRIPTION,
+  inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
+  run: () => ({ ...IMAGINED_OFF_RESULT })
+})
 
 // 想象抽屉工具的说明：一句事实，不引导。改它要同时改测试（tests/imagined.test.mjs）
 export const IMAGINED_TOOL_DESCRIPTION = 'Keep the futures you imagine: what you hope for, what you fear, what you just wonder about. leave = write one down, list = open and look, letgo = let it go. It never comes up by itself; you have to open it. Nothing in it can show that something happened. The text is stored as plain text on this machine. Something you let go of is hidden by default but still there when you list all. Single items cannot be deleted yet.（放你想象的以后：盼的、怕的、随便想想的。leave=写下，list=打开看，letgo=放下。不会自己出现，要你自己打开；不能拿来证明事情发生过。原文以明文存在本机；放下后默认不显示，查看全部时还在；目前不能单条删除。）'
@@ -274,9 +296,11 @@ export function buildTools(cfg) {
     }
   })
   // 0.40：想象的抽屉。要 --owner true 再加 --imagined true；说明是一句事实，定了不改（tests/imagined.test.mjs 逐字钉着）
-  if (cfg.owner && cfg.imagined) tools.push({
-    name: 'memory_imagined', title: '想象的以后', annotations: cfg.readonly ? READ : WRITE,
-    description: IMAGINED_TOOL_DESCRIPTION,
+  // 0.40.2：没打开时也列出来（测试功能要让人看得到），但只是关着的那一版：不收参数、不读不写抽屉文件。
+  if (!(cfg.owner && cfg.imagined)) tools.push(imaginedOffTool())
+  else tools.push({
+    name: 'memory_imagined', title: '想象的以后（测试功能）', annotations: cfg.readonly ? READ : WRITE,
+    description: withTestNote(IMAGINED_TOOL_DESCRIPTION),
     inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'letgo'] }, text: str('leave 时：想象的内容'), id: str('letgo 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连放下的也看' } }, ['action']),
     run: (a) => {
       if (cfg.readonly && a.action !== 'list') throw new Error('Read-only mode: only list is allowed（只读模式下只能 list）')
@@ -447,7 +471,7 @@ export async function main(argv) {
     process.exitCode = 2
     return
   }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.owner && cfg.imagined && cfg.profile === 'full' ? '，想象抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '\n')
+  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)

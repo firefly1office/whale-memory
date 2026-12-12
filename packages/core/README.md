@@ -71,7 +71,7 @@ npm install whale-memory-core
 npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 ```
 
-没说出口的抽屉默认不开（`--owner true` 才开）；想象的抽屉（0.40 起）还要再加 `--imagined true`。`--readonly true` 只给读的工具。工具表与配置写法见仓库里的 [adapters/mcp/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/mcp/README.md)。
+没说出口的抽屉默认不开（`--owner true` 才开）；想象的抽屉（0.40 起，测试功能）还要再加 `--imagined true`；没加时工具表里列的是关着的一版，调用只返回打开方法。`--readonly true` 只给读的工具。工具表与配置写法见仓库里的 [adapters/mcp/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/mcp/README.md)。
 
 ## 体检、备份和本机服务（0.33.0 起）
 

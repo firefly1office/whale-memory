@@ -37,7 +37,7 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseArgs as parseDataArgs, buildTools } from './whale-memory-mcp.mjs'
+import { parseArgs as parseDataArgs, buildTools, imaginedOffTool } from './whale-memory-mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
@@ -328,7 +328,8 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
   }
   // 想象抽屉（0.40）第一版不走本机 HTTP：这里按工具名统计调用、记请求日志，等于在数用量；
   // 远程入口也把「谁的一对一」推得更远。不管 cfg 和 toolsOverride 怎么给，都滤掉
-  const tools = (toolsOverride || buildTools(cfg)).filter((t) => t.name !== 'memory_imagined')
+  // 第一版不经 HTTP 提供想象抽屉：真抽屉（带参数的那一版）换成关着的那一版（0.40.2：测试提示、不收参数、只回打开方法），工具表里照常有它
+  const tools = (toolsOverride || buildTools(cfg)).map((t) => t.name === 'memory_imagined' && Object.keys(t.inputSchema?.properties || {}).length > 0 ? imaginedOffTool() : t)
   const byName = new Map(tools.map((t) => [t.name, t]))
   const schemas = new Map(tools.map((t) => [t.name, httpSchema(t.name, t.inputSchema)]))
   const publicTools = tools.map(({ run, ...t }) => t)

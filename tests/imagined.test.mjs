@@ -24,7 +24,7 @@ import http from 'node:http'
 import { runDoctor } from '../packages/core/lib/ops/doctor.js'
 import { backup } from '../packages/core/lib/ops/backup.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
-import { buildTools, createServer, parseArgs, IMAGINED_TOOL_DESCRIPTION } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools, createServer, parseArgs, IMAGINED_TOOL_DESCRIPTION, IMAGINED_TEST_NOTE, IMAGINED_OFF_DESCRIPTION, withTestNote } from '../packages/core/bin/whale-memory-mcp.mjs'
 import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -476,20 +476,23 @@ test('§2.1-4 T12 一行去掉 imagined 标记：按坏行算，不进 list', (t
 
 // ── 入口 ────────────────────────────────────────────────────────────────
 
-test('T13 MCP：只给 --owner 不出现；--owner + --imagined 才出现；只给 --imagined 报错；只读档只剩 list；说明逐字锁定', async (t) => {
+test('T13 MCP：工具表里一直有它；只有 --owner + --imagined 才是真抽屉，别的都是关着的一版；只给 --imagined 报错；只读档只剩 list；说明逐字锁定', async (t) => {
   const { data, mem } = layout(t)
-  const names = (cfg) => buildTools({ data, mem, readonly: false, ...cfg }).map((x) => x.name)
-  assert.ok(!names({ owner: false }).includes('memory_imagined'))
-  assert.ok(!names({ owner: true }).includes('memory_imagined'), '升级上来的 --owner 连接不能自动多出它')
-  assert.ok(!names({ owner: false, imagined: true }).includes('memory_imagined'))
-  assert.ok(names({ owner: true, imagined: true }).includes('memory_imagined'))
+  const drawer = (cfg) => buildTools({ data, mem, readonly: false, ...cfg }).find((x) => x.name === 'memory_imagined')
+  const isOff = (tool) => tool.description === IMAGINED_OFF_DESCRIPTION && Object.keys(tool.inputSchema.properties).length === 0
+  assert.ok(isOff(drawer({ owner: false })), '默认要列出来，但只是关着的一版')
+  assert.ok(isOff(drawer({ owner: true })), '升级上来的 --owner 连接不能自动打开它')
+  assert.ok(isOff(drawer({ owner: false, imagined: true })))
+  assert.ok(isOff(drawer({ owner: false, readonly: true })))
+  assert.ok(!isOff(drawer({ owner: true, imagined: true })))
   assert.ok(!buildTools({ data, mem, owner: true, imagined: true, profile: 'compact' }).some((x) => x.name === 'memory_imagined'))
   assert.throws(() => parseArgs(['--data', data, '--imagined', 'true'], data), /--owner true/)
   assert.equal(parseArgs(['--data', data, '--owner', 'true', '--imagined', 'true'], data).imagined, true)
   assert.throws(() => parseArgs(['--data', data, '--owner', 'true', '--imagined'], data), /true 或 --imagined false/)
 
   const tool = buildTools({ data, mem, owner: true, imagined: true, readonly: false }).find((x) => x.name === 'memory_imagined')
-  assert.equal(tool.description, IMAGINED_TOOL_DESCRIPTION)
+  assert.equal(tool.description, withTestNote(IMAGINED_TOOL_DESCRIPTION))
+  assert.match(tool.description, /^Test feature. Keep the futures.*（测试功能。放你想象的以后/)
   assert.equal(IMAGINED_TOOL_DESCRIPTION, 'Keep the futures you imagine: what you hope for, what you fear, what you just wonder about. leave = write one down, list = open and look, letgo = let it go. It never comes up by itself; you have to open it. Nothing in it can show that something happened. The text is stored as plain text on this machine. Something you let go of is hidden by default but still there when you list all. Single items cannot be deleted yet.（放你想象的以后：盼的、怕的、随便想想的。leave=写下，list=打开看，letgo=放下。不会自己出现，要你自己打开；不能拿来证明事情发生过。原文以明文存在本机；放下后默认不显示，查看全部时还在；目前不能单条删除。）')
   assert.equal(tool.annotations.destructiveHint, false, '放下不是删除')
   assert.equal(tool.annotations.readOnlyHint, false)
@@ -506,18 +509,49 @@ test('T13 MCP：只给 --owner 不出现；--owner + --imagined 才出现；只�
   assert.equal(lines(mem).length, 1)
 })
 
-test('T13 本机 HTTP（serve）：第一版不暴露想象抽屉，工具表里没有，直接调返回 404', (t) => {
+test('T13b MCP 关着的一版：带测试提示，只读，不收参数；给了正文也不存，已有的不读', (t) => {
   const { data, mem } = layout(t)
+  imagined.leaveImagined(mem, { chatKey: OWNER, text: '关着时不该被读到的一条' })
+  const before = fs.readFileSync(file(mem), 'utf8')
+  for (const cfg of [{ owner: false }, { owner: true }, { owner: true, readonly: true }]) {
+    const tool = buildTools({ data, mem, readonly: false, ...cfg }).find((x) => x.name === 'memory_imagined')
+    assert.ok(tool.description.startsWith(IMAGINED_TEST_NOTE))
+    assert.match(tool.title, /测试功能/)
+    assert.equal(tool.annotations.readOnlyHint, true)
+    assert.equal(tool.inputSchema.additionalProperties, false)
+    for (const a of [{}, { action: 'list' }, { action: 'list', all: true }, { action: 'leave', text: '关着时写的' }, { action: 'letgo', id: 'x' }]) {
+      const out = tool.run(a)
+      assert.equal(out.ok, false)
+      assert.equal(out.code, 'IMAGINED_OFF')
+      assert.match(out.warning, /测试功能/)
+      assert.match(out.enable, /--owner true --imagined true/)
+      assert.ok(!JSON.stringify(out).includes('关着时不该被读到的一条'))
+    }
+  }
+  assert.equal(fs.readFileSync(file(mem), 'utf8'), before, '关着的一版动了抽屉文件')
+})
+
+test('T13 本机 HTTP（serve）：第一版不提供真抽屉；工具表里只有关着的一版，调用只回打开方法、不碰抽屉文件', (t) => {
+  const { data, mem } = layout(t)
+  imagined.leaveImagined(mem, { chatKey: OWNER, text: 'HTTP 不该读到的一条' })
+  const before = fs.readFileSync(file(mem), 'utf8')
   const token = 'test-token-' + 'x'.repeat(32)
   const headers = { host: '127.0.0.1:7411', authorization: 'Bearer ' + token, 'content-type': 'application/json' }
   for (const deps of [{}, { tools: buildTools({ data, mem, owner: true, imagined: true, readonly: false }) }]) {
     const app = createApp({ data, mem, owner: true, imagined: true, readonly: false, lang: 'zh', token }, deps)
     const list = app.handle({ method: 'GET', url: '/v1/tools', headers })
-    assert.ok(!JSON.stringify(list).includes('memory_imagined'))
-    const call = app.handle({ method: 'POST', url: '/v1/tools/memory_imagined', headers, body: JSON.stringify({ action: 'list' }) })
-    const status = call.response ? call.response.status : call.status
-    assert.equal(status, 404)
+    const listed = JSON.stringify(list)
+    assert.ok(listed.includes('memory_imagined'), '工具表里要有它')
+    assert.ok(listed.includes('IMAGINED_OFF') || listed.includes('Test feature'), '列出的是关着的一版')
+    assert.ok(!listed.includes('letgo'), '真抽屉的参数不能出现在 HTTP 工具表里')
+    for (const body of [{}, { action: 'list' }]) {
+      const call = app.handle({ method: 'POST', url: '/v1/tools/memory_imagined', headers, body: JSON.stringify(body) })
+      const out = JSON.stringify(call.response || call)
+      assert.ok(out.includes('IMAGINED_OFF') || /additional|invalid/i.test(out), out.slice(0, 300))
+      assert.ok(!out.includes('HTTP 不该读到的一条'))
+    }
   }
+  assert.equal(fs.readFileSync(file(mem), 'utf8'), before)
 })
 
 test('T13 CLI：三个子命令都要 --chat，群聊拒绝；成功和失败都只出合法 JSON', (t) => {

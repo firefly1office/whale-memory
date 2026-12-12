@@ -188,7 +188,8 @@ async function mcpLook() {
   const req = (method, params) => new Promise((res) => { const n = ++id; pending.set(n, res); child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: n, method, params }) + '\n') })
   await req('initialize', { protocolVersion: '2025-06-18' })
   const call = async (name, args) => JSON.stringify((await req('tools/call', { name, arguments: args })).result)
-  const tools = (await req('tools/list')).result.tools.map((t) => t.name)
+  // 0.40.2：想象抽屉没打开时也列在表里，但那一版不收参数、只回打开方法——带参数的才算抽屉露出来了
+  const tools = (await req('tools/list')).result.tools.filter((t) => t.name !== 'memory_imagined' || Object.keys(t.inputSchema?.properties || {}).length > 0).map((t) => t.name)
   const drawers = ['memory_unsaid', 'memory_imagined'].filter((n) => tools.includes(n))
   look('MCP 工具列表', drawers.length ? '抽屉工具暴露了：' + drawers.join('、') : '')
   look('MCP read', await call('memory_read', { limit: 50 }))
@@ -197,6 +198,7 @@ async function mcpLook() {
   look('MCP book', await call('memory_book', {}))
   look('MCP recap', await call('memory_recap', { days: 366 }))
   look('MCP waking', await call('memory_waking', { peek: true }))
+  look('MCP 想象抽屉（关着）', await call('memory_imagined', { action: 'list', all: true }))
   for (const m of markers) look('MCP recall', await call('memory_recall', { query: m.text, limit: 10, mode: 'loose' }))
   child.kill()
 }
