@@ -301,11 +301,11 @@ export function buildTools(cfg) {
   else tools.push({
     name: 'memory_imagined', title: '想象的以后（测试功能）', annotations: cfg.readonly ? READ : WRITE,
     description: withTestNote(IMAGINED_TOOL_DESCRIPTION),
-    inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'letgo'] }, text: str('leave 时：想象的内容'), id: str('letgo 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连放下的也看' } }, ['action']),
+    inputSchema: S({ action: { type: 'string', enum: cfg.readonly ? ['list'] : ['leave', 'list', 'letgo'] }, text: str('leave 时：想象的内容'), id: str('letgo 时：那一条的 id'), all: { type: 'boolean', description: 'list 时：连放下的也看' }, limit: { type: 'integer', minimum: 1, maximum: imagined.LIMITS.listMax, description: 'list 时：最多给几条，默认 ' + imagined.LIMITS.listDefault + '（给最近写下的）' }, before: str('list 时：上一次结果里的 next，拿更早的一页') }, ['action']),
     run: (a) => {
       if (cfg.readonly && a.action !== 'list') throw new Error('Read-only mode: only list is allowed（只读模式下只能 list）')
       if (a.action === 'leave') return imagined.leaveImagined(M, { chatKey: OWNER_KEY, text: a.text || '' })
-      if (a.action === 'list') return imagined.listImagined(M, { chatKey: OWNER_KEY, all: a.all === true })
+      if (a.action === 'list') return imagined.listImagined(M, { chatKey: OWNER_KEY, all: a.all === true, limit: a.limit, before: a.before })
       if (a.action === 'letgo') return imagined.letGoImagined(M, { chatKey: OWNER_KEY, id: a.id || '' })
       throw new Error('action must be leave / list / letgo（action 只能是 leave / list / letgo）')
     }

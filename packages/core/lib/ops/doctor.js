@@ -10,7 +10,8 @@
 // <memory-dir> 是记忆目录本身（self-experience.jsonl 所在的那一层，通常是 <数据根>/plugin-data/biomimetic-memory），
 // 不是记忆 CLI 的 --data 数据根。
 //
-// --json 打一个对象：{ version, dir, at, ok, checks: [{ name, ok, detail }] }；
+// --json 打一个对象：{ version, dir, at, ok, checks: [{ name, ok, detail }], notices: [..] }；
+// notices（0.41 起）是不算失败的提醒，现在只有一种：想象抽屉文件超过 LIMITS.warnBytes（只给大小）。
 // 不带 --json 打中文人读版本（一行一项）。
 //
 // 退出码：全部通过 0，任一项失败 1（目录/文件读不出来算失败，不当成"没问题"；
@@ -342,6 +343,15 @@ function checkInventory(inv) {
   return check('文件分类', true, detail)
 }
 
+// 0.41：想象抽屉的文件太大时提一句。只看文件大小（不打开、不数条数、不给内容），不判失败：
+// 抽屉本身没坏，多半是有循环或脚本在往里写。是链接、是目录这类问题由「坏行」那一项报，这里不重复。
+function drawerNotices(dir) {
+  let bytes = 0
+  try { bytes = imagined.drawerBytes(dir) } catch { return [] }
+  if (bytes <= imagined.LIMITS.warnBytes) return []
+  return [imagined.internals.FILE + ' 已经 ' + formatBytes(bytes) + '（' + bytes + ' 字节），超过提醒线 ' + formatBytes(imagined.LIMITS.warnBytes) + '：正常写很多年也到不了这么大，多半有循环或脚本在往里写。先查是谁在写，再看 docs/pitfalls.md「想象抽屉太大」']
+}
+
 /** 跑一遍体检：返回 { version, dir, at, ok, checks, inventory }。不改数据（SQLite 自己的合并见文件开头）。 */
 export function runDoctor(dir) {
   const target = path.resolve(String(dir || ''))
@@ -358,12 +368,15 @@ export function runDoctor(dir) {
     checkStorage(target, files),
     checkInventory(inv)
   ]
+  // 提醒不算没通过，不进任何一项的 detail：程序看 notices，人读版在结尾打「提醒：」
+  const notices = drawerNotices(target)
   return {
     version: VERSION,
     dir: target,
     at: new Date().toISOString(),
     ok: checks.every((c) => c.ok),
     checks,
+    notices,
     inventory: { files: inv.files, unknown: inv.unknown, links: inv.links, totals: inv.totals }
   }
 }
@@ -384,6 +397,7 @@ export function renderReport(report) {
   }
   const failed = report.checks.filter((c) => !c.ok).length
   lines.push('')
+  for (const n of report.notices || []) lines.push('提醒：' + n)
   lines.push(report.ok
     ? '共 ' + report.checks.length + ' 项，全部通过。'
     : '共 ' + report.checks.length + ' 项，' + failed + ' 项没通过（看上面带 ✗ 的那几行）。')

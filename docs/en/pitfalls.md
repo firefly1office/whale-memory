@@ -85,4 +85,21 @@ These are not problems in the library itself; they show up after wiring it into 
 - **Try criteria and templates against real state first.** Designing a criterion with only clean samples easily misses three cases: a leftover pending event that makes "reset once the gap is long enough" never true; a machine that always shuts down after midnight, so "the first row after the day changes" is almost never reached; and when the head count is 0, a template says "now there are 0 people ...". Before settling on a criterion, run it against real routines, dirty data and the 0 / 1 / limit boundaries.
 - **Write the restart steps as a script; do not rely on memory.** If a restart forgets the data-directory environment variable, the host falls back to the default data root; the library's path safety check fails and it keeps refusing reads and writes. Refusing is fail-closed working as intended, but it shows that the environment at restart must match the usual one exactly.
 
+## 12. The imagined drawer has grown too large
+
+One imagining is at most 1000 characters; years of normal use keep `imagined-events.jsonl` well under tens of MB. The health check (`whale-memory doctor`) adds a notice once it is over 64 MB (size only; the check still passes). A file that large almost always means a loop or a script keeps writing to it.
+
+What happens now (0.41+):
+
+- The file can still be read however large it is (it is read line by line in chunks), but every leave, let-go and list reads the whole file from the start, which takes seconds at a few hundred MB. During that time the whole-library write lock is held and other writes wait (30 seconds by default; after that they fail with a lock timeout).
+- `list` returns at most 200 items per call, 50 by default, the most recently written ones. When `more` is true, pass `next` back as `before` to see earlier ones. `total` is the full count.
+
+What to do:
+
+1. Find whatever keeps writing and stop it first, or the drawer fills up again.
+2. Stop every process that uses this memory directory (MCP, `whale-memory-serve`, the host), so nothing writes halfway through.
+3. Take a whole-library backup: `whale-memory backup --data <data root> --out <backup directory>` (the data root is the level that has `plugin-data/` under it; the backup directory must not be inside the data root).
+4. Rename `imagined-events.jsonl` to keep it, e.g. `imagined-events.jsonl.20261212.bak`. After the rename the drawer starts empty and accepts writes as usual. The library no longer reads the renamed file and does not delete it on its own (a whole-library `purge` removes the whole memory directory, this file included): the health check lists it as unrecognized, and whole-library backups still carry it. If you do not want every future backup to carry it, move it out of the memory directory after the backup and keep it elsewhere.
+5. To keep part of it: for each item you want to keep, copy **every** line with its id from the renamed file into a new `imagined-events.jsonl`, byte for byte and in the original order (the "leave" line first, then the "let go" line). If you copy the "leave" line but miss the "let go" line after it, the health check still passes, but that item shows up again as still open. Then run the health check, `whale-memory doctor <data root>/plugin-data/biomimetic-memory`; the "坏行" (bad lines) item must pass.
+
 For the known issues that remain to be fixed, see [threat-model.md](../archive/en/threat-model.md).

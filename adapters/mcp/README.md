@@ -47,7 +47,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `memory_link` | 写 | 两段经历有关，亲手连起来（必须说为什么） |
 | `memory_chapter` | 写 | 给一段日子起名字：`open` / `rename` / `close` |
 | `memory_unsaid` | 写 | 没说出口的话（需要 `--owner true`） |
-| `memory_imagined` | 写 | 测试功能。想象的以后：盼的、怕的、随便想想的（要 `--owner true --imagined true` 才打开；没打开时列出的是关着的一版，调用只返回打开方法）。不会自己出现，不能拿来证明事情发生过；本机 HTTP 服务（serve）第一版只列关着的一版 |
+| `memory_imagined` | 写 | 测试功能。想象的以后：盼的、怕的、随便想想的（要 `--owner true --imagined true` 才打开；没打开时列出的是关着的一版，调用只返回打开方法）。不会自己出现，不能拿来证明事情发生过。list 一次最多 200 条（默认 50，给最近写下的），用 `limit` / `before` 翻页；本机 HTTP 服务（serve）第一版只列关着的一版 |
 
 所有工具都有 `annotations`（`readOnlyHint` 等），结果里同时有文字和 `structuredContent`。`ok: false` 的结果会标 `isError: true`。
 

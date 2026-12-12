@@ -89,7 +89,7 @@
 
 （`§2.1-3`）可选（阶段 1 起）：`memory.sqlite`——同一份数据换一个容器（见 [存储后端](https://github.com/firefly1office/whale-memory/blob/main/docs/storage-backend-zh.md)）。
 
-（`§2.1-4`）`imagined-events.jsonl`（0.40 起，可选）：想象的抽屉，放写下的「以后」。**每一行都带 `imagined: true`**，写下的正文放在 `imagining.text` 里、不放顶层；没有这个标记的行算坏行。抽屉只追加、不进 SQLite，任何自动路径（召回、证据、醒来块、注入、回顾、书、数据导出 `exportMemory`）都不读它；整库备份（`archive`）按字节带上它。抽屉的门只判断是不是一对一会话，不判断是谁的，宿主负责（见宿主边界）。
+（`§2.1-4`）`imagined-events.jsonl`（0.40 起，可选）：想象的抽屉，放写下的「以后」。**每一行都带 `imagined: true`**，写下的正文放在 `imagining.text` 里、不放顶层；没有这个标记的行算坏行。抽屉只追加、不进 SQLite，任何自动路径（召回、证据、醒来块、注入、回顾、书、数据导出 `exportMemory`）都不读它；整库备份（`archive`）按字节带上它。抽屉的门只判断是不是一对一会话，不判断是谁的，宿主负责（见宿主边界）。读取方按行读（0.41 起按块逐行读，文件多大都不整份读进内存）；一行超过 1 MiB（不算行尾的换行符）算坏行。打开看（`listImagined`）一次最多给 200 条、默认 50 条，给最近写下的，页内按写下的先后排，带总条数 `total`；`more` 为 true 时把 `next` 当 `before` 传回去拿更早的一页。
 记录与事件的 JSON 形状和上面的 JSONL 逐条相同；**迁移是叠加，JSONL 不删、不改**。
 
 ### 2.2 记录（`self-experience.jsonl`）

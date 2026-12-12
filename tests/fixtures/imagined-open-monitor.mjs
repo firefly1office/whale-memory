@@ -9,7 +9,7 @@
 // 文件名不分大小写比较（Windows 上换个大小写读的是同一个文件）。用 syncBuiltinESMExports 让
 // `import { readFileSync } from 'node:fs'` 这种具名导入也走到这里。
 // 记不到的（已知局限）：worker 线程里的读取（这个预加载只装在主线程）；先用别的进程改名再读。
-// 现在库里读抽屉只有 imagined.js 一处，用的是 readFileSync；测试里另有自检逐个读法核过这些钩子都装上了。
+// 现在库里读抽屉只有 imagined.js 一处，0.41 起用 openSync + readSync 按块读；测试里另有自检逐个读法核过这些钩子都装上了。
 import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 

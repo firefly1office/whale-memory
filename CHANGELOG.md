@@ -2,6 +2,15 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased]
+
+### Changed
+
+- 想象的抽屉：打开看（`listImagined`、MCP `memory_imagined` 的 list、CLI `imagined list`）有了条数上限，默认给最近写下的 50 条，最多 200 条（`all` 也一样）；页内仍按写下的先后排。结果多了 `total`（总条数）、`more` 和 `next`：`more` 为 true 时把 `next` 当 `before` 传回去拿更早的一页。新参数 `limit`、`before`（CLI 是 `--limit`、`--before`）；`limit` 不是 1 到 200 的整数、`before` 不是非空字符串或不是抽屉里的 id 时返回 `ok: false`（`limit`、`before` 给 `null` 等于没给）。**以前一次给全部；抽屉里超过 50 条的，升级后默认只看到最近 50 条。**
+- 想象的抽屉按块逐行读，不再把整份文件读成一个字符串：几百 MB 的抽屉以前会报 `EVENTS_UNREADABLE`（超出字符串上限），现在读得出来；读的时候也只记每条的状态和位置，不留正文，内存小得多。坏行口径不变（有坏行就整次不读不写），只多一条：一行超过 1 MiB（不算行尾的换行符）算坏行。
+- 体检：`whale-memory doctor` 的结果多了 `notices`（不算失败的提醒）；想象抽屉文件超过 64 MB 时提醒一句，只给大小。人读版在结尾打「提醒：」，不进任何一项的说明。CLI 能力自检的「想象抽屉可解析」顺带报文件大小。检查项还是 7 项。
+- 文档：[容易踩的坑](docs/pitfalls.md) 第 12 节「想象抽屉太大」：怎么查、怎么留档、怎么让抽屉从空开始。
+
 ## [0.40.2] - 2026-12-12
 
 ### Changed
