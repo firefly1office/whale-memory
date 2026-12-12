@@ -41,7 +41,8 @@ export const KNOWN_FILES = Object.freeze({
   'later-events-migration-receipt.json': { category: 'record', what: '后记迁移回执：再跑迁移时靠它避免重复，里面有迁移过的后记' },
   'self-settings.json': { category: 'settings', what: '角色自己的设置' },
   'prompt-overlay': { category: 'settings', what: '提示词追加段和它的历史版本（目录）', dir: true },
-  'waking-flags.json': { category: 'runtime', what: '各会话今天的醒来块给过没有' }
+  'waking-flags.json': { category: 'runtime', what: '各会话今天的醒来块给过没有' },
+  'imagined-index.json': { category: 'runtime', what: '想象抽屉的索引（0.41 起）：每条的位置和状态，没有正文；抽屉大了才有，删了下次自动重建；照旧进备份。第一行以 {"about":"Index of imagined-events.jsonl 开头的才是库写的，别的是你自己的文件' }
 })
 
 // 下面每一条都对着真写它的那一行代码，名字的格式照生成它的代码一个字一个字地对（不是「像就算」）：
@@ -63,10 +64,10 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12
 const PID = '[1-9][0-9]*'
 // 过期锁改名：lockPath + '.stale-' + pid + '-' + randomUUID()（file-lock.js）
 const STALE = new RegExp('^(.+)[.]stale-' + PID + '-' + UUID + '$')
-// 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store 用它）
+// 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store、想象抽屉的索引用它）
 const TMP_UUID = new RegExp('^(.+)[.]tmp-' + PID + '-' + UUID + '$')
 const TMP_UUID_FILES = new Set(['self-experience.jsonl', 'later-events.jsonl', 'recall-events.jsonl', 'unfinished-events.jsonl',
-  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl'])
+  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'imagined-index.json'])
 // 另一种临时文件：file + '.tmp-' + pid + '-' + Math.random().toString(36).slice(2, 8)，后缀 0 到 6 个小写字母数字
 // （self-settings.js；tools/migrate-later-events.mjs、tools/migrate-recall-events.mjs 改这几个文件时）
 const TMP_B36 = new RegExp('^(.+)[.]tmp-' + PID + '-[0-9a-z]{0,6}$')
@@ -116,8 +117,9 @@ export function classifyEntry(name, type) {
 
 // 备份时跳过哪些：只跳过库自己产生、丢了不丢数据的运行时文件。
 // waking-flags.json 虽然归运行时，照旧打进包（很小；恢复后当天的醒来块不会重复出现）。
+// imagined-index.json 也照旧打进包：这个名字 0.41 才归库，旧库里可能有用户自己放的同名文件，不能因为升级就不备份它。
 // memory.sqlite-shm 跳过：它是可以重建的共享索引。认不出的条目一律打包，不替用户决定。
-const BACKUP_KEEP_RUNTIME = new Set(['waking-flags.json'])
+const BACKUP_KEEP_RUNTIME = new Set(['waking-flags.json', 'imagined-index.json'])
 
 /** 记忆目录第一层的一个条目，备份时要不要跳过（type：file / dir / link） */
 export function skipInBackup(name, type) {

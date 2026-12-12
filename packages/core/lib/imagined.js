@@ -22,27 +22,42 @@
 // 大文件（0.41 起）：抽屉按块逐行读，不再把整份文件读成一个字符串（几百 MB 时会超出字符串上限、整个读不出来）。
 // 重放时每一条只记状态和它那一行在文件里的位置，不留正文；list 只回头读这一页要给的那几行。
 // list 有条数上限，默认给最近 LIMITS.listDefault 条，翻页用 before。坏行口径不变：有坏行就整次不读不写。
+//
+// 索引（0.41 起）：一次读了超过 LIMITS.indexBytes 的新内容，就把重放的结果存进旁边的 imagined-index.json：
+// 每条的 id、写下那天、开着还是放下了、放下那天、那一行的位置和字节数、正文有几个字。没有正文。
+// 下次在整库写锁里先读索引，只往后读它之后新加的行，不再从头读整份抽屉（写下时判断重复，还要回头读字数相同、还开着的那几条）。
+// 小抽屉从头读也快，不会有这个文件。
+// 索引只是省事用的：认不得（坏了、版本不对、文件换过、变短了、记着的最后一行对不上）就当没有、从头读一遍再重建；
+// 写不进去也不影响这次读写；有坏行时不存。它归「运行中的临时文件」，删了下次自动重建；备份照样带上（恢复出来的抽屉是新文件，
+// 带回去的索引对不上、自动作废）。同名的文件不是库自己写的（用户自己放的、不是普通文件）：只读开头认一下头，不往下读、不覆盖，
+// 这个库就不用索引；第一次建索引用硬链接挂上去，那一刻正式名已经有东西就不建。
+// 体检和恢复演练数坏行时不看索引，照旧从头读整份文件。
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { withWriteLock } from './file-lock.js'
+import { withWriteLock, writeFileAtomic } from './file-lock.js'
 import { stamp } from './event-log.js'
 import { isPrivateKey } from './waking.js'
 
 const FILE = 'imagined-events.jsonl'
+const INDEX = 'imagined-index.json'
+const INDEX_VERSION = 1
+const INDEX_ABOUT = 'Index of ' + FILE + ': positions and states only, no text. Safe to delete; it is rebuilt.'
 const ACTS = new Set(['leave', 'letgo'])
 const ID = /^imag_[a-z0-9]+$/
 
 // text：一条最多几个字。listDefault / listMax：list 默认给几条、最多给几条（all 也一样）。
 // lineBytes：一行最多读多少字节，超过的整行算坏行、不攒进内存（合格的一行远小于它：正文最多 1000 字，转义后也就十几 KB）。
 // warnBytes：体检提醒的线，抽屉文件超过它就提一句（只给大小，不给内容）。
-export const LIMITS = Object.freeze({ text: 1000, listDefault: 50, listMax: 200, lineBytes: 1024 * 1024, warnBytes: 64 * 1024 * 1024 })
+// indexBytes：一次读了超过这么多字节的新内容，就把结果存进索引。
+export const LIMITS = Object.freeze({ text: 1000, listDefault: 50, listMax: 200, lineBytes: 1024 * 1024, warnBytes: 64 * 1024 * 1024, indexBytes: 1024 * 1024 })
 
 /** list 结果里的固定说明：说清这是想象、不能当证据、不会自己出现。 */
 export const NOTE = 'These are imaginings written down. They cannot show that anything happened, and the drawer never opens by itself.（这是写下的想象，不能用来证明事情发生过；抽屉不会自动展示。）'
 
 export const eventsFile = (dir) => path.join(dir, FILE)
-export const internals = { FILE }
+export const indexFile = (dir) => path.join(dir, INDEX)
+export const internals = { FILE, INDEX }
 
 const coded = (message, code, extra = {}) => Object.assign(new Error(message), { code }, extra)
 const fail = (error, extra = {}) => ({ ok: false, error, ...extra })
@@ -65,12 +80,14 @@ function validRow(r) {
 }
 
 const unreadable = (error) => coded('The imagined drawer cannot be read: ' + FILE + '（想象抽屉读不出来：' + FILE + '）', 'EVENTS_UNREADABLE', { cause: error })
+const changed = () => coded('The imagined drawer changed while it was being read: ' + FILE + '（想象抽屉在读的时候变了：' + FILE + '）', 'EVENTS_UNREADABLE')
 
 // 看一眼抽屉文件：只有「没有这个文件」能当空（返回 null）。是链接、是目录、读不出来都抛——绝不当成「抽屉里没东西」。
+// 返回大小和「是哪个文件」（dev、ino 存成字符串，不丢精度）：索引靠后两个认出文件有没有被整个换掉。
 function lstatDrawer(file) {
   let st
   try {
-    st = fs.lstatSync(file)
+    st = fs.lstatSync(file, { bigint: true })
   } catch (error) {
     if (error && error.code === 'ENOENT') return null
     throw unreadable(error)
@@ -81,29 +98,29 @@ function lstatDrawer(file) {
   if (!st.isFile()) {
     throw coded(FILE + ' is not a regular file.（' + FILE + ' 不是普通文件。）', 'EVENTS_UNREADABLE')
   }
-  return st
+  return { size: Number(st.size), dev: String(st.dev), ino: String(st.ino) }
 }
 
 const CHUNK = 1024 * 1024
 
-// 按块逐行读：onLine(text, offset, bytes)，offset / bytes 是这一行在文件里的起点和字节数（不含换行）。
-// 超过 LIMITS.lineBytes 的行不攒进内存，text 给 null（算坏行）。
-// 按字节 0x0A 切行：UTF-8 的多字节字符里不会出现这个字节，所以块的边界切不坏字。
-function eachLine(fd, onLine) {
+// 从 start 起按块逐行读：onLine(text, offset, bytes, ended)，offset / bytes 是这一行在文件里的起点和字节数（不含换行），
+// ended 是这一行后面有没有换行（文件最后一行可能没有）。超过 LIMITS.lineBytes 的行不攒进内存，text 给 null（算坏行）。
+// 按字节 0x0A 切行：UTF-8 的多字节字符里不会出现这个字节，所以块的边界切不坏字。返回读到的文件末尾位置。
+function eachLine(fd, onLine, start = 0) {
   const buf = Buffer.allocUnsafe(CHUNK)
   let parts = []
   let held = 0
   let over = false
-  let lineStart = 0
-  let pos = 0
-  const emit = (end) => {
+  let lineStart = start
+  let pos = start
+  const emit = (end, ended) => {
     const text = over ? null : parts.length === 1 ? parts[0].toString('utf8') : Buffer.concat(parts, held).toString('utf8')
-    const start = lineStart
+    const from = lineStart
     parts = []
     held = 0
     over = false
     lineStart = end + 1
-    onLine(text, start, end - start)
+    onLine(text, from, end - from, ended)
   }
   for (;;) {
     let n
@@ -127,83 +144,239 @@ function eachLine(fd, onLine) {
         }
       }
       if (nl === -1) break
-      emit(pos + nl)
+      emit(pos + nl, true)
       from = nl + 1
     }
     pos += n
   }
-  if (held > 0 || over) emit(pos)
+  if (held > 0 || over) emit(pos, false)
+  return pos
 }
 
-// 读一遍、边读边重放：每一条现在是什么样子。同一个 id 第二次写下、没有对应写下的放下，都算「顺序坏」；
-// 同一条放下两次不算坏（重放时忽略）。每条只记状态和写下那一行的位置（offset、bytes），不留正文。
-// openText：顺手找一条还开着、正文正好是它的（写下时判断重复用）。
-function scan(dir, { openText } = {}) {
-  const file = eventsFile(dir)
-  const st = lstatDrawer(file)
-  const items = new Map()
-  if (!st) return { exists: false, size: 0, valid: 0, items, bad: 0, openMatch: null }
-  let fd
-  try { fd = fs.openSync(file, 'r') } catch (error) { throw unreadable(error) }
-  let valid = 0
-  let bad = 0
-  // 同一句可能放下了又写下，所以按 id 记「还开着的同文条目」，放下时拿掉
-  const matches = new Set()
+const blank = () => ({ items: new Map(), valid: 0, bad: 0 })
+
+// 重放一行：每一条现在是什么样子。同一个 id 第二次写下、没有对应写下的放下，都算「顺序坏」；
+// 同一条放下两次不算坏（重放时忽略）。每条只记状态、写下那一行的位置（offset、bytes）和正文几个字（len，判断重复时先按它筛），
+// 不留正文。返回这一行解析出来的合格行（索引记「最后一行」用），不合格返回 null。
+function apply(s, line, offset, bytes) {
+  if (line === null) { s.bad += 1; return null }
+  if (!line.trim()) return null
+  let r
+  try { r = JSON.parse(line) } catch { s.bad += 1; return null }
+  if (!validRow(r)) { s.bad += 1; return null }
+  s.valid += 1
+  if (r.act === 'leave') {
+    if (s.items.has(r.id)) { s.bad += 1; return null }
+    s.items.set(r.id, { id: r.id, writtenDay: r.day, status: 'open', letGoDay: '', offset, bytes, len: [...r.imagining.text].length })
+    return r
+  }
+  const item = s.items.get(r.id)
+  if (!item) { s.bad += 1; return null }
+  if (item.status !== 'letgo') {
+    item.status = 'letgo'
+    item.letGoDay = r.day
+  }
+  return r
+}
+
+// 从 fd 的 at 处读 bytes 个字节。readSync 可能一次读不满：接着读，直到读满或到了文件尾。读不满返回 null
+function readAt(fd, at, bytes) {
+  const buf = Buffer.alloc(bytes)
+  let got = 0
+  while (got < bytes) {
+    let n
+    try { n = fs.readSync(fd, buf, got, bytes - got, at + got) } catch (error) { throw unreadable(error) }
+    if (n === 0) break
+    got += n
+  }
+  return got === bytes ? buf : null
+}
+
+const isCount = (n) => Number.isSafeInteger(n) && n >= 0
+const isText = (v) => typeof v === 'string'
+const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex')
+// 一行最多多少字节（含 CRLF 的回车）：和 eachLine 的上限一致，索引里记的行长超过它就是索引坏了
+const MAX_LINE = LIMITS.lineBytes + 1
+// 索引文件太大就不读（正常的索引远小于它）
+const MAX_INDEX_BYTES = 512 * 1024 * 1024
+// 认头时最多读开头这么多字节：头那一行远短于它
+const HEAD_BYTES = 4096
+// 打开索引时不跟链接、不等管道（有这两个标志的系统上）；打开以后再用 fstat 核一遍是不是普通文件
+const OPEN_INDEX = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0)
+
+// 索引文件是两行：第一行是头 { about, v, sum }，第二行是正文 JSON，sum 是第二行（原始字节）的 sha256。
+// 先只读开头一小段认头：about 对不上的（用户自己放的同名文件）不往下读、也不覆盖；不是普通文件的不读。
+// 认得是自己写的、但 sum 或版本对不上：坏了，不用，可以重写。
+// 返回 { kind: 'absent' | 'ours' | 'foreign', body }；head 为 true 时只认头，不读正文（覆盖之前再核一遍用）
+function readIndex(dir, { head: headOnly = false } = {}) {
+  const p = indexFile(dir)
   try {
-    eachLine(fd, (line, offset, bytes) => {
-      if (line === null) { bad += 1; return }
-      if (!line.trim()) return
-      let r
-      try { r = JSON.parse(line) } catch { bad += 1; return }
-      if (!validRow(r)) { bad += 1; return }
-      valid += 1
-      if (r.act === 'leave') {
-        if (items.has(r.id)) { bad += 1; return }
-        items.set(r.id, { id: r.id, writtenDay: r.day, status: 'open', letGoDay: '', offset, bytes })
-        if (openText !== undefined && r.imagining.text === openText) matches.add(r.id)
-        return
-      }
-      const item = items.get(r.id)
-      if (!item) { bad += 1; return }
-      if (item.status === 'letgo') return
-      item.status = 'letgo'
-      item.letGoDay = r.day
-      matches.delete(r.id)
-    })
+    const st = fs.lstatSync(p)
+    // 先看是不是普通文件再打开：同名的管道、设备会让读一直等着（那时还拿着整库写锁），链接不跟
+    if (!st.isFile()) return { kind: 'foreign' }
+  } catch (error) {
+    return { kind: error && error.code === 'ENOENT' ? 'absent' : 'foreign' }
+  }
+  let fd
+  try { fd = fs.openSync(p, OPEN_INDEX) } catch { return { kind: 'foreign' } }
+  let ours = false
+  try {
+    const st = fs.fstatSync(fd)
+    if (!st.isFile() || st.size > MAX_INDEX_BYTES) return { kind: 'foreign' }
+    const first = readAt(fd, 0, Math.min(HEAD_BYTES, st.size)) || Buffer.alloc(0)
+    const cut = first.indexOf(10)
+    let head = null
+    try { head = cut === -1 ? null : JSON.parse(first.subarray(0, cut).toString('utf8')) } catch { head = null }
+    if (!head || typeof head !== 'object' || head.about !== INDEX_ABOUT) return { kind: 'foreign' }
+    ours = true
+    if (headOnly) return { kind: 'ours', body: null }
+    if (head.v !== INDEX_VERSION) return { kind: 'ours', body: null }
+    const rest = readAt(fd, cut + 1, st.size - cut - 1)
+    if (!rest || head.sum !== sha(rest)) return { kind: 'ours', body: null }
+    let body = null
+    try { body = JSON.parse(rest.toString('utf8')) } catch { body = null }
+    return { kind: 'ours', body: body && typeof body === 'object' && !Array.isArray(body) ? body : null }
+  } catch {
+    // 认出是自己的以后读不下去（读错）：当坏了，可以重写；还没认出来就读不下去：当不是自己的
+    return ours ? { kind: 'ours', body: null } : { kind: 'foreign' }
   } finally {
     fs.closeSync(fd)
   }
-  return { exists: true, size: st.size, valid, items, bad, openMatch: matches.size ? matches.values().next().value : null }
 }
 
-// 回头取这一页的正文：按记下的位置读那一行，核对还是同一条。同一把锁里文件不该变；变了就报读不出来，不猜。
+// 核对索引还对得上这份抽屉：对得上返回 { s: 重放到 size 为止的结果, size }，对不上返回 null（从头读）。
+// 核对：同一个文件（dev、ino；文件号是 0 的盘不用索引）、文件没变短、记着的最后一行逐字节原样还在原处
+// （前面紧挨着换行或者就在文件开头、后面紧跟换行、原始字节的 sha256 相同）。
+// 挡得住换成另一个文件（文件号变了）、截短、改了最后一行、挪了最后一行位置的编辑；
+// 挡不住的只有「在原处改写了前面的内容（包括截短后又写回去），最后一行的位置和字节又都没变」：手改过抽屉就删掉索引。
+function fromIndex(body, fd, st) {
+  if (!body || body.dev !== st.dev || body.ino !== st.ino) return null
+  const { size, valid, tail, items } = body
+  if (!isCount(size) || size === 0 || size > st.size || !isCount(valid) || valid === 0 || !Array.isArray(items)) return null
+  if (!tail || typeof tail !== 'object' || !isCount(tail.offset) || !isCount(tail.bytes) || tail.bytes > MAX_LINE || tail.offset + tail.bytes + 1 !== size || typeof tail.sum !== 'string') return null
+  const from = tail.offset === 0 ? 0 : tail.offset - 1
+  const buf = readAt(fd, from, size - from)
+  if (!buf || buf[buf.length - 1] !== 10 || (tail.offset > 0 && buf[0] !== 10)) return null
+  if (sha(buf.subarray(tail.offset - from, buf.length - 1)) !== tail.sum) return null
+  const s = blank()
+  s.valid = valid
+  let last = -1
+  for (const e of items) {
+    if (!Array.isArray(e) || e.length !== 7) return null
+    const [id, writtenDay, gone, letGoDay, offset, bytes, len] = e
+    if (!isText(id) || !ID.test(id) || s.items.has(id) || !isText(writtenDay) || !writtenDay || (gone !== 0 && gone !== 1) || !isText(letGoDay)) return null
+    if (!isCount(offset) || offset <= last || !isCount(bytes) || bytes > MAX_LINE || offset + bytes >= size || !isCount(len) || len < 1 || len > LIMITS.text) return null
+    last = offset
+    s.items.set(id, { id, writtenDay, status: gone ? 'letgo' : 'open', letGoDay: gone ? letGoDay : '', offset, bytes, len })
+  }
+  return { s, size }
+}
+
+// 第一次建索引：先写好临时文件，再用硬链接挂到正式名上。正式名那里已经有东西（别的程序刚放了个同名文件）就 EEXIST，
+// 不覆盖；建不了硬链接的盘（有的 U 盘格式不支持）也就不建索引。临时文件最后总是删掉。
+function publishNew(target, data) {
+  const tmp = target + '.tmp-' + process.pid + '-' + crypto.randomUUID()
+  let fd
+  try {
+    fd = fs.openSync(tmp, 'wx')
+    const buf = Buffer.from(data, 'utf8')
+    let offset = 0
+    while (offset < buf.length) offset += fs.writeSync(fd, buf, offset, buf.length - offset)
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    fd = undefined
+    fs.linkSync(tmp, target)
+  } finally {
+    if (fd !== undefined) { try { fs.closeSync(fd) } catch { } }
+    try { fs.rmSync(tmp, { force: true }) } catch { }
+  }
+}
+
+// 存索引：调用前必须已经持有整库写锁。只在抽屉干净（没有坏行）时存；tail 是读到的最后一行（合格行、后面有换行）。
+// kind 是这次扫描开始时看到的：absent 就只建新的（见 publishNew）；ours 就先再认一遍头，还是自己的才整个换掉。
+// 写不进去不要紧（磁盘满、没权限……）：索引只是省事用的，这次的读写照常。
+function saveIndex(dir, kind, st, s, size, tail) {
+  try {
+    const items = []
+    for (const x of s.items.values()) items.push([x.id, x.writtenDay, x.status === 'letgo' ? 1 : 0, x.letGoDay, x.offset, x.bytes, x.len])
+    const rest = JSON.stringify({ dev: st.dev, ino: st.ino, size, valid: s.valid, tail, items })
+    const data = JSON.stringify({ about: INDEX_ABOUT, v: INDEX_VERSION, sum: sha(rest) }) + '\n' + rest
+    if (kind === 'absent') return publishNew(indexFile(dir), data)
+    if (readIndex(dir, { head: true }).kind === 'ours') writeFileAtomic(indexFile(dir), data)
+  } catch { }
+}
+
+// 读抽屉、重放到最新：先试索引，再往后读新加的行。useIndex 为 false 时从头读，也不碰索引（体检、恢复演练用）。
+function scan(dir, { useIndex = true } = {}) {
+  const file = eventsFile(dir)
+  const st = lstatDrawer(file)
+  if (!st) return { exists: false, size: 0, ...blank() }
+  // 文件号是 0 的盘（有的文件系统不给）认不出文件换没换过，不用索引
+  const indexing = useIndex && st.ino !== '0'
+  const index = indexing ? readIndex(dir) : { kind: 'foreign' }
+  let fd
+  try { fd = fs.openSync(file, 'r') } catch (error) { throw unreadable(error) }
+  try {
+    const known = index.kind === 'ours' ? fromIndex(index.body, fd, st) : null
+    const from = known ? known.size : 0
+    const s = known ? known.s : blank()
+    // tail：读到的最后一行，是合格行而且后面有换行才记；最后是空行、坏行或者没换行时不存索引（下次接着读会对不齐）
+    let tail = null
+    const end = eachLine(fd, (line, offset, bytes, ended) => {
+      const r = apply(s, line, offset, bytes)
+      tail = r && ended ? { offset, bytes } : null
+    }, from)
+    // 有坏行时一个字节都不写（这次整次不读不写），索引也不存
+    if (index.kind !== 'foreign' && tail && s.bad === 0 && end - from > LIMITS.indexBytes) {
+      // 最后一行按原始字节算摘要（不按解出来的字：两种坏的 UTF-8 解出来可能是同一个替换字符）
+      const raw = readAt(fd, tail.offset, tail.bytes)
+      if (raw) saveIndex(dir, index.kind, st, s, end, { offset: tail.offset, bytes: tail.bytes, sum: sha(raw) })
+    }
+    return { exists: true, size: end, ...s }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+// 按记下的位置读回一条的正文，核对还是同一条。同一把锁里文件不该变；变了就报读不出来，不猜。
+function readText(fd, item) {
+  const buf = readAt(fd, item.offset, item.bytes)
+  let r = null
+  try { r = buf ? JSON.parse(buf.toString('utf8')) : null } catch { r = null }
+  if (!validRow(r) || r.act !== 'leave' || r.id !== item.id) throw changed()
+  return r.imagining.text
+}
+
+function withDrawer(dir, fn) {
+  let fd
+  try { fd = fs.openSync(eventsFile(dir), 'r') } catch (error) { throw unreadable(error) }
+  try { return fn(fd) } finally { fs.closeSync(fd) }
+}
+
+// 回头取这一页的正文
 function texts(dir, page) {
   const out = new Map()
   if (!page.length) return out
-  let fd
-  try { fd = fs.openSync(eventsFile(dir), 'r') } catch (error) { throw unreadable(error) }
-  try {
-    for (const item of page) {
-      const buf = Buffer.alloc(item.bytes)
-      // readSync 可能一次读不满：接着读，直到读满或到了文件尾
-      let got = 0
-      while (got < item.bytes) {
-        let n
-        try { n = fs.readSync(fd, buf, got, item.bytes - got, item.offset + got) } catch (error) { throw unreadable(error) }
-        if (n === 0) break
-        got += n
-      }
-      let r = null
-      try { r = got === item.bytes ? JSON.parse(buf.toString('utf8')) : null } catch { r = null }
-      if (!validRow(r) || r.act !== 'leave' || r.id !== item.id) {
-        throw coded('The imagined drawer changed while it was being read: ' + FILE + '（想象抽屉在读的时候变了：' + FILE + '）', 'EVENTS_UNREADABLE')
-      }
-      out.set(item.id, r.imagining.text)
+  return withDrawer(dir, (fd) => {
+    for (const item of page) out.set(item.id, readText(fd, item))
+    return out
+  })
+}
+
+// 还开着、正文正好是 t 的最早那一条（写下时判断重复用；同一句放下了又写下，只认还开着的）。
+// 先按字数筛，再按写下的先后一条条回头读原文比，碰到就停，不把候选的正文都攒在内存里
+function openMatch(dir, s, t) {
+  const n = [...t].length
+  let first = null
+  for (const x of s.items.values()) if (x.status === 'open' && x.len === n) { first = x; break }
+  if (!first) return null
+  return withDrawer(dir, (fd) => {
+    for (const x of s.items.values()) {
+      if (x.status !== 'open' || x.len !== n) continue
+      if (readText(fd, x) === t) return x.id
     }
-  } finally {
-    fs.closeSync(fd)
-  }
-  return out
+    return null
+  })
 }
 
 // 认不清的抽屉不读不写：有坏行，或者文件里有字节却一条合格的抽屉行都没有（归属不明，可能是别人放的同名文件）。
@@ -261,10 +434,11 @@ export function leaveImagined(dir, { chatKey, text } = {}) {
   // 先建目录再拿锁：目录不存在时 withWriteLock 不加锁
   fs.mkdirSync(dir, { recursive: true })
   return withWriteLock(dir, () => {
-    const s = scan(dir, { openText: t })
+    const s = scan(dir)
     const stop = blocked(s)
     if (stop) return stop
-    if (s.openMatch) return { ok: true, id: s.openMatch, noop: true }
+    const same = openMatch(dir, s, t)
+    if (same) return { ok: true, id: same, noop: true }
     const row = { id: newId(s.items), ...stamp(), imagined: true, act: 'leave', imagining: { text: t } }
     append(dir, row)
     return { ok: true, id: row.id, writtenDay: row.day, noop: false }
@@ -335,9 +509,9 @@ export function listImagined(dir, { chatKey, all = false, limit, before } = {}) 
   })
 }
 
-/** 体检用：认不出的行数（行坏 + 顺序坏），只给数字。抽屉读不出来时抛。 */
+/** 体检用：认不出的行数（行坏 + 顺序坏），只给数字。从头读整份文件，不看也不写索引。抽屉读不出来时抛。 */
 export function badLines(dir) {
-  return scan(dir).bad
+  return scan(dir, { useIndex: false }).bad
 }
 
 /** 体检用：抽屉文件有多大（字节），没有这个文件是 0。只看大小，不打开文件；是链接、是目录时抛。 */

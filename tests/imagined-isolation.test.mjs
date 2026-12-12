@@ -31,21 +31,32 @@ function seed(t) {
   t.after(() => safeRemove(data))
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   for (const text of ['和他去了海边散步，风很大', '整理了书架，把旧船票夹进书里', '晚上吃了面条，看了会儿书']) exp.addExperience(mem, { text })
+  // 先垫一批想象（超过 indexBytes），写下金丝雀那次读了整份抽屉，就存下了索引：
+  // 后面各入口跑的时候，抽屉文件和索引文件都在，两个都要盯着
+  const filler = Array.from({ length: 1200 }, (_, i) => JSON.stringify({ id: 'imag_fill' + i.toString(36), at: '2026-12-01T10:00:00.000Z', day: '2026-12-01', imagined: true, act: 'leave', imagining: { text: '垫底的想象 ' + i + ' ' + 'z'.repeat(900) } }))
+  fs.writeFileSync(imagined.eventsFile(mem), filler.join('\n') + '\n')
   const left = imagined.leaveImagined(mem, { chatKey: OWNER, text: CANARY })
   assert.equal(left.ok, true)
+  assert.ok(fs.existsSync(imagined.indexFile(mem)), '夹具要带着索引')
   return { data, mem, log: path.join(data, 'open.log') }
 }
 
-// 监视日志里每个阶段记了几次
+// 监视日志里每个阶段记了几次；「阶段:events」「阶段:index」分开再数一遍
 function phases(log) {
   const counts = {}
   if (!fs.existsSync(log)) return counts
   for (const line of fs.readFileSync(log, 'utf8').split('\n')) {
     if (!line.trim()) continue
-    const phase = line.split('\t')[0]
+    const [phase, , , kind] = line.split('\t')
     counts[phase] = (counts[phase] || 0) + 1
+    if (kind) counts[phase + ':' + kind] = (counts[phase + ':' + kind] || 0) + 1
   }
   return counts
+}
+// 阳性对照：抽屉本身和索引都要记到，才信后面说的「没打开」
+function bothSeen(seen, phase) {
+  assert.ok((seen[phase + ':events'] || 0) >= 1, '监视没记到阳性对照（抽屉文件），这次测试作废：' + JSON.stringify(seen))
+  assert.ok((seen[phase + ':index'] || 0) >= 1, '监视没记到阳性对照（索引文件），这次测试作废：' + JSON.stringify(seen))
 }
 
 // 监视器自检：阳性对照原来只走了 readFileSync 一种读法。这里用每种读法各读一次，
@@ -97,7 +108,7 @@ test('T6/T7 库内入口：读路径一次都不打开抽屉，输出和送给�
   assert.ok(out.embedded.length > 0, '向量一次都没算：向量那条路没跑到')
   // 阳性对照：同一个进程里 owner 打开抽屉，监视必须记到，打开的结果里必须有金丝雀
   const seen = phases(log)
-  assert.ok((seen.control || 0) >= 1, '监视没记到阳性对照，这次测试作废：' + JSON.stringify(seen))
+  bothSeen(seen, 'control')
   assert.ok(out.control.includes(TOKEN))
   // 再信它说的「没打开」
   assert.equal(seen.battery || 0, 0, '读路径打开了抽屉文件：' + JSON.stringify(seen))
@@ -124,7 +135,7 @@ test('T6/T7 命令行：读命令都不打开抽屉、不吐金丝雀；owner �
   assert.equal(control.status, 0, control.stderr)
   assert.ok(control.stdout.includes(TOKEN))
   const seen = phases(log)
-  assert.ok((seen['cli-control'] || 0) >= 1, '监视没记到阳性对照：' + JSON.stringify(seen))
+  bothSeen(seen, 'cli-control')
   assert.equal(seen['cli-battery'] || 0, 0, '读命令打开了抽屉文件：' + JSON.stringify(seen))
 })
 
@@ -218,7 +229,7 @@ test('T6/T7 MCP（--owner true --imagined true）：除抽屉工具外的每个�
     JSON.stringify((await req('tools/call', { name: 'memory_imagined', arguments: { action: 'list' } })).result))
   assert.ok(control.includes(TOKEN))
   const seen = phases(log)
-  assert.ok((seen['mcp-control'] || 0) >= 1, '监视没记到阳性对照：' + JSON.stringify(seen))
+  bothSeen(seen, 'mcp-control')
   assert.equal(seen['mcp-battery'] || 0, 0, 'MCP 的其它工具打开了抽屉文件：' + JSON.stringify(seen))
 })
 
@@ -235,7 +246,7 @@ const ALLOWED = [
   'tools/whale-eval.mjs', // 泄漏面评测的金丝雀
   'tools/ops-drill.mjs' // 备份恢复演练
 ]
-const MENTION = /imagined-events|['"/]imagined\.js['"]/
+const MENTION = /imagined-events|imagined-index|['"/]imagined\.js['"]/
 
 test('T8 静态：提到抽屉文件或引用抽屉模块的，只许是允许名单里的文件', () => {
   const scan = []

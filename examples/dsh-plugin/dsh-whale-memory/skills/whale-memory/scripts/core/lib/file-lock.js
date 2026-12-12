@@ -130,7 +130,7 @@ function acquire(lockPath, owner) {
   try {
     fs.writeFileSync(path.join(lockPath, OWNER_FILE), JSON.stringify(owner), 'utf8')
   } catch (error) {
-    try { fs.rmSync(lockPath, { recursive: true, force: true, maxRetries: 8, retryDelay: 5 }) } catch { }
+    try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
     throw error
   }
   return true
@@ -194,13 +194,52 @@ function takeOver(lockPath) {
   return true
 }
 
+// 放锁：先把锁目录改名成只属于自己的墓碑名（改名一成，锁就放开了），再删墓碑。
+// 不直接删锁目录：Windows 上别的进程正好在读 owner.json 时，删目录会失败，留下一个没有 owner.json 的空锁目录，
+// 认不出是谁的，等的人要熬到 staleMs 才回收。也不能对锁目录本身重试删除：第一次删到一半、目录随后消失，
+// 别的进程马上在原名建了自己的锁，再删一次删掉的就是别人的锁。
+// 改名失败（别人正开着里面的文件）就稍等再试，每次都先核对还是自己的锁；一直不成才退回直接删（以前的做法）。
+// owner.json 一时读不出来（不是「没有这个文件」，比如 Windows 上被别的程序占着）也稍等再读：
+// 不能当成「不是自己的」直接走掉——那样锁会一直留着，等到这个进程退出。
+const RELEASE_TRIES = 10
+function ownerState(lockPath) {
+  let text
+  try {
+    text = fs.readFileSync(path.join(lockPath, OWNER_FILE), 'utf8')
+  } catch (error) {
+    return error && (error.code === 'ENOENT' || error.code === 'ENOTDIR') ? { gone: true } : { error: true }
+  }
+  try {
+    const row = JSON.parse(text)
+    return row && typeof row === 'object' ? { owner: row } : { error: true }
+  } catch {
+    return { error: true }
+  }
+}
 function release(lockPath, token) {
+  for (let attempt = 0; attempt < RELEASE_TRIES; attempt += 1) {
+    const seen = ownerState(lockPath)
+    if (seen.error) {
+      sleep(5)
+      continue
+    }
+    // 锁已经被别人回收/替换时不能动：只释放自己拿到的这一把。
+    if (!seen.owner || seen.owner.token !== token) return
+    const tombstone = lockPath + '.stale-' + process.pid + '-' + crypto.randomUUID()
+    try {
+      fs.renameSync(lockPath, tombstone)
+    } catch (error) {
+      if (!BUSY.has(error.code)) break
+      sleep(5)
+      continue
+    }
+    // 墓碑名只有自己知道，删它可以放心重试；删不掉也不挡别人拿锁
+    try { fs.rmSync(tombstone, { recursive: true, force: true, maxRetries: 8, retryDelay: 5 }) } catch { }
+    return
+  }
   const owner = readOwner(lockPath)
-  // 锁已经被别人回收/替换时不能删：只释放自己拿到的这一把。
   if (!owner || owner.token !== token) return
-  // Windows 上别的进程正好在读 owner.json 时，删目录会失败（ENOTEMPTY/EPERM）：owner.json 删掉了、空目录还在。
-  // 以前吞掉这个错，留下的空锁目录认不出是谁的，等的人要熬到 staleMs 才回收；所以这里重试几次。
-  try { fs.rmSync(lockPath, { recursive: true, force: true, maxRetries: 8, retryDelay: 5 }) } catch { }
+  try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
 }
 
 // 阻塞式小睡，不空转 CPU；Node 主线程允许 Atomics.wait

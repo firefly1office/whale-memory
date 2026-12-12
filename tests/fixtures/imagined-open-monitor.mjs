@@ -14,7 +14,8 @@ import fs from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 
 const LOG = process.env.WHALE_OPEN_LOG
-const NAME = '/imagined-events.jsonl'
+// 抽屉文件和它的索引（0.41 起；索引里没有正文，但也只许抽屉自己读）
+const NAMES = ['/imagined-events.jsonl', '/imagined-index.json']
 const append = fs.appendFileSync
 const phase = () => globalThis.__whaleOpenPhase || process.env.WHALE_OPEN_PHASE || 'default'
 let busy = false
@@ -24,7 +25,9 @@ function note(target, how) {
   busy = true
   try {
     const s = target instanceof URL ? decodeURIComponent(target.pathname) : typeof target === 'string' ? target : Buffer.isBuffer(target) ? target.toString() : ''
-    if (s && s.replace(/\\/g, '/').toLowerCase().endsWith(NAME)) append(LOG, phase() + '\t' + how + '\t' + process.pid + '\n')
+    const p = s ? s.replace(/\\/g, '/').toLowerCase() : ''
+    // 第四列记是哪个文件：events（抽屉本身）或 index（索引），测试分开数
+    if (p && NAMES.some((n) => p.endsWith(n))) append(LOG, phase() + '\t' + how + '\t' + process.pid + '\t' + (p.endsWith(NAMES[1]) ? 'index' : 'events') + '\n')
   } catch { } finally {
     busy = false
   }

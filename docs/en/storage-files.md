@@ -71,6 +71,7 @@ With the `sqlite` backend, experiences and the six event kinds (later notes, sea
 | --- | --- |
 | `waking-flags.json` | Whether each conversation has had today's waking block. If deleted, a conversation may see it again today, possibly including notes from yesterday |
 | `memory.sqlite-shm` | Shared index for the write-ahead log; can be rebuilt. Do not delete it while the database is open |
+| `imagined-index.json` | Index of the imagined drawer (0.41+): where each entry sits and its state, no text. Only appears once the drawer file is large; if deleted, it is rebuilt the next time the drawer is opened. Still included in backups (the name only became the library's in 0.41; in an older library a file with this name may be your own). Only a file whose first line starts with `{"about":"Index of imagined-events.jsonl` was written by the library; anything else is left unread and is never overwritten |
 | Write locks (directories containing `owner.json`) | `.write.lock`, `erase.lock`, and "file name + `.lock`" such as `later-events.jsonl.lock`. Only these files get locked: later notes, seals, recalls, unfinished, links, chapters, the drawer, tombstones, audit, fact keys, fact cards, the self-action log and settings. Plus `prompt-overlay/.lock` |
 | `<lock>.stale-<pid>-<UUID>` | Expired locks being cleaned up |
 | `<file>.tmp-<pid>-<suffix>` | Half-written temporary files; the real file is unaffected |
@@ -136,6 +137,7 @@ Move the token according to your actual setup; if you create a new token in the 
 ## What you can delete
 
 - **Safe to delete**: runtime files, as long as no process is using the directory.
+  - Except `imagined-index.json`: before 0.41 this name did not belong to the library, so in an older library a file with this name may be your own. Look at its first line before deleting it; only one that starts with `{"about":"Index of imagined-events.jsonl` is the library's index.
   - When a lock directory is reclaimed automatically: if its holder was on this machine and has exited, the next process that needs the same lock reclaims it; if the holder was on another machine or cannot be identified, only after its heartbeat expires. If the holder's process id is still alive on this machine (including when another program happens to reuse that id), it is never reclaimed; delete it by hand once you are sure nothing is writing.
   - The `*.stale-*` left behind when a lock is reclaimed may not be cleaned up; you can delete it by hand.
 - **Do not delete**: any memory file. To stop an experience from being recalled, seal it; to remove it for good, withdraw it (see [erase and audit](../erase-audit-zh.md), in Chinese). Deleting a file leaves no withdrawal record.

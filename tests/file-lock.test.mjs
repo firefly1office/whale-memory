@@ -198,3 +198,74 @@ test('并发进程串行进入，计数不丢', async (t) => {
   assert.equal(fs.readFileSync(counter, 'utf8'), '4', '四个写者必须各自看到上一个写者的结果')
   assert.equal(fs.existsSync(lock), false, '全部结束后锁目录不能残留')
 })
+// 放锁先改名成自己的墓碑再删：Windows 上别人正开着 owner.json 时改名会失败，稍等再试；一直不成退回直接删。
+// 这里用替身让改名失败几次（真实的竞争很难稳定造出来）。
+function withRenameFailures(times, code, fn) {
+  const original = fs.renameSync
+  let left = times
+  let calls = 0
+  fs.renameSync = function (from, to) {
+    if (String(to).includes('.stale-')) {
+      calls += 1
+      if (left !== Infinity) left -= 1
+      if (left >= 0) throw Object.assign(new Error('busy'), { code })
+    }
+    return original.call(this, from, to)
+  }
+  try { fn() } finally { fs.renameSync = original }
+  return calls
+}
+
+test('放锁：改名成墓碑再删，不留锁目录也不留墓碑', (t) => {
+  const dir = tmpDir('whale-lock-release-')
+  t.after(() => safeRemove(dir))
+  const lock = path.join(dir, 'x.lock')
+  assert.equal(withFileLock(lock, () => 7), 7)
+  assert.deepEqual(fs.readdirSync(dir), [])
+})
+
+test('放锁：改名暂时失败（EPERM）就稍等再试，成了照样不留东西', (t) => {
+  const dir = tmpDir('whale-lock-release-')
+  t.after(() => safeRemove(dir))
+  const lock = path.join(dir, 'x.lock')
+  const calls = withRenameFailures(3, 'EPERM', () => withFileLock(lock, () => {}))
+  assert.equal(calls, 4)
+  assert.deepEqual(fs.readdirSync(dir), [])
+})
+
+test('放锁：改名一直失败就退回直接删；锁已经不是自己的就不动', (t) => {
+  const dir = tmpDir('whale-lock-release-')
+  t.after(() => safeRemove(dir))
+  const lock = path.join(dir, 'x.lock')
+  withRenameFailures(Infinity, 'EBUSY', () => withFileLock(lock, () => {}))
+  assert.deepEqual(fs.readdirSync(dir), [], '退回直接删')
+  // 持锁期间锁被换成了别人的：改名之前先核对，不是自己的就不动
+  withRenameFailures(Infinity, 'EBUSY', () => withFileLock(lock, () => {
+    fs.rmSync(lock, { recursive: true, force: true })
+    fs.mkdirSync(lock)
+    fs.writeFileSync(path.join(lock, 'owner.json'), JSON.stringify({ pid: process.pid, hostname: os.hostname(), token: 'someone-else', acquiredAt: Date.now(), heartbeatAt: Date.now() }))
+  }))
+  assert.equal(JSON.parse(fs.readFileSync(path.join(lock, 'owner.json'), 'utf8')).token, 'someone-else')
+})
+
+test('放锁：owner.json 一时读不出来（不是没有）就稍等再读，不当成「不是自己的」把锁留下', (t) => {
+  const dir = tmpDir('whale-lock-release-')
+  t.after(() => safeRemove(dir))
+  const lock = path.join(dir, 'x.lock')
+  const original = fs.readFileSync
+  let left = 0
+  fs.readFileSync = function (p, ...rest) {
+    if (left > 0 && String(p).endsWith('owner.json')) {
+      left -= 1
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
+    }
+    return original.call(this, p, ...rest)
+  }
+  try {
+    withFileLock(lock, () => { left = 3 })
+  } finally {
+    fs.readFileSync = original
+  }
+  assert.equal(left, 0, '读失败的那几次都试过了')
+  assert.deepEqual(fs.readdirSync(dir), [], '锁放掉了')
+})
