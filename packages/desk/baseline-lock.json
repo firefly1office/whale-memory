@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "LF-normalized hashes of the reviewed backend text files.",
+  "note": "LF-normalized hashes of the reviewed backend text files. Since 0.3.0 backend/gateway.mjs carries one reviewed amendment (the trusted direct channel); see amendments.",
   "files": {
     "backend/contracts.mjs": {
       "sha256": "a3f919b84555a4d0d717b9b4ae3080963e01bbff26d645aa468fd6d579d3845f"
@@ -36,7 +36,7 @@
       "sha256": "d2e163e823537380f7d83738bc39a3f82419b0fbebd6db14d7eec6f7aca60a55"
     },
     "backend/gateway.mjs": {
-      "sha256": "7a388c75bc0f700613464185d1ad176d3a1873703c0ca86ef04ff2507ef62a2a"
+      "sha256": "7093f109a9a403512c407bd77b1e63fccb17438182f9b03c055ecca153c5a48b"
     },
     "backend/grants.mjs": {
       "sha256": "23f388c6c05f709a40d2fd5bab38e30c884824aaeff56995993525c719d3706f"
@@ -74,5 +74,15 @@
     "backend/verifier.mjs": {
       "sha256": "f3d12c3e319cb45afe03b60380fd91ece0e0ba625949c350fd977bcabc18a8bc"
     }
-  }
+  },
+  "amendments": [
+    {
+      "file": "backend/gateway.mjs",
+      "version": "0.3.0",
+      "scope": "Adds direct(list/read/create/save/set_status) for a trusted host-side channel. act()/deliver() are unchanged. Direct writes still go through writeAction (evidence is recorded) and the caller remains inside the execution guard.",
+      "previousSha256": "7a388c75bc0f700613464185d1ad176d3a1873703c0ca86ef04ff2507ef62a2a",
+      "sha256": "7093f109a9a403512c407bd77b1e63fccb17438182f9b03c055ecca153c5a48b",
+      "tests": "backend/test/gateway-direct.mjs"
+    }
+  ]
 }

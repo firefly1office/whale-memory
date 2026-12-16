@@ -61,7 +61,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node backend/test/run.mjs && node backend/test/readonly-proof.mjs && node time-orphan-verify.mjs && node restart-cleanup-verify.mjs && node examples/quickstart.mjs && node examples/autonomy-contract.mjs && node mcp-verify.mjs",
+    "test": "node backend/test/run.mjs && node backend/test/gateway-direct.mjs && node backend/test/readonly-proof.mjs && node time-orphan-verify.mjs && node restart-cleanup-verify.mjs && node examples/quickstart.mjs && node examples/autonomy-contract.mjs && node mcp-verify.mjs",
     "check": "node build.mjs --check && npm test",
     "test:host": "node verify.mjs",
     "test:browser": "node browser-verify.mjs",
