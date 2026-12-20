@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="滑动时间轴，看看同一条读书笔记在改主意前后有什么不同。Explore one fictional memory through time.">
+  <title>守灯人的故事 · whale-memory</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="timeline.css">
+  <script src="timeline.js" defer></script>
+</head>
+<body>
+  <main>
+    <nav>
+      <a class="brand" href="https://github.com/firefly1office/whale-memory">
+        <svg width="35" height="28" viewBox="0 0 40 32" fill="currentColor" aria-hidden="true">
+          <path d="M19 31C17 22 14 19 8 16Q2 13 1 2C9 6 15 3 20 14C24 4 31 7 39 1Q38 13 32 16C27 18 22 23 21 31Z"/>
+        </svg>whale-memory
+      </a>
+      <button id="lang" type="button" lang="en">English</button>
+      <a class="github" href="https://github.com/firefly1office/whale-memory">GitHub ↗</a>
+    </nav>
+    <header>
+      <div class="intro">
+        <p class="eyebrow" data-i18n="kicker">自传体记忆　/　虚构演示</p>
+        <h1 data-i18n="title">守灯人为什么留灯？</h1>
+        <p data-i18n="lede">读完同一个故事，她改了两次主意。把时间拨回初读那天，看看当时的她怎么想。</p>
+      </div>
+      <div class="art" aria-hidden="true"><img src="whale-memory.svg" alt=""></div>
+    </header>
+
+    <noscript>请启用 JavaScript，或在命令行运行 <code>npx -y -p whale-memory-core whale-demo</code>。 Enable JavaScript to use the timeline.</noscript>
+    <section id="viewer" hidden>
+      <div class="time">
+        <div class="row">
+          <label for="date" data-i18n="drag">拖动滑块或选择日期</label>
+          <button class="reset" type="button" id="reset" data-i18n="reset">从头看 ↺</button>
+        </div>
+        <input id="date" type="range" min="0" max="3" step="1" value="1">
+        <div id="ticks"></div>
+      </div>
+      <div class="paper">
+        <div class="row">
+          <h2 id="dateHeading"></h2>
+          <button id="seal" type="button" aria-pressed="false"></button>
+        </div>
+        <div id="entries" aria-live="polite" aria-atomic="true"></div>
+        <details id="drawer">
+          <summary data-i18n="drawer">想象抽屉</summary>
+          <div id="imagined"></div>
+        </details>
+      </div>
+      <p class="tip" id="hint"></p>
+    </section>
+    <footer>
+      <p data-i18n="disclosure">页面用虚构数据模拟读取规则。所有操作只在本页生效，刷新即可重置。</p>
+      <a href="https://github.com/firefly1office/whale-memory/blob/main/tests/autobiographical-demo.test.mjs" data-i18n="source">看核心库如何验证这个故事 ↗</a>
+      <a id="guide" href="https://github.com/firefly1office/whale-memory/blob/main/docs/connect-zh.md" data-i18n="connect">接到我的 AI ↗</a>
+    </footer>
+  </main>
+</body>
+</html>

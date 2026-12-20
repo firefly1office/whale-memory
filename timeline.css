@@ -1,0 +1,101 @@
+* { box-sizing: border-box }
+:root {
+  color-scheme: dark;
+  --night: #09182d;
+  --sky: #142f50;
+  --ice: #94e2da;
+  --gold: #ffdb9b;
+  --soft: #acc3d8;
+  --ink: #162d46;
+  font: 16px/1.55 system-ui, "Microsoft YaHei", sans-serif;
+}
+body {
+  margin: 0;
+  color: #f9f7ed;
+  background: radial-gradient(ellipse at 65% -25%, #1a405c, transparent 63%), var(--night);
+  min-height: 100vh;
+}
+a, button { color: inherit; text-decoration: none }
+button, summary { cursor: pointer }
+button { background: none; font: inherit; border: none; padding: 0 }
+h1, h2, p { margin: 0 }
+main { width: min(960px, 92%); margin: auto; padding: 0 0 36px }
+.row, nav, .brand { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+nav { padding: 20px 0; font-size: .9rem; gap: 24px }
+.brand { margin-right: auto; font-size: 1.2rem; font-weight: 700; letter-spacing: -.04em; gap: 10px }
+.brand svg { color: var(--ice) }
+#lang, .github, footer a { color: var(--ice) }
+a:hover, #lang:hover, .reset:hover { text-decoration: underline }
+:focus-visible { outline: 3px solid #27a9cb; outline-offset: 4px }
+header { background: var(--sky); border-radius: 20px 20px 0 0; display: flex; align-items: center; overflow: hidden }
+.intro { width: 49%; padding: 24px 0 20px 36px; position: relative; z-index: 1 }
+.art { width: 51%; aspect-ratio: 2; position: relative; overflow: hidden; mask-image: linear-gradient(to right, transparent, black 22%) }
+.art img { height: 100%; width: auto; position: absolute; right: 0; top: 0 }
+.eyebrow { font-size: .78rem; font-weight: 650; text-transform: uppercase; color: var(--gold); letter-spacing: .1em }
+h1 { margin: 10px 0; letter-spacing: -.025em; font-size: clamp(1.7rem, 3.9vw, 2.55rem); line-height: 1.17 }
+.intro p:last-child { color: #d3e5f3; max-width: 25em }
+.time { background: rgb(16, 39, 66); padding: 20px 36px 16px }
+.time .row { font-size: .86rem; color: var(--soft) }
+.reset { color: var(--ice) }
+input[type=range] {
+  --progress: 33.333%;
+  appearance: none;
+  display: block;
+  margin: 4px auto 0;
+  width: calc(100% - 74px);
+  height: 36px;
+  cursor: pointer;
+  background: linear-gradient(90deg, var(--gold) var(--progress), rgb(71, 102, 128) var(--progress)) center / calc(100% - 16px) 4px no-repeat;
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--gold);
+  box-shadow: 0 0 0 6px #ffdb9b22, 0 0 20px #ffdb9b56;
+}
+input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: var(--gold) }
+#ticks { display: flex; justify-content: space-between }
+#ticks button { width: 94px; color: var(--soft); font-size: .85rem; position: relative }
+#ticks button::before {
+  content: ""; position: absolute; width: 8px; height: 8px; background: #c2dced;
+  border-radius: 50%; left: calc(50% - 4px); top: -22px; pointer-events: none;
+}
+#ticks button[aria-current] { color: var(--gold); font-weight: 700 }
+#ticks button[aria-current]::before { background: transparent }
+#ticks span { display: block; font-size: .98rem }
+.paper { border-radius: 0 0 20px 20px; background: #fcf8ef; padding: 23px 36px; color: var(--ink) }
+h2 { font-size: 1.18rem; font-weight: 700; line-height: 1.4 }
+#seal { border: 1px solid #abb6b9; font-size: .88rem; padding: 6px 14px; border-radius: 24px; flex-shrink: 0 }
+#seal:hover, #seal[aria-pressed=true] { background: var(--ink); color: white }
+#entries { padding: 8px 0 16px }
+.entry { display: grid; align-items: baseline; grid-template-columns: 110px auto; margin-top: 8px; gap: 10px }
+.entry small { color: rgb(72, 99, 116); font: .85rem/1.7 ui-monospace, Consolas, monospace }
+.entry p { font-family: Georgia, "Songti SC", "SimSun", serif; font-weight: 600; font-size: 1.19rem }
+.empty { padding: 12px 0; color: rgb(81, 98, 116) }
+details { border-top: 1px solid #d5d5cb; padding-top: 13px }
+summary { color: rgb(23, 100, 104); font-weight: 600; font-size: .94rem }
+#imagined { margin-top: 8px; color: #3d5761 }
+.tip { color: var(--gold); padding: 15px 4px; font-size: .95rem }
+footer { padding: 13px 4px; border-top: 1px solid #2e4a63; font-size: .85rem; color: var(--soft) }
+footer p { margin-bottom: 6px }
+footer a { display: inline-block; margin-right: 16px; padding: 4px 0 }
+@media(max-width: 760px) {
+  main { width: min(94%, 580px) }
+  nav { gap: 16px; padding: 12px 3px }
+  .brand { font-size: 1rem; gap: 6px }
+  .brand svg { width: 26px }
+  header { flex-direction: column-reverse }
+  .intro { width: 100%; padding: 5px 18px 18px; font-size: .9rem }
+  .art { width: 100%; height: auto; aspect-ratio: 2.28; mask-image: linear-gradient(black 68%, transparent 100%) }
+  .art img { width: 205%; height: auto; top: -5% }
+  h1 { margin: 6px 0 }
+  .intro p:last-child { max-width: none }
+  .time, .paper { padding: 16px 15px }
+  input[type=range] { width: calc(100% - 46px) }
+  #ticks button { width: 66px; font-size: .75rem }
+  #ticks span { font-size: .86rem }
+  .entry { display: block; margin-top: 6px }
+  .entry p { font-size: 1.08rem }
+  .entry small { font-size: .78rem }
+  h2 { font-size: 1rem }
+  #seal { padding: 6px 10px }
+  .tip { font-size: .89rem }
+}

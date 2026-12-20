@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 360" width="1440" height="360" role="img" aria-labelledby="title desc">
+  <title id="title">whale-memory</title>
+  <desc id="desc">Autobiographical memory for AI agents. A whale swims across the moon. A lighthouse guides a little sailboat home.</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".25">
+      <stop stop-color="#09172f"/><stop offset=".45" stop-color="#122d51"/><stop offset="1" stop-color="rgb(35, 101, 136)"/>
+    </linearGradient>
+    <radialGradient id="rim" cx=".8" cy=".91" r=".76">
+      <stop stop-color="#f6ae74"/><stop offset=".25" stop-color="#9acfc9"/><stop offset=".54" stop-color="#458daa" stop-opacity=".62"/><stop offset="1" stop-color="rgb(32, 69, 103)" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="moon" x2=".12" y2="1"><stop stop-color="#fff8d2"/><stop offset="1" stop-color="#f6ad71"/></linearGradient>
+    <linearGradient id="skin" x1=".3" y1=".1" x2=".46" y2=".92">
+      <stop stop-color="#57b8bf"/><stop offset=".25" stop-color="#297b98"/><stop offset=".66" stop-color="#173e67"/><stop offset="1" stop-color="#101e42"/>
+    </linearGradient>
+    <linearGradient id="belly" x1=".7" y1=".05" x2=".3" y2=".9">
+      <stop stop-color="#ffe2ab"/><stop offset=".4" stop-color="#9dd5cc"/><stop offset="1" stop-color="rgb(36, 99, 132)"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop stop-color="rgb(36, 103, 128)"/><stop offset="1" stop-color="#0a2546"/></linearGradient>
+    <linearGradient id="beam"><stop stop-color="#ffecad" stop-opacity="0"/><stop offset="1" stop-color="#ffedb9" stop-opacity=".88"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#ffedbb"/><stop offset=".17" stop-color="#ffd892" stop-opacity=".85"/><stop offset="1" stop-color="#ffc666" stop-opacity="0"/></radialGradient>
+    <path id="star" d="M0-9 Q.7-1 7 0 Q.7 1 0 9 Q-.7 1-7 0 Q-.7-1 0-9" fill="#ffeaac"/>
+    <path id="bird" d="M0 0q7-4 13 3q5-8 13-7q-8 2-12 11q-7-7-14-7" fill="rgb(21, 56, 89)"/>
+    <clipPath id="frame"><rect width="1440" height="360" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0h1440v360H0z"/>
+    <path fill="url(#rim)" d="M0 0h1440v360H0z"/>
+    <g fill="none" stroke="#c4e9ed" opacity=".16">
+      <circle cx="1034" cy="140" r="137"/><circle cx="1034" cy="140" r="162"/>
+      <path d="M404 274Q760 274 985 0M577 283Q896 246 967 0" stroke-dasharray="2 8"/>
+    </g>
+    <circle cx="1034" cy="140" r="108" fill="url(#moon)"/>
+    <g fill="#fcebc2">
+      <circle cx="72" cy="50" r="1.8"/><circle cx="296" cy="64" r="1.5"/><circle cx="460" cy="95" r="1.6"/><circle cx="153" cy="86" r="1.2"/><circle cx="555" cy="22" r="2"/><circle cx="633" cy="69" r="2.2"/><circle cx="685" cy="125" r="1.7"/><circle cx="629" cy="223" r="1.2"/><circle cx="735" cy="24" r="1.2"/><circle cx="806" cy="114" r="1.4"/><circle cx="877" cy="60" r="1.2"/><circle cx="883" cy="93" r="2"/><circle cx="932" cy="27" r="1.5"/><circle cx="1131" cy="53" r="1"/><circle cx="1233" cy="83" r="1.3"/><circle cx="1283" cy="48" r="1.6"/><circle cx="1399" cy="105" r="1.9"/><circle cx="56" cy="246" r="1.1"/><circle cx="355" cy="264" r="1.6"/><circle cx="650" cy="172" r="1.4"/><circle cx="752" cy="146" r="2"/>
+    </g>
+    <g xmlns:xlink="http://www.w3.org/1999/xlink">
+      <use xlink:href="#star" transform="translate(362 41) scale(.64)"/><use xlink:href="#star" transform="translate(589 90)"/>
+      <use xlink:href="#star" transform="translate(849 35) scale(1.15)"/><use xlink:href="#star" transform="translate(1197 46) scale(.75)"/>
+      <use xlink:href="#star" transform="translate(1357 69)"/><use xlink:href="#star" transform="translate(707 202) scale(.74)"/>
+      <use xlink:href="#star" transform="translate(196 256) scale(.62)"/>
+      <use xlink:href="#bird" transform="translate(1211 169) scale(.85)"/><use xlink:href="#bird" transform="translate(1250 150) scale(.56)"/>
+      <use xlink:href="#bird" transform="translate(1184 184) scale(.46)"/>
+    </g>
+    <path d="M1322 178L755 307 718 264z" fill="url(#beam)"/>
+    <path fill="#4e8c9e" opacity=".65" d="M590 309l191-29 53-11 26 1 65-16 41 6 35-4 45 15 80 7 60-18 53-4 22-8 109-9 70-22v106H590z"/>
+    <path fill="#1c516e" d="M0 269l52-8 60 17 45-5 48 14 110 10 51-14 224 21 80-5 98-19 32 6 73-3 57 14 131-4 144-11 94-25 141 4v99H0z"/>
+    <path fill="url(#water)" d="M0 292h1440v68H0z"/>
+    <path fill="#ffd294" d="M937 292h205l-77 3 24 3h-116l54-3zm54 11h72l-12 3h-56zm-43 6h99l-22 2h-53zm53 7h81l-31 3h-36zm-46 6h79l-28 3h-34z" opacity=".9"/>
+    <path d="M0 266l74 20 57 4 111 19 164-2 37-5 54 7 91 2 55 12 82 6-202 14H0z" fill="#0f2b49"/>
+    <g stroke="#8cdcd4" stroke-linecap="round" opacity=".65" stroke-width="2">
+      <path d="M531 303h80m16 0h29m41 12h89m-27-13h29m42 15h110m-67-16h50m-39 27h59m130-16h75m-47 15h86m46-28h-89m125 7h37m-594-9h38"/>
+    </g>
+    <g>
+      <path d="M792 308h61l-13 7h-38zM823 254h2v54h-2z" fill="rgb(16, 41, 71)"/>
+      <path d="M820 257q-5 27-23 45l23 2z" fill="#fff1c4"/>
+      <path d="M828 269l18 34-18-1z" fill="#ffad70"/>
+      <path d="M824 253l-14 3 14 3z" fill="#ed7758"/>
+      <path d="M785 317h55l-21 2h-28z" fill="#ffbd71"/>
+    </g>
+    <g>
+      <circle cx="1326" cy="178" r="53" fill="url(#glow)"/>
+      <path d="M1316 191l-10 83h40l-10-83" fill="#ffdb9a"/>
+      <path d="M1336 189l11 85h-20l2-85z" fill="#6a5061"/>
+      <path d="M1313 217l26-8 2 18-30 9z" fill="#da674a"/>
+      <path d="M1326 213l13-4 2 18-15 5z" fill="#833e46"/>
+      <path d="M1313 188h26l-3 6h-20zM1313 171l13-11 13 11zM1325 154h2v9h-2zM1316 171h20v17h-20z" fill="rgb(18, 40, 64)"/>
+      <path d="M1318 172h10v14h-10zm12 0h4v14h-4z" fill="#fffbcc"/>
+      <path d="M1319 201h3v6h-3zm-4 45h4v10h-4z" fill="#3c455b"/>
+      <path d="M1352 254h34v19h-34z" fill="#eab16e"/>
+      <path d="M1346 254l14-13h19l12 13zm24 0h16v21h-16z" fill="#142d4c"/>
+      <path d="M1361 258h5v7h-5zm13 0h5v7h-5z" fill="#ffec93"/>
+      <path d="M1440 216l-29 12-16 34-24 5-34-5-40 2-14 11-22 2-16 11-36 2-24 16-40 4-21 10 316 14z" fill="rgb(17, 40, 67)"/>
+      <path d="M1297 264l-22 22-35 5-15 9-38 6 21-16 37-2 16-11 22-2z" fill="#2a5364"/>
+    </g>
+    <!-- The whale -->
+    <path fill="rgb(24, 52, 83)" d="M1077 121Q1117 55 1163 53Q1148 87 1124 114z"/>
+    <path fill="url(#skin)" d="M786 133C752 103 697 132 665 61C700 78 754 58 782 111C774 75 786 57 777 27C813 50 832 83 798 124C842 156 900 147 940 130Q946 124 945 112Q957 117 967 116C1012 96 1091 73 1174 89Q1226 99 1197 136C1156 187 1052 231 963 212C880 194 848 183 786 133Z"/>
+    <path fill="#83d4ce" d="M666 62C708 77 747 59 777 103C737 68 707 88 666 62M778 28Q815 52 814 88Q813 62 781 42ZM798 124Q850 161 940 130Q946 124 945 112Q958 117 967 116C1033 84 1126 69 1191 94Q1124 78 1054 98C1003 110 951 143 899 146Q831 155 798 124Z"/>
+    <path d="M1199 120Q1170 147 1141 150C1086 154 1064 189 1000 197Q928 208 845 171C930 225 1036 232 1114 195Q1206 156 1205 115Z" fill="url(#belly)"/>
+    <g stroke="rgb(32, 86, 115)" opacity=".85" fill="none" stroke-width="1.7">
+      <path d="M1204 121Q1196 140 1142 158T1071 187Q1039 200 998 201M1202 132Q1171 155 1144 163T1070 194Q1025 208 992 205M1199 140Q1184 155 1134 175T1066 202Q1032 211 1012 210M1175 159Q1123 191 1062 208"/>
+    </g>
+    <path d="M1205 113Q1174 146 1133 148Q1112 149 1092 159" fill="none" stroke="#112e4f" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="1086" cy="156" r="6.4" fill="#0b1a32"/><circle cx="1088" cy="154" r="2.7" fill="#fff2c8"/>
+    <path d="M1053 174C995 168 977 225 902 240C943 261 1010 231 1053 174" fill="rgb(16, 39, 73)"/>
+    <path d="M1053 174Q1029 222 963 240L902 240C968 223 997 169 1053 174" fill="url(#skin)"/>
+    <path d="M1049 177Q983 255 902 240Q947 258 987 229Q1022 211 1049 177" fill="#76c2c3"/>
+    <g fill="#a6e0d5" opacity=".75">
+      <circle cx="952" cy="153" r="2.6"/><circle cx="965" cy="149" r="1.5"/><circle cx="993" cy="136" r="2.1"/><circle cx="984" cy="145" r="1.2"/><circle cx="1049" cy="111" r="2.4"/><circle cx="1029" cy="119" r="1.9"/><circle cx="1021" cy="129" r="1"/><circle cx="1098" cy="98" r="1.7"/><circle cx="799" cy="80" r="2.2"/><circle cx="791" cy="68" r="1.6"/><circle cx="730" cy="94" r="1.8"/>
+    </g>
+    <path fill="#081b35" d="M0 293Q151 304 221 326Q300 305 442 321T712 337Q850 319 962 338T1225 324L1440 301V360H0Z"/>
+    <path d="M0 328Q100 308 280 333T657 345Q757 327 837 339M1047 350Q1103 325 1370 327" fill="none" stroke="rgb(48, 96, 128)" stroke-width="2"/>
+    <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+      <text x="65" y="173" font-size="85" font-weight="700" letter-spacing="-3.6" fill="#f8f7ea">whale-memory</text>
+      <text x="70" y="220" font-size="29" letter-spacing=".35" fill="#abdeda">Autobiographical memory for AI agents</text>
+    </g>
+  </g>
+</svg>
