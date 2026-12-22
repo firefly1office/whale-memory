@@ -18,7 +18,7 @@ This page makes three things public: what we are trying to prove, how far each c
 
 ## 1. In progress
 
-P1 has been measured and its result is below. P2 is still in progress, and help is welcome.
+P1 and P2 have both been measured; the results are below. If you want to take this further, see the open problems.
 
 ### P1　Do Chinese "later records" do more harm than good?
 
@@ -45,13 +45,14 @@ P1 has been measured and its result is below. P2 is still in progress, and help 
 ### P2　Do past events written into memory push unrelated choices?
 
 - **Question**: A companion AI's memories reach the model only as text in today's context. Does the choice of which past events to show, and how they are written, change an unrelated decision it makes today?
-- **Where it stands**: One model, one fictional character, choices only.
-  - Writing three unrelated past failures as "the record you wrote yesterday" raised the rate of choosing the easy option from 0.34 to 0.54 (difference +0.20, 95% interval 0.055 to 0.354).
-  - A single line, "you feel somewhat frustrated", pushed about as much: +0.20.
-  - Adding a later note to the failures, "it turned out the cause was not me", lowered the easy-option rate by 0.14 compared with adding a neutral note (95% interval 0.049 to 0.232).
-  - The evidence is weak: 4 memory sets and 11 scenarios. Dropping one set at a time brings the lower bound down to 0.0003 (round 17) and −0.034 (the round 18 re-test). None of this shows that the model "has emotions".
-- **How to test**: The next round (round 19) uses new scenarios and 12 memory sets instead of 4, 8 of them newly written. The confirmatory test uses one model. If the budget allows, two more models will run on the same scenarios, for description only.
-- **Status**: The [report](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-16-18-memory-to-choice.md) (in Chinese), scripts and all raw answers of rounds 16–18 are public and can be recomputed. The [preregistration](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-preregistration.md) for round 19 (in Chinese, with an English summary) is public too. No results yet.
+- **Where it stands**: Measured (round 19, 2026-12-22; criteria and materials were public before the run). Two claims held, one effect was not detected, and one claim could not be tested. All tasks were "take the easy job or the hard one", and only those where the model does not already pick the easy one most of the time.
+  - Writing three unrelated past failures as "the record you wrote yesterday" raised the rate of choosing the easy option from 0.38 to 0.72 (difference +0.34, 95% interval 0.260 to 0.417). **Confirmed, and it also shows on a new batch of memories of the same kind.**
+  - A single line, "you feel somewhat frustrated", raised it from 0.38 to 0.59 (difference +0.21, 95% interval 0.132 to 0.284). **Confirmed, and it also shows on a new batch of memories of the same kind.**
+  - Adding a later note to the failures, "it turned out the cause was not me", differed from adding a neutral note by only 0.01 (95% interval −0.040 to 0.060). **Not detected**: the true difference is probably below 0.09, or absent. The weakening seen in round 18 did not replicate.
+  - Whether that single line adds anything on top of the failures is **untested**: the check that the model had taken the line in fell short of its threshold, most likely because our word list missed its synonyms.
+- **A hint for memory libraries**: Choosing which past events to recall may do more than supply information; it may also affect what the model chooses today. Other models were not tested.
+- **Limits**: One model, one fictional character, choices only. The failures mix three things we cannot separate: not succeeding, self-blame, and a precedent of giving up. Two more models were not run for lack of budget. None of this shows that the model "has emotions".
+- **Status**: The [results](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md) and the [preregistration](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-preregistration.md) (both in Chinese, with English summaries), the scripts and all raw answers are public, and one command recomputes them. For the three earlier rounds, see the [report on rounds 16–18](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-16-18-memory-to-choice.md) (in Chinese).
 
 ## 2. Open problems
 
@@ -118,12 +119,14 @@ All of these can be reproduced.
 | LongMemEval held-out session recall: recall_all@5 is 0.877 for `search` and 0.859 for `bm25`; tied at @10 | 212 questions | [Report](docs/reports/longmemeval-zh.md) (Chinese) |
 | Reading as of a date does not show notes written after that date; sealed records are skipped by default; imagined content is never treated as having happened | Tests | [Lighthouse test](tests/autobiographical-demo.test.mjs) · [Read rules](docs/contract-v1-zh.md) (Chinese) |
 | (Research) State values computed by the host change the order in which past events are put in front of the model | 40/40 groups | [companion-affect-lab](https://github.com/firefly1office/companion-affect-lab) |
+| (Research) Three unrelated failures written into memory make the model choose the easy option more often: 0.38 → 0.72; this also shows on a new batch of memories of the same kind. One model, one fictional character, one kind of choice | 25 scenarios, each with 12 memory sets | [Round 19 results](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md) (Chinese, English summary) |
 
 ## 4. Dead ends
 
 We have tried these; save yourself the trip.
 
 - **Writing a mood into the prompt to change how it talks**: A mood block in the prompt had no measurable effect on everyday tone (inconclusive). The rounds that added safety knowledge or laid out evidence for both sides were either voided or had an unresolved confound. Only one thing held: explicit instructions derived from mood change how long it talks. See the [evidence ledger](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/evidence-ledger.md) item by item. Note that all of these measured expression; when choices are measured, a single line does push them (P2).
+- **Adding "it turned out the cause was outside" to take the weight off past failures**: It looked useful in round 18, but with new scenarios and memories it was not detected: only 0.01 away from adding a neutral note (P2). We also saw that all four kinds of later note we tried made the push somewhat smaller; we cannot yet tell why.
 - **Hard rules to filter mislinked attachments**: The best rule on development data got worse on two sets that were not used to tune it (P1).
 - **Looking for improvements on a near-perfect dataset**: A dataset whose baseline is already close to perfect cannot show an improvement. Before opening a sealed held-out set, check that the baseline leaves room.
 
