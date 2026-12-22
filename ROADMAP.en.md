@@ -48,10 +48,10 @@ P1 has been measured and its result is below. P2 is still in progress, and help 
 - **Where it stands**: One model, one fictional character, choices only.
   - Writing three unrelated past failures as "the record you wrote yesterday" raised the rate of choosing the easy option from 0.34 to 0.54 (difference +0.20, 95% interval 0.055 to 0.354).
   - A single line, "you feel somewhat frustrated", pushed about as much: +0.20.
-  - Adding a later note to the failures, "it turned out the cause was not me", reduced the push by 0.14 (95% interval 0.049 to 0.232).
-  - The evidence is weak: 4 memory sets and 11 scenarios, and dropping one set at a time brings the lower bound close to 0. None of this shows that the model "has emotions".
-- **How to test**: The preregistration for the next round (paper version) is final. It uses new scenarios and several models.
-- **Status**: The preregistration will be published before the run. The report, scripts and raw results of these three rounds will be published in [companion-affect-lab](https://github.com/firefly1office/companion-affect-lab) once they are tidied. Until then, treat the numbers above as our own claim.
+  - Adding a later note to the failures, "it turned out the cause was not me", lowered the easy-option rate by 0.14 compared with adding a neutral note (95% interval 0.049 to 0.232).
+  - The evidence is weak: 4 memory sets and 11 scenarios. Dropping one set at a time brings the lower bound down to 0.0003 (round 17) and −0.034 (the round 18 re-test). None of this shows that the model "has emotions".
+- **How to test**: The next round (round 19) uses new scenarios and 12 memory sets instead of 4, 8 of them newly written. The confirmatory test uses one model. If the budget allows, two more models will run on the same scenarios, for description only.
+- **Status**: The [report](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-16-18-memory-to-choice.md) (in Chinese), scripts and all raw answers of rounds 16–18 are public and can be recomputed. The [preregistration](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-preregistration.md) for round 19 (in Chinese, with an English summary) is public too. No results yet.
 
 ## 2. Open problems
 
