@@ -17,15 +17,15 @@
 
 # Let AI change its mind without rewriting its past.
 
-**whale-memory** is a local **autobiographical memory library** for AI characters and long-running agents. It supports Chinese and English retrieval through MCP, the CLI and JavaScript.
+Start a new session and an AI character no longer knows what it has been through. **whale-memory gives it a diary of its own**: what it thought at the time stays as written, later changes of mind go underneath, and any past day can be read as it was.
 
-> **First reading**　I assumed the keeper was afraid of the dark.
->
-> **Two days later**　Now I think she was keeping the lamp on for the boats that come back late.
+[![A reading note about a lighthouse keeper. First read: "I assumed the keeper was afraid of the dark." Two days later a second line is added: "Now I think she was keeping the lamp on for the boats that come back late." Rewinding to the first day leaves only the first line.](docs/assets/timeline-en.gif)](https://firefly1office.github.io/whale-memory/#en)
 
-Did she think of the boats on her first reading? Open her reading note today and you find both thoughts. **Rewind to her first reading and only the first thought is there.**
+On her first reading she assumed the keeper was afraid of the dark. Two days later she changed her mind. **Rewind to the first day and only the first thought is there.**
 
-**[▶ Explore the timeline in your browser](https://firefly1office.github.io/whale-memory/#en)** · Try rewinding, sealing a note and opening the imagination drawer in a simulation with fictional data.
+**[▶ Drag the timeline yourself](https://firefly1office.github.io/whale-memory/#en)** · Nothing to install. The page uses fictional notes and also lets you try sealing and the imagination drawer.
+
+An **autobiographical memory library** for AI characters, companions and long-running agents. Chinese and English retrieval, data on your machine, no API key. Connect through MCP, the CLI or JavaScript.
 
 ## Try it locally
 

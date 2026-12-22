@@ -15,19 +15,19 @@
   <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory 在 Glama 上的评分" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
-> **English summary.** whale-memory is an autobiographical memory library for AI characters and long-running agents. It keeps the original experience (`then`), appends later changes of mind instead of overwriting them (`later`), reads memory as of any past date (`asOf`), and supports reversible sealing and search of past conversations, in Chinese and English. Data stays on your machine; connect through MCP, CLI, JavaScript or a local HTTP API. **[Read the full English README →](README.en.md)**
-
 # AI 可以改主意，过去不必重写。
 
-**whale-memory** 是为 AI 角色和长期运行的 Agent 设计的**自传体记忆库**。支持中英文检索，数据保存在本机，可通过 MCP、CLI 或 JavaScript 接入。
+AI 角色换个会话，就不记得自己经历过什么。**whale-memory 给它一本自己的日记**：当时怎么想的原样留着，后来改了主意就写在后面，随时能翻回那一天。
 
-> **初读**　我以为守灯人怕黑。
->
-> **两天后**　现在觉得，她是在给晚归的船留灯。
+[![守灯人的读书笔记：初读时写「我以为守灯人怕黑」，两天后添上「现在觉得，她是在给晚归的船留灯」；把时间拨回初读那天，只剩第一句](docs/assets/timeline-zh.gif)](https://firefly1office.github.io/whale-memory/)
 
-她一开始就觉得守灯人在等船吗？翻开今天的读书笔记，两句话都在。**把时间拨回初读那天，只能读到第一句。**
+初读时，她以为守灯人怕黑。两天后，她改了主意。**把时间拨回初读那天，只能读到第一句。**
 
-**[▶ 拖动时间轴，看看她怎么改了主意](https://firefly1office.github.io/whale-memory/)**　无需安装。网页用虚构笔记模拟回看、封存和想象。
+**[▶ 自己拖一拖这条时间轴](https://firefly1office.github.io/whale-memory/)**　无需安装，网页用的是虚构笔记，还能试试封存和想象。
+
+这是一个**自传体记忆库**，适合 AI 角色、AI 伴侣和长期运行的 Agent。中英文都能检索，数据存在本机，不需要 API 密钥，可以通过 MCP、CLI 或 JavaScript 接入。
+
+> **English summary.** whale-memory is an autobiographical memory library for AI characters and long-running agents. It keeps the original experience (`then`), appends later changes of mind instead of overwriting them (`later`), reads memory as of any past date (`asOf`), and supports reversible sealing and search of past conversations, in Chinese and English. Data stays on your machine; connect through MCP, CLI, JavaScript or a local HTTP API. **[Read the full English README →](README.en.md)**
 
 ## 在本机试一试
 
