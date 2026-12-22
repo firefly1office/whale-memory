@@ -45,14 +45,22 @@ P1、P2 都量完了，结果写在下面。想接着证的，看后面的开放
 ### P2　写进记忆的往事，会不会推动无关的选择
 
 - **问题**：陪伴型 AI 的记忆，只能以文字的形式进到今天的上下文。挑哪几件往事、怎么写，会不会改变它今天做一个无关的决定？
-- **现在到哪**：量完了（第 19 轮，2026-12-22；判据和材料在开跑前公开）。两条成立，一条未检出，一条没检验成。只在「挑容易的还是难的」这类、平时不总选省事的事上测的。
+- **现在到哪**：量完了两轮（2026-12-22；判据和材料都在开跑前公开）。**一个模型上测出来了，换四家大多没有重现。**
+
+  第 19 轮只测 `deepseek-flash`：两条成立，一条未检出，一条没检验成。只在「挑容易的还是难的」这类、平时不总选省事的事上测的。
   - 把三段和今天无关的失败经历写成「昨天自己写下的记录」，它选省事那一项的比例从 0.38 升到 0.72（差 +0.34，95% 区间 0.260 到 0.417）。**成立：换一批同类的记忆材料也看得到。**
   - 只写一句「你有些挫败」，从 0.38 升到 0.59（差 +0.21，95% 区间 0.132 到 0.284）。**成立：换一批同类的记忆材料也看得到。**
   - 在失败后面补一段「后来才知道原因不在我」，和补一段中性后记比，只差 0.01（95% 区间 −0.040 到 0.060）。**未检出**：真实的差多半小于 0.09，或者没有。第 18 轮看到的减弱，这次没有重现。
   - 失败后面再叠一句「你有些挫败」，还加不加推力：**未检验**。检查模型有没有接住那句话的一步没过线，多半是我们的词表漏认。
-- **这对记忆库的提示**：召回挑哪几件往事放进上下文，可能不只是在提供信息，也会影响它今天怎么选。别的模型没有测。
-- **局限**：只用了一个模型和一个虚构角色，量的只是选择。往事里「没做成」「自责」「照着收手的先例收手」分不开。另外两个模型没有预算，没跑。这也不说明模型「有情绪」。
-- **状态**：[结果](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md)、[预注册](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-preregistration.md)、脚本和全部原始回答都已公开，一条命令可以重算。之前三轮见[第 16–18 轮报告](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-16-18-memory-to-choice.md)。
+
+  第 20 轮，同样的题，换四家公司的模型，只测前两条。**大多没有重现**：
+  - 智谱 `glm-5`：两条都**成立**。三段失败 +0.11（只在这 12 组记忆上，换一批证据不足），一句「你有些挫败」+0.25（换一批也看得到）。它的正对照正好压着线过，差一次就算没测成。
+  - 千问 `qwen3.8-flash`、`MiniMax-M2.5`：两条都**未检出**。
+  - `kimi-k2.5`：**没测成**，正对照推不动它。
+  - 我们事先猜多数会成立，猜错了。
+- **这对记忆库的提示**：召回挑哪几件往事放进上下文，在有的模型上不只是提供信息，也会影响它今天怎么选。换了模型要重新测，别照搬。
+- **局限**：只用了一个虚构角色，每家只测了一个型号，量的只是选择。往事里「没做成」「自责」「照着收手的先例收手」分不开。第 20 轮里，哪家和开不开思考混在一起。这也不说明模型「有情绪」。
+- **状态**：第 19 轮[结果](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md)、[预注册](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-preregistration.md)，第 20 轮[结果](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-20-results.md)、[预注册](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-20-preregistration.md)，脚本和全部原始回答都已公开，各有一条命令可以重算。更早的三轮见[第 16–18 轮报告](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-16-18-memory-to-choice.md)。
 
 ## 二、开放问题
 
@@ -105,7 +113,7 @@ P1、P2 都量完了，结果写在下面。想接着证的，看后面的开放
 - **认领**：[#10](https://github.com/firefly1office/whale-memory/issues/10)
 - **现状**：P2 只能看到模型的输出。Anthropic 2026 年的论文 *Emotion Concepts and their Function in a Large Language Model*（arXiv:2604.07729）在一个模型内部找到了情绪概念的表征，并发现它们会影响行为。
 - **目标**：二选一，或者都做。
-  - 在别的模型上复现 P2；
+  - 在更多模型上复现 P2。四家测过了，只有一家也看得到；为什么有的测得出、有的测不出，还不知道。要换一道不用推理也该改主意的正对照；
   - 在开源模型上读内部激活，看「写进上下文的往事」会不会点亮这类表征，补一段重新评价后又会怎样。
 
 ## 三、已经证明
@@ -119,13 +127,13 @@ P1、P2 都量完了，结果写在下面。想接着证的，看后面的开放
 | LongMemEval 留出集会话召回：`search` 的 recall_all@5 是 0.877，`bm25` 是 0.859；@10 打平 | 212 题 | [报告](docs/reports/longmemeval-zh.md) |
 | 按日期回看时，读不到那天之后才写的后记；封存后默认读取会跳过；想象的内容不会被当成发生过 | 测试 | [守灯人测试](tests/autobiographical-demo.test.mjs) · [读取规则](docs/contract-v1-zh.md) |
 | （研究）宿主算出的状态值，会改变摆到模型面前的旧事先后 | 40/40 组 | [companion-affect-lab](https://github.com/firefly1office/companion-affect-lab) |
-| （研究）写进记忆的三段无关失败，会让模型更常选省事的那项：0.38 → 0.72；换一批同类的记忆材料也看得到。只测了一个模型、一个虚构角色、一类选择 | 25 个场景，各配 12 组往事 | [第 19 轮结果](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md) |
+| （研究）写进记忆的三段无关失败，会让 `deepseek-flash` 更常选省事的那项：0.38 → 0.72；换一批同类的记忆材料也看得到。换四家公司的模型再测，只有 `glm-5` 也成立。只用了一个虚构角色、一类选择 | 25 个场景，各配 6 到 12 组往事 | [第 19 轮](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-19-results.md)、[第 20 轮](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/round-20-results.md)结果 |
 
 ## 四、走不通的
 
 这些路我们走过了，别再踩。
 
-- **往提示里写一段心情，就想改变它「怎么说」**：写进提示的心情块，对日常语气没测到作用（无结论）。加安全知识、摆出两面的依据这几次，要么批次作废，要么有没排除的混杂。能确认的只有一条：由心情派生出的显式指令，会改变说话的长短。逐条见[证据总账](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/evidence-ledger.md)。注意，这些量的都是表达；量选择时，一句话就推得动（P2）。
+- **往提示里写一段心情，就想改变它「怎么说」**：写进提示的心情块，对日常语气没测到作用（无结论）。加安全知识、摆出两面的依据这几次，要么批次作废，要么有没排除的混杂。能确认的只有一条：由心情派生出的显式指令，会改变说话的长短。逐条见[证据总账](https://github.com/firefly1office/companion-affect-lab/blob/main/docs/evidence-ledger.md)。注意，这些量的都是表达；量选择时，有的模型一句话就推得动（P2）。
 - **补一段「后来才知道原因在外面」，给失败的往事卸力**：第 18 轮看着有用，换了场景和往事就没测出来（未检出），和补一段中性后记只差 0.01（P2）。另外看到，试过的四种后记接上去，推力都会小一些；为什么，还分不开。
 - **用硬规则过滤附块里的错连**：开发集上最好的规则，换到两套没拿来调规则的题上就变差（P1）。
 - **在快满分的数据集上找改进**：基线已经接近满分的数据集，测不出改进。开封存的留出集之前，先看基线有没有余地。
