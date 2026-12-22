@@ -8,6 +8,10 @@
   <a href="https://www.npmjs.com/package/whale-memory-core">npm</a>
 </p>
 
+<p align="center">
+  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory 在 Glama 上的评分" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
+</p>
+
 > **English summary.** whale-memory is an autobiographical memory library for AI characters and long-running agents. It keeps the original experience (`then`), appends later changes of mind instead of overwriting them (`later`), reads memory as of any past date (`asOf`), and supports reversible sealing and search of past conversations, in Chinese and English. Data stays on your machine; connect through MCP, CLI, JavaScript or a local HTTP API. **[Read the full English README →](README.en.md)**
 
 # AI 可以改主意，过去不必重写。

@@ -8,6 +8,10 @@
   <a href="https://www.npmjs.com/package/whale-memory-core">npm</a>
 </p>
 
+<p align="center">
+  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory score on Glama" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
+</p>
+
 # Let AI change its mind without rewriting its past.
 
 **whale-memory** is a local **autobiographical memory library** for AI characters and long-running agents. It supports Chinese and English retrieval through MCP, the CLI and JavaScript.
