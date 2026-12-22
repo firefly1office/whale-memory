@@ -42,6 +42,16 @@ const DIGIT = /\p{Nd}/u
 const LATER_LABEL = { words: '有相同字词', refs: '引用了这组的记录' }
 const LATER_TITLE = '（下面几条比这组晚，只因和这组有相同的字词、或者引用了这组的记录才列在这里，不一定是同一件事）'
 
+// 对话逐句存、又没标 episode 时，每句自成一组，排序看不到前后文。下面几个数只用于这种记录：
+// 前后各看两句、相隔不超过五分钟；权重在 LoCoMo 前五段对话上选定，后五段只用来确认。
+const NEIGHBOR_WINDOW_MS = 5 * 60 * 1000
+const NEIGHBOR_WEIGHTS = [0.5, 0.25]
+const NAMED_SPEAKER_BOOST = 2
+// 「名字: 原话」的写法。名字里不许有标点；同一段对话里至少出现两次、且至少有两个这样的名字才算数。
+// 名字里至少有一个字母或汉字（「10:30」不是）；冒号后面紧跟「//」「\」的是网址、路径；
+// 数字、冒号、两位数字连着写的是钟点（「下午3:30」「2026-03-01T10:30」）。
+const SPEAKER_PREFIX = /^\s*(?=[^:：]*\p{L})([\p{L}\p{N}_][\p{L}\p{M}\p{N}_ .·'’-]{0,29}?)\s*[:：](?!\/\/|\\|(?<=\p{Nd}[:：])\p{Nd}{2}(?!\p{Nd}))\s*\S/u
+
 function invalidArgument() {
   const error = new Error('SEARCH_ARG_INVALID')
   error.code = 'SEARCH_ARG_INVALID'
@@ -191,6 +201,62 @@ function groupTimes(records) {
   return { fromWhen, toWhen }
 }
 
+function mentionsName(query, name) {
+  const text = query.normalize('NFKC').toLowerCase()
+  const needle = name.normalize('NFKC').toLowerCase()
+  if ([...needle].length < 2) return false
+  // 汉字之间没有空格，直接找；其它文字要求两头不是别的词的一部分
+  const joined = (inside, outside) => Boolean(inside && outside) && !/\p{Script=Han}/u.test(inside) &&
+    !/\p{Script=Han}/u.test(outside) && /[\p{L}\p{M}\p{N}_]/u.test(outside)
+  const chars = [...needle]
+  for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + 1)) {
+    const before = [...text.slice(0, at)].at(-1)
+    const after = [...text.slice(at + needle.length)][0]
+    if (!joined(chars[0], before) && !joined(chars.at(-1), after)) return true
+  }
+  return false
+}
+
+// 只调整本来就命中的单句对话：前后句也命中就加分，问句点了谁的名就偏向谁说的。
+// 不让没命中的句子上榜，不碰有 episode 的组，也不碰普通经历。groups 全部来自调用方判过可见的行，
+// 看不见的记录不在里面，所以既不会加分，也不会占邻句的位置。
+function dialogueScores(groups, query) {
+  const streams = new Map()
+  for (const group of groups) {
+    if (group.episode !== null || group.records.length !== 1 || !group.fromWhen) continue
+    const { row, projected } = group.records[0]
+    const chatKey = typeof row?.chatKey === 'string' ? row.chatKey : ''
+    const key = JSON.stringify([projected.meta.source, chatKey])
+    const text = projected.fields.find(field => field.kind === 'text')?.text || ''
+    if (!streams.has(key)) streams.set(key, [])
+    streams.get(key).push({ group, ms: group.fromWhen.ms, name: SPEAKER_PREFIX.exec(text)?.[1] || null,
+      tagged: projected.meta.speaker === 'user' })
+  }
+  const scores = new Map()
+  for (const entries of streams.values()) {
+    const counts = new Map()
+    for (const { name } of entries) if (name) counts.set(name, (counts.get(name) || 0) + 1)
+    const names = [...counts].filter(([, count]) => count >= 2).map(([name]) => name)
+    const known = new Set(names.length >= 2 ? names : [])
+    const lines = entries.filter(entry => entry.tagged || known.has(entry.name))
+      .sort((a, b) => a.ms - b.ms || a.group.firstIndex - b.group.firstIndex)
+    const asked = [...known].filter(name => mentionsName(query, name))
+    lines.forEach((line, i) => {
+      const own = line.group.score
+      if (!(own > 0)) return
+      let score = own
+      NEIGHBOR_WEIGHTS.forEach((weight, step) => {
+        for (const near of [lines[i - step - 1], lines[i + step + 1]]) {
+          if (near && Math.abs(near.ms - line.ms) <= NEIGHBOR_WINDOW_MS) score += weight * near.group.score
+        }
+      })
+      if (asked.length === 1 && line.name === asked[0]) score *= NAMED_SPEAKER_BOOST
+      scores.set(line.group, score)
+    })
+  }
+  return scores
+}
+
 export function rankAll(rows, query) {
   const { keys, legacyQuery } = queryKeys(query)
   const keySet = new Set(keys)
@@ -241,6 +307,8 @@ export function rankAll(rows, query) {
   const scores = bm25Scores({ ...index, docs: groups.map(group => ({ tf: group.tf, legacyTf: group.legacyTf, len: group.len })) },
     keys, { legacy: legacyQuery })
   groups.forEach((group, i) => { group.score = scores[i] })
+  // 先全部算完再写回：邻句加的是对方自己的分，不能把加过的分再传一遍
+  for (const [group, score] of dialogueScores(groups, query)) group.score = score
   const ranking = groups.map((group, i) => ({ score: group.score, i }))
     .filter(item => item.score > 0)
     .sort((a, b) => b.score - a.score || groups[a.i].scoreableIndex - groups[b.i].scoreableIndex)

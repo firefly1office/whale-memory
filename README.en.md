@@ -133,6 +133,8 @@ For the tutorial’s initial capability check with the npm package, run `npx -y 
 
 The experimental `memory_search` tool groups original passages by conversation, returns them in time order and reports how much was omitted when the character budget ran out. The library call is `searchMemory(dir, query, { allows, limit, maxChars, asOf, lang })`. Pass the returned `text` to the model as is. If you build your own context from `items`, note that they are in time order like `text`; each item's relevance position is in `rank` (1 is most relevant). Pin the package version if you depend on this interface.
 
+Store conversations by session where you can: give every line the same `then.state.episode`, and a match comes back with its context. For lines stored one by one without a session, ranking also looks at matching lines within five minutes, and favors the person your question names. Such lines are recognized by the "Name: words" form, so repeated labels like "Place: ..." and "Weather: ..." count as dialogue too.
+
 For Chinese queries, once the usual results are packed and character budget is left over, each returned group may get up to two more records that are later than the group and connected to it (`items[].after`; in `text` they follow the group under a one-line note). `after` is not part of the relevance ranking. It only means the record shares specific wording with the group or cites one of its records. It is not the answer and may not be the same matter. Nothing in the usual results is dropped to make room for it. English queries do not get this block.
 
 <details>
