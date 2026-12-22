@@ -9,6 +9,9 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/whale-memory-core"><img alt="npm version" src="https://img.shields.io/npm/v/whale-memory-core"></a>
+  <a href="https://github.com/firefly1office/whale-memory/actions/workflows/check.yml?query=branch%3Amain"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/firefly1office/whale-memory/check.yml?branch=main&amp;label=CI"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/whale-memory-core"></a>
   <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory score on Glama" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
