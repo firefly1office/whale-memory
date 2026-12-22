@@ -63,6 +63,7 @@ adapters/python/smoke.py
 
 `whale_memory.WhaleMemory(数据根)` 把每个动作转成一次 `node adapters/cli/memory-cli.mjs ...` 子进程，
 结果解析成 dict；只用 CPython 标准库。自查：`python adapters/python/smoke.py`。
+想看一个完整的小故事，跑 [`examples/python-lighthouse/`](../examples/python-lighthouse/README.md)：写下当时的想法，添一条后记，再翻回写下那一刻。
 
 ```python
 from whale_memory import WhaleMemory

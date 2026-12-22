@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Added — Python 守灯人示例
+
+- `examples/python-lighthouse/`：用 Python 标准库和仓库现成的命令行客户端，走一遍守灯人的故事。先写下当时的想法，过一会儿添一条后记；现在读，两句都在，翻回写下那一刻，只读到第一句。数据写在临时目录，跑完自己清掉。
+- 这是项目收到的第一个外部贡献，来自 [@SHAHIDXAHMAD](https://github.com/SHAHIDXAHMAD)（[#15](https://github.com/firefly1office/whale-memory/pull/15)）。
+
 ### Added — `Dockerfile`
 
 - 仓库根目录加了 `Dockerfile`：从源码直接运行 MCP 服务（stdio），只拷 `packages/core`，构建时不从网络装任何包。数据放在 `/data`（挂卷保留），以 `node` 用户运行。`docker build -t whale-memory .`，`docker run -i --rm -v whale-memory-data:/data whale-memory`。供 Glama 等目录做自动检查，也可以自己用。

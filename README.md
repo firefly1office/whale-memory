@@ -130,7 +130,7 @@ console.log(entry.later[0].thought)
 
 用 npm 包跟着教程做能力自检时，请运行 `npx -y -p whale-memory-core whale-memory selftest`。
 
-[从零接入](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/whale_memory_http.py) · [宿主集成](docs/integrate-zh.md)
+[从零接入](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/whale_memory_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
 
 ## 查过去的对话
 
