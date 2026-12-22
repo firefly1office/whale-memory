@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### Added — `Dockerfile`
+
+- 仓库根目录加了 `Dockerfile`：从源码直接运行 MCP 服务（stdio），只拷 `packages/core`，构建时不从网络装任何包。数据放在 `/data`（挂卷保留），以 `node` 用户运行。`docker build -t whale-memory .`，`docker run -i --rm -v whale-memory-data:/data whale-memory`。供 Glama 等目录做自动检查，也可以自己用。
+
 ### Changed — 逐句存的对话，`memory_search` 排序时看前后句和说话人
 
 - 只影响没标 `then.state.episode`、看得出是对话的记录：`then.state.speaker` 是 `user`，或者正文写成「名字: 原话」（同一来源、同一会话里至少有两个这样的名字，各出现两次以上）。钟点（「10:30」「下午3:30」）、网址、盘符路径开头的不算。重复写的「标签: 内容」（例如多条「地点: …」「天气: …」）跟对话分不开，也会按对话算。
