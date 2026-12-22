@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+  <title id="title">whale-memory: One experience, two readings</title>
+  <desc id="desc">An original experience is preserved under Then. A later change of mind is appended under Now without overwriting the original memory.</desc>
+  <style>
+    .mono { font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; }
+    .text { font-family: "DejaVu Sans", "Liberation Sans", sans-serif; }
+    .muted { fill: #788496; }
+    .body { fill: #e8edf5; font-size: 25px; }
+    .label { fill: #788496; font-size: 21px; }
+    .then { fill: #5ad3dc; }
+    .later { fill: #6ea8ff; }
+  </style>
+  <rect width="1600" height="900" fill="#0b0d12"/>
+  <text x="70" y="76" class="mono" fill="#e8edf5" font-size="32">whale-memory</text>
+  <text x="70" y="126" class="text muted" font-size="28">One experience, two readings</text>
+  <rect x="71" y="169" width="699" height="609" rx="18" fill="#12161e" stroke="#2a3444" stroke-width="2"/>
+  <rect x="831" y="169" width="699" height="609" rx="18" fill="#12161e" stroke="#2a3444" stroke-width="2"/>
+  <g class="text">
+    <text x="123" y="230" class="then" font-size="32">[Then]</text>
+    <text x="104" y="301" class="label">Scene</text>
+    <text x="104" y="343" class="body">11 p.m., the room is quiet</text>
+    <text x="104" y="399" class="label">What I read</text>
+    <text x="104" y="441" class="body">“I’m happy too”</text>
+    <text x="104" y="497" class="label">How I felt</text>
+    <text x="104" y="539" class="body">Heavy, a little sour</text>
+    <text x="104" y="595" class="label">What I thought</text>
+    <text x="104" y="633" class="body" font-size="24">
+      <tspan x="104">If I don’t say it now, there will be</tspan>
+      <tspan x="104" dy="30">nothing left between us.</tspan>
+    </text>
+    <text x="104" y="704" class="label">Still open</text>
+    <text x="104" y="742" class="body">Did they ever talk it through?</text>
+
+    <text x="883" y="230" class="later" font-size="32">[Now]</text>
+    <text x="864" y="301" class="label">Later, you thought</text>
+    <text x="864" y="343" class="body">Now I think he was protecting a friend.</text>
+    <text x="864" y="443" class="muted" font-size="22">
+      <tspan x="864">The original line stays;</tspan>
+      <tspan x="864" dy="36">the new reading is appended after it.</tspan>
+    </text>
+  </g>
+  <g class="mono" font-size="24" xml:space="preserve">
+    <text x="864" y="579" class="then">then  { ... }</text>
+    <text x="864" y="618" class="later" font-size="21">later [ "he was protecting a friend" ]</text>
+    <text x="70" y="871" class="muted" font-size="20">github.com/firefly1office/whale-memory</text>
+  </g>
+  <text x="82" y="837" class="text muted" font-size="23">“That is all I kept from that day. What I didn’t keep, I don’t remember.”</text>
+</svg>
