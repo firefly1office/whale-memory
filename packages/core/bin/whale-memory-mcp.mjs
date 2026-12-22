@@ -43,6 +43,7 @@ import { carriesImagined, NOT_AN_EXPERIENCE } from '../lib/imagined-mark.js'
 import { parseAsOf } from '../lib/as-of.js'
 import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
+import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -253,6 +254,7 @@ export function buildTools(cfg) {
             feeling: r.then.feeling || [], feelingNow: feelingNow(r),
             unfinished: r.then.unfinished || '', unfinishedState: r.unfinishedState || null,
             later: (r.later || []).map((x) => x.thought), refs: r.then.refs || [],
+            ...(refsUpdatedOf(r).length ? { refsUpdated: refsUpdatedOf(r) } : {}),
             ...(r.sealed ? { sealed: r.sealed } : {}), ...(only ? { view: exp.renderTwoPart(r, { lang: cfg.lang }) } : {})
           }))
         }

@@ -48,6 +48,8 @@ function entry(r) {
     for (const l of later) out.push('- ' + laterDay(l) + '：' + l.thought + (Array.isArray(l.feeling) && l.feeling.length ? '（再想起时：' + l.feeling.join('、') + '）' : ''))
     out.push('')
   }
+  const updated = (Array.isArray(r.refsInfo) ? r.refsInfo : []).filter((p) => p.laterSince)
+  if (updated.length) out.push('- 依据后来有更新：' + updated.map((p) => ptr(p) + '，在这条写下之后又添了 ' + p.laterSince.count + ' 条后记（最近一条 ' + p.laterSince.day + '）').join('；'), '')
   const st = r.unfinishedState
   if (st && t.unfinished) {
     const word = { done: '想通了', shelved: '先放下了', reopen: '又接着想' }[st.choice] || st.choice

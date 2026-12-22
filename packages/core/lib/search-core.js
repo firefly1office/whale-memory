@@ -420,14 +420,21 @@ function recordFields(record, selection) {
   return [{ ...selection.field }]
 }
 
+// 「依据后来有更新」：memory-search.js 算好放在行上，这里只照抄。它不是记录原文，不参与分词和打分
+function refsUpdatedField(record) {
+  const list = record.row?.refsUpdated
+  return Array.isArray(list) && list.length ? { refsUpdated: list.map(({ id, count, latest }) => ({ id, count, latest })) } : {}
+}
+
 function outputRecordOf(record, selection) {
   const outputRecord = {
     id: record.projected.meta.id,
     when: record.projected.meta.when,
     ...(selection.type !== 'full' ? { truncated: true } : {}),
-    fields: recordFields(record, selection)
+    fields: recordFields(record, selection),
+    ...refsUpdatedField(record)
   }
-  Object.defineProperty(outputRecord, 'speaker', { value: record.projected.meta.speaker })
+  Object.defineProperties(outputRecord, { speaker: { value: record.projected.meta.speaker }, showUpdated: { value: selection.updated === true } })
   return outputRecord
 }
 
@@ -503,7 +510,15 @@ function recordText(record, lang) {
     const label = labelFor(field, lang, record.speaker) + (record.truncated ? (lang === 'en' ? ' (excerpt)' : '（节选）') : '')
     lines.push(`  ${label}${lang === 'en' ? ': ' : '：'}${indentFollowing(field.text, STORED)}`)
   }
+  if (record.refsUpdated && record.showUpdated) lines.push('  ' + refsUpdatedLine(record.refsUpdated, lang))
   return lines.join('\n')
+}
+
+const refsUpdatedLine = (list, lang) => {
+  const latest = item => displayTime(parseTime(item.latest), lang)
+  return lang === 'en'
+    ? 'What it was based on has newer notes: ' + list.map(item => `${item.id} got ${item.count} later note${item.count === 1 ? '' : 's'} after this was written (latest ${latest(item)})`).join('; ')
+    : '依据后来有更新：' + list.map(item => `${item.id} 在这条写下之后又添了 ${item.count} 条后记（最近一条 ${latest(item)}）`).join('；')
 }
 
 const omittedLine = (count, lang) => lang === 'en'
@@ -551,9 +566,10 @@ function createBudget(rank, candidates, selections, lang, noteVariant) {
   const laterTitle = codePoints(LATER_TITLE)
   const attached = new Map()
   const recordLength = (record, selection) => {
-    if (selection.type === 'full' && fullLengths.has(record.rowIndex)) return fullLengths.get(record.rowIndex)
+    const plain = selection.type === 'full' && !selection.updated
+    if (plain && fullLengths.has(record.rowIndex)) return fullLengths.get(record.rowIndex)
     const length = codePoints(recordText(outputRecordOf(record, selection), lang))
-    if (selection.type === 'full') fullLengths.set(record.rowIndex, length)
+    if (plain) fullLengths.set(record.rowIndex, length)
     return length
   }
   const drop = (groupIndex, record) => {
@@ -891,9 +907,10 @@ function afterItemOf(entry) {
     when: entry.record.projected.meta.when,
     via: entry.via,
     linkedFrom: entry.linkedFrom,
-    fields: recordFields(entry.record, { type: 'full' })
+    fields: recordFields(entry.record, { type: 'full' }),
+    ...refsUpdatedField(entry.record)
   }
-  Object.defineProperty(item, 'speaker', { value: entry.record.projected.meta.speaker })
+  Object.defineProperties(item, { speaker: { value: entry.record.projected.meta.speaker }, showUpdated: { value: true } })
   return item
 }
 
@@ -929,7 +946,7 @@ export function searchRows(rows, query, options = {}) {
   if (maxChars === null) {
     for (const candidate of candidates) {
       const group = rank.groups[candidate.index]
-      selections.set(candidate.index, new Map(group.rowIndexes.map(rowIndex => [rowIndex, { type: 'full' }])))
+      selections.set(candidate.index, new Map(group.rowIndexes.map(rowIndex => [rowIndex, { type: 'full', updated: true }])))
     }
     if (withLater) {
       attachments = new Map()
@@ -1059,6 +1076,15 @@ export function searchRows(rows, query, options = {}) {
     // 第三轮按名次、组内按文件序处理剩余单位。
     for (const candidate of deliveredCandidates) {
       for (const unit of units.get(candidate.index)) packRest(candidate, unit)
+    }
+    // 「依据后来有更新」只用原文装完后剩下的字数，不挤掉任何一条原文；这一行放不下时，items 里的 refsUpdated 还在
+    for (const candidate of deliveredCandidates) {
+      for (const record of rank.groups[candidate.index].records) {
+        const selection = selections.get(candidate.index)?.get(record.rowIndex)
+        if (!selection || !record.row?.refsUpdated?.length) continue
+        budget.put(candidate.index, record, { ...selection, updated: true })
+        if (!fits()) budget.put(candidate.index, record, selection)
+      }
     }
     if (withLater) {
       // 附块轮：组按名次、组内按第一条、第二条，整条试放，放不下就跳过这一条

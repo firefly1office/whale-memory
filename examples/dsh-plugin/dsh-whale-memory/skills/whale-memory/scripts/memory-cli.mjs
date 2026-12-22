@@ -33,6 +33,7 @@ import { parseAsOf } from './core/lib/as-of.js'
 import { changedSince } from './core/lib/changed.js'
 import { writeFailure } from './core/lib/write-receipt.js'
 import { jsonText } from './core/lib/stored-lines.js'
+import { refsUpdatedOf } from './core/lib/refs-updated.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
@@ -338,6 +339,7 @@ try {
         unfinished: r.then.unfinished || '', unfinishedState: r.unfinishedState || null,
         later: (r.later || []).map((x) => x.thought),
         refs: r.then.refs || [], citedBy: (r.citedBy || []).map((x) => x.id),
+        ...(refsUpdatedOf(r).length ? { refsUpdated: refsUpdatedOf(r) } : {}),
         ...(sealedInView(r) ? { sealed: sealedInView(r) } : {}),
         ...(only ? { view: exp.renderTwoPart(rowInView(r), { lang: LANG, includeSealed }) } : {})
       }))

@@ -8,6 +8,13 @@
 
 - 仓库根目录加了 `Dockerfile`：从源码直接运行 MCP 服务（stdio），只拷 `packages/core`，构建时不从网络装任何包。数据放在 `/data`（挂卷保留），以 `node` 用户运行。`docker build -t whale-memory .`，`docker run -i --rm -v whale-memory-data:/data whale-memory`。供 Glama 等目录做自动检查，也可以自己用。
 
+### Added — 依据后来有更新：引用的那件又添了后记，读的时候看得出来
+
+- 一条回想写下之后，它引用的经历（`then.refs`）又添了后记，以前读这条时没有任何提示。现在 `refsInfo` 对应的那一项带 `laterSince: { count, at, day }`，`renderTwoPart`、`renderBook` 和 `memory_search` 的文字里多一行「依据后来有更新」，写明添了几条、最近一条是哪天。`memory_search` 的记录、CLI 和 MCP 的 `read` 另给 `refsUpdated: [{ id, count, latest }]`。
+- 只报事实：不判断那条后记有没有推翻什么，不改正文，不影响召回和排序。只看直接引用的那一层；想通、放下这类选择不算。
+- 封存的经历不露它后来有没有更新；用 `asOf` 翻回那天时，那之后的后记不算。`memory_search` 只数它交得出去的后记。
+- 没引用别的经历，或者引用的那件没有新后记，输出跟以前一样。`memory_search` 和 `renderHitsForContext` 先照旧把原文装完，这一行只用剩下的字数，不挤掉原文；放不下就不写，`memory_search` 的 `items` 里仍有 `refsUpdated`。中文 `memory_search` 附在组后面的记录排在它之后装，可能因此少一条。
+
 ### Changed — 逐句存的对话，`memory_search` 排序时看前后句和说话人
 
 - 只影响没标 `then.state.episode`、看得出是对话的记录：`then.state.speaker` 是 `user`，或者正文写成「名字: 原话」（同一来源、同一会话里至少有两个这样的名字，各出现两次以上）。钟点（「10:30」「下午3:30」）、网址、盘符路径开头的不算。重复写的「标签: 内容」（例如多条「地点: …」「天气: …」）跟对话分不开，也会按对话算。

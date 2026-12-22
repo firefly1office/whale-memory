@@ -8,6 +8,7 @@ import { parseAsOf } from './as-of.js'
 import { sourcedVisibleRows } from './memory-layers.js'
 import { laterNoteHasContent, projectRecord, searchRows } from './search-core.js'
 import { DB_FILE } from './sqlite-store.js'
+import { notesSince } from './refs-updated.js'
 
 // 报错只用这几种。message 固定：不带路径、条数、原文，也不带 cause 和宿主的错误原文
 export const SEARCH_ERROR_MESSAGES = Object.freeze({
@@ -109,9 +110,18 @@ function eligible(row) {
   return projectRecord(row).hasContent
 }
 
+// refsUpdated：引用的那件在这条写下之后又添了后记。byId 只有放行的行，也只数交得出去的后记。
+function refsUpdated(row, byId) {
+  return (Array.isArray(row.refsInfo) ? row.refsInfo : []).flatMap((p) => {
+    const since = p.laterSince && notesSince((byId.get(p.id)?.later || []).filter((note) => plainObject(note) && laterNoteHasContent(note)), row.at)
+    return since ? [{ id: p.id, count: since.count, latest: since.last.at }] : []
+  })
+}
+
 // 白名单投影：别的经历的字段（反向引用、联想、章节、摘要）、refs、unfinished 一律不交进去。
 // 后记先筛再交：没有可交付字段的整条去掉，laterIndex 只数留下来的后记。
-function projectRow(row, lang) {
+function projectRow(row, lang, byId) {
+  const updated = refsUpdated(row, byId)
   const then = row.then || {}
   const { quote } = then
   // refs 只在中文路径上带给 searchRows（附块用它判引用相连，不渲染）；只留字符串。英文的输入不变。
@@ -121,6 +131,7 @@ function projectRow(row, lang) {
     then: { text: then.text, scene: then.scene, thought: then.thought, feeling: then.feeling,
       quote: quote && { text: quote.text, source: quote.source }, state: then.state,
       ...(refs.length ? { refs } : {}) },
+    ...(updated.length ? { refsUpdated: updated } : {}),
     later: (Array.isArray(row.later) ? row.later : [])
       .filter((note) => plainObject(note) && laterNoteHasContent(note))
       .map(({ at, thought, feeling }) => ({ at, thought, feeling }))
@@ -148,7 +159,8 @@ export function searchMemory(dir, query, options = {}) {
   }
   try {
     const { limit, maxChars, lang } = args
-    return searchRows(rows.map((row) => projectRow(row, lang)), query, {
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    return searchRows(rows.map((row) => projectRow(row, lang, byId)), query, {
       limit, maxChars, lang,
       ...(lang === 'en' ? { noteVariant: 'N1', packing: 'top1whole' } : { noteVariant: 'A', later: true })
     })

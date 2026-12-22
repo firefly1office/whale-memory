@@ -31,6 +31,7 @@ import { fileVersion } from './file-version.js'
 import { assertSealStorage } from './seal-storage.js'
 import { memoryVersions, versionsCompatible, memoryChanged, withConsistentRead, withConsistentReadAsync, assertVersionsUnchanged, internals as consistentInternals } from './consistent-read.js'
 import { joinLines } from './stored-lines.js'
+import { notesSince } from './refs-updated.js'
 
 const FILE = 'self-experience.jsonl'
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
@@ -406,6 +407,15 @@ function sealedOf(r, side) {
   return sealed
 }
 
+// 行内的后记 + 事件里的后记，截到 until，按时间排。mergeRow 和逐条读的指路表共用
+function laterNotes(inlineNotes, keys, representative, side) {
+  const inline = (inlineNotes || []).filter((l) => before(l, side.until)).map((l) => ({ l, inline: true }))
+  const extra = representative ? side.laterRows.filter((event) => keys.includes(event.id) && before(event, side.until)).map((l) => ({ l, inline: false })) : []
+  return [...inline, ...extra]
+    .sort((a, b) => String(a.l.at || '').localeCompare(String(b.l.at || '')) || Number(b.inline) - Number(a.inline))
+    .map((x) => x.l)
+}
+
 // 一条记录 + 事件 → 读出来的那条经历。三条读路径共用这一份，保证逐字段相同。
 function mergeRow(r, side) {
   const until = side.until
@@ -413,11 +423,7 @@ function mergeRow(r, side) {
   const identity = meta?.identity || side.table.byCur.get(r.id)
   const keys = identity ? [...identity.S] : [r.id]
   const representative = side.representatives ? (side.representatives.has(r) || side.representatives.has(meta?.classified)) : !r.duplicateOf
-  const inline = (r.later || []).filter((l) => before(l, until)).map((l) => ({ l, inline: true }))
-  const extra = representative ? side.laterRows.filter((event) => keys.includes(event.id) && before(event, until)).map((l) => ({ l, inline: false })) : []
-  const merged = [...inline, ...extra]
-    .sort((a, b) => String(a.l.at || '').localeCompare(String(b.l.at || '')) || Number(b.inline) - Number(a.inline))
-    .map((x) => x.l)
+  const merged = laterNotes(r.later, keys, representative, side)
   const next = { ...r, later: merged }
   if (meta) ROW_META.set(next, meta)
   if (until !== null) {
@@ -462,9 +468,10 @@ function pointerOf(row, side, key = row.id) {
 }
 
 // 同一个 key 被多行指到时，以文件里靠后那一行为准（和以前 byId.set 覆盖的顺序一致）
-function putPointer(map, key, seq, p) {
+// notes：取那一条的后记（用到才取），判断「依据后来有没有更新」
+function putPointer(map, key, seq, p, notes) {
   const cur = map.get(key)
-  if (!cur || cur.seq <= seq) map.set(key, { seq, p })
+  if (!cur || cur.seq <= seq) map.set(key, { seq, p, notes })
 }
 
 // 「谁引用了谁」：出处（refsInfo）与反向引用（citedBy）都查这一份
@@ -475,7 +482,7 @@ function buildCrossRef(pairs, representatives = null, side = null) {
     if (representatives && !representatives.has(row)) continue
     if (!representatives && row.duplicateOf) continue
     const identity = rowMeta(row)?.identity
-    for (const key of identity ? identity.S : [row.id, row.formerId].filter(Boolean)) putPointer(pointers, key, seq, pointerOf(row, side, key))
+    for (const key of identity ? identity.S : [row.id, row.formerId].filter(Boolean)) putPointer(pointers, key, seq, pointerOf(row, side, key), () => row.later)
   }
   const cited = new Map()
   for (const { seq, row } of pairs) {
@@ -492,13 +499,20 @@ function buildCrossRef(pairs, representatives = null, side = null) {
   return { pointers, cited }
 }
 
+// 这条写下之后，它引用的那件又添了后记：指路上带 laterSince。封存着的那头什么都不带；引用的是自己也不算
+function withLaterSince(hit, row, seq) {
+  if (hit.p.sealed || hit.seq === seq) return hit.p
+  const since = notesSince(hit.notes(), row.at)
+  return since ? { ...hit.p, laterSince: { count: since.count, at: since.last.at, day: laterDay(since.last) } } : hit.p
+}
+
 // 出处（这条是从哪几件事想到的）和反向引用（后来有哪些回想提到它）：都从 then.refs 派生
 function attachRefs(row, seq, cross, side = null) {
   const refs = (row.then && Array.isArray(row.then.refs)) ? row.then.refs : []
   if (refs.length) {
     row.refsInfo = refs.map((id) => {
       const hit = cross.pointers.get(id)
-      if (hit) return hit.p
+      if (hit) return withLaterSince(hit, row, seq)
       return side?.identityThenState?.hidesRef(id) ? { id, sealed: true } : { id, missing: true }
     })
   }
@@ -688,7 +702,9 @@ async function buildIndex(dir, { until }) {
       formerId: row.formerId || '',
       dup: dup ? row.id : '',
       sealed: row.sealed,
-      refs: (row.then && Array.isArray(row.then.refs) && row.then.refs.length) ? row.then.refs : null
+      refs: (row.then && Array.isArray(row.then.refs) && row.then.refs.length) ? row.then.refs : null,
+      // 行内的后记只留时间（正文不进索引）：判断「依据后来有没有更新」只用得到这个
+      later: row.later.length ? row.later.map((l) => ({ at: l?.at, day: l?.day })) : null
     }
     entries.push(entry)
     bySeq[mySeq] = entry
@@ -721,7 +737,9 @@ function indexCrossRef(index, side) {
   const pointers = new Map()
   for (const e of index.entries) {
     if (side.representatives ? !side.representatives.has(e) : e.dup) continue
-    for (const key of e.identity ? e.identity.S : [e.id, e.formerId].filter(Boolean)) putPointer(pointers, key, e.seq, pointer(e, key))
+    let notes = null
+    const notesOf = () => (notes ??= laterNotes(e.later, e.identity ? [...e.identity.S] : [e.id], true, side))
+    for (const key of e.identity ? e.identity.S : [e.id, e.formerId].filter(Boolean)) putPointer(pointers, key, e.seq, pointer(e, key), notesOf)
   }
   const cited = new Map()
   for (const e of index.entries) {
@@ -1546,6 +1564,7 @@ const TEXT = {
     hit: '- 这次想起它，是因为后来写过：', latest: '- 最近一次回头想：', laterOnly: '- 后来你想过：', day: (d) => '（' + d + '）',
     more: (all, rest) => '- （后来一共回头想过 ' + all + ' 次，这里没列出的 ' + rest + ' 次可以用 read 看）',
     felt: '- 后来再想起的感觉：', noLater: '- 还没有文字后记',
+    refsUpdated: '- 依据后来有更新：', updatedRef: (r, s) => r + '，在这条写下之后又添了 ' + s.count + ' 条后记（最近一条 ' + s.day + '）',
     citedBy: (n, list, more) => '- 后来有 ' + n + ' 条回想提到它：' + list + (more ? '；……' : ''),
     links: '- 你后来把它和这些事连在一起：', linkReason: (r, d) => '——' + r + '（' + d + '）',
     chapters: (names) => '- 你把那段日子叫做' + names.map((c) => '「' + c + '」').join('、'),
@@ -1567,6 +1586,7 @@ const TEXT = {
     hit: '- Recalled this time because of a later note: ', latest: '- Most recent look back: ', laterOnly: '- Later you thought: ', day: (d) => ' (' + d + ')',
     more: (all, rest) => '- (You looked back ' + all + ' times in all; the other ' + rest + ' are in `read`)',
     felt: '- How it felt when recalled later: ', noLater: '- No later notes yet',
+    refsUpdated: '- What it was based on has newer notes: ', updatedRef: (r, s) => r + ' got ' + s.count + ' later note' + (s.count === 1 ? '' : 's') + ' after this was written (latest ' + s.day + ')',
     citedBy: (n, list, more) => '- Later, ' + n + ' look-back' + (n === 1 ? '' : 's') + ' mentioned it: ' + list + (more ? '; …' : ''),
     links: '- Later you linked it with: ', linkReason: (r, d) => ' — ' + r + ' (' + d + ')',
     chapters: (names) => '- You call that time ' + names.map((c) => '"' + c + '"').join(', '),
@@ -1656,6 +1676,8 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
   } else {
     lines.push(L.noLater)
   }
+  const updated = (Array.isArray(entry.refsInfo) ? entry.refsInfo : []).filter((p) => p.laterSince)
+  if (updated.length) lines.push(L.refsUpdated + updated.map((p) => L.updatedRef(ref(p), p.laterSince)).join(L.sep))
   if (Array.isArray(entry.citedBy) && entry.citedBy.length) {
     const shownRefs = entry.citedBy.slice(-3)
     lines.push(L.citedBy(entry.citedBy.length, shownRefs.map(ref).join(L.sep), entry.citedBy.length > shownRefs.length))

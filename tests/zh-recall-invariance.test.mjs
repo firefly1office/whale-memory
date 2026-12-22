@@ -7,7 +7,9 @@
 //   想法为 null、引用没有出处、顶层旧格式、行内后记），长正文、长问题，以及 NFKC 以后才变出字母的兼容符号。
 // 「中文查询」按原文判：原文里没有任何拉丁字母（不先做 NFKC）。线索表三层都要跟 main 一样。
 //
-// 唯一的放宽：onMeasure 回调的对象只比 main 当时就有的键（以后加诊断字段不算变）。
+// 放宽只有两处：onMeasure 回调的对象只比 main 当时就有的键（以后加诊断字段不算变）；
+// 「依据后来有更新」是后加的一项（指路上的 laterSince、文字里单独的一行），比之前先去掉，去掉以后必须跟基线一字不差。
+// 这一项本身对不对，由 refs-updated.test.mjs 管。
 //
 // 只有「有意改变中文召回」的提交才可以重写基线：
 //   WHALE_ZH_BASELINE_WRITE=1 node --test tests/zh-recall-invariance.test.mjs
@@ -105,6 +107,8 @@ const embed = (text) => Float64Array.from(vec(text))
 
 function canon(x) {
   return JSON.stringify(x, (k, v) => {
+    if (k === 'laterSince') return undefined
+    if (typeof v === 'string' && v.includes('\n- 依据后来有更新：')) return v.replace(/\n- 依据后来有更新：[^\n]*/g, '')
     if (v instanceof Set) return { $set: [...v] }
     if (v instanceof Map) return { $map: [...v] }
     if (ArrayBuffer.isView(v)) return { $typed: Array.from(v) }

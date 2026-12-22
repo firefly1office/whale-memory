@@ -23,6 +23,8 @@ export interface ExperienceBrief {
   missing?: boolean
   /** 那条经历她封存了：不给摘要 */
   sealed?: boolean
+  /** 只在 refsInfo 里：引用它的这条写下之后，它又添了几条后记，最近一条是什么时候。没添就没有这个键 */
+  laterSince?: { count: number; at: string; day: string }
 }
 
 /** 「翻回那天的自己」：2026-11-15（截到那天本地时间的最后一刻）、完整 ISO 时间或 Date */

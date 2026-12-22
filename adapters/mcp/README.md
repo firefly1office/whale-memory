@@ -36,7 +36,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `memory_recall_local` | 读 | 实验工具。宿主设置 `WHALE_LOCAL_RECALL_PORT` 后才会列出，将最多五条可见候选发送给本机推理进程。返回相关记录与原文片段 |
 | `memory_recall_dual` | 读 | 主人模式且设置本机模型端口时可用。按层查原文，一般事件优先用已有核对路径，查空后用词面和向量补查。 |
 | `memory_attention` | 读 | 同一主人服务的入站消息与唤醒入口。传入递增回合号，返回本回合可展示的一段原文或空块。 |
-| `memory_read` | 读 | 按时间翻经历：当时写下的、后来的想法、没弄完的事。封存着的不给，用 `id` 点名也不给，也不报封存了几条（0.43 起；MCP 没有读取封存内容的选项，要看用命令行 `read --sealed true`） |
+| `memory_read` | 读 | 按时间翻经历：当时写下的、后来的想法、没弄完的事。封存着的不给，用 `id` 点名也不给，也不报封存了几条（0.43 起；MCP 没有读取封存内容的选项，要看用命令行 `read --sealed true`）。引用的那条在这条写下之后又添了后记时，带 `refsUpdated`（`id`、`count`、`latest`） |
 | `memory_recap` | 读 | 这几天发生了什么（只列事实） |
 | `memory_chapters` | 读 | 人生章节，以及每章有几条经历 |
 | `memory_book` | 读 | 按章节排成的书（Markdown），封存的不收 |
@@ -80,6 +80,8 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 库函数 `searchMemory` 另外返回 `items`（每组的原文、时间、省略了哪些）。`items` 跟 `text` 同序，按时间从旧到新，不按相关性；每组的相关性名次在 `rank`（1 最相关），要按相关性取用就按 `rank` 排。评测或自己拼提示时，推荐直接用 `text`：它带组名次、省略提示和结尾说明，默认预算就是按它调的。
 
 中文查询在原有结果装满以后，如果字数预算还有剩，会给交出的每一组最多再挂两条「比这组晚、跟这组相连」的记录：`items[].after`（`id`、`when`、`via`、`linkedFrom`、`fields`），`text` 里放在该组后面，前面有一行说明。`via` 是 `words`（跟这组有相同的具体字词）或 `refs`（这条回想引用了这组的记录）。`after` 不在相关性名次里，只表示相连，不是答案，也不一定是同一件事；它只用剩下的预算，放不下就整条不放，原有结果不会为它让位。英文查询没有这一段。
+
+引用过别的记录（`refs`）的那条，写下之后被引用的记录又添了后记，`text` 里这条下面会多一行「依据后来有更新」，写明是哪条、添了几条、最近一条的时间；`items` 里是 `refsUpdated`。这只是事实，不表示这条就错了。它只用原文装完后剩下的字数，放不下时 `text` 里没有这一行，`refsUpdated` 还在。
 
 **保证的**：
 

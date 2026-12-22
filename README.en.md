@@ -48,6 +48,7 @@ node --test tests/autobiographical-demo.test.mjs
 | What did the character think at the time? | `then` preserves the original event, thoughts and feelings. |
 | How did that view change? | `later` keeps each dated revision with its source. |
 | What was known by a particular date? | `asOf` excludes notes written after the cutoff. |
+| Did the basis of this thought change later? | If an entry cited through `refs` gained later notes, reading the entry that cites it says so. |
 | What if the character seals the memory today? | Default reads hide it even when looking back to a date before it was sealed. Unsealing restores visibility. |
 | Did an imagined future come true? | `imagined` stores possibilities separately. Only recorded experiences can establish what happened. This feature is off by default. |
 
