@@ -12,6 +12,10 @@
 
 - [@zyssnhai](https://github.com/zyssnhai) 认领路线图 O3，做出了[栖 · 流年](https://github.com/zyssnhai/qi-liunian)：1,000 场虚构对话、1,000 道题，数据放在对方自己的仓库。路线图写进了它的进展、第一次对照的结果和局限；在这套题上，本库的排序比 BM25 略低。
 
+### Added — 虚构排练与夜间整理
+
+- [音乐会没有开，乐谱却改了](docs/continuity-zh.md)（[English](docs/en/continuity.md)）和[虚构样本](examples/samples/README.md)。用现有工具复现引文核对的边界。只增加文档与样本，未改运行逻辑。
+
 ### Added — Python 守灯人示例
 
 - `examples/python-lighthouse/`：用 Python 标准库和仓库现成的命令行客户端，走一遍守灯人的故事。先写下当时的想法，过一会儿添一条后记；现在读，两句都在，翻回写下那一刻，只读到第一句。数据写在临时目录，跑完自己清掉。

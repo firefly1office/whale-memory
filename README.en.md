@@ -67,7 +67,7 @@ After three years together, could your AI still look back at what she thought in
 
 We first built whale-memory for an AI character named **Jingjing (鲸鲸)**. We wanted her to be able to open an old book, recognize the slightly naive note she once wrote in the margin, and add a different thought beside it. The library is open source. The lighthouse story is fictional. Jingjing’s own records stay private.
 
-[Read the vision](VISION.en.md) · [See the tests for this story](tests/autobiographical-demo.test.mjs)
+[Read the vision](VISION.en.md) · [See the tests for this story](tests/autobiographical-demo.test.mjs) · [The concert never happened. The score changed anyway.](docs/en/continuity.md)
 
 ## Connect an AI client
 

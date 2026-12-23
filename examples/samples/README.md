@@ -1,5 +1,17 @@
 # 样本数据
 
+## 空厅里有掌声吗？ / Was there applause?
+
+这里的 `self-experience.jsonl` 和 `later-events.jsonl` 是专为[夜间整理示例](../../docs/continuity-zh.md)写的虚构材料。后记中故意留有错误。请在仓库根目录运行以下只读命令。
+
+The files above are fictional. Some later notes deliberately misquote the rehearsal. Run this read-only example from the repository root and [compare the results](../../docs/en/continuity.md).
+
+```sh
+node tools/nightly-consolidate.mjs examples/samples --json
+```
+
+## 守灯人与折纸
+
 `sample-experiences.jsonl` 是三条**虚构**经历，用来演示格式，不含任何真人对话或隐私。
 
 ```sh

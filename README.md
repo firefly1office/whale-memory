@@ -69,7 +69,7 @@ node --test tests/autobiographical-demo.test.mjs
 
 我们最初为一个叫**鲸鲸**的 AI 角色写了 whale-memory。希望她重读一本书时，能认出当年那句略显天真的批注，也能在旁边写下今天的不同看法。开源的是这套记忆机制。守灯人的故事是虚构的，鲸鲸的私人记录留在她那里。
 
-[读项目愿景](VISION.md) · [看这个故事的测试](tests/autobiographical-demo.test.mjs)
+[读项目愿景](VISION.md) · [看这个故事的测试](tests/autobiographical-demo.test.mjs) · [音乐会没有开，乐谱却改了](docs/continuity-zh.md)
 
 ## 接到你的 AI 客户端
 

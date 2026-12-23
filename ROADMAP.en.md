@@ -4,6 +4,8 @@
 
 whale-memory is trying to show that an AI can have experiences of its own and, looking back, still see how it changed.
 
+**Start here** · [The concert never happened. The score changed anyway.](docs/en/continuity.md) Reproduce a limit of nightly review or contribute a fictional case that distinguishes an imagined future from an event and a later change of mind. No model key needed. Long-term learning remains untested here.
+
 This page makes three things public: what we are trying to prove, how far each claim has got, and which problems nobody is working on yet. Every number is measured, with the source linked. Anything not done is marked as not done. Most linked reports are in Chinese.
 
 **To take one on:** comment on the issue linked under each item and say how you plan to test it. You don't need to wait for a reply before starting. To propose a new problem, open a new issue. First time here? Start with a [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue), such as translating a document or trying the setup on a Mac. If you will change code, read the [contributing guide](CONTRIBUTING.md) first.
