@@ -11,6 +11,7 @@ the Chinese version is authoritative.
 | [Limits](limits.md) | Scale, plaintext storage, what "delete" means |
 | [Results and limits](eval.md) | What it guarantees, what it does not, how to re-run the evaluation |
 | [The concert never happened. The score changed anyway.](continuity.md) | A fictional rehearsal, a limit of nightly review and open questions about continual learning |
+| [Play it again](reappraisal.md) | Association, daydreams and reappraisal. How can an exact quote reverse a story? |
 | [Local service](service.md) | The loopback HTTP API, its routes and error codes |
 | [Files in the data directory](storage-files.md) | What you must back up, how to move, what you can delete |
 

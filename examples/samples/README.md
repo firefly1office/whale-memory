@@ -10,6 +10,16 @@ The files above are fictional. Some later notes deliberately misquote the rehear
 node tools/nightly-consolidate.mjs examples/samples --json
 ```
 
+## 再放一遍 / Play it again
+
+[`replay/`](replay/) 单独放着虚构的听录音记录和一组互相冲突的后记。运行下方命令，找找「没」和「梦里」对工具输出有什么影响。对照 [中文稿](../../docs/reappraisal-zh.md) 看完整后记与归并摘要的差别。
+
+The separate [replay sample](replay/) pairs a fictional listening session with conflicting notes. Check the effect of a negation or the words “in a dream.” [Read the translation and compare the summary with the full note](../../docs/en/reappraisal.md).
+
+```sh
+node tools/nightly-consolidate.mjs examples/samples/replay --json
+```
+
 ## 守灯人与折纸
 
 `sample-experiences.jsonl` 是三条**虚构**经历，用来演示格式，不含任何真人对话或隐私。

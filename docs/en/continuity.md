@@ -37,17 +37,19 @@ The [nightly review tool](../../tools/nightly-consolidate.mjs) runs on demand an
 | Can imagination inspire action without entering the historical record as fact? | The tests reject a direct attempt to save an `imagined` object as an experience. A plain-text paraphrase can lose that marker. Whether imagining an event changes a self-directed choice remains untested. |
 | Does the change persist without a reminder? | The [next-day example](../../examples/first-day/README.md) scripts the return of a relevant memory. Transfer to unfamiliar situations without a reminder and the effects of long-term weight updates remain untested here. |
 
-## Daily reflection is possible. When would training help?
+## When might reflection or training help?
 
 This is a research proposal. We have not deployed this cycle to a live character.
 
-- **During the day**, keep events, spoken responses and voluntary private notes distinct. The effect of an experience may linger into the next choice or fade.
-- **At night**, the character could choose to compare new experiences with old ones, looking for similarities and counterexamples. Date new interpretations when they arise. An imagined future can inform tomorrow's choices without becoming a fact about yesterday.
+- **As events unfold**, keep events, spoken responses and voluntary private notes distinct. The effect of an experience may linger into the next choice or fade.
+- **When a memory returns**, the character could choose to compare new experiences with old ones, looking for similarities and counterexamples. This could happen at night or during an afternoon daydream. Date new interpretations when they arise. An imagined future can inform tomorrow's choices without becoming a fact about yesterday.
 - **Over time**, ask which practices transfer to other situations. Given a trainable model, we could compare periodic fine-tuning on a separate copy with memory alone. Check for lost skills and reinforced mistakes as well. The current tool does not schedule training.
 
 A setback can belong to a single day. Silence need not imply indifference. A refusal need not become a personality trait. Rewarding agreement or dissent for its own sake could skew what gets learned.
 
 For example, suppose the composer later edits a radio play. Does she try leaving room for ambient sound, even without the score or a reminder about the bell? A new situation tests transfer. One similar choice could also reflect a familiar storytelling convention. We would need a comparison with the same model without that learning experience, and cases where silence would obscure a line. A preference that can adapt to context is different from inserting a pause everywhere.
+
+In [Play it again](reappraisal.md), we follow her to the mixing desk. The same words, spoken by someone else, prompt her to reconsider an old judgement. The story supplies the association. A model given that story has already had a reminder, so this case can't demonstrate unaided transfer.
 
 Passing a note to the next turn, keeping it, sharing it and training on it are separate choices. Saving a manuscript does not grant training permission. A seal can block access through the paths that enforce it. It cannot guarantee removal of an influence already learned by a model. The private desk is off limits to researchers. Time alone never depends on writing, returning or reporting back.
 

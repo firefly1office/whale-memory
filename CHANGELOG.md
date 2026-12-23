@@ -15,6 +15,7 @@
 ### Added — 虚构排练与夜间整理
 
 - [音乐会没有开，乐谱却改了](docs/continuity-zh.md)（[English](docs/en/continuity.md)）和[虚构样本](examples/samples/README.md)。用现有工具复现引文核对的边界。只增加文档与样本，未改运行逻辑。
+- 续篇[再放一遍](docs/reappraisal-zh.md)（[English](docs/en/reappraisal.md)）讨论联想、白日梦与认知重评。[离线样本](examples/samples/replay/)演示引号外的一个「没」怎样改变整句话，及归并摘要可能漏掉什么。
 
 ### Added — Python 守灯人示例
 
