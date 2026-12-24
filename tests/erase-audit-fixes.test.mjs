@@ -7,6 +7,7 @@
 // 4. 共用旧 id 的条目被擦掉时，墓碑记下这个旧 id（读路径维持"对不上"，见文档）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -19,6 +20,8 @@ import { exportMemory } from '../packages/core/lib/export-memory.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import * as audit from '../packages/core/lib/audit.js'
 import * as laterEvents from '../packages/core/lib/later-events.js'
+import * as factKey from '../packages/core/lib/fact-key.js'
+import { openDatabase } from '../packages/core/lib/sqlite-store.js'
 import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
 import { runDoctor } from '../tools/doctor.mjs'
 
@@ -275,4 +278,118 @@ test('已经撤回过、又被带回来的记录，还能再撤掉（不能返�
   assert.equal(tombstones.readAll(dir).rows.length, 1, '墓碑仍只有一份')
   const notes = audit.read(dir, { action: 'erase' }).map((r) => String(r.note || ''))
   assert.ok(notes.includes('erase-resurrected'), '审计要记下这次是复活后重撤：' + JSON.stringify(notes))
+})
+
+sq('擦除：在任何一步被杀掉，用同一个 id 再撤一次都能清干净', (t) => {
+  const base = path.join(NEW(t), 'base')
+  const a = exp.addExperience(base, { text: '薄荷糖MARK9 的约定' })
+  const b = exp.addExperience(base, { text: '留着的那一条' })
+  exp.reviseExperience(base, { id: a.id, thought: '薄荷糖MARK9 的后记' })
+  exp.reviseExperience(base, { id: b.id, thought: '别的经历的后记' })
+  exp.linkExperiences(base, { from: b.id, to: a.id, reason: '薄荷糖MARK9 让人想起' })
+  factKey.setFact(base, { key: '约定.东西', value: '薄荷糖MARK9', expId: a.id })
+  migrate(base)
+  // 子进程在第 k 次改动磁盘以后立刻退出，不走任何收尾：等于断电
+  const child = `import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+import { DatabaseSync } from 'node:sqlite'
+let left = Number(process.argv[2])
+const step = () => { if (--left === 0) process.exit(83) }
+for (const name of ['renameSync', 'appendFileSync', 'writeFileSync']) { const real = fs[name]; fs[name] = (...a) => { const out = real(...a); step(); return out } }
+const exec = DatabaseSync.prototype.exec
+DatabaseSync.prototype.exec = function (text) { const out = exec.call(this, text); if (/COMMIT|VACUUM/.test(text)) step(); return out }
+syncBuiltinESMExports()
+const { eraseExperience } = await import(process.argv[3])
+eraseExperience(process.argv[4], { id: process.argv[5], reason: '她要求忘掉', actor: 'self' })`
+  const script = path.join(path.dirname(base), 'die.mjs')
+  fs.writeFileSync(script, child)
+  let died = 0
+  for (let k = 1; k < 60; k++) {
+    const dir = path.join(path.dirname(base), 'k' + k)
+    fs.cpSync(base, dir, { recursive: true })
+    const r = spawnSync(process.execPath, ['--no-warnings', script, String(k), pathToFileURL(path.join(root, 'packages/core/lib/erase.js')).href, dir, a.id], { encoding: 'utf8' })
+    if (r.status === 0) break
+    assert.equal(r.status, 83, r.stderr)
+    died += 1
+    const again = eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' })
+    assert.equal(again.ok, true)
+    assert.equal(hasBytes(dir, '薄荷糖MARK9'), '', '死在第 ' + k + ' 步，重撤的回执：' + JSON.stringify(again))
+    assert.ok(hasBytes(dir, '留着的那一条') && hasBytes(dir, '别的经历的后记'))
+    assert.equal(eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' }).cleaned, 0, '第三次就没有东西可清了')
+  }
+  assert.ok(died >= 6, '至少断在六个不同的地方，实际 ' + died)
+})
+
+sq('擦除：主文件没了、库里还有同一个 id 却不是墓碑说的那条，不撤也不报成功', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '原来那条' })
+  migrate(dir)
+  eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' })
+  const db = openDatabase(dir)
+  db.prepare('INSERT INTO records (id, day, at, json) VALUES (?, ?, ?, ?)').run(a.id, '', '', JSON.stringify({ id: a.id, at: new Date().toISOString(), then: { text: '另一条' } }))
+  db.close()
+  assert.throws(() => eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' }), { code: 'ERASE_RETIRED_UNVERIFIED' })
+  assert.ok(hasBytes(dir, '另一条'))
+})
+
+test('擦除：改后记文件之前读不出原文，整个停下；放回去的时候不把别人的后记删掉', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '要撤的' })
+  const b = exp.addExperience(dir, { text: '要留的' })
+  for (const { id } of [a, b]) exp.reviseExperience(dir, { id, thought: '后记' })
+  const later = path.join(dir, 'later-events.jsonl')
+  const before = fs.readFileSync(later)
+  const real = fs.readFileSync
+  eraseInternals.beforeDelete = () => { fs.readFileSync = (p, ...rest) => { if (p === later) throw Object.assign(new Error('读取失败'), { code: 'EIO' }); return real(p, ...rest) } }
+  try { assert.throws(() => eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' }), { code: 'EIO' }) } finally { fs.readFileSync = real; eraseInternals.beforeDelete = null }
+  assert.deepEqual(fs.readFileSync(later), before)
+  assert.equal(eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' }).removed.later, 1)
+  assert.equal(exp.currentView(dir, b.id).later.length, 1)
+})
+
+test('擦除：核过以后有不拿锁的进程追加了一条，停下，不盖掉它', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '要撤的' })
+  exp.addExperience(dir, { text: '要留的' })
+  const line = JSON.stringify({ id: 'exp_late', at: new Date().toISOString(), then: { text: '刚写下的' } }) + '\n'
+  eraseInternals.beforeDelete = () => fs.appendFileSync(path.join(dir, 'self-experience.jsonl'), line)
+  try { assert.throws(() => eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' }), { code: 'CONCURRENT_WRITE' }) } finally { eraseInternals.beforeDelete = null }
+  assert.ok(exp.loadAll(dir).some((r) => r.id === 'exp_late'))
+  assert.equal(eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' }).removed.records, 1)
+  assert.deepEqual(exp.loadAll(dir).map((r) => r.then.text).sort(), ['刚写下的', '要留的'].sort())
+})
+
+test('擦除：以前留下的临时文件被占着、清不掉，回执要点名；放开以后再撤一次就没了', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '薄荷糖MARK10' })
+  const name = 'self-experience.jsonl.tmp-4321-' + crypto.randomUUID()
+  fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(dir, name))
+  const real = fs.rmSync
+  fs.rmSync = (p, ...rest) => { if (String(p).endsWith(name)) throw Object.assign(new Error('占着'), { code: 'EBUSY' }); return real(p, ...rest) }
+  let r
+  try { r = eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' }) } finally { fs.rmSync = real }
+  assert.deepEqual(r.leftoverCopies, [name])
+  assert.equal('leftoverCopies' in eraseExperience(dir, { id: a.id, reason: '再撤一次', actor: 'self' }), false)
+  assert.equal(hasBytes(dir, '薄荷糖MARK10'), '')
+})
+
+test('擦除：上一次没删完，剩下的后记挂在旧 id 上，重撤也清；旧 id 现在归了别的经历就不动', (t) => {
+  for (const taken of [false, true]) {
+    const dir = NEW(t)
+    const at = '2026-11-01T03:00:00.000Z'
+    const row = (id, extra) => JSON.stringify({ id, at, day: '2026-11-01', then: { text: '一件事 ' + id }, ...extra }) + '\n'
+    const main = path.join(dir, 'self-experience.jsonl')
+    fs.writeFileSync(main, row('exp_now', { formerId: 'exp_before' }) + row('exp_other'))
+    laterEvents.append(dir, { id: 'exp_before', thought: '挂在旧 id 上的后记' })
+    const later = path.join(dir, 'later-events.jsonl')
+    const old = fs.readFileSync(later)
+    assert.equal(eraseExperience(dir, { id: 'exp_now', reason: '她要求忘掉', actor: 'self' }).removed.later, 1)
+    fs.writeFileSync(later, old)
+    if (taken) fs.appendFileSync(main, row('exp_before'))
+    const again = eraseExperience(dir, { id: 'exp_now', reason: '再撤一次', actor: 'self' })
+    assert.equal(again.alreadyGone, true)
+    assert.equal(again.removed.later, taken ? 0 : 1)
+    assert.equal(again.cleaned, taken ? 0 : 1)
+    assert.equal(linesOf(dir, 'audit.jsonl').filter((l) => l.includes('erase-resumed')).length, taken ? 0 : 1, '补删了东西要留一笔账')
+  }
 })

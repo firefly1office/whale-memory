@@ -29,6 +29,7 @@ import * as laterEvents from '../packages/core/lib/later-events.js'
 import { normalizeText, queryTerms } from '../packages/core/lib/query-match.js'
 import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
 import { indentFollowing, oneLine } from '../packages/core/lib/stored-lines.js'
+import { isConsolidateEvent } from '../packages/core/lib/withdrawal-plan.js'
 import { isMainModule } from './lib/is-main.mjs'
 
 export const EVENT_FILE = 'consolidate-events.jsonl'
@@ -393,6 +394,11 @@ export function planConsolidation(rows, { existingIds = new Set(), maxTopicRecor
       stats.sealedSkipped += 1
       continue
     }
+    // 撤回做到一半：墓碑写了、行还没删完。它已经不该再被提起
+    if (row.retired) {
+      stats.retiredSkipped = (stats.retiredSkipped || 0) + 1
+      continue
+    }
     stats.records += 1
     usable.push(row)
 
@@ -509,18 +515,7 @@ export function eventsFile(memDir) {
 }
 
 /** 一行整理事件合不合格。坏行 fail closed：整理记录读不懂时，不能当成「还没整理过」。 */
-export function isValidEvent(row) {
-  if (!row || typeof row !== 'object' || Array.isArray(row)) return false
-  if (row.v !== EVENT_VERSION) return false
-  if (typeof row.type !== 'string' || !row.type) return false
-  if (typeof row.id !== 'string' || !row.id) return false
-  if (!Array.isArray(row.ids) || row.ids.some((id) => typeof id !== 'string')) return false
-  if (typeof row.at !== 'string' || Number.isNaN(Date.parse(row.at))) return false
-  if (typeof row.day !== 'string' || !row.day) return false
-  if (typeof row.summary !== 'string') return false
-  if (typeof row.reason !== 'string') return false
-  return true
-}
+export const isValidEvent = isConsolidateEvent
 
 export function readEventLog(memDir) {
   const file = eventsFile(memDir)
@@ -595,20 +590,28 @@ export function appendEvents(memDir, events, { now = Date.now() } = {}) {
   })
 }
 
+// 算的时候不占整库写锁，算完那几秒里经历可能刚被撤回或封存：要写、要显示之前，都拿这个再筛一遍。
+// 用平常读取的默认视图：看不看得见只有那一份规则，它读不了的时候（比如封存日志丢了）这里也跟着停。
+function stillOpen(memDir, suggestions) {
+  if (!suggestions.length) return []
+  const usable = new Set(loadAll(memDir).map((row) => row.id))
+  return suggestions.filter((s) => s.ids.every((id) => usable.has(id)))
+}
+
 /**
  * 把算好的建议写下来。算的时候不占整库写锁（几千条要算好几秒，她这时候写的话会等到超时）；
  * 拿到锁以后再核一遍：牵涉到的经历刚被撤回或封存了，这条建议就不写，免得又把它的话抄一份。
- * @returns {{ written: object[], changed: number }} changed：因为这个没写的有几条
+ * @returns {{ written: object[], changed: number, open: object[] }} changed：因为这个没写的有几条；open：核过还能提的（要显示就用它，别用传进来的那份）
  */
 export function writeSuggestions(memDir, suggestions, { now = Date.now() } = {}) {
-  if (!suggestions.length) return { written: [], changed: 0 }
+  if (!suggestions.length) return { written: [], changed: 0, open: [] }
   return withWriteLock(memDir, () => {
-    const usable = new Set(loadAll(memDir, { includeSealed: true, reason: 'nightly-consolidate:recheck-before-write' }).filter((row) => !row.sealed).map((row) => row.id))
+    const open = stillOpen(memDir, suggestions)
     const already = new Set(readEventLog(memDir).rows.map((row) => row.id))
     const fresh = suggestions.filter((s) => !already.has(s.id))
-    const still = fresh.filter((s) => s.ids.every((id) => usable.has(id)))
+    const still = fresh.filter((s) => open.includes(s))
     const written = appendEvents(memDir, still.map(({ type, id, ids, summary, reason }) => ({ type, id, ids, summary, reason })), { now })
-    return { written, changed: fresh.length - still.length }
+    return { written, changed: fresh.length - still.length, open }
   })
 }
 
@@ -655,7 +658,7 @@ function parseArgs(argv) {
 function renderPlan(plan) {
   const lines = []
   const s = plan.stats
-  lines.push('读到的：经历 ' + s.records + ' 条（跳过封存 ' + s.sealedSkipped + ' 条）；后记 ' + s.laterNotes + ' 条；引文核对 ' + s.quotesChecked + ' 处')
+  lines.push('读到的：经历 ' + s.records + ' 条（跳过封存 ' + s.sealedSkipped + ' 条' + (s.retiredSkipped ? '、撤回没做完的 ' + s.retiredSkipped + ' 条' : '') + '）；后记 ' + s.laterNotes + ' 条；引文核对 ' + s.quotesChecked + ' 处')
   if (s.topicSkipped) lines.push('注意：经历超过 ' + MAX_TOPIC_RECORDS + ' 条，这次跳过了「同主题归并」（还没有做索引）。')
   if (s.alreadyWritten) lines.push('已有 ' + s.alreadyWritten + ' 条建议写过（--write 会跳过，不重复写）')
   if (!plan.suggestions.length) {
@@ -738,10 +741,11 @@ function run(argv) {
 
     const existingIds = new Set(log.rows.map((row) => row.id))
     const plan = planConsolidation(rows, { existingIds })
-    const pending = plan.suggestions.filter((s) => !s.already)
 
     if (args.write) {
-      const { written, changed } = writeSuggestions(dir, pending)
+      const { written, changed, open } = writeSuggestions(dir, plan.suggestions)
+      const pending = plan.suggestions.filter((s) => !s.already)
+      plan.suggestions = open
       if (args.json) {
         process.stdout.write(JSON.stringify({
           ok: true,
@@ -765,6 +769,7 @@ function run(argv) {
       return 0
     }
 
+    plan.suggestions = stillOpen(dir, plan.suggestions)
     if (args.json) {
       process.stdout.write(JSON.stringify({
         ok: true,

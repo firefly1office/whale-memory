@@ -197,8 +197,13 @@ export const EVENT_OWNERS = Object.freeze([
 // 夜间整理的建议（tools/nightly-consolidate.mjs 写）：抄着经历的话，撤回和导入剔除时一起删；
 // 它不决定谁看得见，所以不放进 EVENT_OWNERS。它是算出来的，丢了能重算，所以可以放手删：
 // 牵涉到墓碑里任何一个键的、解析不了说不清抄了谁的，都删，不像别的事件文件那样遇到坏行就整次拒绝。
-const consolidateValid = (row) => Boolean(row && typeof row === 'object' && typeof row.id === 'string' && row.id && Array.isArray(row.ids) && row.ids.every((id) => typeof id === 'string'))
-export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'], valid: consolidateValid }])
+// 合不合格只有这一份判据，整理工具读的时候也用它：两边松紧不一样的话，工具拒读的行撤回却当成「跟这条无关」留下。
+const text = (v) => typeof v === 'string'
+export const isConsolidateEvent = (row) => Boolean(row && typeof row === 'object' && row.v === 1
+  && text(row.type) && row.type && text(row.id) && row.id
+  && Array.isArray(row.ids) && row.ids.length && row.ids.every((id) => text(id) && id)
+  && text(row.at) && !Number.isNaN(Date.parse(row.at)) && text(row.day) && row.day && text(row.summary) && text(row.reason))
+export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'], valid: isConsolidateEvent }])
 
 /** 一行事件指向的经历 id（按这个文件自己的字段；字段是数组时每一项都算） */
 export function ownersOf(row, keys) {

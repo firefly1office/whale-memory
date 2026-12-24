@@ -24,7 +24,7 @@ export interface EraseResult {
   id: string
   /** 第二次（或本来就没有）：没有经历可删，也没再写墓碑 */
   alreadyGone: boolean
-  /** alreadyGone 时：以前的版本撤回后留下的夜间整理建议，这次补清了几行 */
+  /** alreadyGone 时：上一次没删完、或者以前的版本没管到的，这次补清了几行（各是哪些看 removed） */
   cleaned?: number
   /** 撤回时间（ISO 8601）；alreadyGone 且从没写过墓碑时是空串 */
   at: string
@@ -42,7 +42,7 @@ export interface EraseResult {
   storeResidue?: true
   /**
    * 记忆目录里这次撤回管不到、里面有完整正文的旧副本（重签前的库副本、*.rolled-back-*）的文件名；没有就不带这个字段。
-   * 库不替你删，确认用不着以后手动删。
+   * 库不替你删，确认用不着以后手动删。名字是 *.tmp-* 的是没清掉的临时文件（多半被别的程序占着），放开以后再撤一次就会清。
    */
   leftoverCopies?: string[]
 }

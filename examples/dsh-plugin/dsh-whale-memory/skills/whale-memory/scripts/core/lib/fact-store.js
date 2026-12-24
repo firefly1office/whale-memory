@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLock, withWriteLock, writeFileAtomic } from './file-lock.js';
 import { classifyEntry } from './storage-files.js';
+import { decodeUtf8 } from './entry-input.js';
 
 const FILE = 'fact-cards.jsonl';
 
@@ -46,7 +47,8 @@ const PROVENANCE = ['roleplay', 'bot-inference', 'reported', 'self-report', 'too
 // 事实关于谁：写了 subject 就按它；没写、但知道是哪个人说的，就按 personId 分开，
 // 否则两个人各说一句「我住在 X」，后说的会把先说的那个人的顶成旧值。
 const subjectText = (f) => String(f.subject || '').trim();
-const ownerOf = (f) => subjectText(f) || (f.personId ? `person:${f.personId}` : '');
+// 名字恰好写成 person:… 的要让开，不然会和按 personId 分的撞成一个人。
+const ownerOf = (f) => subjectText(f).replace(/^(?=(person|subject):)/, 'subject:') || (f.personId ? `person:${f.personId}` : '');
 const familyOf = (f) => `${f.kind}|${ownerOf(f)}`;
 
 /**
@@ -86,7 +88,7 @@ function serializeFacts(rows, bad = []) {
   return Buffer.concat([...bad.flatMap((line) => [line, Buffer.from('\n')]), Buffer.from(text, 'utf8')]);
 }
 
-// 看不懂的行（少个逗号、键名打错、写到一半断掉）单独收着原样字节，写回时要一起带上：
+// 看不懂的行（少个逗号、键名打错、写到一半断掉、有坏字节）单独收着原样字节，写回时要一起带上：
 // 这个文件是给人手改的，改坏一个标点不该把那一行原文丢掉。
 function readFacts(file) {
   const rows = [];
@@ -98,8 +100,9 @@ function readFacts(file) {
     let line = buf.subarray(start, nl < 0 ? buf.length : nl);
     start = nl < 0 ? buf.length : nl + 1;
     if (line.at(-1) === 13) line = line.subarray(0, -1);
-    const text = line.toString('utf8').trim();
-    if (!text) continue;
+    // 有坏字节的不能硬解：JSON 照样合法，写回去坏字节就成了 U+FFFD
+    const text = decodeUtf8(line)?.trim();
+    if (text === '') continue;
     let row = null;
     try { row = JSON.parse(text); } catch { /* 记进 bad */ }
     if (row && row.kind && row.value) rows.push({ ...row, confidence: confidenceOf(row) });

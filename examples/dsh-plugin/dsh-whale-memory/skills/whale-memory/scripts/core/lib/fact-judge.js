@@ -36,8 +36,9 @@ function parseJson(text, failMessage) {
 
 // 引文和原文比对用：空白、全半角、引号写法、大小写是抄写时的差别，不算对不上；字和数字中间的标点一个都不能差。
 const comparable = (s) => String(s || '').normalize('NFKC').replace(/[\s"'“”‘’「」『』]+/gu, '').toLowerCase();
-// 模型抄到一半常补个省略号，抄完整句会补个句号：引文末尾的标点不参加比对。
-const quoteKey = (s) => comparable(s).replace(/\p{P}+$/u, '');
+// 模型抄到一半常补个省略号，抄完整句会补个句号：引文末尾的停顿不参加比对。
+// 别的符号都要对得上：C 和 C#、5 和 5% 不是一回事，加个问号意思也变了。
+const quoteKey = (s) => comparable(s).replace(/[。.…,、;:!~—-]+$/u, '');
 
 /**
  * @param {object} opts

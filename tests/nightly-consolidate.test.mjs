@@ -6,11 +6,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import * as nightly from '../tools/nightly-consolidate.mjs'
 import * as exp from '../packages/core/lib/self-experience.js'
-import { eraseExperience } from '../packages/core/lib/erase.js'
+import { eraseExperience, internals as eraseInternals } from '../packages/core/lib/erase.js'
 import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
 import { classifyName } from '../packages/core/lib/storage-files.js'
 import { runDoctor } from '../packages/core/lib/ops/doctor.js'
@@ -769,4 +769,92 @@ test('恢复撤回之前的备份：撤回过的经历不回来，抄着它原�
 test('体检认得整理事件文件和它的锁', () => {
   assert.equal(classifyName(EVENT)?.category, 'record')
   assert.equal(classifyName(EVENT + '.lock')?.category, 'runtime')
+})
+
+test('撤回做到一半的（墓碑写了、行还在）：不提、不写，屏幕上也没有它的话', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  fs.rmSync(path.join(dir, EVENT))
+  eraseInternals.beforeDelete = () => { throw new Error('停在这里') }
+  try { assert.throws(() => eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })) } finally { eraseInternals.beforeDelete = null }
+  for (const args of [['--json'], [], ['--write', '--json']]) {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools/nightly-consolidate.mjs'), dir, ...args], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.stdout.includes('暗号青瓷杯'), false, args.join(' '))
+    if (args.includes('--json')) assert.equal(JSON.parse(r.stdout).counts.retiredSkipped, 1)
+  }
+  if (fs.existsSync(path.join(dir, EVENT))) withoutWords(dir)
+})
+
+for (const write of [true, false]) test('算完建议、' + (write ? '写盘' : '显示') + '之前撤回了：屏幕上也不把它的话再说一遍', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  fs.rmSync(path.join(dir, EVENT))
+  // 第二次读整个库的那一刻（核对之前）撤回
+  const child = `import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+const [, , tool, erase, dir, id, ...rest] = process.argv
+const { eraseExperience } = await import(erase)
+const open = fs.openSync, main = 'self-experience.jsonl'
+let n = 0, busy = false
+fs.openSync = (p, ...a) => { if (!busy && String(p).endsWith(main) && ++n === 2) { busy = true; eraseExperience(dir, { id, reason: '本人要求', actor: 'self' }); process.stderr.write('撤回了') } return open(p, ...a) }
+const read = fs.readFileSync
+fs.readFileSync = (p, ...a) => { if (!busy && String(p).endsWith(main) && ++n === 2) { busy = true; eraseExperience(dir, { id, reason: '本人要求', actor: 'self' }); process.stderr.write('撤回了') } return read(p, ...a) }
+syncBuiltinESMExports()
+process.argv = [process.execPath, tool, dir, ...rest]
+await import((await import('node:url')).pathToFileURL(tool).href)`
+  const script = path.join(dir, '..', path.basename(dir) + '-late.mjs')
+  fs.writeFileSync(script, child)
+  t.after(() => fs.rmSync(script, { force: true }))
+  const r = spawnSync(process.execPath, [script, path.join(root, 'tools/nightly-consolidate.mjs'), pathToFileURL(path.join(root, 'packages/core/lib/erase.js')).href, dir, a, '--json', ...(write ? ['--write'] : [])], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stderr, /撤回了/)
+  assert.equal(r.stdout.includes('暗号青瓷杯'), false)
+})
+
+test('整理工具拒读的行，撤回、体检、导入也都当坏行：不留下它抄的话', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  const base = tmpDir('nightly-bad-')
+  t.after(() => safeRemove(base))
+  const file = path.join(dir, EVENT)
+  const row = eventRows(dir).find((one) => JSON.stringify(one).includes('暗号青瓷杯'))
+  const { at, ...noAt } = row
+  assert.ok(at)
+  for (const bad of [noAt, { ...row, ids: [] }, { ...row, v: 2 }, { ...row, summary: 1, note: '暗号青瓷杯' }]) {
+    assert.equal(isValidEvent(bad), false)
+    fs.writeFileSync(file, JSON.stringify(bad) + '\n')
+    assert.equal(runDoctor(dir).checks.find((one) => one.name === '坏行').ok, false)
+    const dest = path.join(base, 'to' + Math.random().toString(36).slice(2))
+    const pack = exportArchive(dir, base, { name: 'p' + Math.random().toString(36).slice(2) }).dir
+    if (fs.existsSync(path.join(dir, 'tombstones.jsonl'))) { importArchive(pack, dest); assert.equal(fs.readFileSync(path.join(dest, EVENT), 'utf8'), '') }
+    const r = eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+    assert.ok(r.removed.consolidateBad === 1, JSON.stringify(r))
+    withoutWords(dir)
+  }
+})
+
+test('封存日志丢了、平常读取会停的时候，整理也停，不把封存的话写出来', { skip: typeof process.getBuiltinModule === 'function' && process.getBuiltinModule('node:sqlite') ? false : '这个 Node 没有 node:sqlite' }, (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  fs.rmSync(path.join(dir, EVENT))
+  const plan = planConsolidation(exp.loadAll(dir), {})
+  assert.equal(spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), dir, '--write']).status, 0)
+  assert.ok(exp.setSealed(dir, { id: a, sealed: true }, { backend: 'sqlite' }).ok)
+  fs.rmSync(path.join(dir, 'seal-events.jsonl'))
+  assert.throws(() => exp.loadAll(dir))
+  assert.throws(() => nightly.writeSuggestions(dir, plan.suggestions))
+  for (const args of [[], ['--write']]) {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools/nightly-consolidate.mjs'), dir, '--json', ...args], { encoding: 'utf8' })
+    assert.equal(r.status, 1)
+    assert.equal(r.stdout.includes('暗号青瓷杯'), false)
+  }
+  assert.equal(fs.existsSync(path.join(dir, EVENT)), false)
+})
+
+test('写建议的那一刻拿着整库写锁：核过以后、写下之前，别人撤回不了', (t) => {
+  const { dir } = libraryWithSuggestions(t)
+  fs.rmSync(path.join(dir, EVENT))
+  const plan = planConsolidation(exp.loadAll(dir), {})
+  const real = fs.appendFileSync
+  let held = null
+  fs.appendFileSync = (p, ...rest) => { if (String(p).endsWith(EVENT)) held = fs.existsSync(path.join(dir, '.write.lock')); return real(p, ...rest) }
+  try { assert.ok(nightly.writeSuggestions(dir, plan.suggestions).written.length) } finally { fs.appendFileSync = real }
+  assert.equal(held, true)
 })

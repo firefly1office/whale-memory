@@ -699,14 +699,6 @@ export function rewriteStore(db) {
   }
 }
 
-/** 以前撤回过、库里只可能剩旧字节：单独重写一遍。没有库返回 true（没什么要清的）。 */
-export function scrubStore(dir) {
-  if (!statDatabase(dir)) return true
-  const db = openDatabase(dir, { readOnly: false })
-  if (!db) return true
-  try { return rewriteStore(db) } finally { try { db.close() } catch { } }
-}
-
 export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = null, aliasIds = [] } = {}) {
   if (!statDatabase(dir)) return { present: false, records: 0, events: 0 }
   const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))]
