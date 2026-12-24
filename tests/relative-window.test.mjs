@@ -120,3 +120,14 @@ for (const [phrase, boundary] of [['上周以前', dayStart(2026, 11, 9)], ['上
     assert.equal(inWindow(boundary, win), false)
   })
 }
+
+for (const phrase of ['去年今天', '上个月今天', '三年前的昨天', '十几天前', '几十天前',
+  '2-3天前', '两到三周前', '1.5天前', '早上周老师来过', '晚上月考成绩出来了']) {
+  test(phrase + ' 不截取其中一段当作确定日期', () => assert.equal(w(phrase), null))
+}
+
+test('更早的截止点不含上个月', () => {
+  const win = w('更早的时候')
+  assert.equal(win.to, dayStart(2026, 10, 1))
+  assert.equal(inWindow(dayStart(2026, 10, 10), win), false)
+})
