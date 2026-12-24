@@ -6,7 +6,7 @@
 //   - 备份目录不能放在数据根里面（否则备份会被当成她的数据一起导出、一起 purge）
 //   - --keep N：只保留最近 N 份；只会清理本工具自己建的 memory-backup-* 目录，别的东西一律不碰
 //   - --keep 0：一份都不删，全部留着（"万一她哪天想翻翻"）。磁盘会一直涨，自己留意空间
-//   - 轮换只删「新的这份顶得上」的旧备份：旧的里面每一条经历，新的里要么还有，要么有撤回记录。
+//   - 轮换只删「新的这份顶得上」的旧备份：旧的里面每一条经历，新的里要么正文相同，要么有撤回记录。
 //     缺了哪条、封存对不上，或者读不出来核不了，那一份就留着，回执带 warning（主文件可能丢过，旧的里面可能有最后一份好的）
 // 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
@@ -14,6 +14,7 @@ import path from 'node:path'
 import * as archive from '../archive.js'
 import * as tombstones from '../tombstones.js'
 import { buildIdentityTable, classifyRow, sealState } from '../identity.js'
+import { internals as expInternals } from '../self-experience.js'
 import * as sealEvents from '../seal-events.js'
 import { assertSealStorage, clearSealStorageCache } from '../seal-storage.js'
 import { readLines } from '../jsonl-stream.js'
@@ -34,22 +35,26 @@ function present(file) {
   }
 }
 
-// 一份备份里有哪些经历（id）：经历文件和库里的合在一起。
-// 读不出来就抛：不能当成「没有」
+// 坏字节替换成 � 以后也可能是合法正文，轮换前必须从原始字节核对。
 function experienceIds(dir, records) {
-  const ids = new Set()
-  const add = (json) => {
-    let row = null
-    try { row = classifyRow(JSON.parse(json)) } catch { return }
-    if (!row.ok) return
-    ids.add(row.cur)
-    // 旧 id 和行内封存也影响可见性，核对时不必留住正文。
+  const ids = new Map()
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  const add = (json, key) => {
+    const row = classifyRow(JSON.parse(json))
+    if (!row.ok || (key !== undefined && key !== row.cur)) throw new Error('经历行不合格（invalid experience row）')
+    // 后记和想起次数会变，原先写下的 then 不变。文件和库里同一条的正文也得一致。
+    const then = row.v1 ? row.row.then : expInternals.normalize(row.row, row).then
+    const hash = records && archive.sha256(JSON.stringify(then))
+    if (ids.has(row.cur) && (key === undefined || ids.get(row.cur) !== hash)) {
+      throw new Error('经历重复或正文不一致（duplicate or conflicting experience）')
+    }
+    ids.set(row.cur, hash)
     if (records) records.push({ ...row, row: undefined })
   }
   const file = path.join(dir, RECORDS_FILE)
   if (present(file)) {
     const fd = fs.openSync(file, 'r')
-    try { for (const line of readLines(fd)) add(line.text) } finally { fs.closeSync(fd) }
+    try { for (const line of readLines(fd, decoder)) if (line.text.trim()) add(line.text) } finally { fs.closeSync(fd) }
   }
   const dbFile = path.join(dir, DB_FILE)
   if (!present(dbFile)) return ids
@@ -63,7 +68,11 @@ function experienceIds(dir, records) {
   } finally { fs.closeSync(fd) }
   const db = openDatabase(dir, { readOnly: true })
   try {
-    for (const row of db.prepare('SELECT json FROM records').all()) add(row.json)
+    const rows = db.prepare('SELECT id, typeof(json) AS type, CAST(json AS BLOB) AS bytes FROM records').all()
+    for (const row of rows) {
+      if (row.type !== 'text') throw new Error('经历不是文本（experience is not text）')
+      add(decoder.decode(row.bytes), row.id)
+    }
     return ids
   } finally { db.close() }
 }
@@ -145,7 +154,7 @@ export function backup({ data, out, keep = 7 }) {
       sealWarning = true
       return false
     }
-    return [...old.ids].every((id) => now.ids.has(id) || now.withdrawn.has(id))
+    return [...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))
   }
   const removed = expired.filter(replaceable)
   for (const n of removed) fs.rmSync(path.join(outDir, n), { recursive: true, force: true })

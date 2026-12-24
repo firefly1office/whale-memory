@@ -48,6 +48,63 @@ const inline = (id, text) => JSON.stringify({ id, at: '2026-11-01T03:00:00.000Z'
 
 // ---------------------------------------------------------------- 备份轮换
 
+test('轮换：正文坏一个字节，编号没变也留旧包', (t) => {
+  const { data, mem, main, out } = layout(t)
+  exp.addExperience(mem, { text: '去看了海!' })
+  const good = backup({ data, out })
+  const bytes = fs.readFileSync(main)
+  bytes[bytes.indexOf('!')] = 255
+  fs.writeFileSync(main, bytes)
+  const res = backup({ data, out, keep: 1 })
+  assert.ok(fs.existsSync(good.dir))
+  assert.match(res.warning, /没删.*kept/)
+  assert.doesNotMatch(res.warning, /去看了海/)
+})
+
+sq('轮换：库里坏字节解码后和文件里的替换字符一样，也不能删旧包', (t) => {
+  const { data, mem, out } = layout(t)
+  exp.addExperience(mem, { text: '去看了海\uFFFD' })
+  const r = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), mem, '--write'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  const first = backup({ data, out })
+  const good = backup({ data, out, keep: 1 })
+  assert.deepEqual(good.removed, [path.basename(first.dir)])
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+  const db = new DatabaseSync(path.join(mem, 'memory.sqlite'))
+  try { db.exec("UPDATE records SET json = replace(json, char(65533), CAST(x'FF' AS TEXT))") } finally { db.close() }
+  const res = backup({ data, out, keep: 1 })
+  assert.ok(fs.existsSync(good.dir))
+  assert.match(res.warning, /没删.*kept/)
+})
+
+test('轮换：新旧包哪边多一行截断或不合格的经历都不删', (t) => {
+  for (const bad of ['{"id":', '{"id":"no_body"}']) for (const old of [false, true]) {
+    const { data, mem, main, out } = layout(t)
+    exp.addExperience(mem, { text: '去看了海' })
+    const good = fs.readFileSync(main)
+    if (old) fs.appendFileSync(main, bad + '\n')
+    const first = backup({ data, out })
+    if (old) fs.writeFileSync(main, good)
+    else fs.appendFileSync(main, bad + '\n')
+    const res = backup({ data, out, keep: 1 })
+    assert.ok(fs.existsSync(first.dir))
+    assert.match(res.warning, /没删.*kept/)
+  }
+})
+
+test('轮换：追加后记照常删，同一个 id 换了正文就不删', (t) => {
+  const { data, mem, main, out } = layout(t)
+  const { id } = exp.addExperience(mem, { text: '去看了海' })
+  const first = backup({ data, out })
+  exp.reviseExperience(mem, { id, thought: '还想再去' })
+  const next = backup({ data, out, keep: 1 })
+  assert.deepEqual(next.removed, [path.basename(first.dir)])
+  fs.writeFileSync(main, fs.readFileSync(main, 'utf8').replace('去看了海', '去看了山'))
+  const res = backup({ data, out, keep: 1 })
+  assert.ok(fs.existsSync(next.dir))
+  assert.match(res.warning, /没删.*kept/)
+})
+
 test('轮换：打包以后读后记碰上一次占用，也不删最后一份有经历的旧备份', (t) => {
   for (const code of ['EBUSY', 'EPERM']) {
     const { data, mem, main, out } = layout(t)

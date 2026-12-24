@@ -19,7 +19,7 @@ export const READ_CHUNK = 64 * 1024
 //   offset 这一行在文件里的起始字节位置
 //   bytes  这一行的字节长度（不含换行符）
 // 注意：push 收到的 chunk 可能被复用，回调里不能把 chunk 存下来（存 text 没问题，它是新字符串）。
-export function lineSplitter(onLine) {
+export function lineSplitter(onLine, decoder) {
   let pending = Buffer.alloc(0)
   let pendingAt = 0
   return {
@@ -29,7 +29,8 @@ export function lineSplitter(onLine) {
       for (;;) {
         const nl = buf.indexOf(10, start)
         if (nl === -1) break
-        onLine(buf.toString('utf8', start, nl), pendingAt + start, nl - start)
+        const text = decoder ? decoder.decode(buf.subarray(start, nl)) : buf.toString('utf8', start, nl)
+        onLine(text, pendingAt + start, nl - start)
         start = nl + 1
       }
       // 剩下没换行的一段留到下一块；整块都以换行结尾时 pending 清空
@@ -38,7 +39,7 @@ export function lineSplitter(onLine) {
     },
     end() {
       if (!pending.length) return
-      const text = pending.toString('utf8')
+      const text = decoder ? decoder.decode(pending) : pending.toString('utf8')
       const at = pendingAt
       const bytes = pending.length
       pending = Buffer.alloc(0)
@@ -49,10 +50,10 @@ export function lineSplitter(onLine) {
 
 // 同步逐行：调用方自己 open / close（这样"文件不存在"在打开那一步就能报出来，
 // 不会等第一次 next() 才冒出来）。一次只留 64KB 的读缓冲和一行文本。
-export function* readLines(fd) {
+export function* readLines(fd, decoder) {
   const buf = Buffer.allocUnsafe(READ_CHUNK)
   let lines = []
-  const split = lineSplitter((text, offset, bytes) => lines.push({ text, offset, bytes }))
+  const split = lineSplitter((text, offset, bytes) => lines.push({ text, offset, bytes }), decoder)
   let at = 0
   for (;;) {
     const n = fs.readSync(fd, buf, 0, READ_CHUNK, null)
