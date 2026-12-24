@@ -18,6 +18,8 @@ export interface BackupResult {
   kept: string[]
   /** 这一次轮换删掉的备份（只会是本工具建的 memory-backup-*） */
   removed: string[]
+  /** 经历主文件不见了、事件文件还在时才带：这一份里没有经历，而且这一轮没有轮换掉任何旧备份 */
+  warning?: string
 }
 
 /** 打一份带 manifest 与 SHA-256 的备份包，打完立刻校验，再按 keep 轮换。参数不对就抛错。 */

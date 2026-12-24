@@ -39,7 +39,7 @@ import * as imagined from '../imagined.js'
 import { DB_FILE } from '../sqlite-store.js'
 import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
-import { inventory, formatBytes, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
+import { inventory, formatBytes, eventsWithoutRecords, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
 import { isLeftoverCopy } from '../storage-files.js'
 
 // 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
@@ -121,7 +121,7 @@ function checkFiles(files, dirOk = true) {
   const unreadable = files.filter((f) => f.exists && f.error)
   const records = files.find((f) => f.name === RECORDS_FILE)
   const events = files.filter((f) => f.name !== RECORDS_FILE)
-  const presentEvents = events.filter((f) => f.exists)
+  const orphaned = eventsWithoutRecords((name) => files.some((f) => f.name === name && f.exists))
   const missingEvents = events.filter((f) => !f.exists).map((f) => shortName(f.name))
   if (!dirOk) return check('文件存在', false, '数据目录读不出来，没法判断文件在不在')
   const parts = []
@@ -131,9 +131,9 @@ function checkFiles(files, dirOk = true) {
     parts.push(unreadable.length + ' 个读不出来：' + unreadable.map((f) => f.name + '（' + f.error + '）').join('、'))
   }
   if (!records.exists) {
-    if (presentEvents.length) {
+    if (orphaned.length) {
       ok = false
-      parts.push('经历主文件 ' + RECORDS_FILE + ' 不见了，但事件文件还在（' + presentEvents.map((f) => f.name).join('、') + '）——这不是全新目录')
+      parts.push('经历主文件 ' + RECORDS_FILE + ' 不见了，但事件文件还在（' + orphaned.join('、') + '）——这不是全新目录')
     } else {
       parts.push('还没有 ' + RECORDS_FILE + '（全新目录，还没有任何记忆）')
     }

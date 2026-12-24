@@ -12,6 +12,7 @@ import * as archive from '../packages/core/lib/archive.js'
 import * as factKey from '../packages/core/lib/fact-key.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
+import { backup } from '../packages/core/lib/ops/backup.js'
 import { legacyOnlyRecord, insertLegacyRecord } from './_legacy-store.mjs'
 import { resignStorage } from '../tools/lib/resign-storage.mjs'
 
@@ -166,4 +167,76 @@ sq('恢复演练：库里的内容和原数据对不上时报出来', (t) => {
   const r = restoreCheck({ from: pkg.dir, data })
   assert.match(r.verdict, /^可恢复，但与原数据有差异/)
   assert.ok(r.diffs.some((d) => d.field === '库里整条缺失'), JSON.stringify(r.diffs))
+})
+
+// 经历主文件丢了、事件文件还在：体检判红，备份和演练也不能说好
+function lostMain(t, keep = 2) {
+  const { data, mem, out } = layout(t)
+  const row = exp.addExperience(mem, { text: '去看了海' })
+  exp.reviseExperience(mem, { id: row.id, thought: '后来还想再去' })
+  const good = backup({ data, out, keep })
+  assert.equal('warning' in good, false, '好的目录，回执和以前一样')
+  fs.rmSync(path.join(mem, 'self-experience.jsonl'))
+  return { data, mem, out, good }
+}
+
+test('经历主文件丢了：备份照打、回执提醒，这一轮一份旧的都不删', (t) => {
+  const { data, mem, out, good } = lostMain(t)
+  const bad = [backup({ data, out, keep: 2 }), backup({ data, out, keep: 2 }), backup({ data, out, keep: 1 })]
+  for (const res of bad) {
+    assert.equal(res.ok, true)
+    assert.ok(fs.existsSync(res.dir))
+    assert.match(res.warning, /self-experience[.]jsonl/)
+    assert.match(res.warning, /later-events[.]jsonl/)
+    assert.match(res.warning, /missing/)
+    assert.deepEqual(res.removed, [])
+  }
+  assert.ok(fs.existsSync(good.dir), '最后一份有经历的备份还在')
+  assert.equal(bad[2].kept.length, 4, 'kept 照实列出全部留着的')
+  assert.ok(bad[2].kept.includes(path.basename(good.dir)))
+  // 从好的那份找回来以后，轮换照常
+  fs.copyFileSync(path.join(good.dir, 'self-experience.jsonl'), path.join(mem, 'self-experience.jsonl'))
+  const after = backup({ data, out, keep: 2 })
+  assert.equal('warning' in after, false)
+  assert.equal(after.kept.length, 2)
+  assert.equal(after.removed.length, 3)
+})
+
+test('经历主文件丢了：恢复演练算不通过，给不给原目录都一样', (t) => {
+  const { data, out, good } = lostMain(t)
+  const bad = backup({ data, out, keep: 0 })
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools/restore-check.mjs'), ...args], { encoding: 'utf8' })
+    return { status: r.status, report: JSON.parse(r.stdout) }
+  }
+  for (const args of [['--from', bad.dir], ['--from', bad.dir, '--data', data]]) {
+    const { status, report } = run(...args)
+    assert.equal(status, 1, JSON.stringify(report))
+    assert.equal(report.verdict, '不可恢复')
+    const item = report.checks.find((c) => c.name === '恢复后能读')
+    assert.equal(item.ok, false)
+    assert.match(item.detail, /经历主文件 self-experience[.]jsonl 不见了/)
+  }
+  // 对照：好的那份照旧
+  const ok = run('--from', good.dir)
+  assert.equal(ok.status, 0)
+  assert.equal(ok.report.checks.find((c) => c.name === '恢复后能读').detail, '1 条经历')
+})
+
+test('还没写过经历的目录：备份、演练照旧通过，不误报', (t) => {
+  const { data, mem, out } = layout(t)
+  fs.writeFileSync(path.join(mem, 'self-settings.json'), '{}', 'utf8')
+  const res = backup({ data, out })
+  assert.equal('warning' in res, false)
+  assert.equal(restoreCheck({ from: res.dir }).ok, true)
+  // 经历全都撤回了：主文件在、是空的，不算丢
+  const row = exp.addExperience(mem, { text: '去看了海' })
+  exp.reviseExperience(mem, { id: row.id, thought: '后来还想再去' })
+  const before = backup({ data, out })
+  eraseExperience(mem, { id: row.id, reason: '测试：撤回', actor: 'self' })
+  const after = backup({ data, out })
+  assert.equal('warning' in after, false)
+  assert.equal(restoreCheck({ from: after.dir, data }).ok, true)
+  assert.equal(archive.importArchive(before.dir, mem, { force: true }).ok, true)
+  assert.equal('warning' in backup({ data, out }), false, '导入时把唯一一条剔掉了，主文件也还在')
 })

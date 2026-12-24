@@ -16,9 +16,18 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry } from '../storage-files.js'
+import { SOURCE_FILES, RECORDS_FILE } from '../sqlite-store.js'
 
 // 分类表本身在 ../storage-files.js（备份也用它）；这里接着给出去，原来从这里引的照常能用
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry }
+
+/**
+ * 经历主文件不见了、事件文件却还在：不是全新目录，是丢了。体检、备份、恢复演练用这同一条判断。
+ * has(name)：目录里有没有这个文件。返回还在的事件文件名；没丢（或者一个文件都没有）返回空数组。
+ */
+export function eventsWithoutRecords(has) {
+  return has(RECORDS_FILE) ? [] : SOURCE_FILES.filter((name) => name !== RECORDS_FILE && has(name))
+}
 
 // 已知目录（prompt-overlay、锁目录）里的字节数：不跟符号链接。
 // 返回 { bytes, links }：里面有链接（链接指向的内容不在这个目录里，备份也不会打包）或条目太多时 bytes 为 null，

@@ -28,9 +28,10 @@ import * as unsaid from '../unsaid.js'
 import * as imagined from '../imagined.js'
 import * as factKey from '../fact-key.js'
 import * as tombstones from '../tombstones.js'
-import { DB_FILE, sqliteAvailable, openDatabase, readSnapshot } from '../sqlite-store.js'
+import { DB_FILE, RECORDS_FILE, sqliteAvailable, openDatabase, readSnapshot } from '../sqlite-store.js'
 import { withdrawnIds } from '../withdrawal-plan.js'
 import { classifyRow } from '../identity.js'
+import { eventsWithoutRecords } from './inventory.js'
 
 // 库文件和它的旁文件：备份一般用 VACUUM INTO 重新打成一份，字节和原目录里的不同，所以按内容比；
 // 只有两边都有主库、而且按内容比过了，才把它们从逐字节比对里拿掉（只剩一个孤零零的 -wal 之类照样逐字节比）
@@ -227,7 +228,11 @@ export function restoreCheck({ from, data = '' }) {
     const manifestSha = new Map(manifest.files.map((f) => [String(f.name), String(f.sha256)]))
     const rows = loadAll(restored, { allowSealCorrupt: true, ...FULL })
     const bad = badLines(restored)
-    check('恢复后能读', true, rows.length + ' 条经历')
+    // 和体检同一条判断：主文件没了、事件还在，读出 0 条不是「全新目录」，是经历丢了
+    const orphaned = eventsWithoutRecords((name) => fs.existsSync(path.join(restored, name)))
+    check('恢复后能读', !orphaned.length, orphaned.length
+      ? '经历主文件 ' + RECORDS_FILE + ' 不见了，但事件文件还在（' + orphaned.join('、') + '）——打这份备份的时候经历就已经丢了，换更早的一份'
+      : rows.length + ' 条经历')
     const sealBad = sealEvents.readAll(restored).bad
     if (sealBad > 0) {
       report.notes = report.notes || []

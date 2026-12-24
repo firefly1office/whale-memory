@@ -57,7 +57,7 @@ It will: verify the SHA-256 of every file → import into a temporary directory 
 | --- | --- | --- |
 | 0 | restorable, and identical to the current data | good |
 | 2 | restorable, but different from the current data | she wrote something after the backup (look at `diffs`; ids and fields only) |
-| 1 | not restorable | the backup is broken or missing a file (it says which). **Do not use this one, and do not delete earlier ones** |
+| 1 | not restorable | the backup is broken or missing a file (it says which), or the experiences file was already gone when it was made. **Do not use this one, and do not delete earlier ones** |
 
 It is a good idea to run it once a week against the latest copy; the one taken before an upgrade must be run.
 
