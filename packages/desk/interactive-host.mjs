@@ -731,6 +731,15 @@ export function createInteractiveFixture({ env, options = {} }) {
     return slot?.state === 'active' && Date.now() < slot.deadline
   }
 
+  async function waitForWriter(api) {
+    let timer
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('writer ready timeout')), 10_000)
+    })
+    try { await Promise.race([api.readyPromise, timeout]) }
+    finally { clearTimeout(timer) }
+  }
+
   async function ensureWriter() {
     if (closed) return { ok: false, code: 'unavailable' }
     let writer = currentWriter
@@ -777,10 +786,7 @@ export function createInteractiveFixture({ env, options = {} }) {
       currentWriter = api
       clearReads()
       try {
-        await Promise.race([
-          api.readyPromise,
-          new Promise((_, reject) => setTimeout(() => reject(new Error('writer ready timeout')), 10_000)),
-        ])
+        await waitForWriter(api)
       } catch {
         api.kill()
         return { ok: false, code: 'storage_error' }
@@ -802,10 +808,7 @@ export function createInteractiveFixture({ env, options = {} }) {
           nextWriterOptions = { fault: null, dropResultOnce: false }
           currentWriter = api
           clearReads()
-          await Promise.race([
-            api.readyPromise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error('writer ready timeout')), 10_000)),
-          ])
+          await waitForWriter(api)
           return { ok: true, writer: api }
         } catch { return { ok: false, code: 'storage_error' } }
       }

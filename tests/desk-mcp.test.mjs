@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
@@ -82,4 +83,22 @@ deskTest('搬家后保留指针并提示原位置，不泄露路径', async (t) 
   assert.match(second.stderr, /原位置.*original location/i)
   assert.ok(!second.stderr.includes(dir))
   assert.deepEqual(fs.readFileSync(path.join(moved, 'current.json')), before)
+})
+
+async function offered(t) {
+  const client = connect(t, dataDir())
+  assert.ok(await client.init())
+  const startMs = Date.now() + 300
+  const plan = await client.call('desk_time_set', {
+    startMs, endMs: startMs + 8000, baseVersion: 0, operationId: 'reserve-001',
+  })
+  assert.ok(plan.ok)
+  assert.equal((await client.call('desk_wait')).state, 'offered')
+  return client
+}
+
+deskTest('刚打开书架就断开，进程三秒内正常退出', async (t) => {
+  const client = await offered(t)
+  assert.ok((await client.call('desk_workspace_list')).ok)
+  assert.equal(await Promise.race([client.close(), sleep(3000, '超时', { ref: false })]), 0)
 })
