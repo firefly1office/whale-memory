@@ -228,7 +228,7 @@ export function listHistory(dir, { scopeKey = '', itemId = '', before, limit = 2
   const loaded = loadVersions(itemFile(dir, scope, id))
   if (!loaded.ok) return loaded
   const max = Math.max(1, Math.min(200, Number(limit) || 20))
-  const cursor = Number(before)
+  const cursor = before === null ? NaN : Number(before)
   const rows = loaded.versions
     .filter((row) => !Number.isFinite(cursor) || row.revision < cursor)
     .sort((a, b) => b.revision - a.revision)

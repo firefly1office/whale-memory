@@ -34,6 +34,7 @@ listHistory(dir, { scopeKey: 'private:owner', itemId: 'story-1' })
   (`replayed: true`) instead of adding a version — even if the caller re-read and now passes a
   newer `baseRevision`, because a retry should not fail just because someone else moved on.
   Same id with different text is `operation_conflict`. New ids still need an exact base.
+- **History.** Omit `before` or pass `null` to start at the newest revision. Stop when `nextBefore` is `null`.
 - **As-of reads.** `readDraft(dir, { ..., asOf })` returns the last revision at or before that
   instant — "what did it look like then". It compares the `at` values the caller supplied, so a
   clock that jumps backwards can make a later revision look older; that is the caller's clock,

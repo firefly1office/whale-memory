@@ -63,6 +63,6 @@ export function readDraft(dir: string, input: {
 export function listHistory(dir: string, input: {
   scopeKey: string
   itemId: string
-  before?: number
+  before?: number | null
   limit?: number
 }): DraftHistoryOk | DraftFailure
