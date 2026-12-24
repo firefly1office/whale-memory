@@ -125,3 +125,52 @@ deskTest('清空正文后，空稿和旧稿都可读，核验匹配', async (t) 
   }
   assert.deepEqual([result.verdict, result.reasons], ['match', []])
 })
+
+deskTest('参数错误给出字段和限制，不回显内容，合法边界仍能提交', async (t) => {
+  const { call } = await offered(t)
+  const create = { title: '标题', text: '私有样本', operationId: 'create-001' }
+  const startMs = Date.now() + 5000
+  const plan = { baseVersion: 1, startMs, endMs: startMs + 1000, operationId: 'reserve-002' }
+  for (const [name, args, expected] of [
+    ['workspace_create', { ...create, text: '私有样本'.repeat(1500) }, /text.*16 KiB/],
+    ['workspace_create', { ...create, text: undefined }, /text/],
+    ['workspace_create', { ...create, title: '字'.repeat(201) }, /title.*200/],
+    ['workspace_create', { ...create, operationId: '短' }, /operationId.*8.*128/],
+    ['workspace_read', { itemId: 'it_0123456789abcdef', revision: '1' }, /revision/],
+    ['time_set', { ...plan, baseVersion: '1' }, /baseVersion/],
+    ['time_set', { ...plan, endMs: startMs + 3600001 }, /endMs.*1 小时/],
+    ['time_set', { ...plan, startMs: 0 }, /startMs/],
+  ]) {
+    const result = await call('desk_' + name, args)
+    assert.equal(result.code, 'invalid')
+    assert.match(result.error, expected)
+    assert.match(result.error, /[\u4e00-\u9fff].*\/ [A-Za-z]/)
+    assert.doesNotMatch(result.error, /私有样本|[A-Z]:\\/)
+  }
+  assert.ok((await call('desk_workspace_create', {
+    ...create, title: '字'.repeat(200), text: 'a'.repeat(16384),
+  })).ok)
+})
+
+deskTest('搁置稿不能直接定稿或重复搁置，提示恢复步骤，真冲突回执不变', async (t) => {
+  const { call } = await offered(t)
+  const { itemId } = await call('desk_workspace_create', {
+    title: '虚构', text: '初稿', operationId: 'create-001',
+  })
+  let n = 0
+  async function change(status, offset = 0) {
+    const { version } = await call('desk_workspace_read', { itemId })
+    return call('desk_workspace_set_status', {
+      itemId, baseVersion: version + offset, status, operationId: 'status-00' + (++n),
+    })
+  }
+  assert.ok((await change('paused')).ok)
+  assert.deepEqual(await change('done', 1), { ok: false, code: 'conflict' })
+  for (const status of ['done', 'paused']) {
+    const result = await change(status)
+    assert.equal(result.code, 'conflict')
+    assert.match(result.error, /状态.*active.*\/ .*active/)
+  }
+  assert.ok((await change('active')).ok)
+  assert.ok((await change('done')).ok)
+})

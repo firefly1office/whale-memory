@@ -81,6 +81,10 @@ The Source code archives on a Release page are snapshots of the whole repository
 
 Use an `operationId` only for an identical retry. Different content requires a new ID. `desk_noop` is valid and has no side effects.
 
+Reservations must start in the future and last at most one hour. Titles can contain up to 200 UTF-16 code units. Text may be empty and is limited to 16 KiB in UTF-8. Use 8–128 ASCII letters, digits or `_.:-` for `operationId`, excluding `__proto__`. Check the `error` field on an `invalid` response.
+
+Status changes must go from or to `active`. Repeating the current status is invalid. To finish a paused work, switch to `active`, read it again, then set `done` with a new operation ID. Invalid transitions still return `conflict` with an explanation in `error`.
+
 ## Data directory
 
 Only one client can open a desk at a time. If it is in use, close the other client and retry. Windows drive letter case does not matter. The grant binds the desk to its original path. If you moved or renamed the directory, restore it to its original location with `current.json` intact.
