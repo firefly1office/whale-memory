@@ -38,6 +38,11 @@ export function tombKeys(tombRows) {
   return out
 }
 
+// 这些墓碑说撤回了哪几条：只算撤回那条自己的当前 id，不算共用的、说不准归谁的旧 id
+export function withdrawnCurs(tombRows) {
+  return new Set((tombRows || []).flatMap((t) => (t.basis ? [t.basis.cur] : [t.id, ...(t.ids || [])])).filter(Boolean).map(String))
+}
+
 // 这条墓碑说的是不是「当前 id 为 cur 的那条被撤回了」：新墓碑只看 basis.cur，旧墓碑看 id 和 ids
 const namesCur = (t, cur) => (t.basis ? t.basis.cur === cur : (t.id === cur || (Array.isArray(t.ids) && t.ids.includes(cur))))
 

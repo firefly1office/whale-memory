@@ -27,7 +27,7 @@ export interface Inventory {
 }
 
 /** 一条经历都没有、却有事件指着没撤回过的经历（真丢了，不是全新目录）时，返回这些事件文件的名字；否则空数组 */
-export function eventsWithoutRecords(dir: string, opts?: { storeDir?: string }): string[]
+export function eventsWithoutRecords(dir: string, opts?: { storeHas?: boolean | null }): string[]
 /** 盘点一个记忆目录。只读：只 readdir / lstat，不读文件内容 */
 export function inventory(dir: string): Inventory
 /** 字节数写成人读的样子；不是数字时返回 '?' */

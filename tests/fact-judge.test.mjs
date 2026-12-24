@@ -105,11 +105,15 @@ test('引文只差省略号、收尾标点、空白、全半角、引号、大�
     '我最近在看房子，想找 Kindle“旗舰店” 旁边、离公司近一点的地方。',
     '我最近在看房子,想找kindle"旗舰店"\n旁边、离公司近一点的地方'
   ]) assert.equal((await one({ kind: 'goal', value: '看房子', subject: '阿甲', quote, ref: 'M1' }, rows)).length, 1, quote)
+  // 前后有空格的短横是停顿，紧贴字母的才是字的一部分；短横两边的空格抄漏了不算差别
+  for (const [text, quote] of [['最近在听 rock - 每天都听', '最近在听 rock'], ['最近在听 rock - 每天都听', '最近在听 rock -'], ['最近在听 rock - 每天都听', '最近在听rock-每天'], ['外面气温 -5 度', '外面气温-5度'], ['我这次的评级是A-', '我这次的评级是 A-。']]) {
+    assert.equal((await one({ kind: 'goal', value: '摇滚', quote, ref: 'M1' }, [{ ref: 'M1', sender: '阿甲', text, ts: 1 }])).length, 1, quote)
+  }
   // 标点在数字中间就不是写法差别
   assert.deepEqual(await one({ kind: 'budget', value: '35万', quote: '我这次的预算一共是35万', ref: 'M1' }, [{ ref: 'M1', sender: '阿甲', text: '我这次的预算一共是3.5万', ts: 1 }]), [])
   assert.deepEqual(await one({ kind: 'goal', value: '看房子', quote: '……', ref: 'M1' }, rows), [])
   // 有意思的收尾符号不是停顿：原文没有，就是对不上
-  for (const [text, quote] of [['我的项目用C', '我的项目用C#'], ['这个月涨了5', '这个月涨了5%'], ['我住在城西', '我住在城西？']]) {
+  for (const [text, quote] of [['我的项目用C', '我的项目用C#'], ['我的项目用C#', '我的项目用C'], ['我这次的评级是A+', '我这次的评级是A-'], ['我这次的评级是A-', '我这次的评级是A'], ['我的项目用C', '我的项目用C--'], ['这个月涨了5', '这个月涨了5%'], ['我住在城西', '我住在城西？']]) {
     assert.deepEqual(await one({ kind: 'project', value: 'C', quote, ref: 'M1' }, [{ ref: 'M1', sender: '阿甲', text, ts: 1 }]), [], quote)
     assert.equal((await one({ kind: 'project', value: 'C', quote, ref: 'M1' }, [{ ref: 'M1', sender: '阿甲', text: quote, ts: 1 }])).length, 1, quote)
   }

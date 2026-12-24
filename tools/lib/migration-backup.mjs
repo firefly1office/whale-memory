@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { withWriteLock } from '../../packages/core/lib/file-lock.js'
-import { swapFile, replaceIf } from './replace-file.mjs'
+import { swapFile, replaceIf, patiently } from './replace-file.mjs'
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 
@@ -34,14 +34,14 @@ export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '
     const change = (file, source) => {
       const body = source ? fs.readFileSync(source) : null
       if (!fs.existsSync(file)) {
-        if (body && replaceIf(file, '', body).ok) undo.push(() => fs.rmSync(file, { force: true }))
+        if (body && replaceIf(file, '', body).ok) undo.push(() => patiently(() => fs.rmSync(file, { force: true })))
         return ''
       }
       if (body && fs.readFileSync(file).equals(body)) return ''
       const aside = file + '.rolled-back-' + time
       if (body) swapFile(file, aside, body)
-      else fs.renameSync(file, aside)
-      undo.push(() => fs.renameSync(aside, file))
+      else patiently(() => fs.renameSync(file, aside))
+      undo.push(() => patiently(() => fs.renameSync(aside, file)))
       return aside
     }
     try {

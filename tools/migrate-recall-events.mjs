@@ -12,7 +12,7 @@ import { withWriteLock } from '../packages/core/lib/file-lock.js'
 import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
 import { isMainModule } from './lib/is-main.mjs'
 import { parseFlags } from '../packages/core/lib/ops/flags.js'
-import { replaceIf, putBefore } from './lib/replace-file.mjs'
+import { replaceIf, putBefore, leftovers } from './lib/replace-file.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -129,7 +129,8 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   const stopped = (what) => ({ ok: false, error: what + '在迁移期间被改动（可能有别的进程在写），已停止，没有盖掉新写的内容；停掉写入再跑一次。（the data changed during the migration; nothing was overwritten）', code: 'CONCURRENT_WRITE', backup, eventsBackup })
   if (textOf(file) !== raw) return stopped('经历文件')
   const evExisted = fs.existsSync(ev)
-  if (!replaceIf(ev, existingRaw, nextEvents).ok) return stopped('事件文件')
+  const swappedEvents = replaceIf(ev, existingRaw, nextEvents)
+  if (!swappedEvents.ok) return stopped('事件文件')
 
   // 2) 重写经历行：只去掉 recalls / lastRecalledAt，其他字段原样
   const nextRows = rows.map((r) => {
@@ -160,7 +161,7 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
     return { ok: false, error: '校验不一致，' + (back ? '已回滚经历文件' : '经历文件又被别的进程改过，没有回滚') + '；事件文件保留，请人工检查。', problems, backup }
   }
 
-  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup }
+  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
 }
 
 // 可以重复回滚：备份不删，当前事件文件只挪开不删（见 lib/migration-backup.mjs）
@@ -171,12 +172,15 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
 
 if (isMainModule(import.meta.url)) {
   let args = null
-  try { args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'force'] }) } catch (e) {
+  try {
+    args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'force', 'dry-run'] })
+    if (args.apply && args['dry-run']) throw new Error('Use either --apply or --dry-run（--apply 和 --dry-run 只能写一个）')
+  } catch (e) {
     console.error(e.message)
     process.exit(2)
   }
   if (args.help) {
-    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写，--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
+    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
     process.exit(0)
   }
   const dataDir = path.resolve(args.data || process.env.WHALE_DATA_DIR || process.cwd())

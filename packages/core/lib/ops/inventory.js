@@ -17,6 +17,7 @@ import path from 'node:path'
 
 import { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry } from '../storage-files.js'
 import { RECORDS_FILE, openDatabase } from '../sqlite-store.js'
+import { readLines } from '../jsonl-stream.js'
 import { EVENT_OWNERS, ownersOf, tombKeys } from '../withdrawal-plan.js'
 import * as tombstones from '../tombstones.js'
 import { storageEntry } from '../storage-entries.js'
@@ -30,12 +31,10 @@ const POINTING = [...EVENT_OWNERS, { name: 'seal-events.jsonl', keys: ['id'] }]
 /**
  * 一条经历都没有，却有事件指着经历，那条也没有被撤回过：不是全新目录，是丢了。体检、备份、恢复演练用这同一条判断。
  * 返回这些事件文件的名字；没丢返回空数组。主文件不见了和主文件是空的都算没有；只写进库的（dualWrite: false）不算丢。
- * storeDir：去哪里看库（备份包里的库不打开，免得留下旁文件）。
+ * storeHas：库里有没有经历，给了就不自己去开库（备份包里的库不打开，免得留下旁文件）。
  */
-export function eventsWithoutRecords(dir, { storeDir = dir } = {}) {
-  try { if (fs.statSync(path.join(dir, RECORDS_FILE)).size) return [] } catch (error) {
-    if (error?.code !== 'ENOENT') return [] // 读不出来是另一回事，各处自己会报
-  }
+export function eventsWithoutRecords(dir, { storeHas = null } = {}) {
+  if (hasLines(path.join(dir, RECORDS_FILE))) return []
   let withdrawn = new Set()
   try { withdrawn = tombKeys(tombstones.readAll(dir).rows) } catch { /* 墓碑读不出来：当没有撤回过，宁可多提醒 */ }
   const pointing = POINTING.filter(({ name, keys }) => {
@@ -47,7 +46,17 @@ export function eventsWithoutRecords(dir, { storeDir = dir } = {}) {
       return ownersOf(row, keys).some((id) => !withdrawn.has(id))
     })
   }).map(({ name }) => name)
-  return pointing.length && !storeHasRecords(storeDir) ? pointing : []
+  return pointing.length && !(storeHas ?? storeHasRecords(dir)) ? pointing : []
+}
+
+// 只剩空行也算没有。读不出来是另一回事，各处自己会报：不当成没有
+function hasLines(file) {
+  let fd
+  try { fd = fs.openSync(file, 'r') } catch (error) { return error?.code !== 'ENOENT' }
+  try {
+    for (const line of readLines(fd)) if (line.text.trim()) return true
+    return false
+  } catch { return true } finally { fs.closeSync(fd) }
 }
 
 function storeHasRecords(dir) {

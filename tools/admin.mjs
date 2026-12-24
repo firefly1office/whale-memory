@@ -339,6 +339,7 @@ export function createServer(dir, { limit = DEFAULT_LIMIT, now = () => new Date(
             alreadyGone: Boolean(result.alreadyGone),
             tombstone: Boolean(result.tombstone),
             ...(result.leftoverCopies ? { leftoverCopies: result.leftoverCopies } : {}),
+            ...(result.hardLinked ? { hardLinked: result.hardLinked } : {}),
             ...(result.storeResidue ? { storeResidue: true } : {})
           })
         } catch (error) {

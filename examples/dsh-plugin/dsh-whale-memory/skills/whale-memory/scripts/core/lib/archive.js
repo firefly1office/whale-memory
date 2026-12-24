@@ -136,6 +136,18 @@ function scanInterruptedSiblings(target) {
   return { backups: pick('.pre-import-'), stages: pick('.import-stage-') }
 }
 
+/**
+ * 记忆目录不在，是不是因为导入（恢复备份）断在两次改名之间：日志还在，或者备份和暂存两个目录都还在（日志丢了的旧情形）。
+ * 只看，不动手恢复。撤回靠它分清「真的没有这条」和「目录暂时被挪开了」。
+ */
+export function importInterrupted(memDir) {
+  const target = path.resolve(String(memDir || ''))
+  if (fs.existsSync(target)) return false
+  if (fs.existsSync(importJournalPath(target))) return true
+  const { backups, stages } = scanInterruptedSiblings(target)
+  return backups.length > 0 && stages.length > 0
+}
+
 function recoverResult(target, action, extra = {}) {
   return {
     recovered: false,

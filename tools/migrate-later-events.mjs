@@ -13,7 +13,7 @@ import * as tombstones from '../packages/core/lib/tombstones.js'
 import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
 import { isMainModule } from './lib/is-main.mjs'
 import { parseFlags } from '../packages/core/lib/ops/flags.js'
-import { replaceIf, putBefore } from './lib/replace-file.mjs'
+import { replaceIf, putBefore, leftovers } from './lib/replace-file.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -260,6 +260,7 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
   // 换上去的内容；没换就是 null
   let wroteEvents = null
   let wroteExperiences = null
+  let swappedEvents = null
 
   try {
     return withFileLock(ev + '.lock', () => {
@@ -294,7 +295,8 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
         fresh.forEach((e, i) => items.push({ line: JSON.stringify(e), at: String(e.at || ''), kind: 0, seq: i }))
         items.sort((a, b) => (a.at === b.at ? (a.kind - b.kind || a.seq - b.seq) : a.at.localeCompare(b.at)))
         const body = items.map((x) => x.line).join('\n') + '\n'
-        if (!replaceIf(ev, existing, body).ok) {
+        swappedEvents = replaceIf(ev, existing, body)
+        if (!swappedEvents.ok) {
           const err = new Error('事件文件在迁移期间被改动（可能有并发写入），已停止')
           err.code = 'CONCURRENT_WRITE'
           throw err
@@ -312,7 +314,8 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
       })
       // 不拿锁的写者（旧版本、宿主自己追加）锁挡不住：换之前核快照，变了就停；核完到换上去之间追加的，接到新文件后面。
       const nextRecords = nextRows.map((r) => JSON.stringify(r)).join('\n') + '\n'
-      if (!replaceIf(file, experiencesText, nextRecords).ok) {
+      const swapped = replaceIf(file, experiencesText, nextRecords)
+      if (!swapped.ok) {
         const err = new Error('经历文件在迁移期间被追加/修改（可能有并发写入），已停止')
         err.code = 'CONCURRENT_WRITE'
         throw err
@@ -354,7 +357,7 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
         fs.writeFileSync(receiptFile, JSON.stringify(nextReceipt) + '\n', 'utf8')
       }
 
-      return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: fresh.length, eventsMatched: matched, skipped, backup, eventsBackup }
+      return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: fresh.length, eventsMatched: matched, skipped, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
       } catch (error) {
         // 持锁期间回滚已替换的文件：锁一旦放开，宿主可能立刻追加，旧备份会覆盖它。
         if (wroteEvents !== null || wroteExperiences !== null) {
@@ -396,12 +399,15 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
 
 if (isMainModule(import.meta.url)) {
   let args = null
-  try { args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply'] }) } catch (e) {
+  try {
+    args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'dry-run'] })
+    if (args.apply && args['dry-run']) throw new Error('Use either --apply or --dry-run（--apply 和 --dry-run 只能写一个）')
+  } catch (e) {
     console.error(e.message)
     process.exit(2)
   }
   if (args.help) {
-    console.log('用法：node tools/migrate-later-events.mjs --data <数据根目录> [--apply] [--backup-dir <目录>]\n默认只看不写，--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
+    console.log('用法：node tools/migrate-later-events.mjs --data <数据根目录> [--apply] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
     process.exit(0)
   }
   const dataDir = path.resolve(args.data || process.env.WHALE_DATA_DIR || process.cwd())

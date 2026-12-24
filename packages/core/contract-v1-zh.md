@@ -218,7 +218,7 @@
 | 写入参数非法 | **抛错**（`Error`，消息里带字段名与上限） | §4-1 |
 | 封存 / 解封目标不存在 | **返回** `{ ok: false, error }` | §4-2 |
 | 写函数用旧 id、id 不合法（返回 `{ ok: false }` 的那些） | 返回里带 `code`：找不到 `EXPERIENCE_NOT_FOUND`、几条共用 `EXPERIENCE_AMBIGUOUS`、键不合法 `INVALID_EXPERIENCE_KEY` | §4-2 |
-| 撤回拿不准（旧 id、有共用旧 id、坏行、核不上墓碑、库里归属冲突） | **抛错**，带 `code`（`ERASE_NEEDS_CURRENT_ID`、`ERASE_SHARED_ALIAS`、`ERASE_*_CORRUPT`、`ERASE_RETIRED_UNVERIFIED` 等），一个字节都不改 | §4-2 |
+| 撤回拿不准（旧 id、有共用旧 id、坏行、核不上墓碑、库里归属冲突） | **抛错**，带 `code`（`ERASE_NEEDS_CURRENT_ID`、`ERASE_SHARED_ALIAS`、`ERASE_*_CORRUPT`、`ERASE_RETIRED_UNVERIFIED`、`ERASE_IMPORT_INTERRUPTED` 等），一个字节都不改 | §4-2 |
 | 导入拿不准（墓碑证明不了、会放出看不见的、坏事实行） | **抛错**，带 `code`（`IMPORT_TOMBSTONE_UNCERTAIN`、`IMPORT_WOULD_UNSEAL`、`IMPORT_FACTS_CORRUPT`）和条数，目标目录不动 | §4-2 |
 | 墓碑有坏行 | 默认读取**抛错** `TOMBSTONES_CORRUPT` | §4-3 |
 | 读不出来（坏行、权限） | **抛错**，绝不返回空数组冒充"没有" | §4-3 |
