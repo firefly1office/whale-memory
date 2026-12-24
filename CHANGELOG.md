@@ -12,7 +12,7 @@
 - **是非开关**：命令行里 `--dry-run`、`--sealed` 单写一个就算 `true`，值只收 `true`、`false`。清库例外：`purge --yes true` 要写全，单写 `--yes` 报错。MCP 和本机服务的开关要写明 `true` 或 `false`，不能重复。
 - **调工具的客户端**：字段名、类型、必填项先核对再执行，多带了不认识的字段、把数字写成字符串会报错。可选参数给 `null`、整个参数对象给 `null`，照旧当没给。
 - **Python 适配器**：数据目录给空串抛 `ValueError`，想用默认目录就别传。启动失败、超时、回执不对抛 `WhaleMemoryError`，异常里不带命令行和正文；业务上没做成的，照旧返回 `ok: false`。
-- **撤回过经历的人**：要自己清的有三处：夜间整理的建议、SQLite 库里的旧字节、重签留下的库副本，各节都写了怎么清。撤回时断过电的，用**同一个 id** 再撤一次。
+- **撤回过经历的人**：要自己清的有三处：夜间整理的建议、SQLite 库里的旧字节、重签留下的库副本，各节都写了怎么清。撤回时断过电的，先停写、隔离整份目录，再用**同一个 id** 重撤，见[中断处理步骤](docs/erase-audit-zh.md#动手之前先停掉谁)。
 - **每日备份脚本**：`tools/daily-backup.mjs` 现在按启动时的目录算路径，不许备份到数据根里面。以前可能在数据根下留过 `backups/daily/`，里面也许有配置和密钥，确认别处有好的备份以后再清。
 - **用类型声明的**：撤回的回执按 `alreadyGone` 分成两种形状；`internals.EVENT_FILES` 是定义数组，文件名看 `EVENT_FILE_NAMES`；`MAX_VIA_SEEDS` 不再声明（代码里从来没有）。
 
@@ -57,10 +57,10 @@
 - 撤回要整份重写经历文件，换名之前被杀掉，记忆目录里会留下 `self-experience.jsonl.tmp-*`，里面是当时的全部正文。以前没有人清它；现在下一次撤回会清掉（只清库自己起的名字，而且里面每一行都在现用文件里、或者是撤回过的才清）。有对不上的行、读不出来、被别的程序占着时不清，回执的 `leftoverCopies` 点它的名。列目录失败时撤回仍成功，`uncheckedDirectory` 指明没核清的目录，`warning` 提醒用同一个 id 再撤一次。 If listing fails, withdrawal still succeeds. The receipt names the unchecked directory and asks you to retry with the same id.
 - 主文件删完、`memory.sqlite` 还没删的时候断了，再撤同一个 id，以前看见主文件里没有就回成功，库里的正文和后记都还在。现在重撤按墓碑记的 id 把事件文件和库里剩下的再删一遍，删了几行写在 `cleaned` 和 `removed` 里，审计多一条 `erase-resumed`。库里那一行和墓碑对不上时不删，报 `ERASE_RETIRED_UNVERIFIED`。测试在每一次改动磁盘之后各断一次，重撤以后整个目录都搜不到原文。
 - 删行失败要放回原样的时候，以前先前那步读不出原文会当成「本来没有这个文件」，结果把别的经历的后记文件删掉。现在读不出来就停。放回去的是原来的字节，不经过转码。
-- 撤回期间有不拿写锁的进程（旧版本）改了文件，报 `CONCURRENT_WRITE` 停下，不盖掉它写的。核对完到换上新文件之间还有一瞬间，这时它写的一行仍可能丢，所以撤回之前先停掉旧版本和自己写的脚本；断在半路的，先停写，整个目录连 `*.tmp-*` 一起另存，再核对，见[擦除与审计](docs/erase-audit-zh.md)「动手之前先停掉谁」。
+- 撤回期间有不拿写锁的进程（旧版本）改了文件，报 `CONCURRENT_WRITE` 停下，不盖掉它写的。核对完到换上新文件之间还有一瞬间，这时它写的一行仍可能丢，所以撤回之前先停掉旧版本和自己写的脚本；断在半路的，先停写，整个目录连 `*.tmp-*` 一起隔离另存。临时文件可能仍含后来撤回的正文，只补核实过的漏写，见[中断处理步骤](docs/erase-audit-zh.md#动手之前先停掉谁)。 [Interrupted withdrawal](docs/en/storage-files.md#interrupted-withdrawal) — keep saved temporary files isolated and recover only confirmed missed writes.
 - 恢复备份断在半路、记忆目录暂时不在的时候撤回，以前回「没有这条」，不留墓碑；目录接回来以后，这条又看得见了。现在写入和撤回都停下（`WRITE_IMPORT_INTERRUPTED`、`ERASE_IMPORT_INTERRUPTED`），重跑导入后再试。旧宿主已另建同名目录时，先另存并移开它，恢复不会再把它当作装好的库。 Writes and withdrawals stop during an interrupted swap. Save any recreated target separately and move it aside before retrying the import.
 - 旧内容还有别的名字指着（硬链接，比如有的快照工具）时，撤回只换掉记忆目录里的这一个名字。回执多一个 `hardLinked`，说是哪个文件；那一份不去找，也不删。
-- **谁受影响**：撤回的时候断过电、进程被杀过，或者撤回报过错的人。升级后**用同一个 id** 再撤一次；被拒绝时照[擦除与审计](docs/erase-audit-zh.md)里「失败时会怎样」处理。
+- **谁受影响**：撤回的时候断过电、进程被杀过，或者撤回报过错的人。升级后按[中断处理步骤](docs/erase-audit-zh.md#动手之前先停掉谁)用同一个 id 重撤，体检通过再恢复写入。被拒绝时照[擦除与审计](docs/erase-audit-zh.md)里「失败时会怎样」处理。
 
 ### Fixed — 重签过的库，撤回以后正文不再留在隐藏的副本里
 
