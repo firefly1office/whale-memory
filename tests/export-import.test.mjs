@@ -186,7 +186,9 @@ test('purge 经目录联接只清库文件，保留联接、真目录和无关�
   const purge = (...args) => cli(CLIS[0], ['purge', '--data', data, ...args])
   assert.equal(purge().json.dryRun, true)
   assert.equal(fs.readdirSync(real).length, 4)
-  assert.equal(purge('--yes=true').status, 0)
+  const done = purge('--yes=true')
+  assert.equal(done.status, 0)
+  assert.match(done.json.note, /联接/)
   assert.deepEqual(fs.readdirSync(real), ['keep.txt'])
   assert.equal(fs.realpathSync(mem), fs.realpathSync(real))
   assert.ok(fs.lstatSync(mem).isSymbolicLink())
@@ -197,9 +199,11 @@ test('purge 删后复核：删除没有生效时不能报成功', (t) => {
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(mem, { recursive: true })
   fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), '残留正文')
-  const code = "import fs from 'node:fs'; fs.rmSync = () => {}; await import('./packages/core/bin/memory-cli.mjs')"
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, 'cli', 'purge', '--data', data, '--yes', 'true'], { cwd: root, encoding: 'utf8' })
-  assert.equal(r.status, 1)
-  assert.match(JSON.parse(r.stdout).error, /Purge incomplete.*没有清干净/)
-  assert.doesNotMatch(r.stdout, /残留正文/)
+  for (const failure of ["", "throw Object.assign(new Error('残留正文'), { code: 'EPERM' })"]) {
+    const code = "import fs from 'node:fs'; fs.rmSync = () => {" + failure + "}; await import('./packages/core/bin/memory-cli.mjs')"
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code, 'cli', 'purge', '--data', data, '--yes', 'true'], { cwd: root, encoding: 'utf8' })
+    assert.equal(r.status, 1)
+    assert.match(JSON.parse(r.stdout).error, /Purge incomplete.*没有清干净/)
+    assert.doesNotMatch(r.stdout, /残留正文/)
+  }
 })

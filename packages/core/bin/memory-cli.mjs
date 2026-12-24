@@ -87,13 +87,22 @@ function doPurge(yes) {
   }
   const listed = targets.map((t) => ({ path: t.path, label: t.label }))
   if (!yes) return { ok: true, dryRun: true, targets: listed, note: '导出目录在数据根之外，不在这里处理，请自行确认。' }
+  try {
+    const linked = removeTargets(targets)
+    const note = linked ? '已清理联接指向的库文件，保留联接和无关文件；导出的备份目录请自行清理。' : '已删除上面这些；导出的备份目录请自行清理。'
+    return { ok: true, removed: targets.length, targets: listed, note }
+  } catch (cause) {
+    throw new Error('Purge incomplete. Check the remaining memory files（没有清干净，请检查残留的库文件）', { cause })
+  }
+}
+
+function removeTargets(targets) {
   const linked = fs.lstatSync(MEM_DIR, { throwIfNoEntry: false })?.isSymbolicLink()
   const real = linked && fs.realpathSync.native(MEM_DIR)
-  const incomplete = new Error('Purge incomplete. Check the remaining memory files（没有清干净，请检查残留的库文件）')
   // 联接指到的目录可能还放着别人的文件。只删盘点认得的库文件，遇到库内链接不追删。
   const entries = () => fs.readdirSync(real, { withFileTypes: true }).filter((entry) => {
     const { type, hit } = storageEntry(real, entry)
-    if ((hit && type === 'link') || (!hit && classifyName(entry.name))) throw incomplete
+    if ((hit && type === 'link') || (!hit && classifyName(entry.name))) throw new Error('Unexpected memory entry')
     return hit
   })
   for (const t of targets) {
@@ -101,12 +110,12 @@ function doPurge(yes) {
       for (const e of entries()) fs.rmSync(path.join(real, e.name), { recursive: true, force: true })
     } else fs.rmSync(t.path, { recursive: true, force: true })
   }
-  if (linked && (fs.realpathSync.native(MEM_DIR) !== real || entries().length)) throw incomplete
+  if (linked && (fs.realpathSync.native(MEM_DIR) !== real || entries().length)) throw new Error('Unexpected memory entry')
   for (const t of targets) {
     if (linked && t.path === MEM_DIR) continue
-    if (fs.lstatSync(t.path, { throwIfNoEntry: false })) throw incomplete
+    if (fs.lstatSync(t.path, { throwIfNoEntry: false })) throw new Error('Unexpected memory entry')
   }
-  return { ok: true, removed: targets.length, targets: listed, note: '已删除上面这些；导出的备份目录请自行清理。' }
+  return linked
 }
 
 // 能力层体检：不是“文件在不在”，是真的写进去、读回来、导出去、再导回来
