@@ -60,7 +60,12 @@ all of the above accept a cut-off moment until (going back to who she was that d
 - Old inline `later` → `later-events.jsonl`: `tools/migrate-later-events.mjs`
 - Old inline `recalls` → `recall-events.jsonl`: `tools/migrate-recall-events.mjs`
 
-Both tools are dry-run by default; back up first, validate, and rollback is possible; a rollback can be run repeatedly. When writing, they hold the directory write lock and check once more before replacing a file: if another process changed the data during the migration, they stop with `code: 'CONCURRENT_WRITE'` and overwrite nothing. It is still best to stop the host before migrating.
+Both tools are dry-run by default; back up first, validate, and rollback is possible; a rollback can be run repeatedly. When writing, they hold the directory write lock and check once more before replacing a file: if another process changed the data during the migration, they stop with `code: 'CONCURRENT_WRITE'` and overwrite nothing.
+
+**Before migrating, stop the host, any older version of the library and any script of your own.** The directory write lock only holds back this version of the library; a line written by something that does not take the lock, in the instant the file is replaced, can be lost while the result still says success. Where hard links are not available (exFAT, some network drives) or not permitted, the tools copy instead, which makes that gap wider, and they say so on screen.
+
+- `leftover` in the result: the new file is in place and the migration is done; only the replaced file could not be removed because another program had it open. Do not run it again; check that it has no line the current files lack, then delete it.
+- Interrupted halfway (power loss, killed process): stop every writer first, save a copy of the whole memory directory including `*.tmp-*`, run it again, then compare against the copy. A line another program had just written when the file was being replaced may exist only in a `*.tmp-*` file.
 
 ## Why there is no compaction
 

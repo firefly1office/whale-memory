@@ -37,8 +37,9 @@ import { isValid as linkValid } from './link-events.js'
 import { isValid as factValid } from './fact-key.js'
 import { buildIdentityTable, tombstoneBasis, classifyRow, isExperienceKey } from './identity.js'
 import { inputError } from './write-receipt.js'
-import { DERIVED_OWNERS } from './withdrawal-plan.js'
+import { DERIVED_OWNERS, withdrawnCurs } from './withdrawal-plan.js'
 import { classifyEntry, isLeftoverCopy } from './storage-files.js'
+import { importInterrupted, importJournalPath } from './archive.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -120,18 +121,81 @@ function marksNaming(tombRows, key) {
   return tombRows.filter((t) => (t.basis ? [t.basis.cur, ...t.basis.own] : [t.id, ...(t.ids || [])]).includes(key))
 }
 
-// 以前写到一半被杀掉的重写，会留下一份临时文件，里面是那时候的全部正文。整库写锁拿在手里，没有人正在写，清掉是安全的。
-// 只清库自己起的名字；清不掉（被别的程序占着）不影响已经做完的撤回，但要点名：返回没清掉的文件名。
-function clearTemps(dir) {
-  const stuck = []
-  let entries = []
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return stuck }
-  for (const e of entries) {
-    if (!e.isFile() || ![RECORDS, ...EVENT_FILES.map((f) => f.name)].some((name) => e.name.startsWith(name + '.tmp-'))) continue
-    if (classifyEntry(e.name, 'file')?.category !== 'runtime') continue
-    try { fs.rmSync(path.join(dir, e.name), { force: true }) } catch { stuck.push(e.name) }
+// 一条后记说的是同一件事：同一条经历、同一时间、同样的内容。行内后记搬进事件文件以后，两边写法不同，靠它对上
+const laterKey = (owner, e) => JSON.stringify([owner, e?.at, e?.thought, e?.reason, e?.feeling].map((v) => String(v ?? '')))
+// 迁移会从经历行里搬走的三样；别的内容不许变
+const withoutMoved = ({ later, recalls, lastRecalledAt, ...rest }) => JSON.stringify(rest)
+
+// 撤回掉的都有哪些 id：这一次的，加上墓碑里撤回那条自己的（当前 id 和它独占的旧 id）。现在归了别的经历的不算。
+function withdrawnIds(tombRows, infos, key, eventIds) {
+  const held = new Set(infos.flatMap(({ classified: one }) => (one.ok && one.cur !== key ? [one.cur, one.raw] : [])))
+  const own = tombRows.flatMap((t) => (t.basis ? t.basis.own : [])).map(String)
+  return new Set([...[...withdrawnCurs(tombRows), ...own].filter((id) => !held.has(id)), ...eventIds])
+}
+
+// 临时文件里的行，是不是都有着落：现用文件里有，或者就是撤回掉的。拿撤回前读到的现用内容比，gone 是撤回掉的 id。
+// 迁移换文件那一刻被杀掉，别的进程刚追加的一行可能只在临时文件里：有一行没着落，就不能删。
+function accounted(name, text, current, gone) {
+  const known = new Set(current[name].map((line) => line.text.replace(/\r$/, '')))
+  const rowsById = new Map()
+  const curOf = new Map()
+  const laters = new Set()
+  for (const { row } of current[RECORDS]) {
+    const one = classifyRow(row)
+    if (!one.ok) continue
+    rowsById.set(one.cur, [...(rowsById.get(one.cur) || []), withoutMoved(row)])
+    if (one.raw) curOf.set(one.raw, one.cur)
+    for (const e of Array.isArray(row.later) ? row.later : []) laters.add(laterKey(one.cur, e))
   }
-  return stuck
+  const eventKey = (row) => laterKey(curOf.get(row?.id) ?? row?.id, row)
+  for (const { row } of current['later-events.jsonl']) laters.add(eventKey(row))
+  const { keys } = EVENT_FILES.find((f) => f.name === name) || {}
+  const lines = text.split('\n')
+  return lines.every((raw, index) => {
+    const line = raw.replace(/\r$/, '')
+    if (!line.trim() || known.has(line)) return true
+    let row
+    try { row = JSON.parse(line) } catch {
+      // 写到一半断掉的最后一行：是现用某一行的开头，或者看得出 id 已经撤回
+      if (index !== lines.length - 1) return false
+      const head = line.replace(/\uFFFD+$/, '')
+      return [...known].some((full) => full.startsWith(head)) || gone.has(/^\{"id":"([^"\\]+)"/.exec(head)?.[1])
+    }
+    if (name !== RECORDS) return eventIdsOf(row, keys).some((id) => gone.has(id)) || (name === 'later-events.jsonl' && laters.has(eventKey(row)))
+    const one = classifyRow(row)
+    if (!one.ok) return false
+    if (gone.has(one.cur)) return true
+    return Boolean(rowsById.get(one.cur)?.includes(withoutMoved(row))) && (Array.isArray(row.later) ? row.later : []).every((e) => laters.has(laterKey(one.cur, e)))
+  })
+}
+
+// 以前写到一半被杀掉的重写，会留下一份临时文件，里面是那时候的全部正文。整库写锁拿在手里，没有人正在写。
+// 只清库自己起的名字，而且里面的行都有着落才清。清不掉（被别的程序占着）、有行没着落、读不出来的，不影响已经做完的撤回，但要点名。
+// 返回 { stuck: 没清的文件名, inodes: 见到的每一份的文件号（硬链接数要扣掉它们） }。
+function clearTemps(dir, current, gone) {
+  const stuck = []
+  const inodes = []
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return { stuck, inodes } }
+  for (const e of entries) {
+    const spec = e.isFile() && [{ name: RECORDS }, ...EVENT_FILES].find((f) => e.name.startsWith(f.name + '.tmp-'))
+    if (!spec || classifyEntry(e.name, 'file')?.category !== 'runtime') continue
+    const file = path.join(dir, e.name)
+    try {
+      inodes.push(fs.statSync(file, { bigint: true }).ino)
+      // 夜间整理的建议是算出来的，丢了重算就有，不用核
+      if (!spec.derived && !accounted(spec.name, fs.readFileSync(file, 'utf8'), current, gone)) stuck.push(e.name)
+      else fs.rmSync(file, { force: true })
+    } catch { stuck.push(e.name) }
+  }
+  return { stuck, inodes }
+}
+
+// 改写过的文件，旧内容还有没有别的名字指着（硬链接）：换名只换掉这一个名字，那一份没动，里面还有正文。
+// 不去找它在哪、也不删，只点改写过的文件名。没有就不带这个字段。
+function hardLinked(journal, inodes) {
+  const names = journal.filter(({ ino, nlink }) => nlink - 1n - BigInt(inodes.filter((one) => one === ino).length) > 0n).map(({ name }) => name)
+  return names.length ? { hardLinked: names } : {}
 }
 
 // 目录里撤回管不到、又有完整正文的旧副本，加上没清掉的临时文件：只报名字、不删（是不是还用得着，要人看过才知道）。没有就不带这个字段。
@@ -155,8 +219,9 @@ function rewriteTracked(dir, name, { lines, size }, keep, journal) {
   const file = path.join(dir, name)
   // 有行要删，文件一定在：这时读不出来就停，不能当成「原来没有这个文件」，否则放回去的时候会把它删掉
   const before = fs.readFileSync(file)
+  const { ino, nlink } = fs.statSync(file, { bigint: true })
   if (before.length !== size) throw coded(name + ' 在撤回期间被别的进程改动（没拿写锁的旧版本？），停掉写入再撤一次。（the file changed during the erase）', 'CONCURRENT_WRITE')
-  journal.push({ name, before })
+  journal.push({ name, before, ino, nlink })
   writeFileAtomic(file, kept.length ? kept.join('\n') + '\n' : '')
   return removed
 }
@@ -193,8 +258,9 @@ function rewriteDerived(dir, file, ids, journal) {
  *   id：要撤回的经历的**当前 id**（旧 id 一律拒绝，回 ERASE_NEEDS_CURRENT_ID）
  *   reason：为什么撤回（人写的短句，写进墓碑；不写正文）
  *   actor：谁要求的（self / leo / host……，写进墓碑与审计）
- * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[] }}
+ * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[], hardLinked?: string[] }}
  *   leftoverCopies：目录里这次撤回管不到、里面有完整正文的旧副本的文件名；没有就不带
+ *   hardLinked：这几个文件的旧内容还有别的名字指着（硬链接），那一份没动；没有就不带
  */
 export function eraseExperience(dir, { id, reason = '', actor = '', now = new Date() } = {}) {
   if (!isExperienceKey(id)) throw coded('id 不是合法经历键。（invalid experience key）', 'INVALID_EXPERIENCE_KEY')
@@ -206,7 +272,12 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
   const at = (now instanceof Date ? now : new Date(now)).toISOString()
 
   // 代码审3-应改2：目录不存在就是什么都没有，回「没有这条」，不替调用方建目录（被拒的撤回不能留下新目录）
-  const gone = () => ({ ok: true, id: key, alreadyGone: true, at: '', reason: '', actor: '', hash: undefined, tombstone: false, cleaned: 0, auditFailed: false, removed: emptyRemoved() })
+  // 目录不在，也可能是恢复备份断在两次改名之间，数据在旁边：这时不许说「没有这条」，接回来以后它又看得见了
+  const gone = () => {
+    if (importInterrupted(dir)) throw refuse('恢复备份（导入）断在半路，记忆目录还没接回来，这次没有撤回。先把那次导入重跑一遍，或者调 recoverImport 只接回来；旁边的 .pre-import-*、.import-stage-* 和 ' + path.basename(importJournalPath(dir)) + ' 都别删。接回来以后再撤。（an import was interrupted; nothing was erased. Run the import again, or call recoverImport, then erase）', 'ERASE_IMPORT_INTERRUPTED')
+    return nothingHere()
+  }
+  const nothingHere = () => ({ ok: true, id: key, alreadyGone: true, at: '', reason: '', actor: '', hash: undefined, tombstone: false, cleaned: 0, auditFailed: false, removed: emptyRemoved() })
   // 审23b-阻断1：先拿目录外的锁，再判断目录在不在，再拿目录内的写锁和 erase.lock。
   // 以前先在锁外判断目录：导入两次改名之间目录恰好不在，撤回就回 alreadyGone、不写墓碑，导入装完这条又看得见了。
   // 现在目录不在的时候外锁一定拿在手里（导入换不了目录），或者连上级目录都没有（这时确定没有这条）。
@@ -314,7 +385,9 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       const sq = eraseFromStore(dir, deleteKeys, { refreshSources: store.fresh, recordIds: [key], aliasIds: deleteKeys.filter((k) => k !== key) })
       if (sq.present) { removed.sqliteRecords = sq.records; removed.sqliteEvents = sq.events }
       removed.sqlite = Boolean(sq.present && (!done || sq.records || sq.events))
-      const tail = { ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir, clearTemps(dir)) }
+      const current = Object.fromEntries([[RECORDS, records.lines], ...events.map((file) => [file.name, file.lines])])
+      const temps = clearTemps(dir, current, withdrawnIds(marks.rows, infos, key, eventIds))
+      const tail = { ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir, temps.stuck), ...hardLinked(journal, temps.inodes) }
       completed = done
         ? { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned: countRemoved(removed), auditFailed: false, removed, ...tail }
         : { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...tail }

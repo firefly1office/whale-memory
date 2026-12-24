@@ -35,10 +35,22 @@ function parseJson(text, failMessage) {
 }
 
 // 引文和原文比对用：空白、全半角、引号写法、大小写是抄写时的差别，不算对不上；字和数字中间的标点一个都不能差。
-const comparable = (s) => String(s || '').normalize('NFKC').replace(/[\s"'“”‘’「」『』]+/gu, '').toLowerCase();
+// 前后都有空格的短横是停顿，紧贴字母的短横（A-、C--）是字的一部分。空格去掉以后就分不出来了，所以先换成记号；
+// 逐字比的时候记号还当短横看，抄的时候漏了空格不算差别。
+const PAUSE = '\uE000';
+const comparable = (s) => String(s || '').normalize('NFKC').replace(/\s-+(?=\s|$)/gu, (m) => PAUSE.repeat(m.length - 1)).replace(/[\s"'“”‘’「」『』]+/gu, '').toLowerCase();
+const plain = (s) => s.replaceAll(PAUSE, '-');
 // 模型抄到一半常补个省略号，抄完整句会补个句号：引文末尾的停顿不参加比对。
-// 别的符号都要对得上：C 和 C#、5 和 5% 不是一回事，加个问号意思也变了。
-const quoteKey = (s) => comparable(s).replace(/[。.…,、;:!~—-]+$/u, '');
+// 别的符号都要对得上：C 和 C#、A 和 A-、5 和 5% 不是一回事，加个问号意思也变了。
+const quoteKey = (s) => comparable(s).replace(/(?:[。.…,、;:!~—\uE000]|(?<![a-z+#-])-+)+$/u, '');
+// 引文停在字母上、原文紧接着还有 + - #：抄漏了半个词（原文 A+，引文 A），不算找到。
+function includesQuote(text, key) {
+  const [whole, part] = [plain(text), plain(key)];
+  for (let at = whole.indexOf(part); at >= 0; at = whole.indexOf(part, at + 1)) {
+    if (!/[a-z][+#-]*$/.test(part) || !/[+#-]/.test(text[at + key.length] || '')) return true;
+  }
+  return false;
+}
 
 /**
  * @param {object} opts
@@ -81,7 +93,7 @@ export async function judgeFacts({ messages, chatCompletion, maxMessages = 40, l
     const quote = String(row?.quote || '').trim().slice(0, 80);
     // 引文必须整句能在对应消息里找到，否则这条不采信。只核开头几个字的话，后半句可以随便编。
     const key = quoteKey(row?.quote);
-    const quotedIn = (m) => key !== '' && comparable(m.text).includes(key);
+    const quotedIn = (m) => key !== '' && includesQuote(comparable(m.text), key);
     let source = byRef.get(String(row?.ref || ''));
     if (source) {
       if (quote && !quotedIn(source)) source = null;

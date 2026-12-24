@@ -12,7 +12,7 @@ import { withWriteLock } from '../packages/core/lib/file-lock.js'
 import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
 import { isMainModule } from './lib/is-main.mjs'
 import { parseFlags } from '../packages/core/lib/ops/flags.js'
-import { replaceIf, putBefore } from './lib/replace-file.mjs'
+import { replaceIf, putBefore, leftovers } from './lib/replace-file.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -129,7 +129,8 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   const stopped = (what) => ({ ok: false, error: what + '在迁移期间被改动（可能有别的进程在写），已停止，没有盖掉新写的内容；停掉写入再跑一次。（the data changed during the migration; nothing was overwritten）', code: 'CONCURRENT_WRITE', backup, eventsBackup })
   if (textOf(file) !== raw) return stopped('经历文件')
   const evExisted = fs.existsSync(ev)
-  if (!replaceIf(ev, existingRaw, nextEvents).ok) return stopped('事件文件')
+  const swappedEvents = replaceIf(ev, existingRaw, nextEvents)
+  if (!swappedEvents.ok) return stopped('事件文件')
 
   // 2) 重写经历行：只去掉 recalls / lastRecalledAt，其他字段原样
   const nextRows = rows.map((r) => {
@@ -160,7 +161,7 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
     return { ok: false, error: '校验不一致，' + (back ? '已回滚经历文件' : '经历文件又被别的进程改过，没有回滚') + '；事件文件保留，请人工检查。', problems, backup }
   }
 
-  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup }
+  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
 }
 
 // 可以重复回滚：备份不删，当前事件文件只挪开不删（见 lib/migration-backup.mjs）

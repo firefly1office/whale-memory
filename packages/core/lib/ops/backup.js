@@ -6,18 +6,72 @@
 //   - 备份目录不能放在数据根里面（否则备份会被当成她的数据一起导出、一起 purge）
 //   - --keep N：只保留最近 N 份；只会清理本工具自己建的 memory-backup-* 目录，别的东西一律不碰
 //   - --keep 0：一份都不删，全部留着（"万一她哪天想翻翻"）。磁盘会一直涨，自己留意空间
-//   - 经历主文件不见了（或者是空的）、事件文件还指着经历时：备份照打，回执带 warning，这一轮不轮换（旧的里面可能有最后一份好的）
+//   - 轮换只删「新的这份顶得上」的旧备份：旧的里面每一条经历，新的里要么还有，要么有撤回记录。
+//     缺了哪条，或者读不出来核不了，那一份就留着，回执带 warning（主文件可能丢过，旧的里面可能有最后一份好的）
 // 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import * as archive from '../archive.js'
+import * as tombstones from '../tombstones.js'
+import { classifyRow } from '../identity.js'
+import { readLines } from '../jsonl-stream.js'
+import { withdrawnCurs } from '../withdrawal-plan.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
-import { RECORDS_FILE } from '../sqlite-store.js'
+import { RECORDS_FILE, DB_FILE, openDatabase } from '../sqlite-store.js'
 
 const PREFIX = 'memory-backup-'
 // 这里生成的名字：PREFIX + new Date().toISOString() 把 : 和 . 换成 -，例如 memory-backup-2026-12-07T15-24-21-561Z
 const OURS = /^memory-backup-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}Z$/
+
+// 有没有这个文件：只有「确实没有」才算没有，读不出来就抛
+function present(file) {
+  try { fs.statSync(file); return true } catch (error) {
+    if (error?.code === 'ENOENT') return false
+    throw error
+  }
+}
+
+// 一份备份里有哪些经历（id）：经历文件和库里的合在一起。库拷到临时目录里开，不在备份包里留旁文件。
+// 读不出来就抛：不能当成「没有」
+function experienceIds(dir) {
+  const ids = new Set()
+  const add = (json) => {
+    let row = null
+    try { row = classifyRow(JSON.parse(json)) } catch { return }
+    if (row.ok) ids.add(row.cur)
+  }
+  const file = path.join(dir, RECORDS_FILE)
+  if (present(file)) {
+    const fd = fs.openSync(file, 'r')
+    try { for (const line of readLines(fd)) add(line.text) } finally { fs.closeSync(fd) }
+  }
+  if (!present(path.join(dir, DB_FILE))) return ids
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-backup-check-'))
+  let db = null
+  try {
+    for (const name of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-journal']) {
+      if (present(path.join(dir, name))) fs.copyFileSync(path.join(dir, name), path.join(tmp, name))
+    }
+    db = openDatabase(tmp)
+    for (const row of db.prepare('SELECT json FROM records').all()) add(row.json)
+    return ids
+  } finally {
+    try { db?.close() } catch { }
+    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { }
+  }
+}
+
+// 新的这份管得到哪些经历：里面有的，加上撤回过的。核不了就是 null，那就一份旧的都顶不上
+function covered(dir) {
+  try {
+    const marks = tombstones.readAll(dir)
+    if (marks.bad) return null
+    const ids = experienceIds(dir)
+    return { any: ids.size > 0, has: new Set([...ids, ...withdrawnCurs(marks.rows)]) }
+  } catch { return null }
+}
 
 export function backup({ data, out, keep = 7 }) {
   if (!data) throw new Error('需要 --data <数据根目录>（下面有 plugin-data/ 的那一层）')
@@ -41,24 +95,29 @@ export function backup({ data, out, keep = 7 }) {
   const madeName = path.basename(made.dir)
   const ours = fs.readdirSync(outDir, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.isSymbolicLink() && OURS.test(e.name) && e.name !== madeName)
-    .map((e) => e.name)
-    .filter((n) => {
-      try { return archive.verifyArchive(path.join(outDir, n)).format === archive.FORMAT } catch { return false }
+    .flatMap((e) => {
+      try {
+        return archive.verifyArchive(path.join(outDir, e.name)).format === archive.FORMAT ? [e.name] : []
+      } catch { return [] }
     })
     .sort()
     .reverse()
-  // 看刚打好的这一份，不看原目录：判断的就是要留下来的东西
-  const orphaned = eventsWithoutRecords(made.dir, { storeDir: memDir })
-  const keepAll = keep === 0 || orphaned.length > 0
-  const others = keepAll ? ours : ours.slice(0, Math.max(0, keep - 1))
-  const removed = []
-  for (const n of keepAll ? [] : ours.slice(Math.max(0, keep - 1))) {
-    fs.rmSync(path.join(outDir, n), { recursive: true, force: true })
-    removed.push(n)
+  // 只看刚打好的这一份，不看原目录：判断的就是要留下来的东西，原目录这会儿可能又变了
+  const now = covered(made.dir)
+  const orphaned = eventsWithoutRecords(made.dir, { storeHas: !now || now.any })
+  const expired = keep === 0 ? [] : ours.slice(Math.max(0, keep - 1))
+  const replaceable = (n) => {
+    try { return Boolean(now) && !orphaned.length && [...experienceIds(path.join(outDir, n))].every((id) => now.has.has(id)) } catch { return false }
   }
+  const removed = expired.filter(replaceable)
+  for (const n of removed) fs.rmSync(path.join(outDir, n), { recursive: true, force: true })
+  const others = ours.filter((n) => !removed.includes(n))
+  const spared = expired.length - removed.length
   const warning = orphaned.length
     ? '这一份里经历主文件 ' + RECORDS_FILE + (fs.existsSync(path.join(made.dir, RECORDS_FILE)) ? ' 是空的' : ' 不见了') + '，事件文件却还指着经历（' + orphaned.join('、') + '）：主文件多半丢了（要是它是个链接，链接指向的内容本来就不打包）。这一轮没有删任何旧备份；先停掉写入，再从更早的备份里把它找回来。（' + RECORDS_FILE + ' is missing or empty while event files still point to experiences; this backup holds no experiences and no older backup was removed）'
-    : ''
+    : spared
+      ? '该轮换掉的旧备份里，有 ' + spared + ' 份没删：里面有这一份没有、也没撤回过的经历，或者读不出来、核不了。经历可能丢过，也可能是你换过记忆目录的内容。先跑一次体检，确认没丢再自己删它们。（' + spared + ' older backup(s) were kept: they hold experiences that are neither in this backup nor withdrawn, or they could not be checked）'
+      : ''
   return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning } : {}) }
 }
 
