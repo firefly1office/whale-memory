@@ -24,3 +24,12 @@ deskTest('临时目录为链接时，演示只清掉自己创建的目录', (t) 
   assert.equal(JSON.parse(out).cleanup, 'temporary directory removed')
   assert.deepEqual(fs.readdirSync(real), ['stage-a-keep'])
 })
+
+test('我的空档在整分时隐藏秒，有秒时保留', () => {
+  const lines = fs.readFileSync(path.join(desk, 'ui.mjs'), 'utf8').split(/\r?\n/)
+  const helpers = lines.filter((line) => /^\s*const (shanghai|clockTime|display)=ms=>/.test(line))
+  const display = new Function(helpers.join('\n') + '\nreturn display')()
+  const start = Date.parse('2026-12-25T15:00:00+08:00')
+  assert.equal(display(start), '2026-12-25 15:00')
+  assert.equal(display(start + 32000), '2026-12-25 15:00:32')
+})
