@@ -25,6 +25,8 @@ import * as chapterEvents from '../lib/chapter-events.js'
 // 文件不存在时 readAll 返回 { rows: [], bad: 0 }，老目录照常体检。
 import * as factKey from '../lib/fact-key.js'
 import * as book from '../lib/book.js'
+import { storageEntry } from '../lib/storage-entries.js'
+import { classifyName } from '../lib/storage-files.js'
 import * as archive from '../lib/archive.js'
 import * as unsaid from '../lib/unsaid.js'
 import * as imagined from '../lib/imagined.js'
@@ -85,7 +87,25 @@ function doPurge(yes) {
   }
   const listed = targets.map((t) => ({ path: t.path, label: t.label }))
   if (!yes) return { ok: true, dryRun: true, targets: listed, note: '导出目录在数据根之外，不在这里处理，请自行确认。' }
-  for (const t of targets) fs.rmSync(t.path, { recursive: true, force: true })
+  const linked = fs.lstatSync(MEM_DIR, { throwIfNoEntry: false })?.isSymbolicLink()
+  const real = linked && fs.realpathSync.native(MEM_DIR)
+  const incomplete = new Error('Purge incomplete. Check the remaining memory files（没有清干净，请检查残留的库文件）')
+  // 联接指到的目录可能还放着别人的文件。只删盘点认得的库文件，遇到库内链接不追删。
+  const entries = () => fs.readdirSync(real, { withFileTypes: true }).filter((entry) => {
+    const { type, hit } = storageEntry(real, entry)
+    if ((hit && type === 'link') || (!hit && classifyName(entry.name))) throw incomplete
+    return hit
+  })
+  for (const t of targets) {
+    if (linked && t.path === MEM_DIR) {
+      for (const e of entries()) fs.rmSync(path.join(real, e.name), { recursive: true, force: true })
+    } else fs.rmSync(t.path, { recursive: true, force: true })
+  }
+  if (linked && (fs.realpathSync.native(MEM_DIR) !== real || entries().length)) throw incomplete
+  for (const t of targets) {
+    if (linked && t.path === MEM_DIR) continue
+    if (fs.lstatSync(t.path, { throwIfNoEntry: false })) throw incomplete
+  }
   return { ok: true, removed: targets.length, targets: listed, note: '已删除上面这些；导出的备份目录请自行清理。' }
 }
 
