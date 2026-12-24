@@ -34,19 +34,13 @@ import { changedSince } from '../lib/changed.js'
 import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
-import { BLANK_DATA, checkCliArgs, CLI_FLAGS, missingValue } from '../lib/entry-input.js'
+import { BLANK_DATA, parseCliArgs, CLI_FLAGS, positionalArgs } from '../lib/entry-input.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
-// 参数写成 --name value 或 --name=value 都行
+let options = new Map()
 function arg(name, fallback = null) {
-  const eq = process.argv.find((a) => a.startsWith('--' + name + '='))
-  if (eq !== undefined) return eq.slice(name.length + 3)
-  const i = process.argv.indexOf('--' + name)
-  if (i < 0) return fallback
-  const v = process.argv[i + 1]
-  if (v === undefined || v.startsWith('--')) throw new Error(missingValue(name))
-  return v
+  return options.get(name) ?? fallback
 }
 
 // --limit 必须是非负整数：0 表示一条都不要，负数直接拒绝（不能变成“全部”）
@@ -244,23 +238,6 @@ function usage() {
   ]
 }
 
-// 位置无关：跳过 --flag / --flag=value / --flag value，第一个裸词是命令，第二个是子命令。
-// 这样 `--data ./x read` 和 `read --data ./x` 等价（P2-11）。
-function positionalArgs(argv) {
-  const bare = []
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a.startsWith('--')) {
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !next.startsWith('--')) i++
-      }
-      continue
-    }
-    bare.push(a)
-  }
-  return bare
-}
 const POSITIONAL = positionalArgs(process.argv.slice(2))
 const cmd = POSITIONAL[0]
 const SUB = POSITIONAL[1]
@@ -271,7 +248,7 @@ if (process.argv.includes('--help') || ['-h', 'help'].includes(cmd)) out({ ok: t
 else try {
   // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
   if (cmd === 'write' && process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
-  if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) checkCliArgs(process.argv.slice(2), cmd)
+  if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) options = parseCliArgs(process.argv.slice(2), cmd)
   // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
   const given = arg('data')
   if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
@@ -428,7 +405,6 @@ else try {
     const id = arg('id')
     if (!id) throw new Error('Need --id（需要 --id）')
     const preview = arg('dry-run', 'false')
-    if (!['true', 'false'].includes(preview)) throw new Error('--dry-run must be true or false')
     const res = exp.setSealed(MEM_DIR, { id, sealed: cmd === 'seal', note: arg('note', '') || '', dryRun: preview === 'true' })
     out(res)
     if (!res.ok) process.exitCode = 1
@@ -497,7 +473,7 @@ else try {
       out({ ok: true, file: target, chars: md.length })
     } else out({ ok: true, markdown: md })
   } else if (cmd === 'waking') {
-    const chatProvided = process.argv.some((a) => a === '--chat' || a.startsWith('--chat='))
+    const chatProvided = options.has('chat')
     const chatRaw = arg('chat', '')
     if (chatProvided && !String(chatRaw || '').trim()) throw new Error('--chat cannot be empty（--chat 不能是空值）')
     const chat = String(chatRaw || '').trim() || 'local:owner'

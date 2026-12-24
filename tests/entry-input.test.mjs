@@ -201,3 +201,24 @@ test('开关名单、帮助文字、代码里真读的开关，三处一致', (t
   assert.deepEqual(flagsIn(MCP_USAGE).filter((x) => x !== 'help'), [...MCP_FLAGS].sort())
   assert.deepEqual(flagsIn(SERVE_USAGE).filter((x) => x !== 'name'), [...SERVE_FLAGS].sort())
 })
+
+test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同值和裸开关能用', (t) => {
+  const data = tmp(t)
+  const cli = (...args) => run('memory-cli.mjs', ['--data=' + data, ...args], data)
+  const { id } = JSON.parse(cli('write', '--text', '灯塔').stdout)
+  for (const args of [
+    ['purge', '--yes=true', '--yes', 'false'],
+    ['purge', '--data', path.join(data, 'other'), '--yes=true'],
+    ['seal', '--id', id, '--dry-run', 'true', '--dry-run=false'],
+    ['write', '--text', '灯塔', '--text=隐私正文'],
+    ['purge', '--yes='], ['purge', '--yes', '1'], ['waking', '--peek=False']
+  ]) {
+    const r = cli(...args)
+    assert.equal(r.status, 1, args[0])
+    assert.match(JSON.parse(r.stdout).error, /（/)
+    assert.doesNotMatch(r.stdout, /隐私正文/)
+  }
+  assert.equal(cli('seal', '--id', id, '--dry-run', '--dry-run=true').status, 0)
+  assert.deepEqual(JSON.parse(cli('read').stdout).items.map((x) => x.id), [id])
+  assert.equal(JSON.parse(cli('purge', '--yes').stdout).removed, 1)
+})

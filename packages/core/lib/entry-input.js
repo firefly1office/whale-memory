@@ -153,6 +153,24 @@ export const CLI_FLAGS = Object.freeze({
   settings: ['json', 'reason']
 })
 export const CLI_GLOBAL_FLAGS = Object.freeze(['data', 'lang'])
+const CLI_BOOLEAN = new Set(['mark', 'explain', 'sealed', 'force', 'yes', 'dry-run', 'all', 'peek', 'diary'])
+
+// 两个入口找命令、子命令时也得用同一条分词规则。
+function takesNext(name, next) {
+  return next !== undefined && !next.startsWith('--') &&
+    (!CLI_BOOLEAN.has(name) || next === 'true' || next === 'false')
+}
+
+export function positionalArgs(argv) {
+  const bare = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith('--')) bare.push(a)
+    else if (!a.includes('=') && takesNext(a.slice(2), argv[i + 1])) i++
+  }
+  return bare
+}
+
 const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
 export const missingValue = (name) => '--' + name + ' is missing a value（--' + name + ' 缺少参数值）'
 
@@ -163,6 +181,7 @@ export const missingValue = (name) => '--' + name + ' is missing a value（--' +
  */
 export function checkCliArgs(argv, cmd) {
   const flags = [...CLI_FLAGS[cmd], ...CLI_GLOBAL_FLAGS]
+  const options = new Map()
   let words = WITH_SUBCOMMAND.has(cmd) ? 2 : 1
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]
@@ -177,8 +196,25 @@ export function checkCliArgs(argv, cmd) {
       const known = flags.map((x) => '--' + x).join(' ')
       throw new Error('Unknown option ' + en + ' for ' + cmd + '. It accepts: ' + known + '（' + cmd + ' 不认识 ' + zh + '；可用：' + known + '）')
     }
-    if (a.includes('=')) continue
-    i += 1
-    if (argv[i] === undefined || argv[i].startsWith('--')) throw new Error(missingValue(name))
+    let value
+    if (a.includes('=')) value = a.slice(name.length + 3)
+    else if (takesNext(name, argv[i + 1])) value = argv[++i]
+    else if (CLI_BOOLEAN.has(name)) value = 'true'
+    else throw new Error(missingValue(name))
+    if (options.has(name) && options.get(name) !== value) {
+      throw new Error('--' + name + ' has conflicting values（--' + name + ' 的值前后不一致）')
+    }
+    options.set(name, value)
   }
+  return options
+}
+
+export function parseCliArgs(argv, cmd) {
+  const options = checkCliArgs(argv, cmd)
+  for (const [name, value] of options) {
+    if (CLI_BOOLEAN.has(name) && value !== 'true' && value !== 'false') {
+      throw new Error('--' + name + ' must be true or false（--' + name + ' 只接受 true 或 false）')
+    }
+  }
+  return options
 }
