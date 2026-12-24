@@ -45,6 +45,24 @@ function connect(t, data) {
   }
 }
 
+deskTest('首次通过同目录临时文件换名发布指针，重开不再写指针', async (t) => {
+  const { createMcpSession } = await import('../packages/desk/mcp.mjs')
+  const dir = dataDir()
+  const pointer = path.join(dir, 'current.json')
+  const writes = t.mock.method(fs, 'writeFileSync')
+  const renames = t.mock.method(fs, 'renameSync')
+  for (let i = 0; i < 2; i++) {
+    const session = await createMcpSession(dir)
+    try {
+      assert.equal(JSON.parse(fs.readFileSync(pointer, 'utf8')).base, session.fixture.base)
+      assert.equal(writes.mock.calls.filter(c => c.arguments[0] === pointer).length, 0)
+      const moves = renames.mock.calls.filter(c => c.arguments[1] === pointer)
+      assert.equal(moves.length, 1)
+      assert.equal(path.dirname(moves[0].arguments[0]), dir)
+    } finally { await session.close() }
+  }
+})
+
 deskTest('第二个客户端收到双语占用提示，第一个仍能用', async (t) => {
   const dir = dataDir()
   const first = connect(t, dir)

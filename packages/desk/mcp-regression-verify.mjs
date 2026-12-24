@@ -104,8 +104,13 @@ test('两个客户端同时第一次打开：只建一张书桌，存成功的�
   assert.ok(saved.length >= 1)
   await Promise.all(pair.map((client) => client.close()))
   assert.equal(fixturesIn(root).length, 1)
+  // 同样的 JSON 直接覆盖也会截断文件，不能只比较内容。
+  const pointer = path.join(root, 'current.json')
+  fs.utimesSync(pointer, 1_600_000_000, 1_600_000_000)
+  const before = fs.statSync(pointer).mtimeMs
   const again = open()
   await again.init()
+  assert.equal(fs.statSync(pointer).mtimeMs, before)
   assert.equal((await again.reserve()).state, 'offered')
   const { items } = await again.call('desk_workspace_list')
   assert.deepEqual(items.map((item) => item.title).sort(), saved.sort())
