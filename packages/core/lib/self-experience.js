@@ -1218,7 +1218,15 @@ function addExperienceToStore(dir, input) {
 }
 
 function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '', unfinished = '', quote = null, weight = 'normal', kind = '其它', state = null, source = 'own-time', refs = [] }, backend = 'file') {
-  if (!String(text || '').trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
+  for (const [name, value] of Object.entries({ text, scene, thought, unfinished, kind, source })) {
+    if (typeof value !== 'string') throw inputError(`${name} must be a string.（${name} 必须是字符串。）`)
+  }
+  if (!text.trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
+  if (!WEIGHTS.has(weight)) throw inputError('weight must be important, normal or minor.（weight 只能是 important、normal 或 minor。）')
+  if (quote !== null && (typeof quote !== 'object' || Array.isArray(quote) || typeof quote.text !== 'string' ||
+      (quote.source !== undefined && typeof quote.source !== 'string'))) {
+    throw inputError('quote requires a text string and an optional source string.（quote 应是含字符串 text 的对象，可选的 source 也要是字符串。）')
+  }
   const safeText = tooLong('text', text, LIMITS.text)
   const safeScene = tooLong('scene', scene, LIMITS.scene)
   const safeThought = tooLong('thought', thought, LIMITS.thought)
@@ -1244,7 +1252,7 @@ function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '',
     author: 'self',
     source,
     kind: safeKind,
-    weight: WEIGHTS.has(weight) ? weight : 'normal',
+    weight,
     then: {
       text: safeText,
       scene: safeScene,

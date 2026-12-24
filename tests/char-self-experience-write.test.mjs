@@ -148,3 +148,23 @@ test('未完事项的 noop 不替换备注，重开后保留上次决定和完�
   assert.deepEqual(view.later, [])
   assert.match(exp.renderTwoPart(view), /放下过，后来又决定接着想/)
 })
+
+test('写入前拒绝类型错误和未知权重，错误不回显正文或路径', t => {
+  const dir = memory(t)
+  const secret = '不应出现在报错里的正文'
+  for (const input of [
+    { source: 42 }, { source: null }, { quote: secret }, { quote: { text: 1 } },
+    { quote: { text: secret, source: 1 } }, { text: { zh: secret } }, { weight: 'Important' },
+    { thought: {} }, { scene: [] }, { kind: 1 }, { unfinished: false }
+  ]) {
+    for (const write of [exp.addExperience, exp.addExperienceChecked]) {
+      assert.throws(() => write(dir, { text: secret, ...input }), error => {
+        assert.equal(error.code, 'INVALID_INPUT')
+        assert.match(error.message, /[a-z].*[\u4e00-\u9fff]/)
+        assert.ok(!error.message.includes(dir) && !error.message.includes(secret))
+        return true
+      })
+    }
+  }
+  assert.deepEqual(exp.loadAll(dir), [])
+})
