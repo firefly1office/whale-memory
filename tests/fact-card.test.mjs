@@ -50,3 +50,18 @@ test('渲染成一行', () => {
   assert.ok(renderFact({ kind: 'like', value: '黄焖鸡' }).includes('黄焖鸡'))
   assert.ok(renderFact({ kind: 'project', value: '鲸舟' }).includes('项目'))
 })
+
+test('叫做是完整的引导词', () => {
+  assert.deepEqual(kinds('项目叫做鲸舟'), ['project:鲸舟'])
+  assert.deepEqual(kinds('我叫做小明'), ['name:小明'])
+  assert.deepEqual(kinds('我的朋友叫做阿青'), ['relation:阿青'])
+})
+
+test('金额保留小数和千分位，时长不算金额', () => {
+  for (const amount of ['1.5万', '3,000元', '3,000.50元', '20.5 块']) {
+    assert.deepEqual(kinds('预算是' + amount), ['budget:' + amount])
+  }
+  for (const duration of ['三天', '十五分钟', '2.5小时', '3 个星期', '一年']) {
+    assert.deepEqual(kinds('搬家花了' + duration), [])
+  }
+})

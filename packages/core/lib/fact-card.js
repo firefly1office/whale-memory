@@ -41,8 +41,9 @@ export function extractFacts(text, meta = {}) {
   if (!raw.trim()) return [];
   const out = [];
   const push = (kind, value, subject = '') => {
-    const v = usable(value, { max: kind === 'budget' ? 12 : 20 });
-    if (!v) return;
+    // 金额已经按数值格式匹配，通用清理会把小数点和千分位当作句末。
+    const v = kind === 'budget' ? value.trim() : usable(value, { max: 20 });
+    if (!v || (kind === 'budget' && v.length > 12)) return;
     out.push({
       kind,
       value: v,
@@ -56,12 +57,15 @@ export function extractFacts(text, meta = {}) {
   };
 
   // 项目 / 名字：项目叫鲸舟 / 名字叫做 X / 代号是 X
-  let m = /(?:项目|产品|工程|计划|企划)(?:名|名字|代号)?\s*(?:叫|叫做|是|定为|取名)\s*[「『"]?([^，。；、,.!?！？」』"]{1,16})/.exec(raw);
+  let m = /(?:项目|产品|工程|计划|企划)(?:名|名字|代号)?\s*(?:叫做|叫(?!做)|是|定为|取名)\s*[「『"]?([^，。；、,.!?！？」』"]{1,16})/.exec(raw);
   if (m) push('project', m[1]);
 
   // 预算 / 金额
-  m = /(?:预算|成本|花了|投入|报价|价格|工资|月薪)\s*(?:是|在|大概|差不多|一共|约)?\s*([0-9一二三四五六七八九十百千万两]{1,10}\s*[元块万]?)/.exec(raw);
-  if (m) push('budget', m[1]);
+  m = /(?:预算|成本|花了|投入|报价|价格|工资|月薪)\s*(?:是|在|大概|差不多|一共|约)?\s*((?:\d{1,3}(?:,\d{3})+|[0-9一二三四五六七八九十百千万两]+)(?:\.\d+)?(?:\s*(?:万[元块]?|[元块]))?)/.exec(raw);
+  if (m) {
+    const tail = raw.slice(m.index + m[0].length);
+    if (!/^(?:[.,]\d|\s*(?:个?小时|分钟|秒|天|日|个?月|年|周|个?星期|个?礼拜))/.test(tail)) push('budget', m[1]);
+  }
 
   // 偏好：我喜欢 / 我爱吃 / 我不吃 / 我讨厌
   m = /我(?:最|很|真的|特别)?(喜欢|爱吃|爱喝|讨厌|不喜欢|不吃|忌口)\s*([^，。；、,.!?！？]{1,16})/.exec(raw);
@@ -72,11 +76,11 @@ export function extractFacts(text, meta = {}) {
   if (m) push('place', m[1]);
 
   // 名字
-  m = /我(?:的名字)?(?:叫|叫做)\s*([^，。；、,.!?！？]{1,10})/.exec(raw);
+  m = /我(?:的名字)?(?:叫做|叫(?!做))\s*([^，。；、,.!?！？]{1,10})/.exec(raw);
   if (m) push('name', m[1]);
 
   // 关系：我的 X 是 Y
-  m = /我的(朋友|同事|室友|对象|女朋友|男朋友|女儿|儿子|爸爸|妈妈|师父|徒弟)\s*(?:叫|叫做|是)\s*([^，。；、,.!?！？]{1,10})/.exec(raw);
+  m = /我的(朋友|同事|室友|对象|女朋友|男朋友|女儿|儿子|爸爸|妈妈|师父|徒弟)\s*(?:叫做|叫(?!做)|是)\s*([^，。；、,.!?！？]{1,10})/.exec(raw);
   if (m) push('relation', m[2], m[1]);
 
   // 去重（同一句里同 kind 同 value 只留一条）
