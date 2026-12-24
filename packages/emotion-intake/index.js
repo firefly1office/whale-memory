@@ -276,6 +276,7 @@ export function momentDue(state, { turnIndex = 0, sources = [], now = Date.now()
   const day = new Date(now).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
   const pair = norm.sort().join('+')
   const pairs = Array.isArray(state.momentPairs) ? state.momentPairs : []
+  if (pairs.filter(p => p.day === day).length >= MOMENT_DAY_CAP) return false
   if (pairs.some((p) => p.day === day && normalizeSources(String(p.pair || '').split('+')).sort().join('+') === pair)) return false
   return true
 }

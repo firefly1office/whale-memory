@@ -59,12 +59,16 @@ r.sources       // ['other_evidence', 'self_felt']
 | --- | --- |
 | 第一人称 + 体感/情绪词 | 进维度（strong） |
 | 省略主语，且上一句在问她感受 | 进维度（weak） |
-| 第二/三人称、听说、假设、否定、疑问 | 只进证据 |
-| 评价/偏好（好听/好看/冲/快） | 只进证据 |
+| 第二、三人称或假设 | 感受词可作证据，不算她的自感 |
+| 转述 | 感受词记入 `transferEvidence` |
+| 识别出的疑问或否定 | 不记普通证据。对方直接表达不喜欢时仍按偏好处理 |
+| 评价 | 她说「这首歌好听」留下评价证据，对方只说这句话时不留证据 |
 
 - 权重：他直接喜欢/不喜欢 0.10；他一般情绪词 0；她第一人称 0.15
 - 每回合最多写一次，Δ≤0.15；跨来源冷却 2 回合（任何来源写入后都要等 2 回合）、3 回合≤2、每天≤6
-- moment：≥2 个独立源，且至少一个是强源（`self_felt` / `other_direct` / `other_evidence`）；`self_weak` + `contagion` 这组弱源组合也算够（与 `scoreTurn` 的判定一致）
+- moment：≥2 个独立源，且至少一个是强源（`self_felt` / `other_direct` / `other_evidence`）；`self_weak` + `contagion` 这组弱源组合也算够（与 `scoreTurn` 的判定一致）。用 `momentDue` 判断，采纳后用 `recordMoment` 记下，按上海时间每天最多 3 次。
+
+`momentDue` allows up to three recorded moments per Shanghai calendar day. Call `recordMoment` after accepting one. Questions and negated feelings can leave both evidence lists empty. Reported feelings go to `transferEvidence`. A simple appraisal such as “这首歌好听” counts as evidence for the companion but not for the other speaker.
 
 ## 边界
 
@@ -80,7 +84,7 @@ r.sources       // ['other_evidence', 'self_felt']
 
 | 字段 | 类型 | 空值条件 |
 | --- | --- | --- |
-| `otherEvidence` | `string[]` | 该侧没有命中任何情绪/评价词时 `[]` |
+| `otherEvidence` | `string[]` | 该侧没有通过上述规则的证据时 `[]` |
 | `selfEvidence` | `string[]` | 同上 |
 | `transferEvidence` | `string[]` | 没有转述/引用时 `[]` |
 | `write` | `{ dim:'v'|'a', value:number, source:string, a?:number }` | 没有可写候选时 `null` |
@@ -89,7 +93,7 @@ r.sources       // ['other_evidence', 'self_felt']
 
 **注意**：证据与 `write` 相互独立。「房间有点闷」会得到 `write: null`，但 `otherEvidence: ['闷']`——宿主不要在 `write` 为空时丢弃证据。
 
-**证据 vs 可写维度**：证据是"这句话里出现过情绪/评价词"的记录，**不会直接改情绪**，但可以作为 moment 的独立来源参与判定；`write` 才是允许改情绪的量，且每回合最多一次。
+**证据 vs 可写维度**：证据是按上表筛选后留下的词，**不会直接改情绪**，但可以作为 moment 的独立来源参与判定；`write` 才是允许改情绪的量，且每回合最多一次。
 
 `allowWrite(state, opts)` 只读，不修改 `state`；省略 `now` 会读系统时钟，跨上海时区午夜可能得到不同的“当天”，生产建议显式传入。
 `recordWrite(state, opts)` **不修改**入参，返回一个新的 state（`intakeLog` 追加一条并裁剪到 100 条）；是否采用由调用方决定。`now` 必须由调用方传入；非法 state、缺 `now`、缺 `dim/value/source` 的候选均返回 `null`（不占配额）。

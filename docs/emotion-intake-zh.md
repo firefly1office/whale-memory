@@ -50,8 +50,10 @@ if (r.write && allowWrite(state, { turnIndex: 1, now })) {
 | --- | --- |
 | 第一人称 + 体感/情绪词 | 进情绪维度（强） |
 | 省略主语，且上一句在问她感受 | 进情绪维度（弱） |
-| 第二/三人称、听说、假设、否定、疑问 | 只进证据 |
-| 评价/偏好（好听/好看/冲/快） | 只进证据 |
+| 第二、三人称或假设 | 感受词可作证据，不算她的自感 |
+| 转述 | 感受词记入 `transferEvidence` |
+| 识别出的疑问或否定 | 不记普通证据。对方直接表达不喜欢时仍按偏好处理 |
+| 评价 | 她说「这首歌好听」留下评价证据，对方只说这句话时不留证据 |
 
 权重与配额：
 
@@ -70,7 +72,7 @@ if (r.write && allowWrite(state, { turnIndex: 1, now })) {
 
 | 字段 | 类型 | 空值 |
 | --- | --- | --- |
-| `otherEvidence` / `selfEvidence` | `string[]` | 该侧没有命中词时 `[]` |
+| `otherEvidence` / `selfEvidence` | `string[]` | 该侧没有通过上述规则的证据时 `[]` |
 | `transferEvidence` | `string[]` | 没有转述/引用时 `[]` |
 | `write` | `{ dim: 'v' \| 'a', value, source, a? }` | 没有候选时 `null` |
 | `sources` | `string[]` | 没有来源时 `[]` |

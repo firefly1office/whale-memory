@@ -319,3 +319,24 @@ test('otherText 里的直接偏好与已知误拦', () => {
   assert.equal(scoreTurn({ otherText: '我告诉她我喜欢你', selfText: '' }).write, null, '已知局限：听者代词误拦')
   assert.equal(scoreTurn({ otherText: '我喜欢你的话就直说', selfText: '' }).write.value, 0.10, '已知局限：条件的话被当名词')
 })
+
+test('moment 按上海日期计数，换来源也不能超过三次，跨日恢复', () => {
+  const state = {}
+  const now = Date.parse('2026-11-16T23:59:59+08:00')
+  for (const [i, other] of ['other_evidence', 'other_direct', 'contagion'].entries()) {
+    const args = { turnIndex: i * 3, sources: ['self_felt', other], now }
+    assert.equal(momentDue(state, args), true)
+    recordMoment(state, args)
+  }
+  const next = { turnIndex: 9, sources: ['other_evidence', 'other_direct'] }
+  assert.equal(momentDue(state, { ...next, now }), false)
+  assert.equal(momentDue(state, { ...next, now: now + 1000 }), true)
+})
+
+test('疑问、否定和对方的纯评价不一定留下证据', () => {
+  assert.deepEqual(turn('你难过吗？', '').otherEvidence, [])
+  assert.deepEqual(turn('', '我不难过').selfEvidence, [])
+  assert.deepEqual(turn('这首歌好听', '').otherEvidence, [])
+  assert.deepEqual(turn('', '这首歌好听').selfEvidence, ['好听'])
+  assert.deepEqual(turn('听说她难过', '').transferEvidence, ['难过'])
+})
