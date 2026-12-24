@@ -10,7 +10,6 @@
 //     缺了哪条，或者读不出来核不了，那一份就留着，回执带 warning（主文件可能丢过，旧的里面可能有最后一份好的）
 // 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import * as archive from '../archive.js'
 import * as tombstones from '../tombstones.js'
@@ -33,7 +32,7 @@ function present(file) {
   }
 }
 
-// 一份备份里有哪些经历（id）：经历文件和库里的合在一起。库拷到临时目录里开，不在备份包里留旁文件。
+// 一份备份里有哪些经历（id）：经历文件和库里的合在一起。
 // 读不出来就抛：不能当成「没有」
 function experienceIds(dir) {
   const ids = new Set()
@@ -47,20 +46,21 @@ function experienceIds(dir) {
     const fd = fs.openSync(file, 'r')
     try { for (const line of readLines(fd)) add(line.text) } finally { fs.closeSync(fd) }
   }
-  if (!present(path.join(dir, DB_FILE))) return ids
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-backup-check-'))
-  let db = null
+  const dbFile = path.join(dir, DB_FILE)
+  if (!present(dbFile)) return ids
+  // VACUUM INTO 的单文件快照能就地只读。WAL 模式即使只读也可能在包里建旁文件，不能这样核。
+  const fd = fs.openSync(dbFile, 'r')
   try {
-    for (const name of [DB_FILE, DB_FILE + '-wal', DB_FILE + '-journal']) {
-      if (present(path.join(dir, name))) fs.copyFileSync(path.join(dir, name), path.join(tmp, name))
+    const versions = Buffer.alloc(2)
+    if (fs.readSync(fd, versions, 0, 2, 18) !== 2 || versions[0] !== 1 || versions[1] !== 1) {
+      throw new Error('无法就地核对库快照（cannot check this database snapshot in place）')
     }
-    db = openDatabase(tmp)
+  } finally { fs.closeSync(fd) }
+  const db = openDatabase(dir, { readOnly: true })
+  try {
     for (const row of db.prepare('SELECT json FROM records').all()) add(row.json)
     return ids
-  } finally {
-    try { db?.close() } catch { }
-    try { fs.rmSync(tmp, { recursive: true, force: true }) } catch { }
-  }
+  } finally { db.close() }
 }
 
 // 新的这份管得到哪些经历：里面有的，加上撤回过的。核不了就是 null，那就一份旧的都顶不上

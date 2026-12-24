@@ -114,6 +114,23 @@ test('轮换：旧的那份、新的那份，哪边读不出来都不删', (t) =
   assert.ok(backup({ data, out, keep: 1 }).removed.includes(path.basename(old.dir)), '都读得出来了，照常轮换')
 })
 
+sq('轮换：核对新旧包不在临时目录再复制整库', (t) => {
+  const { data, mem, out } = layout(t)
+  const { id } = exp.addExperience(mem, { text: '待撤回的原话' })
+  const r = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), mem, '--write'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  const old = backup({ data, out })
+  erase(mem, id)
+  const copies = []
+  const res = patched('copyFileSync', (real) => (src, dest, ...args) => {
+    if (src.startsWith(out) && path.basename(src) === 'memory.sqlite') copies.push(dest)
+    return real(src, dest, ...args)
+  }, () => backup({ data, out, keep: 1 }))
+  assert.deepEqual(copies, [])
+  assert.deepEqual(res.removed, [path.basename(old.dir)])
+  assert.equal('warning' in res, false)
+})
+
 sq('轮换：经历只在库里也算有，照常轮换、不提醒，备份包里不留旁文件', (t) => {
   const { data, mem, main, out } = layout(t)
   const { id } = exp.addExperience(mem, { text: '去看了海' })
