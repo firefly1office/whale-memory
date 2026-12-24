@@ -2,8 +2,8 @@
   <title id="title">whale-memory: One experience, two readings</title>
   <desc id="desc">An original experience is preserved under Then. A later change of mind is appended under Now without overwriting the original memory.</desc>
   <style>
-    .mono { font-family: "DejaVu Sans Mono", "Liberation Mono", monospace; }
-    .text { font-family: "DejaVu Sans", "Liberation Sans", sans-serif; }
+    .mono { font-family: "DejaVu Sans Mono", "Liberation Mono", Consolas, Menlo, monospace; }
+    .text { font-family: "DejaVu Sans", "Liberation Sans", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
     .muted { fill: #788496; }
     .body { fill: #e8edf5; font-size: 25px; }
     .label { fill: #788496; font-size: 21px; }

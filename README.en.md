@@ -188,7 +188,7 @@ The repository reports below measure retrieval of supporting evidence. The end-t
 
 What we are trying to prove, how far each claim has got, and which problems nobody is working on yet are all public in the [roadmap](ROADMAP.en.md). Negative results are listed too. To take one on, comment on its issue and start. First time here? Try a [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue).
 
-Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chinese benchmark with real timestamps · questions that should be declined · a rebuildable index beyond 100,000 records · whether a real model resumes desk work the next day · looking inside a model at how memories push choices
+Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chinese benchmark with real timestamps (first version: [Liunian](https://github.com/zyssnhai/qi-liunian)) · questions that should be declined · a rebuildable index beyond 100,000 records · whether a real model resumes desk work the next day · looking inside a model at how memories push choices
 
 ## Explore the project
 

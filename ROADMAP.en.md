@@ -64,7 +64,7 @@ P1 and P2 have both been measured; the results are below. If you want to take th
 
 ## 2. Open problems
 
-Nobody is working on these. Take one on directly.
+O3 has a first version and needs finishing. Nobody is working on the others. Take one on directly.
 
 ### O1　Colloquial Chinese queries: find the answer, and dare to say there is none
 
@@ -82,13 +82,17 @@ Nobody is working on these. Take one on directly.
 
 - **Take it on**: [#5](https://github.com/firefly1office/whale-memory/issues/5)
 - **Current state**: The end-to-end numbers in the README are English only. A Chinese comparison under the same conditions has not been done.
-- **Blocked on**: A Chinese benchmark with raw multi-turn conversations and real timestamps (see O3). The tool, `tools/eval-e2e.mjs`, is already in the repository.
+- **Ready to start**: This was blocked on a suitable Chinese benchmark. [Liunian](https://github.com/zyssnhai/qi-liunian) now provides one (see O3). `tools/eval-e2e.mjs` currently reads only LongMemEval and LoCoMo, so it first needs a loader for Liunian.
 
 ### O3　A Chinese long-conversation benchmark with real timestamps
 
-- **Take it on**: [#6](https://github.com/firefly1office/whale-memory/issues/6)
+- **Take it on**: [#6](https://github.com/firefly1office/whale-memory/issues/6); [@zyssnhai](https://github.com/zyssnhai) has built a first version
 - **Current state**: In some of the Chinese data we have used, most facts carry the same timestamp, so anything about order in time cannot be measured on it. LongMemEval-CN has no chat logs, so session recall cannot be measured on it.
 - **Goal**: Fictional or suitably licensed Chinese multi-turn conversations with real timestamps, changes of mind, and questions that should be declined. Keep the dataset in your own repository; only the adapter comes here.
+- **Progress**: [Liunian (栖 · 流年)](https://github.com/zyssnhai/qi-liunian) v1.0.0 is public (data CC BY 4.0, code MIT). It has four fictional stories running from 2025 to 2034: 1,000 conversations, 10,000 messages and 1,000 questions, 200 of which lack sufficient evidence on the day they are asked. Every message is timestamped, and some questions are asked again on different dates.
+- **First comparison** ([author's report](https://github.com/zyssnhai/qi-liunian/blob/main/reports/README.md), Chinese): questions whose full evidence is found in the top five sessions are 528/800 for this library's ranking function `rankAll`, 543/800 for character-bigram BM25, and 515/800 for simply taking the five most recent sessions. On the 191 questions whose evidence goes back a year or more, the counts are 70, 83 and 0. **On this dataset our ranking is slightly below BM25.** We reran our library's ranking and got the same top five as published on all 1,000 questions; for the other two we only recomputed the scores from the published rankings. This measures the ranking function, not the finished `memory_search`.
+- **Limits**: The conversations and labels were written and cross-checked by AI; no person has checked them question by question. The whole set is public, so it can serve as development data but not as a held-out set. Many questions come right after a decision, so taking the five most recent sessions already passes 42 of the 44 groups where the same question has different answers over time. That measure says little about whether a system understands a change of mind.
+- **Still needed**: Bring the adapter into this repository (it currently lives in the Liunian repository), and have people review the change-of-mind and insufficient-evidence questions.
 
 ### O4　Questions that should be declined
 
