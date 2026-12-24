@@ -3,7 +3,7 @@ import type { AsOf, Experience, StorageBackendName } from './self-experience.js'
 /** 审计行：只记 id 与动作，绝不记正文（召回只留查询的 sha256） */
 export interface AuditRow {
   at: string
-  /** 谁（self / leo / host……） */
+  /** 谁（self / owner / host……） */
   actor: string
   /** read / recall / erase（新增动作算兼容） */
   action: string

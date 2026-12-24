@@ -66,7 +66,7 @@ export type EraseResult = EraseReceipt & ({
  * 成功后在 tombstones.jsonl 留一块墓碑（id / 时间 / 原因 / 哈希，不含正文）。
  *
  * 幂等；坏行 / 读不出来 / SQLite 副本删不了都整次拒绝（不许只删一半）。
- * 只由宿主在"她本人或 Leo 明确要求"时调用；库不自动擦除。
+ * 只由宿主在"她本人或用户明确要求"时调用；库不自动擦除。
  */
 export function eraseExperience(dir: string, opts: { id: string; reason: string; actor: string; now?: Date | string }): EraseResult
 export declare const internals: {

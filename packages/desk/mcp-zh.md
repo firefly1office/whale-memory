@@ -92,7 +92,7 @@ Release 页上的 Source code 压缩包是整个仓库的快照，根目录 `pac
 5. `desk_workspace_read`：读取正文及当前 `revision` / `version`。
 6. `desk_workspace_save`：用读到的基线增版；`desk_workspace_set_status` 可改为 `active` / `paused` / `done`。
 7. `desk_time_cancel`：明确撤回时段。
-8. `desk_verify`：只读核验，期望为 `match`；`indeterminate` 不能当成匹配。
+8. 等 `desk_status` 里的 `writerExited` 变成 `true`，再 `desk_verify`：只读核验，期望为 `match`。写者还没退出就核，会得到 `indeterminate`（`writer_locked`），过一会儿再核；`indeterminate` 不能当成匹配。
 
 `operationId` 是幂等键：只有原样重试才沿用；换正文、标题或动作时必须换号。`desk_noop` 不创建预约、作品或证据，是合法结果。
 

@@ -57,7 +57,8 @@
 ## 五、API
 
 ```js
-import { buildCueTable, lookupCues, createCueGate } from 'whale-memory-core'
+import { cueTable } from 'whale-memory-core'
+const { buildCueTable, lookupCues, createCueGate } = cueTable
 import { surface } from 'whale-memory-core/injection'
 
 const table = buildCueTable(loadAll(dir))        // 每次 loadAll 之后重建（纯函数，不读盘）

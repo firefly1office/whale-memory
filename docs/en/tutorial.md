@@ -21,7 +21,7 @@ export WHALE_DATA_DIR=./xiaozhou        # Windows PowerShell：$env:WHALE_DATA_D
 node adapters/cli/memory-cli.mjs doctor # capability check; continue only when "ok": true
 ```
 
-> If you would rather not clone the repository, install just the package: `npx -y -p whale-memory-core whale-memory cli <command>` is equivalent to `node adapters/cli/memory-cli.mjs <command>` below.
+> If you would rather not clone the repository, install just the package: `npx -y -p whale-memory-core whale-memory cli <command>` is equivalent to `node adapters/cli/memory-cli.mjs <command>` below. For the check above, run `npx -y -p whale-memory-core whale-memory selftest`. Without `cli`, `whale-memory doctor` is a different command: it examines an existing memory directory and needs its path, as in `whale-memory doctor ./xiaozhou/plugin-data/biomimetic-memory`.
 >
 > The package name is **`whale-memory-core`**. The `whale-memory` package on npm without `-core` belongs to someone else and has nothing to do with this project.
 

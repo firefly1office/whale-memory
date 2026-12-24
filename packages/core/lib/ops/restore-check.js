@@ -289,7 +289,7 @@ export function restoreCheck({ from, data = '' }) {
           // （可能备份时有人在写，也可能原库后来重新迁移过），所以照实写出来，不下结论。
           const orig = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) ? readStoreStrict(origMem) : null
           check('库能读', false, DB_FILE + ' 和 JSONL 对不上（STORAGE_STALE）' + (orig ? (orig.ok ? '；原目录里的库现在读得通（可能备份时有人在写，也可能原库后来重新迁移过，停掉写入再备份一次更稳妥）' : '，原目录里也一样') : '')
-            + '。恢复后先运行 node tools/resign-storage.mjs <dir> --write，逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。After restore, re-sign matching data first. If refused, save and compare the database before rebuilding.', { fatal: false })
+            + '。恢复后先从同版本的仓库根目录跑 node tools/resign-storage.mjs <记忆目录的绝对路径> --write（这个脚本不在 npm 包里），逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。After restore, re-sign matching data first, from a checkout of the same version of the repository. If refused, save and compare the database before rebuilding.', { fatal: false })
         } else {
           // 原库也读不了、而且库文件逐字节相同：备份如实带上了坏现场，不是备份坏了——但库本身要修
           const same = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) && !readStoreStrict(origMem).ok && sameDbBytes(origMem, restored)

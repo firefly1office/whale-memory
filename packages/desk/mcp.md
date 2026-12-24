@@ -77,7 +77,7 @@ The Source code archives on a Release page are snapshots of the whole repository
 5. `desk_workspace_read` to obtain text, revision, and version.
 6. `desk_workspace_save` to append a revision, or `desk_workspace_set_status` to change status.
 7. `desk_time_cancel` to withdraw explicitly.
-8. `desk_verify` for read-only evidence verification.
+8. Wait until `writerExited` in `desk_status` is `true`, then `desk_verify` for read-only evidence verification. Verifying before the writer has exited returns `indeterminate` (`writer_locked`); try again shortly.
 
 Use an `operationId` only for an identical retry. Different content requires a new ID. `desk_noop` is valid and has no side effects.
 

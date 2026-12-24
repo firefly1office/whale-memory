@@ -1,7 +1,7 @@
 // 整条撤回（阶段 4）：把一条经历连同挂在它身上的事件从库里物理删掉，只留一块墓碑。
 //
 // 为什么允许删除、但不允许改：契约里"记录不可变"防的是**篡改历史**（把当时写的话换掉）。
-// 整条撤回是另一件事：她（或 Leo）明确要求"这件事不要再留在库里"，那就整条拿掉；
+// 整条撤回是另一件事：她（或用户）明确要求"这件事不要再留在库里"，那就整条拿掉；
 // 拿掉之后留一行墓碑（id / 时间 / 原因 / 哈希），让"这条存在过、被撤回了"仍然可核。
 //
 // 守住的几条：
@@ -16,7 +16,7 @@
 //     把事件文件和库里还剩的再删一遍，删到什么写进回执。
 //   · 幂等：第二次调用返回 { ok: true, alreadyGone: true, tombstone: true }，不再写第二条墓碑；
 //     本来就没有这条记录时返回 alreadyGone + `tombstone: false`（宿主能分清"已撤回"和"id 抄错了"）。
-//   · 只由宿主在"她本人或 Leo 明确要求"时调用；库不自动擦除，也没有定时清理。
+//   · 只由宿主在"她本人或用户明确要求"时调用；库不自动擦除，也没有定时清理。
 //
 // 做不到（文档里也写清）：备份与快照里的历史副本不追溯；SQLite 删完行会重写整个库清掉旧字节，
 // 有别的连接占着时做不成，回执带 storeResidue；多写者不承诺（契约 §6：单写者假设没改）——N3 起擦除和写者
@@ -257,7 +257,7 @@ function rewriteDerived(dir, file, ids, journal) {
  * @param {{ id: string, reason: string, actor: string, now?: Date|string }} opts
  *   id：要撤回的经历的**当前 id**（旧 id 一律拒绝，回 ERASE_NEEDS_CURRENT_ID）
  *   reason：为什么撤回（人写的短句，写进墓碑；不写正文）
- *   actor：谁要求的（self / leo / host……，写进墓碑与审计）
+ *   actor：谁要求的（self / owner / host……，写进墓碑与审计）
  * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[], hardLinked?: string[] }}
  *   leftoverCopies：目录里这次撤回管不到、里面有完整正文的旧副本的文件名；没有就不带
  *   hardLinked：这几个文件的旧内容还有别的名字指着（硬链接），那一份没动；没有就不带
@@ -267,7 +267,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
   const key = id
   if (!String(reason || '').trim()) throw inputError('需要 reason：撤回是破坏性操作，必须说清为什么（会写进墓碑）。（missing reason）')
   if (String(reason).length > LIMIT_REASON) throw inputError('reason 太长（' + String(reason).length + '/' + LIMIT_REASON + ' 字）。（reason is too long）')
-  if (!String(actor || '').trim()) throw inputError('需要 actor：说清是谁要求的（self / leo / host……）。（missing actor）')
+  if (!String(actor || '').trim()) throw inputError('需要 actor：说清是谁要求的（self / owner / host……）。（missing actor）')
   const actorText = String(actor).trim()
   const at = (now instanceof Date ? now : new Date(now)).toISOString()
 

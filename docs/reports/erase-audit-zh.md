@@ -26,7 +26,7 @@ import { eraseExperience } from 'whale-memory-core/erase'
 eraseExperience('/path/to/memory-dir', {
   id: 'exp_xxx',        // 也收 0.10 之前那个唯一对应的旧 id
   reason: '她本人要求撤回', // 必填：写进墓碑（不写进审计）
-  actor: 'self'          // 必填：谁要求的（self / leo / host……）
+  actor: 'self'          // 必填：谁要求的（self / owner / host……）
 })
 // → { ok: true, id, alreadyGone: false, at, hash, tombstone: true, removed: { records: 1, later: 1, recall: 1, ... } }
 ```

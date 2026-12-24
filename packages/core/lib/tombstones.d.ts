@@ -6,7 +6,7 @@ export interface Tombstone {
   at: string
   /** 为什么撤回（人写的短句） */
   reason: string
-  /** 谁要求的（self / leo / host……） */
+  /** 谁要求的（self / owner / host……） */
   actor: string
   /** 删除前那一行的 sha256（原样字节，不含行尾换行） */
   hash: string

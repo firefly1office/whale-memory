@@ -21,7 +21,7 @@ export WHALE_DATA_DIR=./xiaozhou        # Windows PowerShell：$env:WHALE_DATA_D
 node adapters/cli/memory-cli.mjs doctor # 能力层体检，"ok": true 才继续
 ```
 
-> 不想克隆仓库，也可以只装包：`npx -y -p whale-memory-core whale-memory cli <命令>`，和下面的 `node adapters/cli/memory-cli.mjs <命令>` 等价。
+> 不想克隆仓库，也可以只装包：`npx -y -p whale-memory-core whale-memory cli <命令>`，和下面的 `node adapters/cli/memory-cli.mjs <命令>` 等价。上面那步体检写成 `npx -y -p whale-memory-core whale-memory selftest`。少了 `cli` 的 `whale-memory doctor` 是另一个命令，体检一个已有的记忆目录，后面要给路径：`whale-memory doctor ./xiaozhou/plugin-data/biomimetic-memory`。
 >
 > 包名是 **`whale-memory-core`**。npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关。
 

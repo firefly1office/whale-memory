@@ -131,7 +131,7 @@ Then:
 
 1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
 2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
-3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, keep the database and export its contents for comparison before rebuilding. Older installations using `dualWrite: false` may have experiences or events stored only in SQLite. Compare both before rebuilding from JSONL, which would discard those rows.
+3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. The script is not in the npm package: run it from a checkout of the same version of the repository and give the absolute path of the memory directory. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, keep the database and export its contents for comparison before rebuilding. Older installations using `dualWrite: false` may have experiences or events stored only in SQLite. Compare both before rebuilding from JSONL, which would discard those rows.
 
 To check seal history, run `node tools/check-seal-storage.mjs <memory-dir>`. It checks the seal log even without SQLite. A missing or invalid directory gives exit code 2. Bad rows, divergent histories, extra database events or a failed check give code 1.
 

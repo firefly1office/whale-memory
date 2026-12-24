@@ -16,6 +16,7 @@ import shutil
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,7 +66,8 @@ def main():
         check("改不存在的 id 返回 ok:false（不抛错）", missing.get("ok") is False, json.dumps(missing, ensure_ascii=False))
 
         time.sleep(0.02)
-        mid = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+        # 带上毫秒：截到整秒的话，同一秒里刚写的那条会排到它后面去
+        mid = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         time.sleep(0.02)
         sealed = mem.seal(exp_id, note="自查用的封存理由")
         check("seal 返回 ok 且不是 noop", sealed.get("ok") is True and sealed.get("noop") is False,

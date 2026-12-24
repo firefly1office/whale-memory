@@ -124,6 +124,8 @@ node tools/resign-storage.mjs <memory-dir>                     # 演练：逐行
 node tools/resign-storage.mjs <memory-dir> --write             # 先留一份库副本，再无损重签 sources；成功就删掉副本
 ```
 
+这几个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
+
 `check-seal-storage` 在没有 SQLite 库时也检查封存日志。目录不存在或不是目录时退出 2，坏行、分叉、库有额外封存或核对失败时退出 1。
 
 补写只接受「JSONL 是库的完整前缀，只缺连续尾巴」。中间缺行或顺序不同会拒绝，必须重建或人工裁决，不按时间猜顺序。重签只改 `sources`：记录和六类事件必须逐行、按顺序完全一致；复制目录或恢复备份后文件身份变了，可以用它，不必重迁。副本是记忆目录里的 `.memory.sqlite.resign-backup-*`，里面有完整正文：重签成功、新库核过读得通就删掉，没做成才留着，报错里写明文件名。0.45.1 和更早的版本不删，见[数据目录里的文件](storage-files-zh.md#记录)。
