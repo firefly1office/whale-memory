@@ -86,6 +86,9 @@ made = mem.write('今天把柜子修好了', idempotency_key=key)
 hits = mem.recall('柜子', limit=3)
 ```
 
+每次新写入选一个唯一的字符串键。超时重试时，复用原键和原参数。服务重启、键过期或被淘汰后就不能再去重，详见[幂等键](http/README.md#幂等键)。
+传 `idempotency_key=True` 会在每次调用时生成新键，重试可能多写一条。
+
 ## 还没有的适配
 
 - LangChain / LlamaIndex 的 Memory 接口

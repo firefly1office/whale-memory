@@ -73,7 +73,7 @@ node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file 
 | `GET /v1/info` | 要 | 名称、版本、API 版本、契约版本、`readonly` / `owner` / `lang`、当前开着的工具名、限制（请求体大小、幂等键有效期、认幂等键的工具） |
 | `GET /v1/tools` | 要 | 工具表：名字、说明、参数 schema、annotations。和 MCP 的工具表相同 |
 | `POST /v1/tools/<工具名>` | 要 | 调一个工具。请求体是参数的 JSON |
-| `GET /v1/doctor` | 要 | 对记忆目录做一次只读体检，返回 `report`（不带 `dir`；各项说明里的目录写成 `<memory-dir>`，不带本机绝对路径）。这个进程没接体检时回 `501 not_available` |
+| `GET /v1/doctor` | 要 | 对记忆目录做一次只读体检，返回 `report`（有提醒时带 `notices`，不带 `dir`、各项的 `detail` 或本机绝对路径）。这个进程没接体检时回 `501 not_available` |
 | `GET /v1/metrics` | 要 | HTTP 计数与工具耗时。不含正文、查询、id |
 
 方法用错回 `405`，并带 `Allow` 头。路径不存在回 `404 not_found`。工具不存在，或者被 `--readonly` / `--owner` 关着，回 `404 unknown_tool`。

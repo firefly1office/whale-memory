@@ -9,7 +9,8 @@ import path from 'node:path'
 import test from 'node:test'
 
 import { addExperience } from '../packages/core/lib/self-experience.js'
-import { tmpDir } from './_safety.mjs'
+import { fileURLToPath } from 'node:url'
+import { safeRemove, tmpDir } from './_safety.mjs'
 
 const CLI = new URL('../adapters/cli/memory-cli.mjs', import.meta.url).pathname.replace(/^\/(\w:)/, '$1')
 
@@ -52,3 +53,30 @@ test('日志里有一行坏掉：同样保旧文件、退出非零', () => {
   assert.notEqual(second.status, 0)
   assert.equal(fs.readFileSync(outFile).compare(before), 0)
 })
+for (const kind of ['junction', 'hard', 'file']) {
+  test('自传和 HTML 导出都不能经链接覆盖库文件：' + kind, (t) => {
+    const { data, mem } = seed()
+    t.after(() => safeRemove(data))
+    const main = path.join(mem, 'self-experience.jsonl')
+    const alias = path.join(data, 'alias')
+    try {
+      if (kind === 'hard') fs.linkSync(main, alias)
+      else fs.symlinkSync(kind === 'junction' ? mem : main, alias, kind)
+    } catch (e) {
+      if (['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(e.code)) return t.skip('当前系统不能建立链接：' + kind)
+      throw e
+    }
+    const target = kind === 'junction' ? path.join(alias, path.basename(main)) : alias
+    const before = fs.readFileSync(main)
+    for (const [script, args] of [
+      ['packages/core/bin/memory-cli.mjs', ['book', '--data', data, '--out', target]],
+      ['tools/admin.mjs', [mem, '--export', target]],
+      ['tools/star-map.mjs', ['--data=' + mem, '--out=' + target]]
+    ]) {
+      const r = spawnSync(process.execPath, [fileURLToPath(new URL('../' + script, import.meta.url)), ...args], { encoding: 'utf8' })
+      assert.equal(r.status, 1, script)
+      assert.match(r.stdout + r.stderr, /memory directory.*记忆目录/)
+      assert.deepEqual(fs.readFileSync(main), before)
+    }
+  })
+}

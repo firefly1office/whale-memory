@@ -39,12 +39,13 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseArgs as parseDataArgs, buildTools, imaginedOffTool, toolFailure } from './whale-memory-mcp.mjs'
+import { parseDataOptions, buildTools, imaginedOffTool, toolFailure } from './whale-memory-mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
-import { decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
+import { searchError } from '../lib/memory-search.js'
+import { checkArgShape, decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -88,16 +89,16 @@ const RETRY_AFTER_SECONDS = 1
 
 // ── 参数与令牌 ──────────────────────────────────────────────────────────
 export function parseServeArgs(argv, env = process.env) {
-  const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
-  const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
+  const options = checkArgShape(argv, KNOWN_FLAGS, 'whale-memory-serve')
+  const get = (k) => options.get(k) ?? ''
+  const given = (k) => options.has(k)
   const flag = (k) => {
     if (!given(k)) return false
     const raw = get(k)
     if (raw !== 'true' && raw !== 'false') throw new Error('--' + k + ' needs an explicit value: --' + k + ' true or --' + k + ' false（--' + k + ' 要写清楚 true 或 false）')
     return raw === 'true'
   }
-  // 开关形状在这里面一起核（用本服务的名单）；data / mem / owner / readonly / lang 的口径与 MCP 相同（布尔开关必须写清 true / false）
-  const base = parseDataArgs(argv, path.resolve('data'), { known: KNOWN_FLAGS, program: 'whale-memory-serve' })
+  const base = parseDataOptions(options, path.resolve('data'))
 
   const host = get('host') || DEFAULT_HOST
   if (!LOOPBACK_HOSTS.has(host)) {
@@ -246,11 +247,12 @@ function badLineCounts(value) {
   return Object.keys(out).length ? out : null
 }
 
-// HTTP doctor 只给固定检查名、布尔状态和条数。路径、经历 id、正文、自由文本 detail 一律不出门。
+// 体检的 notices 只含固定说明、数量和按格式认出的副本名。路径、经历 id、正文、自由文本 detail 一律不出门。
 function scrubReport(report) {
   const checks = Array.isArray(report?.checks) ? report.checks : []
   return {
     ok: Boolean(report?.ok),
+    ...(Array.isArray(report?.notices) && report.notices.length ? { notices: report.notices } : {}),
     // 审23-建议：只放行结构化坏行计数（固定文件名 → 非负整数），自由文本 detail 照旧一律不出门
     checks: checks.map((c) => {
       const out = { name: String(c?.name || ''), ok: Boolean(c?.ok) }
@@ -407,6 +409,10 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
       try { args = JSON.parse(raw) } catch { return fail(400, 'invalid_json', 'The request body is not valid JSON（请求体不是合法的 JSON）') }
     }
     const problem = validateArgs(schemas.get(tool.name), args)
+    // 查询档的整数原来由工具拒绝，沿用它的错误码，不能让旧客户端误判。
+    if (problem && tool.name === 'memory_search' && /^arguments[.](limit|maxChars) /.test(problem)) {
+      return fail(400, 'rejected', searchError('SEARCH_ARG_INVALID').message)
+    }
     if (problem) return fail(400, 'invalid_arguments', problem)
     if (Object.prototype.hasOwnProperty.call(args, 'asOf')) {
       const bad = asOfProblem(args.asOf)

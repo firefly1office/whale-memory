@@ -24,6 +24,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import crypto from 'node:crypto'
+import { exportFilePath } from '../packages/core/lib/archive.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { writeFileAtomic } from '../packages/core/lib/file-lock.js'
@@ -401,7 +402,7 @@ function summaryLine(data) {
 }
 
 function exportHtml(dir, outPath, { limit }) {
-  const target = path.resolve(outPath)
+  const target = exportFilePath(dir, outPath)
   const data = collect(dir, { limit })
   const html = renderHtml(data, { mode: 'export' })
   let stat = null

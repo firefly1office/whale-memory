@@ -133,19 +133,22 @@ print(WhaleMemoryHTTP(sys.argv[2], token_file=sys.argv[3]).info()['ok'])
   assert.equal(r.out, 'True', r.err)
 })
 
-pyTest('HTTP：按接入示例重试同一笔写入，库里只有一条', async t => {
+pyTest('HTTP：按示例复用字符串键只写一次，True 每次产生新键', async t => {
   const doc = fs.readFileSync(path.join(root, 'adapters', 'README.md'), 'utf8')
-  const key = doc.match(/idempotency_key=(\w+)/)[1]
+  assert.match(doc, /^made = mem.write\(.*idempotency_key=key\)/m)
   const r = await py(`
 from whale_memory_http import WhaleMemoryHTTP
 from uuid import uuid4
 mem = WhaleMemoryHTTP(sys.argv[2], token=sys.argv[3])
 key = uuid4().hex
 for i in range(2):
-    assert mem.write('今天把柜子修好了', idempotency_key=${key})['ok']
+    assert mem.write('今天把柜子修好了', idempotency_key=key)['ok']
+print(len(mem.read()['items']))
+for i in range(2):
+    assert mem.write('今天把柜子修好了', idempotency_key=True)['ok']
 print(len(mem.read()['items']))
 `, { args: [await serve(t, tmp(t)), TOKEN] })
-  assert.equal(r.out, '1', r.err)
+  assert.deepEqual(r.out.split(/\r?\n/), ['1', '3'], r.err)
   assert.match(doc, /^key = uuid4\(\).hex/m)
 })
 
@@ -155,3 +158,40 @@ for (const name of ['smoke', 'smoke_http']) {
     assert.equal(r.status, 0, r.err + r.out)
   })
 }
+
+pyTest('Python CLI：以减号开头的正文、备注照写，帮助页或错误形状不能冒充回执', async (t) => {
+  const r = await py(`
+from whale_memory import WhaleMemory, WhaleMemoryError
+from unittest.mock import patch
+from subprocess import CompletedProcess
+m = WhaleMemory(sys.argv[2])
+made = m.write('--help')
+assert made.get('id'), made
+assert m.read()['items'][0]['text'] == '--help'
+assert m.seal(made['id'], note='--help')['sealed']
+assert m.read(sealed=True)['items'][0]['sealed']['note'] == '--help'
+assert m.write('')['ok'] is False
+assert m.detail('灯塔')['status'] == 'unmatched'
+for raw in ['正文', 'null', '[]', '{}', '{"ok":"true"}', '{"ok":true}', '{"ok":true,"usage":[]}']:
+    with patch('subprocess.run', return_value=CompletedProcess([], 0, raw.encode(), b'')):
+        try: m.write('正文')
+        except WhaleMemoryError as e:
+            assert '正文' not in str(e) and '（' in str(e)
+        else: raise AssertionError('无效回执被接受')
+`, { args: [tmp(t)] })
+  assert.equal(r.status, 0, r.err)
+})
+
+pyTest('Python CLI：空目录当场报错，省略目录才用默认值', async (t) => {
+  const dir = tmp(t)
+  const r = await py(`
+from whale_memory import WhaleMemory
+from pathlib import Path
+for root in ['', '   ', chr(9)]:
+    try: WhaleMemory(root)
+    except ValueError as e: assert '（' in str(e)
+    else: raise AssertionError('空目录被接受')
+assert WhaleMemory().data_root == Path(sys.argv[2]).resolve()
+`, { args: [dir], env: { WHALE_DATA_DIR: dir } })
+  assert.equal(r.status, 0, r.err)
+})

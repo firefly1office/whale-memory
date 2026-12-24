@@ -17,6 +17,7 @@
 // 想起 / 联想 / 章节这三本事件账在这里另外查一遍——星星大小和连线就靠它们。
 import fs from 'node:fs'
 import path from 'node:path'
+import { exportFilePath } from '../packages/core/lib/archive.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { dropMarked } from '../packages/core/lib/visibility.js'
 import * as recallEvents from '../packages/core/lib/recall-events.js'
@@ -623,7 +624,7 @@ function inventoryOf(dir, inventory) {
 export function writeStarMap(memDir, outFile, opts = {}) {
   const raw = String(outFile || '').trim()
   if (!raw) throw new Error('需要输出文件（--out=<file.html>）：不传就只生成、不落盘。')
-  const out = path.resolve(raw)
+  const out = exportFilePath(resolveMemoryDir(memDir), raw)
   const { html, stats } = generateStarMap(memDir, opts)
   fs.mkdirSync(path.dirname(out), { recursive: true })
   const tmp = out + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8)

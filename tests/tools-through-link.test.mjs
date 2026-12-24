@@ -16,7 +16,11 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 function lab(t) {
   const base = tmpDir('whale-link-')
   const link = path.join(base, 'repo')
-  fs.symlinkSync(root, link, 'junction')
+  try { fs.symlinkSync(root, link, 'junction') } catch (e) {
+    safeRemove(base)
+    if (['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(e.code)) return t.skip('当前系统不能建立目录联接')
+    throw e
+  }
   // 先摘链接再清目录：清理不能顺着它走进仓库
   t.after(() => { fs.unlinkSync(link); safeRemove(base) })
   const data = path.join(base, 'data')
@@ -30,7 +34,9 @@ function lab(t) {
 }
 
 test('经过链接运行：备份真的打出一份，恢复演练和体检该报错就报错', (t) => {
-  const { base, data, mem, row, go } = lab(t)
+  const setup = lab(t)
+  if (!setup) return
+  const { base, data, mem, row, go } = setup
   const out = path.join(base, 'backups')
   const made = go('backup.mjs', '--data', data, '--out', out)
   assert.equal(made.status, 0, made.out + made.err)
@@ -47,25 +53,33 @@ test('经过链接运行：备份真的打出一份，恢复演练和体检该�
 })
 
 test('经过链接运行：迁移、指标、星图、管理页、夜间整理都有输出', (t) => {
-  const { base, data, mem, go } = lab(t)
+  const setup = lab(t)
+  if (!setup) return
+  const { base, data, mem, go } = setup
+  const input = path.join(base, 'input.json')
+  fs.writeFileSync(input, '[]')
   for (const [script, ...args] of [
     ['migrate-later-events.mjs', '--data=' + data],
     ['migrate-recall-events.mjs', '--data=' + data],
     ['metrics.mjs', '--data=' + data],
     ['star-map.mjs', '--data=' + data, '--out=' + path.join(base, 'star.html')],
-    ['admin.mjs', mem, '--out', path.join(base, 'admin.html')],
+    ['admin.mjs', mem, '--export', path.join(base, 'admin.html')],
     ['nightly-consolidate.mjs', mem],
     ['preflight.mjs', '--text', '没什么特别的'],
     ['eval-locomo.mjs', '--help'],
-    ['longmemeval-to-jsonl.mjs', '--help']
+    ['longmemeval-to-jsonl.mjs', input, path.join(base, 'output.jsonl')]
   ]) {
     const r = go(script, ...args)
+    assert.equal(r.status, 0, script + '：' + r.err)
+    if (script === 'admin.mjs') assert.match(fs.readFileSync(path.join(base, 'admin.html'), 'utf8'), /静态导出/)
     assert.notEqual((r.out + r.err).trim(), '', script + ' 退出码 ' + r.status + '，一个字都没输出')
   }
 })
 
 test('经过换了名字的文件链接运行预检：照样扫、照样命中', (t) => {
-  const { base } = lab(t)
+  const setup = lab(t)
+  if (!setup) return
+  const { base } = setup
   const alias = path.join(base, 'scan.mjs')
   try { fs.symlinkSync(path.join(root, 'tools', 'preflight.mjs'), alias, 'file') } catch (error) {
     if (error.code === 'EPERM') return t.skip('这台机器不让普通用户建文件链接')
@@ -82,7 +96,9 @@ test('tools/ 里判断「是不是直接运行」只有一处写法', () => {
 })
 
 test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停下，不去动当前目录的库', (t) => {
-  const { base } = lab(t)
+  const setup = lab(t)
+  if (!setup) return
+  const { base } = setup
   const at = '2026-11-01T03:00:00.000Z'
   const seed = (name) => {
     const data = path.join(base, name), mem = path.join(data, 'plugin-data', 'biomimetic-memory')
@@ -107,7 +123,9 @@ test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停�
 
 for (const script of ['examples/conversation-rhythm/score.mjs', 'examples/emotion-bridge/next-day/score.mjs', 'packages/desk/install-candidate.mjs']) {
   test('经过链接运行也会检查必填参数：' + script, t => {
-    const { link } = lab(t)
+    const setup = lab(t)
+    if (!setup) return
+    const { link } = setup
     const r = spawnSync(process.execPath, [path.join(link, script)], { encoding: 'utf8' })
     assert.equal(r.status, 1)
     assert.match(r.stderr, /usage: node|用法：node/i)

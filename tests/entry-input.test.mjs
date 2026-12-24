@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import { buildTools, createServer, IMAGINED_OFF_RESULT, KNOWN_FLAGS as MCP_FLAGS, parseArgs, USAGE as MCP_USAGE } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
+import { parseServeArgs, KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
 import { CLI_FLAGS, CLI_GLOBAL_FLAGS, validateArgs } from '../packages/core/lib/entry-input.js'
 
 const bin = (name) => fileURLToPath(new URL('../packages/core/bin/' + name, import.meta.url))
@@ -64,6 +64,7 @@ test('MCP memory_write：想法给成对象、引文给成字符串或缺 text�
   refused(call('memory_write', { text: '读完一封旧信', thought: { a: '有点想家' } }), /arguments\.thought must be a string/)
   refused(call('memory_write', { text: '读完一封旧信', quote: '灯火可亲' }), /arguments\.quote must be an object/)
   refused(call('memory_write', { text: '读完一封旧信', quote: { source: '信' } }), /Missing arguments\.quote\.text/)
+  refused(call('memory_write', { text: '读完一封旧信', weight: '' }), /arguments.weight/)
   refused(call('memory_write', { text: '读完一封旧信', feeling: [null] }), /arguments\.feeling\[0\] must be a string/)
   refused(call('memory_write', '{"text":"读完一封旧信"}'), /arguments must be an object/)
   assert.deepEqual(items(), [])
@@ -74,6 +75,7 @@ test('MCP memory_write：想法给成对象、引文给成字符串或缺 text�
 test('MCP 读工具：字段名拼错、类型不对要报错；醒来那一次不会被写错的 peek 用掉', (t) => {
   const { call, seed } = mcp(t)
   seed()
+  refused(call('memory_recall', { query: '灯塔', ranker: '' }), /arguments.ranker/)
   refused(call('memory_read', { as_of: '2020-01-01' }), /Unknown field arguments\.as_of（.*可用：.*asOf/)
   refused(call('memory_recall', { query: '灯塔', limit: '' }), /arguments\.limit must be a number/)
   refused(call('memory_waking', { peek: 'true' }), /arguments\.peek must be a boolean/)
@@ -99,13 +101,16 @@ test('MCP：原来就说得清的几处不变——缺必填、想象抽屉里�
   const { call } = mcp(t)
   assert.equal(call('memory_revise', { thought: '想' }).structuredContent.error, 'Missing id (it cannot be blank)（缺少 id（不能是空白））')
   assert.match(call('memory_write', { id: 'imag_a', imagined: true, text: '看海', writtenDay: '2026-12-11' }).structuredContent.error, /不能写成经历/)
-  assert.equal(call('memory_imagined', { action: 'list' }).structuredContent.code, IMAGINED_OFF_RESULT.code)
+  const off = call('memory_imagined', { action: 'list' }).structuredContent
+  assert.equal(off.code, IMAGINED_OFF_RESULT.code)
+  assert.equal(off.enable, IMAGINED_OFF_RESULT.enable)
+  assert.equal(off.warning, IMAGINED_OFF_RESULT.warning)
   assert.equal(call('memory_search', { query: '灯塔', extra: 1 }).structuredContent.code, 'SEARCH_ARG_INVALID')
 })
 
 test('MCP 和本机服务用的是同一份核对；工具表里每个字段的类型它都认得', (t) => {
   assert.equal(servedValidateArgs, validateArgs)
-  // 以后往工具表里加它不认识的类型，等于那个字段不核对。整数由各工具自己核（excerptChars、limit、maxChars）
+  // 以后往工具表里加它不认识的类型，等于那个字段不核对。整数也走共用检查
   const known = new Set(['object', 'array', 'string', 'number', 'boolean', 'integer'])
   const walk = (s, where) => {
     assert.ok(known.has(s.type), where + '：' + s.type)
@@ -231,4 +236,67 @@ test('CLI：没给命令、拼错命令和提示词操作失败都以非零退�
     assert.equal(JSON.parse(r.stdout).ok, false)
     assert.equal(r.status, 1, args.join(' '))
   }
+})
+
+test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同值和裸开关能用', (t) => {
+  const data = tmp(t)
+  const cli = (...args) => run('memory-cli.mjs', ['--data=' + data, ...args], data)
+  const { id } = JSON.parse(cli('write', '--text', '灯塔').stdout)
+  for (const args of [
+    ['purge', '--yes=true', '--yes', 'false'],
+    ['purge', '--data', path.join(data, 'other'), '--yes=true'],
+    ['seal', '--id', id, '--dry-run', 'true', '--dry-run=false'],
+    ['write', '--text', '灯塔', '--text=隐私正文'],
+    ['purge', '--yes='], ['purge', '--yes', '1'], ['waking', '--peek=False']
+  ]) {
+    const r = cli(...args)
+    assert.equal(r.status, 1, args[0])
+    assert.match(JSON.parse(r.stdout).error, /（/)
+    assert.doesNotMatch(r.stdout, /隐私正文/)
+  }
+  assert.equal(cli('seal', '--id', id, '--dry-run', '--dry-run=true').status, 0)
+  assert.equal(cli('--dry-run', 'seal', '--id', id).status, 0)
+  assert.equal(cli('purge', '--yes', 'false', '--yes=false').status, 0)
+  assert.deepEqual(JSON.parse(cli('read').stdout).items.map((x) => x.id), [id])
+  assert.equal(JSON.parse(cli('purge', '--yes').stdout).removed, 1)
+})
+
+for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(40) })]]) {
+  test(name + '：语言或路径不能吞掉写错的只读开关', (t) => {
+    const data = tmp(t)
+    for (const flag of ['readonly=true', '-readonly', '—readonly=true', '－－readonly', 'owner=true']) {
+      assert.throws(() => parse(['--data', data, '--lang', flag]), /（/)
+    }
+    assert.throws(() => parse(['--data', data, '--lang', '--readonly=true']), /--lang/)
+    assert.equal(parse(['--data', data, '--readonly=true']).readonly, true)
+  })
+
+  test(name + '：单横线起头的普通目录照旧当值', () => {
+    assert.equal(parse(['--data', '-notes']).data, path.resolve('-notes'))
+    assert.equal(parse(['--data=-readonly']).data, path.resolve('-readonly'))
+  })
+}
+
+test('MCP：想象标记不能绕过抽屉校验，额外字段即使为 null 也不能丢弃', (t) => {
+  const { call } = mcp(t, { owner: true, imagined: true })
+  const { id } = call('memory_unsaid', { action: 'leave', text: '草稿' }).structuredContent
+  for (const extra of [{ dryRun: true, imagining: null }, { imagined: true }, { imagining: null }]) {
+    refused(call('memory_unsaid', { action: 'discard', id, ...extra }), /Unknown field/)
+  }
+  assert.equal(call('memory_unsaid', { action: 'list' }).structuredContent.items.length, 1)
+})
+
+test('MCP：空值、假值和数组都不是参数对象，不消耗醒来次数', (t) => {
+  const { call, seed } = mcp(t)
+  seed()
+  for (const value of [false, 0, '', null, []]) refused(call('memory_waking', value), /must be an object/)
+  assert.match(call('memory_waking', { peek: true }).structuredContent.block, /灯是谁点的/)
+})
+
+test('MCP：整数给成字符串或小数，抽屉不写', (t) => {
+  const { call } = mcp(t, { owner: true, imagined: true })
+  for (const limit of ['5', 1.5]) {
+    refused(call('memory_imagined', { action: 'leave', text: '草稿', limit }), /integer/)
+  }
+  assert.deepEqual(call('memory_imagined', { action: 'list' }).structuredContent.items, [])
 })

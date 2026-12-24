@@ -6,7 +6,7 @@ CLI 把结果以 JSON 打到 stdout，这里解析成 dict。
 
 契约以 `docs/contract-v1-zh.md`（1.0）为准。这个封装只做"传话"，不自己发明语义：
 
-* CLI 无法启动、超时、异常退出且没有业务错误回执，或 stdout 不是 JSON -> 抛 ``WhaleMemoryError``；
+* CLI 无法启动、超时或未返回对应命令的 JSON 回执时抛出 ``WhaleMemoryError``。
 * CLI 打出 ``{"ok": false, "error": "..."}`` 时**原样返回**、不抛——CLI 的顶层 catch 对参数错误也用这个形状
   （空正文、负数 ``--limit`` 都是 ``ok: false``），业务错误（目标不存在等）同样如此。
   调用方一律先看 ``ok``；
@@ -93,12 +93,50 @@ def _flag_value(value: Any) -> Optional[str]:
     return str(value)
 
 
+def _valid_receipt(command: str, reply: Any, status: int) -> bool:
+    if not isinstance(reply, dict) or "usage" in reply:
+        return False
+    if reply.get("ok") is False:
+        return isinstance(reply.get("error"), str) or (command == "doctor" and isinstance(reply.get("checks"), list))
+    if status != 0:
+        return False
+    # 这两个查询按匹配状态返回，没有 ok 字段。
+    if command == "detail":
+        return reply.get("status") in ("unmatched", "related", "ambiguous", "supported") and isinstance(reply.get("candidates"), list)
+    if command == "recall-dual":
+        return reply.get("status") in ("unmatched", "related") and isinstance(reply.get("items"), list)
+    if reply.get("ok") is not True:
+        return False
+    if command in ("seal", "unseal", "revise") and reply.get("storeStale") is True:
+        return True
+    if command in ("write", "revise", "seal", "unseal"):
+        if not isinstance(reply.get("id"), str) or not reply["id"]:
+            return False
+        if command in ("seal", "unseal"):
+            return reply.get("sealed") is (command == "seal")
+        return isinstance(reply.get("at"), str)
+    if command in ("read", "recall", "changed", "memory-layers"):
+        return isinstance(reply.get("items"), list)
+    if command == "book":
+        return isinstance(reply.get("file"), str) or isinstance(reply.get("markdown"), str)
+    fields = {"doctor": ("checks", list), "link": ("noop", bool), "unfinished": ("choice", str),
+              "recap": ("text", str), "export": ("dir", str), "import": ("restoreTo", str)}
+    if command in fields:
+        key, kind = fields[command]
+        return isinstance(reply.get(key), kind)
+    return len(reply) > 1
+
+
 class WhaleMemory:
     """一个数据根上的记忆库。只搬数据，不做缓存——每次调用都问一次 CLI。"""
 
-    def __init__(self, data_root: Union[str, "os.PathLike[str]"], *, node: Optional[str] = None,
+    def __init__(self, data_root: Optional[Union[str, "os.PathLike[str]"]] = None, *, node: Optional[str] = None,
                  cli: Optional[Union[str, "os.PathLike[str]"]] = None, lang: Optional[str] = None,
                  timeout: float = 60.0, env: Optional[Dict[str, str]] = None) -> None:
+        if data_root is None:
+            data_root = (os.environ if env is None else env).get("WHALE_DATA_DIR") or "data"
+        if not os.fspath(data_root).strip():
+            raise ValueError("Data root cannot be blank（数据根目录不能是空白）")
         self.data_root = Path(data_root).expanduser().resolve()
         self.node = node or _default_node()
         if not self.node:
@@ -141,9 +179,6 @@ class WhaleMemory:
             result = subprocess.run(
                 argv,
                 capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
                 timeout=self.timeout,
                 env=self._env,
             )
@@ -151,28 +186,16 @@ class WhaleMemory:
             raise WhaleMemoryError("memory-cli timed out.（memory-cli 执行超时。）") from None
         except (OSError, ValueError):
             raise WhaleMemoryError("Could not start memory-cli.（无法启动 memory-cli。）") from None
-        text = (result.stdout or "").strip()
-        parsed: Any = None
-        if text:
-            try:
-                parsed = json.loads(text)
-            except json.JSONDecodeError:
-                parsed = None
-        # CLI 对**业务失败**的做法是：先把 {ok: false, error} 打到 stdout，再以 1 退出
-        # （seal / revise / unfinished / link / unsaid 都是这样）。这种要原样返回，不能当崩溃——
-        # 契约 §3.5-2 / §4-2 说的就是"返回 ok:false，不抛"。
-        if result.returncode != 0:
-            if isinstance(parsed, dict) and parsed.get("ok") is False:
-                return parsed
+        try:
+            parsed = json.loads(result.stdout.decode("utf-8"))
+        except (UnicodeError, ValueError):
+            parsed = None
+        if not _valid_receipt(command, parsed, result.returncode):
+            # 命令行、标准输出和错误输出都可能含正文。
             raise WhaleMemoryError(
-                "memory-cli failed.（memory-cli 执行失败。）", returncode=result.returncode
+                "Invalid memory-cli JSON receipt（没有收到约定的 JSON 回执）",
+                returncode=result.returncode,
             )
-        if parsed is None:
-            raise WhaleMemoryError(
-                "Invalid JSON from memory-cli.（memory-cli 的输出不是合法 JSON。）", returncode=result.returncode
-            )
-        if not isinstance(parsed, dict):
-            return {"ok": True, "value": parsed}
         return parsed
 
     # ---------------------------------------------------------------- 常用动作（与契约的六个动作一一对应）

@@ -19,6 +19,7 @@ import { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry }
 import { RECORDS_FILE, openDatabase } from '../sqlite-store.js'
 import { EVENT_OWNERS, ownersOf, tombKeys } from '../withdrawal-plan.js'
 import * as tombstones from '../tombstones.js'
+import { storageEntry } from '../storage-entries.js'
 
 // 分类表本身在 ../storage-files.js（备份也用它）；这里接着给出去，原来从这里引的照常能用
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry }
@@ -109,9 +110,7 @@ export function inventory(dir) {
   const links = []
   for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const abs = path.join(target, e.name)
-    const type = e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'dir' : e.isFile() ? 'file' : 'other'
-    // 名字对上了、形状不对（比如叫 self-experience.jsonl 的目录）不硬认：列进认不出，交给人看
-    const hit = type === 'other' ? null : (classifyEntry(e.name, type) || caseAlias(target, e.name, type))
+    const { type, hit } = storageEntry(target, e)
     const category = hit ? hit.category : 'unknown'
     let bytes = null
     let inner = []
@@ -131,23 +130,6 @@ export function inventory(dir) {
     else totals[category].unmeasured += 1
   }
   return { ok: true, error: null, files, unknown, links, totals }
-}
-
-// 不分大小写的卷（Windows、macOS 默认）上，SELF-EXPERIENCE.JSONL 和标准名是同一个文件，库照样读写它。
-// 库产生的名字全是小写（固定名、锁、临时文件、迁移产物），所以标准拼法就是全小写；
-// 只有全小写的拼法在磁盘上解析到同一个条目（dev + ino 相同）时才认，分大小写的卷上两种拼法是两个文件，照旧算认不出。
-// 迁移回滚文件名里的 T 是大写：按它原样的规则再试一次。
-function caseAlias(dir, name, type) {
-  const canonical = [name.toLowerCase(), name.toLowerCase().replace(/(rolled-back-[0-9-]{10})t/, '$1T')]
-    .find((c) => c !== name && classifyEntry(c, type))
-  if (!canonical) return null
-  try {
-    const a = fs.lstatSync(path.join(dir, name), { bigint: true })
-    const b = fs.lstatSync(path.join(dir, canonical), { bigint: true })
-    if (!a.ino || a.ino !== b.ino || a.dev !== b.dev) return null
-  } catch { return null }
-  const hit = classifyEntry(canonical, type)
-  return hit ? { category: hit.category, what: hit.what + '（磁盘上的大小写和标准名 ' + canonical + ' 不同，是同一个文件）' } : null
 }
 
 /** 字节数写成人读的样子：0 B / 812 B / 3.4 KB / 1.2 MB / 2.0 GB */

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { safeRemove, tmpDir } from './_safety.mjs'
 import { fileURLToPath } from 'node:url'
 import { packContractText, readPackedContract } from '../packages/core/prepack.mjs'
 
@@ -57,4 +59,24 @@ test('改写规则：schema 指包内，其余指 GitHub，锚点保留，外部
   assert.equal(packContractText('[a](https://example.com/x)'), '[a](https://example.com/x)')
   assert.equal(packContractText('[a](#sec)'), '[a](#sec)')
   assert.throws(() => packContractText('[a](../../outside.md)'), /仓库外/)
+})
+
+test('通过目录联接执行 prepack，空包中实际生成契约和 schema', (t) => {
+  const dir = tmpDir('whale-prepack-')
+  t.after(() => safeRemove(dir))
+  const copy = path.join(dir, 'repo')
+  const link = path.join(dir, 'link')
+  for (const file of ['packages/core/prepack.mjs', 'docs/contract-v1-zh.md', 'schemas/record.v1.json']) {
+    fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true })
+    fs.copyFileSync(path.join(root, file), path.join(copy, file))
+  }
+  try { fs.symlinkSync(copy, link, 'junction') } catch (e) {
+    if (['EPERM', 'EACCES', 'ENOSYS', 'ENOTSUP'].includes(e.code)) return t.skip('当前系统不能建立目录联接')
+    throw e
+  }
+  const pkg = path.join(copy, 'packages/core')
+  const r = spawnSync(process.execPath, [path.join(link, 'packages/core/prepack.mjs')], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(fs.readFileSync(path.join(pkg, 'contract-v1-zh.md'), 'utf8'), packed)
+  assert.deepEqual(fs.readFileSync(path.join(pkg, 'schemas/record.v1.json')), fs.readFileSync(path.join(root, 'schemas/record.v1.json')))
 })

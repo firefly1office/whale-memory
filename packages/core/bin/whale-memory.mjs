@@ -14,6 +14,7 @@
 //   - doctor 永远是「对某个记忆目录体检」，而且必须写出目录；记忆 CLI 的能力自检在这里叫 selftest（或 cli doctor）。
 // 其余参数和输出不经过这里加工：记忆命令的 stdout / stderr / 退出码与 node adapters/cli/memory-cli.mjs 完全一样。
 // 自己的用法错误（没给子命令、不认识的子命令、子命令位置不对、doctor 没给目录、serve 不在）退出码 2，说明写 stderr。
+import { positionalArgs } from '../lib/entry-input.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -64,23 +65,6 @@ const DOCTOR_USAGE = '用法：whale-memory doctor <memory-dir> [--json]\n'
   + '不针对某个目录的能力自检是 whale-memory selftest。'
 
 const fail = (msg) => { process.stderr.write('whale-memory: ' + msg + '\n'); process.exitCode = 2 }
-
-// 和记忆 CLI 同一条规则：跳过 --flag / --flag=value / --flag value，第一个裸词是命令
-function positionalArgs(argv) {
-  const bare = []
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a.startsWith('--')) {
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !next.startsWith('--')) i++
-      }
-      continue
-    }
-    bare.push(a)
-  }
-  return bare
-}
 
 // 记忆 CLI 是「一 import 就执行」的脚本，直接读 process.argv；把参数摆成它自己被直接运行时的样子再 import。
 // 一个进程只能跑一次（模块有缓存），统一入口本来就是一次一条命令。

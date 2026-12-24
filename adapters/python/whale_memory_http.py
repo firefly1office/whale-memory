@@ -224,7 +224,7 @@ class WhaleMemoryHTTP:
              idempotency_key: Any = None) -> Dict[str, Any]:
         """调一个工具，返回服务的信封 ``{"ok": bool, "result": {...}}`` 原样。
 
-        ``idempotency_key=True`` 每次调用都生成新的 uuid4().hex；重试同一笔写入请复用同一个字符串；None 不带。
+        ``idempotency_key=True`` 每次调用都生成新键。超时重试需传相同的字符串键和参数。None 不带。
         「跑了但库说不行」是 200 + ok False，不抛。
         """
         body = dict(args) if args else {}
