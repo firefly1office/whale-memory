@@ -73,12 +73,14 @@ test('节选两端不切开代理对，偏移和预算按原文计算', () => {
     const { windows, excerptChars } = evidenceWindows(text, '灯塔', [], maxChars)
     assert.equal(windows.length, 1)
     const [w] = windows
-    assert.ok(w.text.isWellFormed() && w.text.includes('灯塔'))
+    assert.ok(w.text.includes('灯塔'))
     assert.equal(w.text, text.slice(w.offset, w.end))
     assert.equal(w.text.length, excerptChars)
     assert.ok(excerptChars <= maxChars)
     for (const query of ['灯塔', '没有']) {
-      assert.ok(renderTwoPart(hit, { now, excerpt: { query, maxChars } }).isWellFormed())
+      const rendered = renderTwoPart(hit, { now, excerpt: { query, maxChars } })
+      assert.ok(rendered.isWellFormed() && rendered.includes('😀'))
+      if (query === '灯塔') assert.ok(rendered.includes(query))
     }
     assert.ok(renderHitsForContext([hit], { query: '灯塔', budgetChars: maxChars + 300 }).text.isWellFormed())
   }

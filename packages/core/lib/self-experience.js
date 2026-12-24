@@ -1,5 +1,5 @@
 // 她自己的经历 v2：写下时拍下"当时"，回想分「当时 / 现在」两段；重要的写细，次要的简写
-import { clipText } from './text-boundary.js'
+import { clipText, wholeRange } from './text-boundary.js'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -1633,7 +1633,9 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
     const { query, maxChars } = excerpt
     const matched = matchedTerms(queryTerms(query).terms, text)
     // 0.40：窗口起点落在「（想象）」标签后面的，把标签补回窗口前面，节选里不出现不带标签的想象
-    const windows = relabelWindows(text, evidenceWindows(text, query, matched, maxChars).windows)
+    // 原始证据窗口的偏移供宿主定位；渲染时才收齐两端的字符。
+    const ranges = evidenceWindows(text, query, matched, maxChars).windows
+    const windows = relabelWindows(text, ranges.map(w => wholeRange(text, w.offset, w.end)))
     const sample = windows.length ? windows.map(w => w.text).join(' …… ') : clipText(text, maxChars)
     const suffix = lang === 'en' ? ' (excerpt of ' + text.length + ' chars, read by id for full text): '
       : '（节选，全文 ' + text.length + ' 字，可以按 id 翻全文）：'

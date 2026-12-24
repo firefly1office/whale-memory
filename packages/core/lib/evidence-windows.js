@@ -22,8 +22,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 // Adapted from Agent Chat (MIT), see THIRD_PARTY_NOTICES.md. Offsets index the original string.
-import { wholeRange } from './text-boundary.js';
-
 export function evidenceWindows(text, query, matched, maxChars, maxWindows = Infinity) {
   if (!Number.isSafeInteger(maxChars) || maxChars < 0) throw new RangeError('maxChars must be a non-negative integer')
   const lower = text.toLowerCase(), ranges = [];
@@ -55,10 +53,9 @@ export function evidenceWindows(text, query, matched, maxChars, maxWindows = Inf
     const remaining = maxChars - used;
     const anchor = exactAt >= range.start && exactAt < range.end ? exactAt : range.anchor;
     if (range.end - start > remaining) start = Math.max(start, anchor - Math.min(90, Math.floor(remaining / 3)));
-    const window = wholeRange(text, start, Math.min(range.end, start + remaining));
-    if (!window.text) continue;
-    windows.push(window);
-    used += window.text.length;
+    const end = Math.min(range.end, start + remaining);
+    windows.push({ offset: start, end, text: text.slice(start, end) });
+    used += end - start;
   }
   windows.sort((a, b) => a.offset - b.offset);
   return { windows, matchedWindowChars: merged.reduce((n, range) => n + range.end - range.start, 0), excerptChars: used };
