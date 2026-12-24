@@ -26,6 +26,10 @@ let deadlineReached = false
 let disconnectResolve = null
 let dropArmed = false
 let delayNextWriteMs = 0
+// 从这一刻起作品库可能被动过。在这之前失败的（比如没拿到写者锁）什么都没写，
+// 报 not_opened，由父进程按正常结束收；之后的失败一律 error，归未决。
+let vaultTouched = false
+const failedFinish = () => vaultTouched ? 'error' : 'not_opened'
 const pending = []
 let waitResolve = null
 let pendingWait = null
@@ -69,7 +73,7 @@ async function nextCommand() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.once('message', (msg) => { run(msg).catch((e) => finishWith({ finish: 'error', error: String((e && e.message) || e) })) })
+  process.once('message', (msg) => { run(msg).catch((e) => finishWith({ finish: failedFinish(), error: String((e && e.message) || e) })) })
 }
 
 async function run(config) {
@@ -133,6 +137,7 @@ async function run(config) {
           if (config.fault === 'close_error' && phase === 'close:before') throw Error('synthetic close failure')
         },
       })
+      vaultTouched = true
       const epoch = v.switchAccess(true)
       opened = true
       const token = Object.freeze({})
@@ -271,7 +276,7 @@ async function run(config) {
       }
     }
   } catch (e) {
-    finishCode = 'error'
+    finishCode = failedFinish()
     outcome = 'turn_failed'
     sendToParent({ type: 'error', message: String((e && e.message) || e).slice(0, 200) })
   } finally {

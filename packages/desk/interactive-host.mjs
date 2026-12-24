@@ -984,10 +984,13 @@ export function createInteractiveFixture({ env, options = {} }) {
     },
     lastProof: () => ({ proof: lastProof, slotRef: lastProofSlot }),
     timeKey: (token) => ({ ok: true, key: requestKeyFor(String(token)) }),
+    // 核验要拿写者锁。和页面动作排同一条队，免得写者起来时锁正被核验占着。
     verify() {
-      const w = currentWriter ?? lastWriter
-      if (!w || !w.before) return { verdict: 'indeterminate', reasons: ['no_writer'], operations: 0 }
-      return verify(env, { before: w.before, operations: w.operations })
+      return enqueue(() => {
+        const w = currentWriter ?? lastWriter
+        if (!w || !w.before) return { verdict: 'indeterminate', reasons: ['no_writer'], operations: 0 }
+        return verify(env, { before: w.before, operations: w.operations })
+      })
     },
     snapshot() {
       try {

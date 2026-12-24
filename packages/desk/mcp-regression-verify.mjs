@@ -7,7 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { makeTempRoot, removeRoot, sleep } from './test-harness.mjs'
+import { makeTempRoot, removeRoot, sleep, waitFor } from './test-harness.mjs'
+import { createMcpSession } from './mcp.mjs'
+import { acquire } from './backend/lease.mjs'
 
 const entry = fileURLToPath(new URL('./mcp.mjs', import.meta.url))
 
@@ -124,3 +126,69 @@ test('指针没指到的书桌：stderr 和 desk_status 报数和目录名，不
   await client.close()
   assert.deepEqual(fixturesIn(root).sort(), [kept, 'front-fixture-left01'].sort())
 }))
+
+test('列作品和核验并着调：书桌照常开着，不会变成未决', () => withDesk(async ({ open }) => {
+  const client = open()
+  await client.init()
+  assert.equal((await client.reserve()).state, 'offered')
+  const listing = client.call('desk_workspace_list')
+  // 是抢锁的先后问题：写者起来要一两百毫秒，这段时间里接连核验，总有一次撞上。
+  const verifying = []
+  for (let i = 0; i < 20; i++) {
+    verifying.push(client.call('desk_verify'))
+    await sleep(15)
+  }
+  const list = await listing
+  for (const { verdict } of await Promise.all(verifying)) assert.ok(['match', 'indeterminate'].includes(verdict))
+  const { state, reason, scopeUnresolved } = await client.call('desk_status')
+  assert.deepEqual({ list, state, reason, scopeUnresolved },
+    { list: { ok: true, items: [] }, state: 'active', reason: null, scopeUnresolved: false })
+}))
+
+// 直接开会话，才能从外面占住写者锁或注入故障。
+async function withSession(fn) {
+  const root = makeTempRoot('whale-desk-regression-')
+  let session
+  try {
+    session = await createMcpSession(root)
+    const plan = () => session.fixture.admin.plan()
+    let n = 0
+    const reserve = async (ms = 8000) => {
+      const startMs = Date.now() + 150
+      const set = await session.invoke('time_set', { baseVersion: plan().version, startMs, endMs: startMs + ms, operationId: 'session-reserve-' + (++n) })
+      assert.equal(set.ok, true, JSON.stringify(set))
+      await waitFor(() => plan().state === 'offered')
+    }
+    return await fn({ root, session, plan, reserve })
+  } finally {
+    await session?.close()
+    removeRoot(root)
+  }
+}
+
+test('写者没拿到锁、作品库还没打开就退出：这次记 closed，还能再约再写', () => withSession(async ({ session, plan, reserve }) => {
+  await reserve()
+  const lock = acquire(session.fixture.env.cfg.control)
+  try { assert.equal((await session.invoke('workspace_list', {})).code, 'storage_error') } finally { lock.release() }
+  await waitFor(() => !['active', 'closing'].includes(plan().state))
+  assert.deepEqual([plan().state, plan().reason, plan().canSchedule], ['closed', 'not_opened', true])
+  await reserve()
+  assert.equal((await session.invoke('workspace_create', { title: '虚构', text: '一句', operationId: 'after-lock-1' })).ok, true)
+}))
+
+test('作品库打开以后写者没了、关库失败：仍然是未决', async () => {
+  for (const [name, act] of [
+    ['process_lost', (admin) => admin.killChild()],
+    ['unresolved', (admin) => admin.stopSlot(admin.state().planRow.slot_ref)],
+  ]) {
+    await withSession(async ({ session, plan, reserve }) => {
+      const { admin } = session.fixture
+      if (name === 'unresolved') admin.setNextWriterFault('close_error')
+      await reserve()
+      assert.equal((await session.invoke('workspace_list', {})).ok, true)
+      act(admin)
+      await waitFor(() => !['active', 'closing'].includes(plan().state))
+      assert.deepEqual([plan().state, plan().reason, plan().canSchedule], ['unresolved', name, false])
+    })
+  }
+})
