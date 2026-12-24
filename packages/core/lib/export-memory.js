@@ -4,7 +4,7 @@
 // 只是打上 sealed: true（不给封存理由，理由里可能有她写下的原话）。
 // 要"只导没封存的"，传 includeSealed: false。
 //
-// 每一行就是 loadAll 在同条件（backend / 封存口径）下返回的那一条，唯一差别是封存状态记成 true。
+// 每一行就是 loadAll 在同条件（backend / 封存口径）下返回的那一条，唯一差别是封存状态记成 true；撤回过的一律不导。
 // 因此"导出与同条件全量读逐条一致"是可验证的（tests/erase-audit-export.test.mjs）。
 //
 // 只读：不写回任何数据文件，不建目录，不追加审计/墓碑。
@@ -55,6 +55,8 @@ export function exportMemory(dir, { personId = '', from = null, to = null, inclu
   const rows = loadAll(dir, includeSealed ? { backend, includeSealed: true, reason: 'export' } : { backend })
   const out = []
   for (const row of rows) {
+    // 撤回过、行还没删干净的（中途断电，或旧备份手工拷了回来）：和别的读取一样，当它不存在
+    if (row.retired) continue
     const day = String((row && row.day) || '')
     if (fromDay && day < fromDay) continue
     if (toDay && day > toDay) continue

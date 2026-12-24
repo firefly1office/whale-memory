@@ -13,6 +13,8 @@ export function classifyName(name: string): { category: FileCategory; what: stri
  * 'link' 只认 KNOWN_FILES 里要备份的固定名字，别的链接（动态名字、锁、临时文件）返回 null
  */
 export function classifyEntry(name: string, type: 'file' | 'dir' | 'link'): { category: FileCategory; what: string } | null
+/** 库不再读、里面却有完整正文的旧副本（重签前的库副本、迁移回滚挪开的文件）：撤回碰不到，要人手动删 */
+export function isLeftoverCopy(name: string, type: 'file' | 'dir' | 'link' | 'other'): boolean
 /** 记忆目录第一层的一个条目，备份时要不要跳过（只跳过库自己产生的锁、临时文件和可重建的旁文件） */
 export function skipInBackup(name: string, type: 'file' | 'dir' | 'link' | 'other'): boolean
 /** 子目录里的一个条目（相对记忆目录、用 / 分隔的路径）备份时要不要跳过：只认 prompt-overlay/ 里库自己写的那几个位置 */

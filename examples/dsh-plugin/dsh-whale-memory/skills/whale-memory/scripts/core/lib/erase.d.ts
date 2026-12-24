@@ -40,6 +40,11 @@ export interface EraseResult {
    * （别的连接占着、磁盘满），被删的字节可能还在。停掉别的读者，用同一个 id 再撤一次就会补做。
    */
   storeResidue?: true
+  /**
+   * 记忆目录里这次撤回管不到、里面有完整正文的旧副本（重签前的库副本、*.rolled-back-*）的文件名；没有就不带这个字段。
+   * 库不替你删，确认用不着以后手动删。
+   */
+  leftoverCopies?: string[]
 }
 
 /**

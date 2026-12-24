@@ -34,6 +34,11 @@ function parseJson(text, failMessage) {
   return JSON.parse(raw.slice(start, end + 1));
 }
 
+// 引文和原文比对用：空白、全半角、引号写法、大小写是抄写时的差别，不算对不上；字和数字中间的标点一个都不能差。
+const comparable = (s) => String(s || '').normalize('NFKC').replace(/[\s"'“”‘’「」『』]+/gu, '').toLowerCase();
+// 模型抄到一半常补个省略号，抄完整句会补个句号：引文末尾的标点不参加比对。
+const quoteKey = (s) => comparable(s).replace(/\p{P}+$/u, '');
+
 /**
  * @param {object} opts
  * @param {Array<{ref:string, sender:string, text:string, ts:number}>} opts.messages
@@ -71,21 +76,32 @@ export async function judgeFacts({ messages, chatCompletion, maxMessages = 40, l
     const kind = String(row?.kind || '').toLowerCase();
     const value = String(row?.value || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20);
     if (!KINDS.includes(kind) || !value) continue;
-    const ref = String(row?.ref || '');
-    const source = byRef.get(ref);
+    const subject = String(row?.subject || '').slice(0, 20);
     const quote = String(row?.quote || '').trim().slice(0, 80);
-    // 引文必须能在对应消息里找到，否则这条不采信
-    if (source && quote && !source.text.includes(quote.slice(0, 12))) {
+    // 引文必须整句能在对应消息里找到，否则这条不采信。只核开头几个字的话，后半句可以随便编。
+    const key = quoteKey(row?.quote);
+    const quotedIn = (m) => key !== '' && comparable(m.text).includes(key);
+    let source = byRef.get(String(row?.ref || ''));
+    if (source) {
+      if (quote && !quotedIn(source)) source = null;
+    } else {
+      // 编号写错不等于话是编的：拿引文在这批消息里找，找到就认那条。
+      // 几个人都说过这句、又没写是谁，就不猜。
+      const hits = batch.filter(quotedIn);
+      source = hits.find((m) => m.sender === subject) || hits[0];
+      if (!subject && hits.some((m) => m.sender !== source.sender)) source = null;
+    }
+    if (!source) {
       logger?.warn?.('[fact-judge] 引文对不上原文，丢弃：', value);
       continue;
     }
     out.push({
       kind,
       value,
-      subject: String(row?.subject || source?.sender || '').slice(0, 20),
-      quote: quote || (source ? source.text.slice(0, 40) : ''),
-      ts: source?.ts || 0,
-      ref
+      subject: subject || source.sender,
+      quote: quote || source.text.slice(0, 40),
+      ts: source.ts,
+      ref: source.ref
     });
   }
   return out;

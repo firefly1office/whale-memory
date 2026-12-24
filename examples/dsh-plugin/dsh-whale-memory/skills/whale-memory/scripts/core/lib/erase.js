@@ -36,6 +36,7 @@ import { isValid as factValid } from './fact-key.js'
 import { buildIdentityTable, tombstoneBasis, classifyRow, isExperienceKey } from './identity.js'
 import { inputError } from './write-receipt.js'
 import { DERIVED_OWNERS } from './withdrawal-plan.js'
+import { classifyEntry, isLeftoverCopy } from './storage-files.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -116,6 +117,25 @@ function marksNaming(tombRows, key) {
   return tombRows.filter((t) => (t.basis ? [t.basis.cur, ...t.basis.own] : [t.id, ...(t.ids || [])]).includes(key))
 }
 
+// 以前写到一半被杀掉的重写，会留下一份临时文件，里面是那时候的全部正文。整库写锁拿在手里，没有人正在写，清掉是安全的。
+// 只清库自己起的名字；清不掉（被别的程序占着）不影响已经做完的撤回，下次再清。
+function clearTemps(dir) {
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const e of entries) {
+    if (!e.isFile() || ![RECORDS, ...EVENT_FILES.map((f) => f.name)].some((name) => e.name.startsWith(name + '.tmp-'))) continue
+    if (classifyEntry(e.name, 'file')?.category !== 'runtime') continue
+    try { fs.rmSync(path.join(dir, e.name), { force: true }) } catch { }
+  }
+}
+
+// 目录里撤回管不到、又有完整正文的旧副本：只报名字、不删（是不是还用得着，要人看过才知道）。没有就不带这个字段。
+function leftoverCopies(dir) {
+  let names = []
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => isLeftoverCopy(e.name, e.isFile() ? 'file' : 'other')).map((e) => e.name).sort() } catch { /* 列不出目录不影响已经做完的撤回 */ }
+  return names.length ? { leftoverCopies: names } : {}
+}
+
 // 改写一个文件（真正的删除动作）。写之前把原文记进 journal：任何一步失败都能原样放回去。
 // 返回删掉的行数；一行都没删就不碰文件。
 function rewriteTracked(dir, name, lines, keep, journal) {
@@ -168,7 +188,8 @@ function rewriteDerived(dir, file, ids, journal) {
  *   id：要撤回的经历的**当前 id**（旧 id 一律拒绝，回 ERASE_NEEDS_CURRENT_ID）
  *   reason：为什么撤回（人写的短句，写进墓碑；不写正文）
  *   actor：谁要求的（self / leo / host……，写进墓碑与审计）
- * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object }}
+ * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[] }}
+ *   leftoverCopies：目录里这次撤回管不到、里面有完整正文的旧副本的文件名；没有就不带
  */
 export function eraseExperience(dir, { id, reason = '', actor = '', now = new Date() } = {}) {
   if (!isExperienceKey(id)) throw coded('id 不是合法经历键。（invalid experience key）', 'INVALID_EXPERIENCE_KEY')
@@ -224,7 +245,8 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
           const got = rewriteDerived(dir, file, new Set([key, ...(done.ids || [])].map(String)), [])
           cleaned += got.touched + got.bad
         }
-        return { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned, auditFailed: false, removed, ...residue(scrubStore(dir)) }
+        clearTemps(dir)
+        return { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned, auditFailed: false, removed, ...residue(scrubStore(dir)), ...leftoverCopies(dir) }
       }
       // 独写（dualWrite:false）的记录只在库里：只认主键就是这个 id、内容 id 也是它、没有任何旧 id、不在墓碑里的那一行
       storeJson = storeRecordJson(dir, [key])
@@ -288,7 +310,8 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       const sq = eraseFromStore(dir, deleteKeys, { refreshSources: store.fresh, recordIds: [key], aliasIds: deleteKeys.filter((k) => k !== key) })
       if (sq.present) { removed.sqliteRecords = sq.records; removed.sqliteEvents = sq.events }
       removed.sqlite = Boolean(sq.present)
-      completed = { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...residue(!sq.present || sq.rewritten) }
+      clearTemps(dir)
+      completed = { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir) }
     } catch (error) {
       // 删除失败时把已改文件放回去；墓碑一律保留，所以记录即使恢复也仍是 retired。
       const failures = rollbackFiles(dir, journal)

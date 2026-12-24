@@ -43,7 +43,11 @@ const SINGLE_VALUED_KINDS = new Set(['project', 'place', 'name', 'relation']);
 const CONFIDENCE_HALF_LIFE_DAYS = 180;
 
 const PROVENANCE = ['roleplay', 'bot-inference', 'reported', 'self-report', 'tool-observation', 'user-confirmed'];
-const familyOf = (f) => `${f.kind}|${String(f.subject || '').trim()}`;
+// 事实关于谁：写了 subject 就按它；没写、但知道是哪个人说的，就按 personId 分开，
+// 否则两个人各说一句「我住在 X」，后说的会把先说的那个人的顶成旧值。
+const subjectText = (f) => String(f.subject || '').trim();
+const ownerOf = (f) => subjectText(f) || (f.personId ? `person:${f.personId}` : '');
+const familyOf = (f) => `${f.kind}|${ownerOf(f)}`;
 
 /**
  * 一条事实现在有多可信（0–1）。**算出来的，不落盘**：count / ts / sources 才是原始证据。
@@ -72,39 +76,56 @@ export function confidenceOf(fact, { now = Date.now() } = {}) {
 }
 
 // confidence 是视图属性，不写进文件：否则落盘那一刻的数值会在半年后还当真。
-function serializeFacts(rows) {
+function serializeFacts(rows, bad = []) {
   const lines = rows
     .map((f) => JSON.stringify(f, (key, value) => (key === 'confidence' ? undefined : value)))
     .join('\n');
-  return lines ? `${lines}\n` : '';
+  const text = lines ? `${lines}\n` : '';
+  if (!bad.length) return text;
+  // 坏行放在最前面：以后修好了，它仍算比后来存的那些早，不会反过来压过它们。
+  return Buffer.concat([...bad.flatMap((line) => [line, Buffer.from('\n')]), Buffer.from(text, 'utf8')]);
 }
 
-/** 读全部事实卡；文件不存在返回空数组。每条都带一个算出来的 confidence（不落盘）。 */
-export function loadFacts(dir) {
-  const file = fileOf(dir);
-  if (!fs.existsSync(file)) return [];
-  const out = [];
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const text = line.trim();
+// 看不懂的行（少个逗号、键名打错、写到一半断掉）单独收着原样字节，写回时要一起带上：
+// 这个文件是给人手改的，改坏一个标点不该把那一行原文丢掉。
+function readFacts(file) {
+  const rows = [];
+  const bad = [];
+  if (!fs.existsSync(file)) return { rows, bad };
+  const buf = fs.readFileSync(file);
+  for (let start = 0; start < buf.length;) {
+    const nl = buf.indexOf(10, start);
+    let line = buf.subarray(start, nl < 0 ? buf.length : nl);
+    start = nl < 0 ? buf.length : nl + 1;
+    if (line.at(-1) === 13) line = line.subarray(0, -1);
+    const text = line.toString('utf8').trim();
     if (!text) continue;
-    try {
-      const row = JSON.parse(text);
-      if (row && row.kind && row.value) out.push({ ...row, confidence: confidenceOf(row) });
-    } catch { /* 坏行跳过，不影响其他 */ }
+    let row = null;
+    try { row = JSON.parse(text); } catch { /* 记进 bad */ }
+    if (row && row.kind && row.value) rows.push({ ...row, confidence: confidenceOf(row) });
+    else bad.push(line);
   }
-  return out;
+  return { rows, bad };
+}
+
+/** 读全部事实卡；文件不存在返回空数组。每条都带一个算出来的 confidence（不落盘）。坏行跳过，不影响其他。 */
+export function loadFacts(dir) {
+  return readFacts(fileOf(dir)).rows;
 }
 
 /**
  * 合并写入：同 kind + value + 主体 只留一条，更新时间和次数，不重复堆积。
  * 主体必须进合并键：Alice 喜欢咖啡和 Bob 喜欢咖啡是两条事实，不能合成一个人。
+ * subject 由调用方填（extractFacts 只在「我的朋友叫 X」这类关系里填）；没填时拿 personId 分人。
  *
  * 并发安全：整段「重读 → 合并 → 写回」都在 file-lock 里，写回走临时文件 + fsync + rename；
  * 并发写不会互相覆盖，写到一半崩掉也不会把正式文件写成半截。
  *
+ * 文件里有看不懂的行：原样留着，条数放在 bad 里（没有就不带这个字段）。
+ *
  * @param {object[]} facts
  * @param {{supersede?:boolean}} [options] supersede=false 时不标冲突（数据本来就脏的场景用）
- * @returns {{added:number, updated:number}}
+ * @returns {{added:number, updated:number, bad?:number}}
  */
 export function saveFacts(dir, facts, { supersede = true } = {}) {
   const dirPath = String(dir || '');
@@ -116,15 +137,16 @@ export function saveFacts(dir, facts, { supersede = true } = {}) {
   const file = fileOf(dirPath);
   // 审23-阻断4：业务写先拿目录写锁（外锁 → 建目录 → 内锁），和导入换目录互斥
   return withWriteLock(dirPath, () => withFileLock(file + '.lock', () => {
-    const merged = mergeFacts(loadFacts(dirPath), incoming, Date.now(), supersede);
+    const { rows, bad } = readFacts(file);
+    const merged = mergeFacts(rows, incoming, Date.now(), supersede);
     cleanupTemps(file);
-    writeFileAtomic(file, serializeFacts(merged.rows));
-    return { added: merged.added, updated: merged.updated };
+    writeFileAtomic(file, serializeFacts(merged.rows, bad));
+    return { added: merged.added, updated: merged.updated, ...(bad.length ? { bad: bad.length } : {}) };
   }), { create: true });
 }
 
 function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
-  const keyOf = (f) => `${f.kind}|${String(f.subject || '').trim()}|${f.value}`;
+  const keyOf = (f) => `${familyOf(f)}|${f.value}`;
   const byKey = new Map(existing.map((f) => [keyOf(f), f]));
   let added = 0;
   let updated = 0;
@@ -133,8 +155,8 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
     if (fact.provenance !== undefined && !PROVENANCE.includes(fact.provenance)) {
       throw new TypeError('Unknown fact provenance');
     }
-    const subject = String(fact.subject || '').trim();
-    const key = `${fact.kind}|${subject}|${fact.value}`;
+    const subject = subjectText(fact);
+    const key = keyOf(fact);
     const chatKey = String(fact.chatKey || '');
     const cur = byKey.get(key);
     if (!cur) {
@@ -143,6 +165,7 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
         ...(fact.provenance === undefined ? {} : { provenance: fact.provenance }),
         value: fact.value,
         subject,
+        ...(!subject && fact.personId ? { personId: String(fact.personId) } : {}),
         quote: String(fact.quote || '').slice(0, 80),
         chatKey,
         sources: chatKey ? [chatKey] : [],
@@ -185,9 +208,12 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
   if (supersede) {
     for (const f of byKey.values()) {
       if (!SINGLE_VALUED_KINDS.has(f.kind)) continue;
-      const family = familyOf(f);
-      const winner = families.get(family);
-      if (!winner || (Number(f.ts) || 0) >= (Number(winner.ts) || 0)) families.set(family, f);
+      // 以前存下的卡没记是谁说的：它们照旧让位给任何一条更新的同类事实，
+      // 不然升级以后，旧住处会和新住处并排当成现在。
+      for (const family of new Set([familyOf(f), subjectText(f) ? familyOf(f) : `${f.kind}|`])) {
+        const winner = families.get(family);
+        if (!winner || (Number(f.ts) || 0) >= (Number(winner.ts) || 0)) families.set(family, f);
+      }
     }
   }
   for (const f of byKey.values()) {
@@ -322,6 +348,8 @@ export function renderFactsLine(facts, { lang = 'zh' } = {}) {
     if (fact.provenance === 'reported') return text + (en ? ' (reported by someone else)' : '（听别人说的）');
     return text;
   });
-  if (en) return '(You remember: ' + parts.join('; ') + '.)';
-  return `（你还记得：${parts.join('；')}。）`;
+  // 两个人说了同一件事是两条卡，念出来一样的只念一遍
+  const said = [...new Set(parts)];
+  if (en) return '(You remember: ' + said.join('; ') + '.)';
+  return `（你还记得：${said.join('；')}。）`;
 }

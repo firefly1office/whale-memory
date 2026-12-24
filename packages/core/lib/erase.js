@@ -36,7 +36,7 @@ import { isValid as factValid } from './fact-key.js'
 import { buildIdentityTable, tombstoneBasis, classifyRow, isExperienceKey } from './identity.js'
 import { inputError } from './write-receipt.js'
 import { DERIVED_OWNERS } from './withdrawal-plan.js'
-import { isLeftoverCopy } from './storage-files.js'
+import { classifyEntry, isLeftoverCopy } from './storage-files.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -115,6 +115,18 @@ function analyse(records, tombRows) {
 // 墓碑里「这条经历被撤回过」的那几条：新墓碑看 basis.cur / basis.own，旧墓碑看 id / ids（宁可多算）
 function marksNaming(tombRows, key) {
   return tombRows.filter((t) => (t.basis ? [t.basis.cur, ...t.basis.own] : [t.id, ...(t.ids || [])]).includes(key))
+}
+
+// 以前写到一半被杀掉的重写，会留下一份临时文件，里面是那时候的全部正文。整库写锁拿在手里，没有人正在写，清掉是安全的。
+// 只清库自己起的名字；清不掉（被别的程序占着）不影响已经做完的撤回，下次再清。
+function clearTemps(dir) {
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+  for (const e of entries) {
+    if (!e.isFile() || ![RECORDS, ...EVENT_FILES.map((f) => f.name)].some((name) => e.name.startsWith(name + '.tmp-'))) continue
+    if (classifyEntry(e.name, 'file')?.category !== 'runtime') continue
+    try { fs.rmSync(path.join(dir, e.name), { force: true }) } catch { }
+  }
 }
 
 // 目录里撤回管不到、又有完整正文的旧副本：只报名字、不删（是不是还用得着，要人看过才知道）。没有就不带这个字段。
@@ -233,6 +245,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
           const got = rewriteDerived(dir, file, new Set([key, ...(done.ids || [])].map(String)), [])
           cleaned += got.touched + got.bad
         }
+        clearTemps(dir)
         return { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned, auditFailed: false, removed, ...residue(scrubStore(dir)), ...leftoverCopies(dir) }
       }
       // 独写（dualWrite:false）的记录只在库里：只认主键就是这个 id、内容 id 也是它、没有任何旧 id、不在墓碑里的那一行
@@ -297,6 +310,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       const sq = eraseFromStore(dir, deleteKeys, { refreshSources: store.fresh, recordIds: [key], aliasIds: deleteKeys.filter((k) => k !== key) })
       if (sq.present) { removed.sqliteRecords = sq.records; removed.sqliteEvents = sq.events }
       removed.sqlite = Boolean(sq.present)
+      clearTemps(dir)
       completed = { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir) }
     } catch (error) {
       // 删除失败时把已改文件放回去；墓碑一律保留，所以记录即使恢复也仍是 retired。

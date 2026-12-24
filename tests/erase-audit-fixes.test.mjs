@@ -10,11 +10,12 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { tmpDir, safeRemove } from './_safety.mjs'
 import * as exp from '../packages/core/lib/self-experience.js'
-import { eraseExperience } from '../packages/core/lib/erase.js'
+import { eraseExperience, internals as eraseInternals } from '../packages/core/lib/erase.js'
+import { exportMemory } from '../packages/core/lib/export-memory.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import * as audit from '../packages/core/lib/audit.js'
 import * as laterEvents from '../packages/core/lib/later-events.js'
@@ -113,6 +114,41 @@ sq('擦除：别的连接正占着读时，删得掉但清不干净，回执要�
   assert.equal(again.alreadyGone, true)
   assert.equal('storeResidue' in again, false)
   assert.equal(hasBytes(dir, '薄荷糖MARK7'), '')
+})
+
+test('擦除：以前写到一半留下的临时文件，撤回时一起清掉；别的文件不碰', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '第一件：普通的一天' })
+  const b = exp.addExperience(dir, { text: '第二件：薄荷糖MARK8' })
+  // 真起一个进程撤回第一件，在临时文件要换成正式文件的那一刻被杀掉
+  const child = `import fs from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
+const real = fs.renameSync
+fs.renameSync = (from, to) => { if (String(to).endsWith('self-experience.jsonl')) process.kill(process.pid, 'SIGKILL'); return real(from, to) }
+syncBuiltinESMExports()
+const { eraseExperience } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'packages/core/lib/erase.js')).href)})
+eraseExperience(${JSON.stringify(dir)}, { id: ${JSON.stringify(a.id)}, reason: 'r', actor: 'self' })`
+  assert.notEqual(spawnSync(process.execPath, ['--input-type=module', '-e', child], { encoding: 'utf8' }).status, 0, '前提：子进程是被杀掉的')
+  assert.ok(fs.readdirSync(dir).some((name) => name.startsWith('self-experience.jsonl.tmp-')), '前提：真的留下了临时文件')
+  fs.writeFileSync(path.join(dir, 'self-experience.jsonl.tmp-我自己留的'), '别动')
+  assert.equal(eraseExperience(dir, { id: b.id, reason: '她要求忘掉', actor: 'self' }).ok, true)
+  assert.equal(hasBytes(dir, '薄荷糖MARK8'), '')
+  assert.equal(fs.readFileSync(path.join(dir, 'self-experience.jsonl.tmp-我自己留的'), 'utf8'), '别动')
+})
+
+test('撤回没删完（墓碑写了、行还在）的经历：默认导出里也没有它', (t) => {
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '薄荷糖MARK9' })
+  exp.addExperience(dir, { text: '另一件事' })
+  exp.reviseExperience(dir, { id: a.id, thought: '后来的话MARK9' })
+  const before = eraseInternals.beforeDelete
+  eraseInternals.beforeDelete = () => { throw new Error('模拟：删行之前断电') }
+  try { assert.throws(() => eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' }), (e) => e.code === 'ERASE_FAILED') } finally { eraseInternals.beforeDelete = before }
+  for (const opts of [undefined, { includeSealed: false }]) {
+    const out = exportMemory(dir, opts)
+    assert.equal(out.includes('MARK9'), false)
+    assert.ok(out.includes('另一件事'))
+  }
 })
 
 test('恢复"擦除之前"的备份：撤回记录与审计不能被抹掉', (t) => {
