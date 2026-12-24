@@ -28,6 +28,10 @@ node tools/preflight.mjs --text "一段话"         # 临时扫一段文本
 
 退出码：`0` 全部干净；`1` 有命中或文件读不了；`2` 没给参数。
 
+文件支持 UTF-8 和带 BOM 的 UTF-16 LE / BE。解码失败或含空字符时按读不了处理，退出码为 1。
+
+Files may use UTF-8 or UTF-16 LE/BE with a BOM. Decoding errors and NUL characters cause the check to report an unreadable file and exit with code 1.
+
 ## 扫什么
 
 | 规则 | 例子 | 为什么 |

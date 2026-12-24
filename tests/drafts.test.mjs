@@ -156,6 +156,8 @@ test('历史：从新到旧，能分页', () => {
   const page1 = listHistory(dir, { scopeKey: SCOPE, itemId: ITEM, limit: 2 })
   assert.deepEqual(page1.versions.map((v) => v.revision), [5, 4])
   assert.equal(page1.nextBefore, 4)
+  assert.deepEqual(listHistory(dir, { scopeKey: SCOPE, itemId: ITEM, limit: 2, before: null }), page1)
+  assert.deepEqual(listHistory(dir, { scopeKey: SCOPE, itemId: ITEM, before: 0 }).versions, [])
   const page2 = listHistory(dir, { scopeKey: SCOPE, itemId: ITEM, limit: 10, before: page1.nextBefore })
   assert.deepEqual(page2.versions.map((v) => v.revision), [3, 2, 1])
   assert.equal(page2.nextBefore, null)

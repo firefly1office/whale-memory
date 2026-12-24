@@ -123,6 +123,12 @@ export const IMAGINED_OFF_RESULT = Object.freeze({
   warning: 'Test feature, off by default. Nothing was stored.（测试功能，默认关闭。什么都没有存。）',
   enable: 'Whoever runs this server starts whale-memory-mcp with --owner true --imagined true (the local REST service whale-memory-serve does not provide it yet), after making sure the host keeps every call to this tool out of summaries, fact extraction, experiences and the next turn\'s context (docs/host-boundary-zh.md, section 4).（由运行服务器的人给 whale-memory-mcp 加 --owner true --imagined true 启动（本机 REST 服务 whale-memory-serve 暂不提供）；打开之前，宿主要先做到调用这个工具的那一整次对话不进摘要、抽事实、写经历和下一轮的上下文（docs/host-boundary-zh.md 第四节）。）'
 })
+// 只有关着的抽屉有固定的公开提示，不能把任意失败结果里的附加字段传出去。
+export function toolFailure(result) {
+  if (result.code === 'IMAGINED_OFF') return { ...IMAGINED_OFF_RESULT, error: IMAGINED_OFF_RESULT.warning }
+  return writeFailure({ code: result.code, message: result.error })
+}
+
 // 关着的那一版工具。serve 也用它顶替真抽屉
 export const imaginedOffTool = () => ({
   name: 'memory_imagined', title: '想象的以后（测试功能，未打开）', annotations: READ,
@@ -324,7 +330,7 @@ export function buildTools(cfg) {
         if (a.weight !== undefined && !['important', 'normal', 'minor'].includes(a.weight)) throw new Error('weight must be important / normal / minor（weight 只能是 important / normal / minor）')
         if (a.confirm !== undefined && typeof a.confirm !== 'boolean') throw new Error('confirm must be true or false（confirm 只能是 true 或 false）')
         const input = {
-          text: need(a.text, 'text'), scene: a.scene || '', thought: a.thought || '', feeling: list(a.feeling), unfinished: a.unfinished || '',
+          text: need(a.text, 'text'), scene: a.scene || '', thought: a.thought || '', feeling: a.feeling, unfinished: a.unfinished || '',
           quote: a.quote && a.quote.text ? { text: String(a.quote.text), source: String(a.quote.source || '') } : null,
           weight: a.weight || 'normal', kind: a.kind || '其它', refs: Array.isArray(a.refs) ? a.refs.slice() : list(a.refs)
         }
@@ -350,7 +356,7 @@ export function buildTools(cfg) {
       inputSchema: S({ id: str('那条经历的 id'), thought: str('现在的想法'), reason: str('为什么改，可不填'), feeling: strs('现在再想起的感觉，可不填') }, ['id', 'thought']),
       run: (a) => {
         const id = need(a.id, 'id')
-        return exp.reviseExperience(M, { id, thought: need(a.thought, 'thought'), reason: a.reason || '', feeling: list(a.feeling).join(',') })
+        return exp.reviseExperience(M, { id, thought: need(a.thought, 'thought'), reason: a.reason || '', feeling: a.feeling })
       }
     },
     {
@@ -524,7 +530,22 @@ export function createServer(cfg) {
   const loop = createLoopGuard()
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const err = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
-  return function handle(msg) {
+  let negotiated = PROTOCOLS[0]
+  return function handle(msg, version) {
+    // 只有 stdio 的协商结果属于这条连接。无状态 HTTP 由每个请求自己给版本。
+    if ((version ?? negotiated) === '2025-03-26' && Array.isArray(msg) && msg.length) {
+      const collect = replies => {
+        const responses = replies.filter(Boolean)
+        return responses.length ? responses : null
+      }
+      const replies = msg.map(single)
+      return replies.some(r => r instanceof Promise) ? Promise.all(replies).then(collect) : collect(replies)
+    }
+    const reply = single(msg)
+    if (version === undefined && msg?.method === 'initialize' && reply?.result) negotiated = reply.result.protocolVersion
+    return reply
+  }
+  function single(msg) {
     const hasId = typeof msg?.id === 'string' || Number.isFinite(msg?.id)
     if (msg?.jsonrpc === '2.0' && !('method' in msg) && (hasId || msg.id === null)) {
       const success = 'result' in msg && !('error' in msg)
@@ -557,7 +578,7 @@ export function createServer(cfg) {
       const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'
       const success = res => {
         if (res && res.ok === false) {
-          const clean = writeFailure({ code: res.code, message: res.error })
+          const clean = toolFailure(res)
           const count = loop.failed(key())
           return loop.hint(count) ? pack({ ...clean, error: withHint(clean.error, count), repeatFailures: count }) : pack(clean)
         }

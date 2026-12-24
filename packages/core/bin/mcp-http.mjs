@@ -76,7 +76,7 @@ async function receive(req, res, handle, expected, protocols) {
   if (text === null) return unreadable(NOT_UTF8)
   let message
   try { message = JSON.parse(text) } catch { return unreadable('Invalid JSON') }
-  const reply = await handle(message)
+  const reply = await handle(message, version ?? protocols[0])
   if (reply === null) return end(202)
   return json(reply.error?.code === -32600 ? 400 : 200, reply)
 }

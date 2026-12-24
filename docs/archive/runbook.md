@@ -89,6 +89,8 @@ node tools/restore-check.mjs --from "E:\鲸鲸备份\memory-backup-2026-11-16T15
    node tools/restore-check.mjs --from "<备份包>" --data "$env:USERPROFILE\QQAgentData"
    ```
 
+   恢复了 SQLite 库时，再用 `node tools/doctor.mjs <记忆目录>` 核对。若报 `STORAGE_STALE`，先运行 `node tools/resign-storage.mjs <记忆目录> --write`，逐行一致才重签。重签后再体检。如果拒签，保留库并导出核对，别直接重新迁移。
+
    `doctor` 全部 `ok`、`restore-check` 退出码 0，就是同一份记忆回来了。
 
 6. 启动宿主，跟她打个招呼。

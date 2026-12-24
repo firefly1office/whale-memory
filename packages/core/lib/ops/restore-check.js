@@ -289,7 +289,7 @@ export function restoreCheck({ from, data = '' }) {
           // （可能备份时有人在写，也可能原库后来重新迁移过），所以照实写出来，不下结论。
           const orig = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) ? readStoreStrict(origMem) : null
           check('库能读', false, DB_FILE + ' 和 JSONL 对不上（STORAGE_STALE）' + (orig ? (orig.ok ? '；原目录里的库现在读得通（可能备份时有人在写，也可能原库后来重新迁移过，停掉写入再备份一次更稳妥）' : '，原目录里也一样') : '')
-            + '。file 后端照常能读；要用 sqlite 后端，先把库和它的旁文件另存一份、把只写进库的东西导出来核对，再重新迁移（迁移只从 JSONL 重建，只在库里的会丢）', { fatal: false })
+            + '。恢复后先运行 node tools/resign-storage.mjs <dir> --write，逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。After restore, re-sign matching data first. If refused, save and compare the database before rebuilding.', { fatal: false })
         } else {
           // 原库也读不了、而且库文件逐字节相同：备份如实带上了坏现场，不是备份坏了——但库本身要修
           const same = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) && !readStoreStrict(origMem).ok && sameDbBytes(origMem, restored)

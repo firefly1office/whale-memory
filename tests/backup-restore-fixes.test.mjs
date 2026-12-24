@@ -142,6 +142,7 @@ sq('有库的备份：库打成单文件；恢复后因文件身份变化提醒�
   const db = r.checks.find((c) => c.name === '库能读')
   assert.ok(db && !db.ok, JSON.stringify(r.checks))
   assert.match(db.detail, /STORAGE_STALE/)
+  assert.match(db.detail, /resign-storage/)
   assert.match(r.verdict, /^可恢复，且与原数据一致；要注意：库能读/)
 })
 
@@ -308,4 +309,37 @@ sq('导入时剔掉了撤回过的行、库却重写不了：不装上去，说�
   try { assert.throws(() => archive.importArchive(pkg.dir, mem, { force: true }), /可能还留在文件的空闲处/) } finally { DatabaseSync.prototype.exec = exec }
   assert.deepEqual(fs.readdirSync(mem).sort(), before)
   assert.deepEqual(ids(exp.loadAll(mem)).includes(gone.id), false)
+})
+
+test('每日备份按启动目录定位，拒绝放进原数据目录', t => {
+  const { data, out } = layout(t)
+  // 用 node 模拟 7z，按子进程的工作目录解释输出路径。
+  fs.writeFileSync(path.join(data, 'a'), "const fs = require('node:fs'); fs.mkdirSync(require('node:path').dirname(process.argv[2]), { recursive: true }); fs.writeFileSync(process.argv[2], '7z')")
+  const script = path.join(out, 'daily.mjs')
+  fs.writeFileSync(script, fs.readFileSync(path.join(root, 'tools/daily-backup.mjs'), 'utf8')
+    .replace("'C:/Users/USER/QQAgentData'", JSON.stringify(data))
+    .replace("'C:/Program Files/7-Zip/7z.exe'", JSON.stringify(process.execPath))
+    .replace("'../packages/core/lib/archive.js'", JSON.stringify(new URL('../packages/core/lib/archive.js', import.meta.url).href)))
+  const run = cwd => spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' })
+  const made = run(out)
+  assert.equal(made.status, 0, made.stderr)
+  assert.equal(fs.readdirSync(path.join(out, 'backups/daily')).filter(f => f.endsWith('.7z')).length, 1)
+  const refused = run(data)
+  assert.equal(refused.status, 1)
+  assert.ok(!refused.stderr.includes(data))
+  assert.equal(fs.existsSync(path.join(data, 'backups')), false)
+})
+
+sq('恢复后的体检先建议重签，重签后再体检能通过', t => {
+  const { data, mem, out } = layout(t)
+  exp.addExperience(mem, { text: '去看了海' })
+  migrate(mem)
+  const restored = path.join(tmp(t), 'plugin-data', 'biomimetic-memory')
+  archive.importArchive(backup({ data, out }).dir, restored)
+  const run = (name, ...args) => spawnSync(process.execPath, [path.join(root, 'tools', name), restored, ...args], { encoding: 'utf8' })
+  const doc = run('doctor.mjs')
+  assert.equal(doc.status, 1)
+  assert.match(doc.stdout, /STORAGE_STALE.*resign-storage.mjs/)
+  assert.equal(run('resign-storage.mjs', '--write').status, 0)
+  assert.equal(run('doctor.mjs').status, 0)
 })

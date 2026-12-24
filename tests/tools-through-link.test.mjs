@@ -104,3 +104,12 @@ test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停�
     assert.equal(here.read(), before)
   }
 })
+
+for (const script of ['examples/conversation-rhythm/score.mjs', 'examples/emotion-bridge/next-day/score.mjs', 'packages/desk/install-candidate.mjs']) {
+  test('经过链接运行也会检查必填参数：' + script, t => {
+    const { link } = lab(t)
+    const r = spawnSync(process.execPath, [path.join(link, script)], { encoding: 'utf8' })
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /usage: node|用法：node/i)
+  })
+}

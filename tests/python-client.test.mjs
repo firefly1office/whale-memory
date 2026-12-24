@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -89,3 +90,68 @@ print(status(mem.info), *[status(lambda: mem.write('只该留在本机的一句�
   assert.deepEqual(other.seen, [])
   assert.equal(r.out, '302 301 302 303 307 308', r.err)
 })
+
+pyTest('CLI：正文、想法和后记开头的双横线都按原文传入', async t => {
+  const r = await py(`
+from whale_memory import WhaleMemory
+m = WhaleMemory(sys.argv[2])
+text = '---\\n今天下雨=是'
+made = m.write(text, thought='-- 她')
+assert made['ok']
+assert m.revise(made['id'], '--后来寄出去了')['ok']
+item = m.read()['items'][0]
+assert (item['text'], item['thought'], item['later']) == (text, '-- 她', ['--后来寄出去了'])
+`, { args: [tmp(t)] })
+  assert.equal(r.status, 0, r.err)
+})
+
+pyTest('CLI：超时和启动失败只抛双语 WhaleMemoryError，不带路径或正文', async t => {
+  const r = await py(`
+from whale_memory import WhaleMemory, WhaleMemoryError
+import os, traceback
+for opts in [dict(timeout=0.001), dict(node=os.path.join(sys.argv[2], 'missing-node'))]:
+    try:
+        WhaleMemory(sys.argv[2], **opts).write('只写给自己')
+    except WhaleMemoryError as e:
+        assert not e.command and not e.stdout and not e.stderr
+        assert '只写给自己' not in traceback.format_exc() and sys.argv[2] not in str(e)
+        print(e)
+    else:
+        raise AssertionError()
+`, { args: [tmp(t)] })
+  assert.equal(r.status, 0, r.err)
+  for (const line of r.out.split(/\r?\n/)) assert.match(line, /[a-zA-Z].*[一-龥]/)
+})
+
+pyTest('HTTP：令牌文件可带 UTF-8 BOM', async t => {
+  const file = path.join(tmp(t), 'serve.token')
+  fs.writeFileSync(file, '\ufeff' + TOKEN + '\r\n')
+  const r = await py(`
+from whale_memory_http import WhaleMemoryHTTP
+print(WhaleMemoryHTTP(sys.argv[2], token_file=sys.argv[3]).info()['ok'])
+`, { args: [await serve(t, tmp(t)), file] })
+  assert.equal(r.out, 'True', r.err)
+})
+
+pyTest('HTTP：按接入示例重试同一笔写入，库里只有一条', async t => {
+  const doc = fs.readFileSync(path.join(root, 'adapters', 'README.md'), 'utf8')
+  const key = doc.match(/idempotency_key=(\w+)/)[1]
+  const r = await py(`
+from whale_memory_http import WhaleMemoryHTTP
+from uuid import uuid4
+mem = WhaleMemoryHTTP(sys.argv[2], token=sys.argv[3])
+key = uuid4().hex
+for i in range(2):
+    assert mem.write('今天把柜子修好了', idempotency_key=${key})['ok']
+print(len(mem.read()['items']))
+`, { args: [await serve(t, tmp(t)), TOKEN] })
+  assert.equal(r.out, '1', r.err)
+  assert.match(doc, /^key = uuid4\(\).hex/m)
+})
+
+for (const name of ['smoke', 'smoke_http']) {
+  pyTest('Python 自查核对实际写入回执：' + name, async () => {
+    const r = await py('import ' + name + ' as smoke; sys.exit(smoke.main())')
+    assert.equal(r.status, 0, r.err + r.out)
+  })
+}

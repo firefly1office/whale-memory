@@ -2,15 +2,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { inside } from '../packages/core/lib/archive.js'
 
 const DATA = 'C:/Users/USER/QQAgentData'
 const DEST = './backups/daily'
 const SEVENZIP = 'C:/Program Files/7-Zip/7z.exe'
 const KEEP_DAYS = 30
 
-fs.mkdirSync(DEST, { recursive: true })
 const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16)
-const out = path.join(DEST, `whale-${stamp}.7z`)
+const out = path.resolve(DEST, `whale-${stamp}.7z`)
 
 const items = [
   ['plugin-data/biomimetic-memory', path.join(DATA, 'plugin-data/biomimetic-memory')],
@@ -26,11 +26,17 @@ const items = [
 
 const args = ['a', out, ...items.map(([rel]) => rel), '-mx=5', '-y']
 try {
+  // 7z 在 DATA 下运行，输出和清理却都应以启动目录为准。
+  if (inside(DEST, DATA) || inside(out, DATA)) {
+    console.error('Keep backups outside the data directory.（备份必须放在数据目录外。）')
+    process.exit(1)
+  }
+  fs.mkdirSync(DEST, { recursive: true })
   execFileSync(SEVENZIP, args, { stdio: 'pipe', timeout: 20 * 60 * 1000, cwd: DATA })
   const size = (fs.statSync(out).size / 1024 / 1024).toFixed(1)
   console.log(`备份完成 ${path.basename(out)} ${size}MB，包含 ${items.length} 项`)
-} catch (e) {
-  console.error('备份失败:', String(e.message).slice(0, 300))
+} catch {
+  console.error('Backup failed. Check the directories and 7-Zip.（备份失败，请检查目录和 7-Zip。）')
   process.exit(1)
 }
 

@@ -19,7 +19,11 @@ export function installCandidate(extensionRoot) {
   return target
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+// desk 独立发包，不能从仓库的 tools 目录导入入口判断。
+const isMain = (() => {
+  try { return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
+})()
+if (isMain) {
   const root = process.argv[2]
   if (!root) throw Error('usage: node install-candidate.mjs <absolute-isolated-extension-root>')
   console.log(installCandidate(path.resolve(root)))

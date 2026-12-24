@@ -56,7 +56,7 @@ listHistory(dir, { scopeKey, itemId, before?, limit? })
 | `baseRevision` | 你读到的版本号；空稿是 0 |
 | `operationId` | 可选的幂等键，重试时用同一个 |
 | `lockTimeoutMs` | 抢锁等待上限，默认 3000 |
-| `listHistory.limit` | 默认 20，最大 200；按版本从新到旧，`nextBefore` 用于翻页，没有更多时为 `null` |
+| `listHistory.limit` | 默认 20，最大 200；按版本从新到旧，`before` 省略或传 `null` 从最新版开始，`nextBefore` 用于翻页，没有更多时为 `null` |
 
 `readDraft` 对空稿返回 `{ ok: true, revision: 0, empty: true }`；结果里的 `corrupt` 是读不懂的行数（0 表示没有）。`listHistory` 只给版本号、时间和字节数，不给正文，要看正文请逐版 `readDraft`。
 

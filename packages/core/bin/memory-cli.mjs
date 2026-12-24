@@ -63,7 +63,10 @@ function weightArg() {
   return w
 }
 
-function out(obj) { console.log(jsonText(obj, 2)) }
+function out(obj) {
+  console.log(jsonText(obj, 2))
+  if (obj.ok === false) process.exitCode = 1
+}
 
 // 打包与恢复的实现在核心库 archive.js（备份工具、恢复检查也用同一份）
 function doExport(outArg, memDir = MEM_DIR) { return archive.exportArchive(memDir, outArg) }
@@ -290,7 +293,7 @@ else try {
     const row = exp.addExperience(MEM_DIR, {
       text,
       scene: arg('scene', '') || '',
-      feeling: (arg('feeling', '') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      feeling: arg('feeling', '') || '',
       thought: arg('thought', '') || '',
       unfinished: arg('unfinished', '') || '',
       quote: arg('quote') ? { text: arg('quote'), source: arg('source', '') || '' } : null,
@@ -402,7 +405,6 @@ else try {
     if (!id || typeof thought !== 'string' || !thought.trim()) throw new Error('Need --id and --thought (they cannot be blank)（需要 --id 与 --thought（不能是空白））')
     const res = exp.reviseExperience(MEM_DIR, { id, thought, reason: arg('reason', '') || '', feeling: arg('feeling', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'export') {
     const dir = arg('out')
     if (!dir) throw new Error('Need --out <dir>（需要 --out <目录>）')
@@ -422,7 +424,6 @@ else try {
     if (!id || !state) throw new Error('Need --id and --state done|shelved|reopen（需要 --id 与 --state done|shelved|reopen）')
     const res = exp.setUnfinishedState(MEM_DIR, { id, choice: state, note: arg('note', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'seal' || cmd === 'unseal') {
     // 她不想再被这件事主动提醒：封存。不删除任何东西；想回来就 unseal
     const id = arg('id')
@@ -431,7 +432,6 @@ else try {
     if (!['true', 'false'].includes(preview)) throw new Error('--dry-run must be true or false')
     const res = exp.setSealed(MEM_DIR, { id, sealed: cmd === 'seal', note: arg('note', '') || '', dryRun: preview === 'true' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'recap') {
     // 这几天的事实整理，给她写回想用；不调模型、不下结论
     const days = Number(arg('days', '7'))
@@ -441,7 +441,6 @@ else try {
     // 事后联想：她发现两件事有关，亲手连起来；必须说为什么
     const res = exp.linkExperiences(MEM_DIR, { from: arg('from', '') || '', to: arg('to', '') || '', reason: arg('reason', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'chapter') {
     // 人生章节：她给一段日子起名字；改名保留旧名；经历按日期自动落进去
     const sub = SUB
@@ -467,7 +466,6 @@ else try {
     else if (sub === 'discard') res = unsaid.discardUnsaid(MEM_DIR, { chatKey, id: arg('id', '') || '' })
     else throw new Error('unsaid subcommands: leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id .. (all require --chat)（unsaid 子命令：leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id ..（均须提供 --chat））')
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'imagined') {
     // 想象的抽屉（0.40）：只出 JSON（成功、失败都是），不做人读渲染——适配器按 JSON 解析，
     // 解析失败会把输出带进异常和日志
@@ -483,7 +481,6 @@ else try {
     } else if (sub === 'letgo') res = imagined.letGoImagined(MEM_DIR, { chatKey, id: arg('id', '') || '' })
     else throw new Error('imagined subcommands: leave --text ".." / list [--all true] [--limit N] [--before id] / letgo --id .. (all require --chat)（imagined 子命令：leave --text ".." / list [--all true] [--limit N] [--before id] / letgo --id ..（均须提供 --chat））')
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'book') {
     // 她的书：人能读的 Markdown 自传；封存的默认不收；--as-of 导出那时的她
     const bookSealed = String(arg('sealed', 'false')) === 'true'

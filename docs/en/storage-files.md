@@ -130,7 +130,9 @@ Then:
 
 1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
 2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
-3. If you ever wrote with `dualWrite: false`, the database holds things the JSONL files do not: sometimes experiences, sometimes only events such as later notes. The "migration status" item only compares experience counts, so it may report a mismatch or may pass. Check against the database instead: read with the `sqlite` backend before and after the move and compare experiences and events. **Do not migrate again just to make the check pass**: migration rebuilds from JSONL and would drop what exists only in the database.
+3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, keep the database and export its contents for comparison before rebuilding. Older installations using `dualWrite: false` may have experiences or events stored only in SQLite. Compare both before rebuilding from JSONL, which would discard those rows.
+
+To check seal history, run `node tools/check-seal-storage.mjs <memory-dir>`. It checks the seal log even without SQLite. A missing or invalid directory gives exit code 2. Bad rows, divergent histories, extra database events or a failed check give code 1.
 
 Token files:
 
