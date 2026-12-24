@@ -123,6 +123,12 @@ export const IMAGINED_OFF_RESULT = Object.freeze({
   warning: 'Test feature, off by default. Nothing was stored.（测试功能，默认关闭。什么都没有存。）',
   enable: 'Whoever runs this server starts whale-memory-mcp with --owner true --imagined true (the local REST service whale-memory-serve does not provide it yet), after making sure the host keeps every call to this tool out of summaries, fact extraction, experiences and the next turn\'s context (docs/host-boundary-zh.md, section 4).（由运行服务器的人给 whale-memory-mcp 加 --owner true --imagined true 启动（本机 REST 服务 whale-memory-serve 暂不提供）；打开之前，宿主要先做到调用这个工具的那一整次对话不进摘要、抽事实、写经历和下一轮的上下文（docs/host-boundary-zh.md 第四节）。）'
 })
+// 只有关着的抽屉有固定的公开提示，不能把任意失败结果里的附加字段传出去。
+export function toolFailure(result) {
+  if (result.code === 'IMAGINED_OFF') return { ...IMAGINED_OFF_RESULT, error: IMAGINED_OFF_RESULT.warning }
+  return writeFailure({ code: result.code, message: result.error })
+}
+
 // 关着的那一版工具。serve 也用它顶替真抽屉
 export const imaginedOffTool = () => ({
   name: 'memory_imagined', title: '想象的以后（测试功能，未打开）', annotations: READ,
@@ -557,7 +563,7 @@ export function createServer(cfg) {
       const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'
       const success = res => {
         if (res && res.ok === false) {
-          const clean = writeFailure({ code: res.code, message: res.error })
+          const clean = toolFailure(res)
           const count = loop.failed(key())
           return loop.hint(count) ? pack({ ...clean, error: withHint(clean.error, count), repeatFailures: count }) : pack(clean)
         }

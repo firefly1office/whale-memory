@@ -1095,3 +1095,25 @@ test('真起一个监听：本机模型没开时回错误，服务还在', async
   assert.ok(failed.status >= 500, '没查成不能回成功：' + failed.status)
   assert.equal((await call('memory_read', {})).status, 200, '一次失败不能带走整个服务')
 })
+
+test('找不到引用或章节时返回 400 和调用方给的 id', t => {
+  const c = client(createApp(cfgFor(tmp(t))))
+  for (const [name, args, id] of [
+    ['memory_write', { text: '不应回显这句话', refs: ['exp_missing'] }, 'exp_missing'],
+    ['memory_chapter', { action: 'rename', id: 'ch_missing', name: '新名字' }, 'ch_missing'],
+    ['memory_chapter', { action: 'close', id: 'ch_missing', to: '2026-10-01' }, 'ch_missing']
+  ]) {
+    const r = c.call(name, args)
+    assert.equal(r.status, 400)
+    assert.equal(r.body.error.code, 'rejected')
+    assert.ok(r.body.error.message.includes(id))
+    assert.doesNotMatch(r.body.error.message, /不应回显/)
+  }
+})
+
+test('想象抽屉关闭时本机服务保留测试提示和打开方法', t => {
+  const r = client(createApp(cfgFor(tmp(t)))).call('memory_imagined', {})
+  assert.equal(r.body.ok, false)
+  assert.match(r.body.result.warning, /测试功能/)
+  assert.match(r.body.result.enable, /--owner true --imagined true/)
+})

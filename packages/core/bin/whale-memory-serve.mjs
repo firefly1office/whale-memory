@@ -39,12 +39,11 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseArgs as parseDataArgs, buildTools, imaginedOffTool } from './whale-memory-mcp.mjs'
+import { parseArgs as parseDataArgs, buildTools, imaginedOffTool, toolFailure } from './whale-memory-mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
-import { writeFailure } from '../lib/write-receipt.js'
 import { decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -449,7 +448,7 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
         stat.errors += 1
         return busy('LOCK_TIMEOUT')
       }
-      if (!ok && result && typeof result === 'object') result = writeFailure({ code: result.code, message: result.error })
+      if (!ok && result && typeof result === 'object') result = toolFailure(result)
       // 「跑了，但库说不行」（目标不存在等，契约 §4-2）：仍是 200，ok 为 false——调用方一律先看 ok。
       // 只有 ok 不为 false 的回执才占幂等键：失败的那次不该在之后的重试里被重放
       const out = { status: 200, body: { ok, result } }

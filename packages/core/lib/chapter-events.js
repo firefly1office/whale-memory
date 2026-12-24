@@ -91,7 +91,7 @@ export function rename(memDir, { id, name } = {}, opts = {}) {
   const n = checkName(name)
   const res = log.decide(memDir, (rows) => {
     const ch = current(rows, id)
-    if (!ch) throw Object.assign(new Error('Chapter not found: ' + id + '（找不到这个章节：' + id + '）'), { code: 'CHAPTER_NOT_FOUND' })
+    if (!ch) throw inputError('Chapter not found: ' + id + '（找不到这个章节：' + id + '）', 'CHAPTER_NOT_FOUND')
     return ch.name === n ? null : { id: String(id), ...stamp(), action: 'rename', name: n }
   }, opts)
   if (res.noop) return { ok: true, noop: true }
@@ -103,7 +103,7 @@ export function close(memDir, { id, to } = {}, opts = {}) {
   const t = checkDay(to || new Date().toLocaleDateString('sv-SE'), 'to')
   const res = log.decide(memDir, (rows) => {
     const ch = current(rows, id)
-    if (!ch) throw Object.assign(new Error('Chapter not found: ' + id + '（找不到这个章节：' + id + '）'), { code: 'CHAPTER_NOT_FOUND' })
+    if (!ch) throw inputError('Chapter not found: ' + id + '（找不到这个章节：' + id + '）', 'CHAPTER_NOT_FOUND')
     // 审23-应改2：不把存储里的开始日期拼进报错，只说结论
     if (t < ch.from) throw inputError('End date cannot be earlier than the start date of this chapter.（结束日期不能早于开始日期。）', 'CHAPTER_END_BEFORE_START')
     return ch.to === t ? null : { id: String(id), ...stamp(), action: 'close', to: t }

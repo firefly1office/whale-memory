@@ -356,3 +356,28 @@ test('MCP stdio：一条消息分几段到、段落断在一个汉字中间，�
   for await (const d of child.stdout.setEncoding('utf8')) out += d
   assert.equal(JSON.parse(out.trim().split('\n')[1]).result.structuredContent.items[0].text, '海边')
 })
+
+test('想象抽屉关闭时 MCP 保留测试提示和打开方法', t => {
+  const { result } = JSON.parse(pipe(tmp(t), toolCall(1, 'memory_imagined'))[0])
+  assert.equal(result.isError, true)
+  assert.match(result.structuredContent.warning, /测试功能/)
+  assert.match(result.structuredContent.enable, /--owner true --imagined true/)
+})
+
+test('英文存储错误有双语说明和体检建议，代码只出现一次，不带路径或正文', async t => {
+  const data = tmp(t)
+  const c = await connect(t, ENTRIES[0], ['--data', data], { ...process.env, WHALE_LANG: 'en' })
+  await c.call('memory_write', { text: '海边的灯塔' })
+  const file = path.join(data, 'plugin-data', 'biomimetic-memory', 'seal-events.jsonl')
+  fs.appendFileSync(file, '{不应回显的坏行')
+  const { data: failure } = await c.call('memory_read', {})
+  assert.equal(failure.code, 'SEAL_EVENTS_CORRUPT')
+  assert.match(failure.error, /1/)
+  const { writeFailure } = await import('../packages/core/lib/write-receipt.js')
+  for (const { code, error } of [failure, writeFailure(Object.assign(new Error(file), { code: 'EISDIR' }))]) {
+    assert.match(error, /^[A-Za-z].*whale-memory doctor.*[一-龥]/)
+    assert.equal(error.split(code).length, 2)
+    assert.ok(!error.includes(data))
+    assert.doesNotMatch(error, /不应回显|海边的灯塔/)
+  }
+})

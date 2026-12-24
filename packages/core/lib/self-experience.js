@@ -1112,7 +1112,7 @@ function resolveId(dir, id, operation = 'write') {
 function refList(refs) {
   const list = Array.isArray(refs) ? refs.slice() : String(refs || '').split(/[,，\s]+/).filter(Boolean)
   if (list.length > LIMITS.refs) throw inputError(`refs allows at most ${LIMITS.refs} entries; got ${list.length}. Pick the most important ones.（出处最多 ${LIMITS.refs} 条，现在是 ${list.length} 条。挑最主要的几件写。）`)
-  for (const key of list) if (!isExperienceKey(key)) throw Object.assign(new Error('refs contains an invalid experience key: ' + String(key) + '（出处里有不合法的经历键）'), { code: 'INVALID_EXPERIENCE_KEY' })
+  for (const key of list) if (!isExperienceKey(key)) throw inputError('refs contains an invalid experience key: ' + String(key) + '（出处里有不合法的经历键）', 'INVALID_EXPERIENCE_KEY')
   return list
 }
 
@@ -1122,8 +1122,8 @@ function resolveRefsWithContext(context, refs) {
   const out = []
   for (const x of list) {
     const hit = context.state.resolveForWrite(x, 'write', { corrupt: context.corrupt, sealCorrupt: context.sealCorrupt })
-    if (hit.kind === 'ambiguous') throw Object.assign(new Error('A legacy id in refs is shared by several experiences: ' + x + '. Use the current id listed by `read`.（出处里的旧 id 有几条经历共用：' + x + '。用 read 里列出的当前 id。）'), { code: 'EXPERIENCE_AMBIGUOUS' })
-    if (hit.kind !== 'found' || hit.retired) throw Object.assign(new Error('refs points to an experience that does not exist: ' + x + '. A look-back can only cite experiences already written.（出处里有找不到的经历：' + x + '。回想只能引用已经写下的经历。）'), { code: 'EXPERIENCE_NOT_FOUND' })
+    if (hit.kind === 'ambiguous') throw inputError('A legacy id in refs is shared by several experiences: ' + x + '. Use the current id listed by `read`.（出处里的旧 id 有几条经历共用：' + x + '。用 read 里列出的当前 id。）', 'EXPERIENCE_AMBIGUOUS')
+    if (hit.kind !== 'found' || hit.retired) throw inputError('refs points to an experience that does not exist: ' + x + '. A look-back can only cite experiences already written.（出处里有找不到的经历：' + x + '。回想只能引用已经写下的经历。）', 'EXPERIENCE_NOT_FOUND')
     if (!out.includes(hit.cur)) out.push(hit.cur)
   }
   return out
