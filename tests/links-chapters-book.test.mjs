@@ -182,3 +182,13 @@ for (const script of CLIS) {
     assert.equal(run(other, ['doctor']).json.ok, true)
   })
 }
+
+test('章节按当前名字去重，改名后可以用原名再开', (t) => {
+  const dir = tmp(t)
+  const input = { name: '灯塔书店', from: '2026-01-01' }
+  const first = chapterEvents.open(dir, input)
+  chapterEvents.rename(dir, { id: first.id, name: '海边那年' })
+  assert.equal(chapterEvents.open(dir, input).noop, false)
+  assert.equal(chapterEvents.open(dir, { ...input, name: '海边那年' }).noop, true)
+  assert.deepEqual(chapterEvents.chapters(dir).map(c => c.name).sort(), ['海边那年', '灯塔书店'].sort())
+})

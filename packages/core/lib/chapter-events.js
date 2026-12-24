@@ -47,6 +47,10 @@ export function chapters(memDir, { until = null, internalRaw = false } = {}) {
 
 // 同上，但输入是已经读出来的行（不碰文件）：SQLite 后端走这里
 export function chapterRows(rows, { until = null } = {}) {
+  return replay(rows, until).sort((a, b) => a.from.localeCompare(b.from) || a.openedAt.localeCompare(b.openedAt))
+}
+
+function replay(rows, until = null) {
   const map = new Map()
   for (const r of rows) {
     if (!before(r, until)) continue
@@ -56,7 +60,7 @@ export function chapterRows(rows, { until = null } = {}) {
     if (r.action === 'rename' && r.name !== c.name) { c.name = r.name; c.names.push(r.name) }
     if (r.action === 'close') c.to = r.to
   }
-  return [...map.values()].sort((a, b) => a.from.localeCompare(b.from) || a.openedAt.localeCompare(b.openedAt))
+  return [...map.values()]
 }
 
 export const chaptersOn = (list, day) => list.filter((c) => day >= c.from && (!c.to || day <= c.to))
@@ -67,7 +71,7 @@ export function open(memDir, { name, from, to = '', note = '' } = {}, opts = {})
   const f = checkDay(from || new Date().toLocaleDateString('sv-SE'), 'from')
   const t = to ? checkDay(to, 'to') : ''
   if (t && t < f) throw inputError('End date cannot be earlier than start date.（结束日期不能早于开始日期。）')
-  const res = log.decide(memDir, (rows) => rows.some((r) => r.action === 'open' && r.name === n && r.from === f)
+  const res = log.decide(memDir, (rows) => replay(rows).some((r) => r.name === n && r.from === f)
     ? null
     : { id: 'ch_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...stamp(), action: 'open', name: n, from: f, to: t, note: String(note || '').slice(0, 200) }, opts)
   if (res.noop) return { ok: true, noop: true }
