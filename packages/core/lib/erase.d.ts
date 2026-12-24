@@ -5,6 +5,10 @@ export interface EraseRemoved {
   recall: number
   unfinished: number
   link: number
+  /** expId 指向这条经历的事实事件 */
+  fact: number
+  /** 涉及这条经历的夜间整理建议（consolidate-events.jsonl）；没有删到时不带这个字段 */
+  consolidate?: number
   /** 文件里同一个 id 出现多次时，除第一行外多删了几行 */
   duplicates?: number
   /** 目录里有 memory.sqlite 时，是否也删了库里的副本 */
@@ -30,7 +34,7 @@ export interface EraseResult {
 }
 
 /**
- * 整条撤回：记录 + later / recall / unfinished / link 事件物理删除，seal 事件保留，
+ * 整条撤回：记录 + later / recall / unfinished / link / fact 事件和涉及它的夜间整理建议物理删除，seal 事件保留，
  * 成功后在 tombstones.jsonl 留一块墓碑（id / 时间 / 原因 / 哈希，不含正文）。
  *
  * 幂等；坏行 / 读不出来 / SQLite 副本删不了都整次拒绝（不许只删一半）。

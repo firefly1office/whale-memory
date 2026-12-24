@@ -55,6 +55,7 @@ With the `sqlite` backend, experiences and the six event kinds (later notes, sea
 | `recall-events.jsonl` | Recall log: which record was recalled, when, for which query, in which conversation | Recall counts and last-recalled dates are gone (old records that carry these fields themselves fall back to those values), and so are the query snippets and conversations. With the `file` backend, which records are recalled and in what order does not change |
 | `audit.jsonl` | Audit: who read, recalled or withdrew which records, and when. Rows the library writes contain no text; whatever a host puts in `note` is the host's responsibility | Those questions can no longer be answered; new rows start a fresh hash chain |
 | `self-actions.jsonl` | Self-action log: what was done and who started it. Only present if you point the log here | That history is gone |
+| `consolidate-events.jsonl` | Suggestions from the nightly review tool; they copy text from later notes and experiences. Only present if you ran that tool with `--write`; recall never reads it | The suggestions are gone; experiences and later notes are unaffected. Running the tool again recomputes them, including ones you had undone |
 | `later-events-migration-receipt.json` | Receipt from the later-notes migration tool; contains the migrated notes | Re-running that migration may migrate the same note twice |
 | `later-events.jsonl.rolled-back-*`, `recall-events.jsonl.rolled-back-*` | Event files moved aside when a migration was rolled back. The library no longer reads them, but they hold complete event rows | That old copy is gone. Delete only once you are sure the rollback is fine |
 
@@ -152,6 +153,7 @@ When importing a backup (`import`, and the import `restore-check` does in a temp
 
 - later notes, recalls, unfinished and link events on their current id and strong legacy ids;
 - fact keys written from them (rows in `fact-events.jsonl` whose `expId` points to them);
+- nightly review suggestions that involve them (rows in `consolidate-events.jsonl` whose `ids` include them);
 - the same experiences and events in `memory.sqlite`. After removing them, it reads the database again to confirm they are gone before installing.
 
 Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were.

@@ -194,11 +194,14 @@ export const EVENT_OWNERS = Object.freeze([
   { name: 'fact-events.jsonl', keys: ['expId'] }
 ])
 
-/** 一行事件指向的经历 id（按这个文件自己的字段） */
+// 夜间整理的建议：抄着经历的话，剔撤回过的经历时一起剔；但它不决定谁看得见，所以不放进 EVENT_OWNERS
+export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'] }])
+
+/** 一行事件指向的经历 id（按这个文件自己的字段；字段是数组时每一项都算） */
 export function ownersOf(row, keys) {
   if (!row || typeof row !== 'object') return []
   const out = []
-  for (const k of keys) if (row[k] !== undefined && row[k] !== null && row[k] !== '') out.push(String(row[k]))
+  for (const k of keys) for (const id of [row[k]].flat()) if (id !== undefined && id !== null && id !== '') out.push(String(id))
   return out
 }
 

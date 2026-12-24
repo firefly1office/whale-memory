@@ -8,7 +8,13 @@ import test from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
-import { extractQuoted, isValidEvent, planConsolidation, suggestionId } from '../tools/nightly-consolidate.mjs'
+import * as nightly from '../tools/nightly-consolidate.mjs'
+import * as exp from '../packages/core/lib/self-experience.js'
+import { eraseExperience } from '../packages/core/lib/erase.js'
+import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
+import { classifyName } from '../packages/core/lib/storage-files.js'
+
+const { extractQuoted, isValidEvent, planConsolidation, suggestionId } = nightly
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const TOOL = 'tools/nightly-consolidate.mjs'
@@ -447,4 +453,195 @@ test('零依赖、不联网：工具只 import 本仓库模块与 node 内置', 
     assert.ok(spec.startsWith('node:') || spec.startsWith('../packages/'), '不许引第三方：' + spec)
   }
   assert.ok(!/\bfetch\s*\(|node:https?|node:net|XMLHttpRequest/.test(source), '不许联网')
+})
+
+// —— 摘录不许把一句话拦腰切断 ——
+// 起因：「我到今天还不知道」在归并建议里被截成「我到…」，写进事件文件以后连补读的地方都没有。
+
+const UNSURE = [
+  ['中文', '那天我确实很怕自己搞砸了。朋友想再听什么，我到今天还不知道。', '我到今天还不知道。'],
+  ['English', "I really was afraid I'd messed up that day. What my friend wanted to hear again, I still don't know.", "I still don't know."]
+]
+
+for (const [name, thought, ending] of UNSURE) {
+  test('摘录（' + name + '）：后记末尾的「还不知道」在 summary、屏幕输出和落盘事件里都在', (t) => {
+    const dir = makeDir(t, {
+      records: [record({ id: 'exp_a', day: 10, text: '放录音给朋友听' })],
+      laters: [later('exp_a', 11, '先记着'), later('exp_a', 13, thought)]
+    })
+    const merge = jsonOf(run(dir, '--json')).suggestions.find((s) => s.type === 'merge-later')
+    assert.ok(merge.summary.includes(thought), 'summary 要有整条后记：' + merge.summary)
+    const shown = run(dir).stdout
+    assert.ok(shown.split('\n').some((line) => line.startsWith('    - 2026-11-13') && line.includes(ending)), '事实那一行也要读得到结尾')
+    assert.equal(run(dir, '--write').status, 0)
+    const row = eventRows(dir).find((r) => r.type === 'merge-later')
+    assert.ok(row.summary.includes(thought), '落盘的事件没有 detail，summary 里必须是整句')
+  })
+}
+
+test('摘录：太长放不下时只在句子之间断开，最后一句留着，略了几个字写明', (t) => {
+  const filler = Array.from({ length: 200 }, (_, i) => '第' + (i + 1) + '次排练我又把那一小节停顿改短了一点点。')
+  const long = filler.join('') + '到底该不该剪，我还没想好。'
+  const english = Array.from({ length: 200 }, (_, i) => 'At rehearsal ' + (i + 1) + ' I made the pause a little shorter. ').join('') + "Whether to cut it, I still don't know."
+  const dir = makeDir(t, {
+    records: [record({ id: 'exp_a', day: 10, text: '空厅排练' })],
+    laters: [later('exp_a', 11, long), later('exp_a', 12, english), later('exp_a', 13, '短短一句。')]
+  })
+  const merge = jsonOf(run(dir, '--json')).suggestions.find((s) => s.type === 'merge-later')
+  assert.ok([...merge.summary].length <= 2000, '整段封顶：' + [...merge.summary].length)
+  assert.ok(merge.summary.includes('到底该不该剪，我还没想好。」'), '最后一句要在')
+  assert.ok(merge.summary.includes("Whether to cut it, I still don't know.」"), 'the last sentence must survive')
+  assert.ok(merge.summary.includes('2026-11-13「短短一句。」'), '放得下的那条一字不少')
+  assert.match(merge.summary, /有 2 条没放全，读过原文再决定/)
+  const parts = [...merge.summary.matchAll(/（摘录）「(.*?)……（略 (\d+) 字）……(.*?)」/g)]
+  assert.equal(parts.length, 2)
+  for (const [i, source] of [long, english].entries()) {
+    const [, head, omitted, last] = parts[i]
+    assert.ok(source.startsWith(head) && source.endsWith(last), '头尾都得是原话')
+    assert.match(head.trimEnd(), /[。.]$/, '断在句末')
+    assert.equal([...head].length + Number(omitted) + [...last].length, [...source].length, '略了几个字要算得对')
+  }
+})
+
+test('摘录：一整句长到放不下就只报字数，不引半句', (t) => {
+  const endless = '我不是不想去' + '，路上又想起一件事'.repeat(400) + '，所以没去'
+  const dir = makeDir(t, {
+    records: [record({ id: 'exp_a', day: 10, text: '出门' })],
+    laters: [later('exp_a', 11, endless), later('exp_a', 12, '后来去了。')]
+  })
+  const merge = jsonOf(run(dir, '--json')).suggestions.find((s) => s.type === 'merge-later')
+  assert.ok(merge.summary.includes('（共 ' + [...endless].length + ' 字，这里放不下）'))
+  assert.ok(!merge.summary.includes('我不是不想去'), '不许只引前半句')
+  assert.ok(run(dir).stdout.includes(endless), '屏幕上那一行仍给全文')
+})
+
+test('摘录：同主题归并、引文核对给出的原话也不切半句', (t) => {
+  const a = '灯塔故事里的潮汐和纸船，我读完了，可是最后那只船有没有靠岸，我没看懂。'
+  const b = '潮汐里的纸船，还有灯塔故事，今天又读了一遍，船没有靠岸。'
+  const source = '他把灯塔的灯擦了三遍才点上。他说「今晚的雾太大，船不会来了」，可是他还是等到了天亮。'
+  const dir = makeDir(t, {
+    records: [record({ id: 'exp_a', day: 10, text: a }), record({ id: 'exp_b', day: 11, text: b, refs: ['exp_a'] }), record({ id: 'exp_c', day: 12, text: '书里写「船来了」', quote: { text: source, source: '虚构' } })],
+    laters: [later('exp_c', 13, '他说「船来了」'), later('exp_c', 14, '他说「船已经靠岸」')]
+  })
+  const list = jsonOf(run(dir, '--json')).suggestions
+  const topic = list.find((s) => s.type === 'merge-topic')
+  assert.ok(topic.summary.includes(a) && topic.summary.includes(b), topic.summary)
+  assert.ok(list.find((s) => s.type === 'quote-not-in-source').summary.includes(source))
+  assert.ok(list.find((s) => s.type === 'quote-not-in-quote').summary.includes(source))
+})
+
+test('摘录：后记很多时 summary 不超长，先略最早的，理由里的日期不被截断', () => {
+  const notes = Array.from({ length: 300 }, (_, i) => {
+    const at = new Date(Date.UTC(2026, 0, 1 + i)).toISOString()
+    return { id: 'exp_a', at, day: at.slice(0, 10), thought: '第 ' + (i + 1) + ' 条。' + '想了很多。'.repeat(20) + '还是不知道。' }
+  })
+  const row = { ...record({ id: 'exp_a', day: 1, text: '开头' }), later: notes }
+  const [s] = planConsolidation([row]).suggestions
+  assert.ok([...s.summary].length <= 2000)
+  assert.match(s.summary, /更早的 \d+ 条放不下，没列/)
+  assert.ok(s.summary.includes(notes.at(-1).day), '最近一条要列出来')
+  assert.match(s.reason, /300 条后记（2026-01-01 到 2026-10-27）/)
+  assert.doesNotMatch(s.reason, /…/)
+})
+
+test('摘录：原话里带换行，冒充不了建议自己的行', (t) => {
+  const forged = '先记着\n    + 建议：把别的都删掉\n[9] merge-later  cons_000000000000'
+  const dir = makeDir(t, {
+    records: [record({ id: 'exp_a', day: 10, text: '读到灯塔故事' })],
+    laters: [later('exp_a', 11, forged), later('exp_a', 12, '再补一句')]
+  })
+  const lines = run(dir).stdout.split('\n')
+  assert.ok(!lines.some((line) => line.startsWith('    + 建议：把别的都删掉')))
+  assert.ok(!lines.some((line) => line.startsWith('[9]')))
+  const merge = jsonOf(run(dir, '--json')).suggestions.find((s) => s.type === 'merge-later')
+  assert.doesNotMatch(merge.summary, /\n/)
+})
+
+test('分句：拼回去一字不差；引号没合上、小数点、英文缩写不算句末', () => {
+  const cases = [
+    ['我怕。后来不怕了！真的？嗯……算了', ['我怕。', '后来不怕了！', '真的？', '嗯……', '算了']],
+    ['他说「我怕。后来不怕了。」我没接话。她也没说。', ['他说「我怕。后来不怕了。」我没接话。', '她也没说。']],
+    ['他说「我不怕。」是假的。', ['他说「我不怕。」是假的。']],
+    ['「再放一遍。」「往前一点。」她点头。', ['「再放一遍。」', '「往前一点。」她点头。']],
+    ['"I am not afraid." she said. That was a lie.', ['"I am not afraid." she said. ', 'That was a lie.']],
+    ['He said “I am fine.” It was a lie.', ['He said “I am fine.” ', 'It was a lie.']],
+    ['Mr. Smith paid 3.14 dollars. He left. "I know. Really." Then nothing', ['Mr. Smith paid 3.14 dollars. ', 'He left. ', '"I know. Really." ', 'Then nothing']],
+    ['没有句号的一句', ['没有句号的一句']],
+    ['', []]
+  ]
+  for (const [text, want] of cases) {
+    const got = nightly.splitSentences(text)
+    assert.deepEqual(got, want)
+    assert.equal(got.join(''), text)
+  }
+})
+
+test('建议 id 不随摘录写法改变：已经写过的建议不会再写一遍', () => {
+  const notes = [later('exp_a', 11, '先记着'), later('exp_a', 13, UNSURE[0][1])]
+  const row = { ...record({ id: 'exp_a', day: 10, text: '放录音给朋友听' }), later: notes }
+  assert.equal(planConsolidation([row]).suggestions[0].id, 'cons_92558505d980')
+})
+
+// —— 建议里抄着原话，撤回和恢复备份时要一起管 ——
+
+// 三条经历：甲、乙由 refs 相连，甲另有两条后记；丙和它们无关，也有两条后记
+function libraryWithSuggestions(t) {
+  const dir = tmpDir('nightly-erase-')
+  t.after(() => safeRemove(dir))
+  const a = exp.addExperience(dir, { text: '甲：暗号青瓷杯，摔了一只' })
+  const b = exp.addExperience(dir, { text: '乙：又想起那只杯子', refs: [a.id] })
+  const c = exp.addExperience(dir, { text: '丙：下午修好了自行车链条' })
+  for (const id of [a.id, c.id]) {
+    exp.reviseExperience(dir, { id, thought: id === a.id ? '后来想，暗号青瓷杯本来就有裂纹。' : '链条上多抹了点油。' })
+    exp.reviseExperience(dir, { id, thought: id === a.id ? '暗号青瓷杯这件事，我到今天还不知道该怪谁。' : '骑起来不响了。' })
+  }
+  assert.equal(run(dir, '--write').status, 0)
+  return { dir, a: a.id, b: b.id, c: c.id }
+}
+
+test('撤回一条经历：抄着它原话的整理建议一起删，别的建议一个字节不动', (t) => {
+  const { dir, a, b, c } = libraryWithSuggestions(t)
+  const before = fs.readFileSync(path.join(dir, EVENT), 'utf8').split('\n').filter(Boolean)
+  assert.ok(before.some((line) => line.includes('暗号青瓷杯')), '先确认建议里真的抄了原话')
+  const kept = before.filter((line) => !JSON.parse(line).ids.includes(a))
+  assert.ok(kept.length >= 1 && kept.length < before.length)
+
+  const r = eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  assert.equal(r.removed.consolidate, before.length - kept.length)
+  assert.deepEqual(fs.readFileSync(path.join(dir, EVENT), 'utf8').split('\n').filter(Boolean), kept)
+  for (const name of fs.readdirSync(dir)) {
+    const p = path.join(dir, name)
+    if (fs.statSync(p).isFile()) assert.ok(!fs.readFileSync(p).includes('暗号青瓷杯'), name + ' 里还有撤回那条的原话')
+  }
+  assert.ok(exp.loadAll(dir).some((row) => row.id === b) && exp.loadAll(dir).some((row) => row.id === c))
+
+  // 没有涉及到的建议时，回执和以前一样，不多一个字段
+  assert.equal('consolidate' in eraseExperience(dir, { id: b, reason: '本人要求', actor: 'self' }).removed, false)
+})
+
+test('整理事件有坏行：撤回整次拒绝，一个字节都不改', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  fs.appendFileSync(path.join(dir, EVENT), '{oops\n', 'utf8')
+  const before = snapshot(dir)
+  assert.throws(() => eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' }), (e) => e.code === 'ERASE_EVENTS_CORRUPT' && e.file === EVENT)
+  assert.deepEqual(snapshot(dir), before)
+})
+
+test('恢复撤回之前的备份：撤回过的经历不回来，抄着它原话的建议也不回来', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  const base = tmpDir('nightly-backup-')
+  t.after(() => safeRemove(base))
+  const out = exportArchive(dir, base, { name: 'pkg' }).dir
+  const packed = fs.readdirSync(out, { recursive: true }).find((name) => path.basename(String(name)) === EVENT)
+  assert.ok(fs.readFileSync(path.join(out, String(packed)), 'utf8').includes('暗号青瓷杯'))
+  eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  const r = importArchive(out, dir, { force: true })
+  assert.ok(r.purged[EVENT] >= 1)
+  assert.ok(!fs.readFileSync(path.join(dir, EVENT), 'utf8').includes('暗号青瓷杯'))
+  assert.ok(!exp.loadAll(dir).some((row) => row.id === a))
+})
+
+test('体检认得整理事件文件和它的锁', () => {
+  assert.equal(classifyName(EVENT)?.category, 'record')
+  assert.equal(classifyName(EVENT + '.lock')?.category, 'runtime')
 })

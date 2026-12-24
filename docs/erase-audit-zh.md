@@ -48,7 +48,7 @@ eraseExperience('/path/to/memory-dir', {
 | 这条经历有弱旧 id：旧 id 和别的经历共用，或者在墓碑里出现过 | `ERASE_SHARED_ALIAS` |
 | 经历文件有坏行（解析不了，或不合格） | `ERASE_RECORDS_CORRUPT` |
 | 墓碑文件有坏行 | `ERASE_TOMBSTONES_CORRUPT` |
-| 五类事件文件（后记、想起、没弄完、联想、事实）里有坏行：解析不了，或者解析得了但这个模块自己判不合格 | `ERASE_EVENTS_CORRUPT` |
+| 五类事件文件（后记、想起、没弄完、联想、事实）或夜间整理的建议（`consolidate-events.jsonl`）里有坏行：解析不了，或者解析得了但这个模块自己判不合格 | `ERASE_EVENTS_CORRUPT` |
 | 以前撤回过、记录又回来了，但现在的记录和墓碑核不上（见下面「重撤」） | `ERASE_RETIRED_UNVERIFIED` |
 | 这条只在 `memory.sqlite` 里（JSONL 没有），但身份核不清：内容 id 和主键对不上、带旧 id、或在墓碑里出现过 | `ERASE_STORE_RECORD_UNCERTAIN` |
 | 库里事件的索引和内容指向的经历对不上，又牵涉到这条经历 | `ERASE_STORE_INDEX_CONFLICT` |
@@ -65,6 +65,7 @@ eraseExperience('/path/to/memory-dir', {
 
 - `self-experience.jsonl` 里这条经历的全部物理行（同一 id 的重复行一起删，数量记在 `removed.duplicates`）；
 - 这条经历自己的键上的事件：当前 id，加上它**独占的强旧 id**（见[契约 §3.2 的旧 id 三类](contract-v1-zh.md)）。包括 `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl`（两头都看）里的行，和 `fact-events.jsonl` 里 `expId` 指向它的事实键；
+- [夜间整理](nightly-consolidate-zh.md)写下的、涉及这条经历的建议（`consolidate-events.jsonl` 里 `ids` 含它的行）：里面抄着它的原话。一条归并建议牵涉几条经历的，整条删，别的经历不受影响。删了几条记在 `removed.consolidate`，没有就不带这个字段；
 - 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里对应的行（章节的索引存的是章节 id，不碰）。库里的记录只按当前 id 删，强旧 id 只用来删挂在上面的事件。
 
 不动：

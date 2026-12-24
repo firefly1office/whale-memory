@@ -51,7 +51,10 @@ const EVENT_FILES = [
   { name: 'recall-events.jsonl', keys: ['id'], valid: recallValid },
   { name: 'unfinished-events.jsonl', keys: ['id'], valid: unfinishedValid },
   { name: 'link-events.jsonl', keys: ['from', 'to'], valid: linkValid },
-  { name: 'fact-events.jsonl', keys: ['expId'], valid: factValid }
+  { name: 'fact-events.jsonl', keys: ['expId'], valid: factValid },
+  // 夜间整理的建议（tools/nightly-consolidate.mjs 写）：summary 里抄着后记和原话，撤回时不删就等于没撤干净。
+  // ids 是这条建议涉及的全部经历；一条归并建议只要涉及被撤回的那条，整条删，别的经历原文都还在。
+  { name: 'consolidate-events.jsonl', keys: ['ids'], valid: (row) => Boolean(row && typeof row.id === 'string' && row.id && Array.isArray(row.ids) && row.ids.every((id) => typeof id === 'string')) }
 ]
 const LIMIT_REASON = 500
 
@@ -85,7 +88,7 @@ function readLinesOf(dir, name) {
 function eventIdsOf(row, keys) {
   if (!row || typeof row !== 'object') return []
   const out = []
-  for (const key of keys) if (row[key] !== undefined && row[key] !== null) out.push(String(row[key]))
+  for (const key of keys) for (const id of [row[key]].flat()) if (id !== undefined && id !== null) out.push(String(id))
   return out
 }
 
@@ -254,6 +257,8 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       for (const file of events) {
         removed[shortName(file.name)] = rewriteTracked(dir, file.name, file.lines, (line) => !eventIdsOf(line.row, file.keys).some((x) => eventIds.has(x)), journal)
       }
+      // 没跑过夜间整理的目录，回执和以前一样
+      if (!removed.consolidate) delete removed.consolidate
       removed.records = rewriteTracked(dir, RECORDS, records.lines, (line) => {
         const one = classifyRow(line.row)
         return !(one.ok && one.cur === key)

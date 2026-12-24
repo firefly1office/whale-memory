@@ -55,6 +55,7 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 | `recall-events.jsonl` | 想起记录：哪天、因为什么查询、在哪个会话想起了哪一条 | 想起次数和最近一次想起的日子没了（老记录自己带着这两个字段的，回到那个值），查询片段和会话也没了。用 `file` 后端时，召回命中哪些、顺序如何不变 |
 | `audit.jsonl` | 审计：谁在什么时候读过、召回过、撤回过哪几条。库自己写的行不含正文；宿主写进 `note` 的内容由宿主负责 | 这些问题答不上了；新写的行从头另起一条哈希链 |
 | `self-actions.jsonl` | 自主行动日志：做过什么、谁发起的。只有你把日志目录设在这里时才会出现 | 这段历史没了 |
+| `consolidate-events.jsonl` | [夜间整理](nightly-consolidate-zh.md)的建议，里面抄着后记和原话。只有用 `--write` 跑过那个工具才会出现；召回不读它 | 建议没了，经历和后记不受影响；再跑一次能重新算出来，撤销过的会再提一次 |
 | `later-events-migration-receipt.json` | 后记迁移工具的回执，里面有迁移过的后记 | 再跑那个迁移时，可能把同一条后记多迁一遍 |
 | `later-events.jsonl.rolled-back-*`、`recall-events.jsonl.rolled-back-*` | 迁移回滚时挪到一边的事件文件。库不再读它，但里面是完整的事件行 | 那份旧事件没了。确认回滚没问题以后再删 |
 
@@ -152,6 +153,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 
 - 它们的当前 id 和强旧 id 上的后记、想起、没弄完、联想事件；
 - 依据它们写下的事实键（`fact-events.jsonl` 里 `expId` 指向它们的行）；
+- 涉及它们的夜间整理建议（`consolidate-events.jsonl` 里 `ids` 含它们的行）；
 - `memory.sqlite` 里同一批经历和事件。剔完会再从库里读一遍，确认真的没了才装进去。
 
 封存事件和撤回时一样保留（只有 id、动作和理由）。没有要剔的行的文件，一个字节都不改。

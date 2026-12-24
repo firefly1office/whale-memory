@@ -28,7 +28,8 @@ import { fileURLToPath } from 'node:url'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as laterEvents from '../packages/core/lib/later-events.js'
 import { normalizeText, queryTerms } from '../packages/core/lib/query-match.js'
-import { withFileLock } from '../packages/core/lib/file-lock.js'
+import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
+import { indentFollowing, oneLine } from '../packages/core/lib/stored-lines.js'
 
 export const EVENT_FILE = 'consolidate-events.jsonl'
 export const EVENT_VERSION = 1
@@ -48,10 +49,10 @@ export const UNDO_TYPE = 'undo'
 export const MAX_TOPIC_RECORDS = 2000
 
 // 引文片段最长按 120 字抓；再长就不是「引了一句」而是整段复述了。
-// 归并建议里的摘要每段只取前 24 字（brief），事件里的 summary 整体封顶 500 字。
 const MAX_SPAN = 120
-const BRIEF_CHARS = 24
-const MAX_SUMMARY = 500
+// 事件里只有 summary，没有 detail：写进文件以后，看建议的人能读到的就是这一段。
+// 所以摘录放得下就一字不少，放不下也只在句子之间断开（见 excerpt）。
+const MAX_SUMMARY = 2000
 const MAX_REASON = 300
 const MIN_TOPIC_TERMS = 3
 const MIN_TOPIC_RATIO = 0.6
@@ -83,9 +84,104 @@ function clip(text, max) {
   return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('')
 }
 
-const brief = (text, max = BRIEF_CHARS) => {
+const count = (text) => [...text].length
+
+const OPENING = '「『“（(《'
+const CLOSING = '」』”）)》'
+// 句点后面还是同一句的常见英文缩写；单个大写字母（J. Smith）也算
+const ABBREVIATION = /(?:^|[^A-Za-z])(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|No|e\.g|i\.e|[A-Z])\.$/
+
+/**
+ * 按整句切开，拼回去一字不差。拿不准就不切：
+ * 引号、括号没合上时不算一句完；「他说「我不怕。」是假的」，引号后面紧接着正文也不算；
+ * 英文句末后面要有空白，再往后是小写字母的不算。
+ */
+export function splitSentences(text) {
   const chars = [...String(text || '')]
-  return chars.length > max ? chars.slice(0, max - 1).join('') + '…' : chars.join('')
+  const out = []
+  let start = 0
+  let depth = 0
+  let straight = false
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i]
+    if (OPENING.includes(ch)) depth += 1
+    else if (CLOSING.includes(ch)) depth = Math.max(0, depth - 1)
+    else if (ch === '"') straight = !straight
+    if (depth || straight) continue
+
+    // 往回跳过刚合上的引号和括号，看它们里面是不是说完了一句
+    let mark = i
+    while (mark > start && (CLOSING.includes(chars[mark]) || chars[mark] === '"')) mark -= 1
+    const next = chars[i + 1] || ''
+    // 还有连着的句末符号或引号，等走到最后一个再看
+    if (next && (CLOSING + '。！？!?…').includes(next)) continue
+    let end = i + 1
+    while (end < chars.length && /\s/.test(chars[end])) end += 1
+    const after = chars[end] || ''
+    const spaced = end > i + 1 || !after
+    if (!'。！？!?….'.includes(chars[mark])) continue
+    if (spaced && /[a-z]/.test(after)) continue
+    if (mark < i && !spaced && !OPENING.includes(next)) continue
+    if (chars[mark] === '.' && (!spaced || ABBREVIATION.test(chars.slice(start, mark + 1).join('')))) continue
+
+    // 句后的空白跟着前一句走
+    out.push(chars.slice(start, end).join(''))
+    start = end
+    i = end - 1
+  }
+  if (start < chars.length) out.push(chars.slice(start).join(''))
+  return out
+}
+
+/**
+ * 从一段原话里取不超过 max 字。放得下就一字不少。
+ * 放不下只在句子之间断开，先保最后一句：改了主意、还没想清楚，多半写在末尾，
+ * 「我到今天还不知道」截成「我到…」，意思就没了。略掉多少字写明；连最后一句都放不下，就只报字数，不引半句。
+ */
+export function excerpt(text, max) {
+  // 摘录都摆在一行里：换行换成空格，免得原话里的一行看着像建议自己的一行
+  const source = oneLine(String(text || '')).trim()
+  const total = count(source)
+  if (total <= max) return { text: source, whole: true }
+  const sentences = splitSentences(source)
+  const gap = (n) => '……（略 ' + n + ' 字）……'
+  const reserve = count(gap(total))
+  const last = sentences[sentences.length - 1]
+  let used = count(last) + reserve
+  if (used > max) return { text: '（共 ' + total + ' 字，这里放不下）', whole: false }
+  let head = ''
+  for (const sentence of sentences.slice(0, -1)) {
+    if (used + count(sentence) > max) break
+    head += sentence
+    used += count(sentence)
+  }
+  const omitted = total - count(head) - count(last)
+  return { text: head + gap(omitted) + last, whole: false }
+}
+
+/** 几段原话分一份字数：短的用不完，留给长的。 */
+function excerptAll(texts, max) {
+  const order = texts.map((text, i) => ({ i, size: count(String(text || '')) })).sort((a, b) => a.size - b.size || a.i - b.i)
+  const out = new Array(texts.length)
+  let left = max
+  order.forEach(({ i }, k) => {
+    out[i] = excerpt(texts[i], Math.floor(left / (order.length - k)))
+    left = Math.max(0, left - count(out[i].text))
+  })
+  return out
+}
+
+/** 「日子「原话」；日子「原话」」。放不下的明说；条数多到连日子都排不完，先略最早的几条。 */
+function listExcerpts(lead, entries) {
+  const frame = entries.reduce((n, entry) => n + count(entry.day) + 3, 0)
+  const parts = excerptAll(entries.map((entry) => entry.text), Math.max(0, MAX_SUMMARY - count(lead) - frame - 60))
+  const shown = entries.map((entry, i) => entry.day + (parts[i].whole ? '「' + parts[i].text + '」' : '（摘录）「' + parts[i].text + '」'))
+  const cut = parts.filter((part) => !part.whole).length
+  const tail = cut ? '（有 ' + cut + ' 条没放全，读过原文再决定）' : ''
+  let dropped = 0
+  const render = () => lead + (dropped ? '（更早的 ' + dropped + ' 条放不下，没列）' : '') + shown.slice(dropped).join('；') + tail
+  while (count(render()) > MAX_SUMMARY && dropped < shown.length - 1) dropped += 1
+  return render()
 }
 
 const dayOfLater = (note) => String(note.day || String(note.at || '').slice(0, 10) || '某天')
@@ -149,34 +245,37 @@ function makeSuggestion({ type, key, ids, summary, reason, detail }) {
 
 function laterMergeSuggestion(row, notes) {
   const days = notes.map(dayOfLater)
-  const tail = notes.map((n) => dayOfLater(n) + '「' + brief(n.thought) + '」').join('；')
+  // 日子太多时写起止，不在一个日期中间截断
+  const when = days.length > 12 ? days[0] + ' 到 ' + days[days.length - 1] : days.join('、')
   return makeSuggestion({
     type: 'merge-later',
     key: row.id + '\u0000' + notes.map((n) => String(n.at || '') + '|' + String(n.thought || '')).join('\u0000'),
     ids: [row.id],
-    summary: '把这一条的 ' + notes.length + ' 条后记归并成一条：' + tail,
-    reason: '同一经历有 ' + notes.length + ' 条后记（' + days.join('、') + '），建议按时间顺序归并成一条',
+    summary: listExcerpts('把这一条的 ' + notes.length + ' 条后记归并成一条：', notes.map((n) => ({ day: dayOfLater(n), text: n.thought }))),
+    reason: '同一经历有 ' + notes.length + ' 条后记（' + when + '），建议按时间顺序归并成一条',
     detail: { notes }
   })
 }
 
 function quoteSourceSuggestion(row, note, span) {
+  const lead = '后记里的「' + span + '」在原话里找不到；这条的原话是：'
   return makeSuggestion({
     type: 'quote-not-in-source',
     key: row.id + '\u0000' + span + '\u0000' + String(note.at || ''),
     ids: [row.id],
-    summary: '后记里的「' + span + '」在原话里找不到；这条的原话是：' + brief(sourceText(row)),
+    summary: lead + excerpt(sourceText(row), MAX_SUMMARY - count(lead)).text,
     reason: '后记（' + dayOfLater(note) + '）引了这段，但 then.text / then.quote.text 里没有',
     detail: { span, note }
   })
 }
 
 function quoteInQuoteSuggestion(row, span) {
+  const lead = '她写的话里引了「' + span + '」，但读到的原文里没有这段；原文是：'
   return makeSuggestion({
     type: 'quote-not-in-quote',
     key: row.id + '\u0000' + span,
     ids: [row.id],
-    summary: '她写的话里引了「' + span + '」，但读到的原文里没有这段；原文是：' + brief(quoteText(row)),
+    summary: lead + excerpt(quoteText(row), MAX_SUMMARY - count(lead)).text,
     reason: 'then.text 的引文对不上 then.quote.text（她记下的原文）',
     detail: { span }
   })
@@ -299,12 +398,11 @@ export function planConsolidation(rows, { existingIds = new Set(), maxTopicRecor
       if (group.rows.length < 2) continue
       const byRefs = group.matches.some((m) => m.why === 'refs')
       const shared = [...new Set(group.matches.flatMap((m) => m.terms))].sort()
-      const tail = group.rows.map((r) => String(r.day || String(r.at || '').slice(0, 10)) + '「' + brief(r.then.text) + '」').join('；')
       const s = makeSuggestion({
         type: 'merge-topic',
         key: group.rows.map((r) => r.id).join(','),
         ids: group.rows.map((r) => r.id),
-        summary: '把这 ' + group.rows.length + ' 条同主题的经历归并成一条：' + tail,
+        summary: listExcerpts('把这 ' + group.rows.length + ' 条同主题的经历归并成一条：', group.rows.map((r) => ({ day: String(r.day || String(r.at || '').slice(0, 10)), text: r.then.text }))),
         reason: byRefs
           ? group.rows.length + ' 条经历由 then.refs 显式相连'
           : group.rows.length + ' 条经历关键词重叠：' + shared.slice(0, 6).join('、'),
@@ -320,14 +418,17 @@ export function planConsolidation(rows, { existingIds = new Set(), maxTopicRecor
   return { suggestions, stats }
 }
 
+// 看到的事实一字不少；原话里换行，后面几行往里缩，不会看着像建议自己的一行
+const factLine = (day, text) => indentFollowing('    - ' + day + '「' + String(text || '') + '」', '        ')
+
 /** 一条建议的人读 diff（- 是看到的事实，+ 是建议，理由单列）。 */
 export function renderSuggestion(s, index) {
   const lines = ['[' + index + '] ' + s.type + '  ' + s.id + '  ids=' + (s.ids || []).join(',')]
   if (s.type === 'merge-later') {
-    for (const note of s.detail.notes) lines.push('    - ' + dayOfLater(note) + '「' + brief(note.thought) + '」')
+    for (const note of s.detail.notes) lines.push(factLine(dayOfLater(note), note.thought))
     lines.push('    + 建议：' + s.summary)
   } else if (s.type === 'merge-topic') {
-    for (const row of s.detail.rows) lines.push('    - ' + (row.day || '') + '「' + brief(row.text) + '」')
+    for (const row of s.detail.rows) lines.push(factLine(row.day || '', row.text))
     lines.push('    + 建议：' + s.summary)
   } else {
     lines.push('    - ' + s.summary)
@@ -514,7 +615,7 @@ function run(argv) {
     return 1
   }
 
-  try {
+  const work = () => {
     const log = readEventLog(dir)
 
     // 撤销只读整理事件，不需要读经历：记录坏了也撤得掉。
@@ -601,6 +702,11 @@ function run(argv) {
       process.stdout.write('dry-run 结束：没有写任何文件。要落盘加 --write（只追加 ' + EVENT_FILE + '）。\n')
     }
     return 0
+  }
+
+  try {
+    // 要写盘时，从读到写都拿着整库写锁：读完以后有人撤回了一条，不能再把它的话抄进建议里
+    return args.write || args.undo ? withWriteLock(dir, work) : work()
   } catch (error) {
     process.stderr.write('夜间整理失败：' + msg(error) + '\n')
     return 1

@@ -15,7 +15,19 @@
 ### Added — 虚构排练与夜间整理
 
 - [音乐会没有开，乐谱却改了](docs/continuity-zh.md)（[English](docs/en/continuity.md)）和[虚构样本](examples/samples/README.md)。用现有工具复现引文核对的边界。只增加文档与样本，未改运行逻辑。
-- 续篇[再放一遍](docs/reappraisal-zh.md)（[English](docs/en/reappraisal.md)）讨论联想、白日梦与认知重评。[离线样本](examples/samples/replay/)演示引号外的一个「没」怎样改变整句话，及归并摘要可能漏掉什么。
+- 续篇[再放一遍](docs/reappraisal-zh.md)（[English](docs/en/reappraisal.md)）讨论联想、白日梦与认知重评。[离线样本](examples/samples/replay/)演示引号外的一个「没」怎样改变整句话。
+
+### Fixed — 夜间整理的建议不再把一句话截成半句
+
+- `tools/nightly-consolidate.mjs` 的建议里，后记和原话只抄前 24 个字。「朋友想再听什么，我到今天还不知道」会变成「……我到…」，意思丢了；`--write` 写进 `consolidate-events.jsonl` 的只有这份摘要，没有别处可以补读。
+- 现在放得下就一字不少（整段上限从 500 字放宽到 2000 字）；放不下只在句子之间断开，最后一句一定留着，写明略了多少字；一整句长到放不下就只报字数，不引半句。中英文都照这个规矩。命令行打印的「看到的事实」一律给全文，原话里带换行也冒充不了建议自己的行。
+- 建议的 `id` 不变：以前写过的建议不会重写，文件里旧的半句还在。要换成整句，删掉 `consolidate-events.jsonl` 再跑一次 `--write`（撤销过的建议也会再提一次）。
+
+### Fixed — 撤回一条经历时，夜间整理抄走的话也一起删
+
+- 以前 `eraseExperience` 不管 `consolidate-events.jsonl`，撤回以后，建议里抄的原话还在盘上。现在涉及这条经历的建议整条删，回执多一个 `removed.consolidate`（没删到就不带）；导入撤回之前的备份时同样剔掉。这个文件里有坏行时，撤回整次拒绝，和别的事件文件一致。
+- 夜间整理写盘时，从读到写都拿着整库写锁：算完建议以后才被撤回的经历，不会再被抄进去。
+- 体检把 `consolidate-events.jsonl` 和它的锁归进「记录」和「运行中的临时文件」，不再列成认不出。
 
 ### Added — Python 守灯人示例
 
