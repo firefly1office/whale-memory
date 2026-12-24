@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import os from 'node:os'
 import path from 'node:path'
+import * as memory from '../packages/core/lib/self-memory.js'
+import * as exp from '../packages/core/lib/self-experience.js'
+import * as evidence from '../packages/core/lib/evidence-policy.js'
 import * as waking from '../packages/core/lib/waking.js'
 import * as prompt from '../packages/core/lib/self-prompt.js'
 import * as settings from '../packages/core/lib/self-settings.js'
@@ -246,4 +249,74 @@ test('醒来块安全默认：没 chatKey 或群聊一律空白', (t) => {
 
   assert.equal(waking.consumeWaking(dataDir, ''), false)
   assert.equal(waking.consumeWaking(dataDir, 'group_123456'), false)
+})
+
+test('记忆块、上次想起和证据按本地日显示，纯日期不换时区', (t) => {
+  const old = process.env.TZ
+  t.after(() => { if (old === undefined) delete process.env.TZ; else process.env.TZ = old })
+  process.env.TZ = 'Asia/Shanghai'
+  const dir = tmp(t)
+  const at = '2026-12-23T22:00:00.000Z'
+  const row = { id: 'e1', at, day: '2026-12-24', then: { text: '看了日出' } }
+  fs.writeFileSync(path.join(dir, 'self-experience.jsonl'), JSON.stringify(row))
+  fs.writeFileSync(path.join(dir, 'recall-events.jsonl'), JSON.stringify({ id: row.id, at }))
+  assert.match(memory.renderBlock(memory.recall(dir, '日出')), /12-24/)
+  assert.match(exp.renderTwoPart(exp.loadAll(dir)[0]), /上次是 2026-12-24/)
+  assert.match(evidence.render({ status: 'known', fact: { at, value: '城西' } }), /2026-12-24/)
+  process.env.TZ = 'America/New_York'
+  assert.match(memory.renderBlock([{ at: row.day, text: '日出' }]), /12-24/)
+})
+
+test('末尾有半行时留言单独成行，第二天仍能看到', (t) => {
+  const data = tmp(t)
+  fs.mkdirSync(memDir(data), { recursive: true })
+  const file = path.join(memDir(data), 'notes-to-tomorrow.jsonl')
+  fs.writeFileSync(file, '{"te')
+  const note = waking.leaveNote(data, '给灯塔换灯泡')
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"te\n' + JSON.stringify(note) + '\n')
+  const now = new Date(note.at)
+  now.setDate(now.getDate() + 1)
+  assert.match(waking.buildWakingBlock(data, 'private_test', { now }), /给灯塔换灯泡/)
+})
+
+test('提示词历史有半行时，新版本仍可回退', (t) => {
+  const data = tmp(t)
+  prompt.save(data, '第一版')
+  fs.appendFileSync(path.join(memDir(data), 'prompt-overlay', 'history.jsonl'), '{"at"')
+  const second = prompt.save(data, '第二版')
+  assert.ok(second.ok)
+  prompt.save(data, '第三版')
+  assert.ok(prompt.revert(data, second.version).ok)
+  assert.equal(prompt.load(data), '第二版')
+})
+
+test('夏令时切换时醒来仍取本地昨天的记录和留言', (t) => {
+  const old = process.env.TZ
+  t.after(() => { if (old === undefined) delete process.env.TZ; else process.env.TZ = old })
+  process.env.TZ = 'America/New_York'
+  for (const [now, day] of [[new Date(2026, 2, 9, 0, 30), '2026-03-08'], [new Date(2026, 10, 1, 23, 30), '2026-10-31']]) {
+    const data = tmp(t)
+    fs.mkdirSync(memDir(data), { recursive: true })
+    fs.writeFileSync(path.join(memDir(data), 'self-experience.jsonl'), JSON.stringify({ id: 'e1', day, then: { text: '灯塔' } }))
+    fs.writeFileSync(path.join(memDir(data), 'notes-to-tomorrow.jsonl'), JSON.stringify({ day, text: '浇花' }))
+    const block = waking.buildWakingBlock(data, 'private_test', { now })
+    assert.match(block, /灯塔/)
+    assert.match(block, /浇花/)
+  }
+})
+
+test('留言、醒来块和记忆块在表情中间截断时只退一个码元', (t) => {
+  const data = tmp(t)
+  const text = '灯' + '🌊'.repeat(250)
+  const note = waking.leaveNote(data, text)
+  assert.equal(note.text, text.slice(0, 299))
+  const now = new Date(note.at)
+  now.setDate(now.getDate() + 1)
+  exp.addExperience(memDir(data), { text, thought: text, unfinished: text.slice(0, 99) })
+  const block = waking.buildWakingBlock(data, 'private_test', { now })
+  assert.ok(block.includes(text.slice(0, 59)) && block.isWellFormed())
+  const items = memory.recall(memDir(data), '')
+  assert.equal(items[0].text.length, 399)
+  assert.ok(memory.renderBlock(items).isWellFormed())
+  assert.ok(memory.renderBlock(items, { maxChars: 32 }).isWellFormed())
 })

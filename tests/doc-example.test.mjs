@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { selfExperience } from '../packages/core/index.js'
+import { factKey, selfExperience } from '../packages/core/index.js'
 import { scoreTurn } from '../packages/emotion-intake/index.js'
 
 test('README 用法：双方证据与来源值', () => {
@@ -47,4 +47,19 @@ test('指南第 3 节：评价对象与体验者区分', () => {
 
   const evalOnly = scoreTurn({ otherText: '', selfText: '房间有点闷' })
   assert.equal(evalOnly.write, null, '评价对象不是她自己')
+})
+test('记想起和写事实的文档与回执一致', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-guide-'))
+  const { id } = selfExperience.addExperience(dir, { text: '灯塔' })
+  selfExperience.setSealed(dir, { id, sealed: true })
+  assert.throws(() => selfExperience.markRecalled(dir, id), { code: 'EXPERIENCE_NOT_FOUND' })
+  const input = { key: '她.咖啡', value: '喜欢拿铁', about: '阿秋' }
+  const first = factKey.setFact(dir, input)
+  assert.deepEqual(first, { ok: true, noop: false, id: first.id, at: first.at, ...input })
+  assert.deepEqual(factKey.setFact(dir, input), { ok: true, noop: true, key: input.key, value: input.value })
+  const doc = file => fs.readFileSync(new URL('../docs/' + file, import.meta.url), 'utf8')
+  for (const file of ['limits.md', 'en/limits.md', 'storage-backend-zh.md']) {
+    assert.ok(doc(file).split('\n').some(line => line.includes('markRecalled') && line.includes('EXPERIENCE_NOT_FOUND')), file)
+  }
+  assert.ok(doc('fact-key-zh.md').includes('ok: true, noop: false, id, at, key, value, about'))
 })

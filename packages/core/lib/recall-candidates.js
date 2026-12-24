@@ -1,3 +1,4 @@
+import { clipText } from './text-boundary.js'
 import { loadAll, recall } from './self-experience.js'
 import { readOnlyOptions } from './recall-view.js'
 import { tokensOf, buildIndex, bm25Scores } from './hybrid-recall.js'
@@ -18,7 +19,7 @@ function searchableText(row) {
 function candidateEvidence(text, query, matched) {
   const { windows } = evidenceWindows(text, query, matched, 240, 2)
   if (windows.length) return windows
-  const prefix = text.slice(0, 240)
+  const prefix = clipText(text, 240)
   return [{ offset: 0, end: prefix.length, text: prefix }]
 }
 

@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { surface } from '../packages/core/lib/injection.js'
 import * as exp from '../packages/core/lib/self-experience.js'
 import { contentUnits, coverage, matchedTerms, queryTerms, requiredOverlap, MIN_COVER, LOOSE_MIN_RATIO } from '../packages/core/lib/query-match.js'
 import { safeRemove, tmpDir } from './_safety.mjs'
@@ -120,4 +121,21 @@ test('该召回的正例没有因为门槛变严而丢掉', (t) => {
   assert.equal(exp.recall(dir, '折纸怎么折')[0].id, folding.id)
   assert.equal(exp.recall(dir, '茶凉了')[0].id, tea.id)
   assert.deepEqual(exp.recall(dir, '量子力学与广义相对论'), [])
+})
+test('组合表情不产生额外关键词，保留键帽数字和普通组合音标', t => {
+  const dir = tmp(t)
+  const shore = exp.addExperience(dir, { text: '我们去海边看了日落，沙子很凉' })
+  const lamp = exp.addExperience(dir, { text: 'I fixed the old lamp in the kitchen' })
+  for (const q of ['去海边❤️', '海边❤️', '去海边👨‍👩‍👧', 'old lamp❤️']) {
+    assert.deepEqual(exp.recall(dir, q).map(r => r.id), [q.startsWith('old') ? lamp.id : shore.id])
+  }
+  assert.equal(surface(dir, { chatKey: 'local:owner', text: '去海边❤️' }).reason, 'ok')
+  assert.equal(queryTerms('海边1️⃣').cleaned, '海边1')
+  assert.equal(queryTerms('e\u0301').cleaned, 'e\u0301')
+  const pier = exp.addExperience(dir, { text: '海边1号栈桥的灯坏了' })
+  for (const ranker of ['hybrid', 'verified']) {
+    const find = q => exp.recall(dir, q, { ranker }).map(r => r.id)
+    assert.ok(find('海边1').includes(pier.id))
+    assert.deepEqual(find('海边1️⃣'), find('海边1'))
+  }
 })

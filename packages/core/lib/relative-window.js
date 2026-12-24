@@ -53,6 +53,10 @@ export function parseRelativeWindow(text, { now = Date.now() } = {}) {
   if (!q.trim()) return null;
   const today = localDay(n);
 
+  // 复合日期和不确定数量不能只取后半句，否则会把真正的记录筛掉。
+  if (/(?:去年|前年|上上?个?月|[0-9一二两三四五六七八九十]个?(?:年|月)(?:以|之)?前)\s*的?\s*(?:大前天|前天|昨天|今天|昨晚|今晚|今早)/.test(q)) return null;
+  if (/(?:[0-9十百]几|几[十百]|[0-9一二两三四五六七八九十]\s*[-–—~～至到.点]\s*[0-9一二两三四五六七八九十]+)\s*(?:天|日|个?周|个?星期|个?礼拜)(?:以|之)?前/.test(q)) return null;
+
   // 数量要先于「前天」匹配，否则「三天前天气」会在量词边界处被截断。
   const quantity = /([0-9]+|[一二两三四五六七八九十]+)\s*(天|日|个?周|个?星期|个?礼拜)(?:以|之)?前/.exec(q);
   if (quantity) {
@@ -82,7 +86,7 @@ export function parseRelativeWindow(text, { now = Date.now() } = {}) {
   }
 
   // 无「上/这/本」等限定词时，只有紧跟星期几才足以定位。
-  const week = /(?:(上上|下下|上|下|这|本)个?|(?<![每隔个0-9一二两三四五六七八九十])(?=(?:周|星期|礼拜)[一二三四五六日天]))(?:周|星期|礼拜)(?!末|年|围|堂|杰伦)([一二三四五六日天])?((?:以|之)前)?/.exec(q);
+  const week = /(?:(上上|下下|(?<![早晚])上|下|这|本)个?|(?<![每隔个0-9一二两三四五六七八九十])(?=(?:周|星期|礼拜)[一二三四五六日天]))(?:周|星期|礼拜)(?!末|年|围|堂|杰伦)([一二三四五六日天])?((?:以|之)前)?/.exec(q);
   if (week) {
     const which = week[1] || '这';
     if (which.startsWith('下')) return null;
@@ -95,7 +99,7 @@ export function parseRelativeWindow(text, { now = Date.now() } = {}) {
     return { from, to: localDay(from, weekday ? 1 : 7), label, kind: weekday ? 'weekday' : 'week' };
   }
 
-  const month = /(上上|上|这|本)个?月(?!亮|光|饼|份)((?:以|之)前)?/.exec(q);
+  const month = /(上上|(?<![早晚])上|这|本)个?月(?!亮|光|饼|份)((?:以|之)前)?/.exec(q);
   if (month) {
     const d = new Date(n);
     const shift = month[1] === '上上' ? -2 : month[1] === '上' ? -1 : 0;
@@ -109,7 +113,7 @@ export function parseRelativeWindow(text, { now = Date.now() } = {}) {
     return { from: localDay(today, -3), to: localDay(today, 1), label: '最近', kind: 'recent' };
   }
   if (/更早/.test(q)) {
-    return { from: startOfMonth(n) - 90 * DAY, to: startOfMonth(n), label: '上个月以前', kind: 'older' };
+    return { from: startOfMonth(n) - 90 * DAY, to: startOfMonth(startOfMonth(n) - 1), label: '上个月以前', kind: 'older' };
   }
   return null;
 }

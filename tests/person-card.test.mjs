@@ -162,3 +162,14 @@ test('秒与毫秒输入渲染出完全一样的时间说法', () => {
   assert.equal(get(a), get(b))
   assert.ok(get(a))
 })
+
+test('刚认识按本地当天判断，不按经过的小时数四舍五入', () => {
+  const show = (first, now) => renderPersonCard({ 名字: '阿青', 消息条数: 3, 首次出现: +first, 最后说话: +now }, { now: +now })
+  assert.match(show(new Date(2026, 11, 23, 22), new Date(2026, 11, 24, 9)), /认识 1 天/)
+  assert.match(show(new Date(2026, 11, 24, 0, 30), new Date(2026, 11, 24, 23)), /刚认识/)
+})
+
+test('人物卡最近一句不截断表情', () => {
+  const text = renderPersonCard({ ...card, 最近一句: '海'.repeat(27) + '😊好' }, { now: NOW })
+  assert.ok(text.includes('海海') && text.isWellFormed())
+})

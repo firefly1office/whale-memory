@@ -5,11 +5,11 @@ import { loadAll } from './self-experience.js'
 import { wantsFullView } from './visibility.js'
 import { withConsistentRead } from './consistent-read.js'
 import * as chapterEvents from './chapter-events.js'
-import { parseAsOf, dayOf } from './as-of.js'
+import { parseAsOf, dayOf, localDay } from './as-of.js'
 import { joinLines, oneLine, splitLines } from './stored-lines.js'
 
 const range = (c) => c.from + ' ~ ' + (c.to || '至今')
-const laterDay = (l) => l.day || String(l.at || '').slice(0, 10)
+const laterDay = (l) => l.day || localDay(l.at)
 const ptr = (x) => x.missing ? '（' + x.id + '，找不到了）' : x.sealed ? '（一件封存了的事）' : x.day + '「' + x.text + '」'
 // 只有 id 和日子的指引（封存过的那一头）：翻回那天要当成看得见时，用它把摘要补回来
 const brief = (text) => { const s = [...String(text || '')]; return s.length > 24 ? s.slice(0, 24).join('') + '…' : s.join('') }

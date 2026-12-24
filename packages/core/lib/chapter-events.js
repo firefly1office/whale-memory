@@ -2,6 +2,7 @@
 // 一行一个 { id, at, day, action: open|rename|close, name?, from?, to?, note? }，只追加
 // 名字是后来起的、也可以再改：改名不抹掉旧名字，翻回那天看到的是她那时的叫法
 // 经历按 day 落进章节：from ≤ day ≤ to（没写 to 就是"还在这段日子里"）；章节可以重叠
+import { clipText } from './text-boundary.js'
 import { createLog, stamp } from './event-log.js'
 import { before, parseAsOf } from './as-of.js'
 import { withConsistentRead } from './consistent-read.js'
@@ -47,6 +48,10 @@ export function chapters(memDir, { until = null, internalRaw = false } = {}) {
 
 // 同上，但输入是已经读出来的行（不碰文件）：SQLite 后端走这里
 export function chapterRows(rows, { until = null } = {}) {
+  return replay(rows, until).sort((a, b) => a.from.localeCompare(b.from) || a.openedAt.localeCompare(b.openedAt))
+}
+
+function replay(rows, until = null) {
   const map = new Map()
   for (const r of rows) {
     if (!before(r, until)) continue
@@ -56,7 +61,7 @@ export function chapterRows(rows, { until = null } = {}) {
     if (r.action === 'rename' && r.name !== c.name) { c.name = r.name; c.names.push(r.name) }
     if (r.action === 'close') c.to = r.to
   }
-  return [...map.values()].sort((a, b) => a.from.localeCompare(b.from) || a.openedAt.localeCompare(b.openedAt))
+  return [...map.values()]
 }
 
 export const chaptersOn = (list, day) => list.filter((c) => day >= c.from && (!c.to || day <= c.to))
@@ -67,9 +72,9 @@ export function open(memDir, { name, from, to = '', note = '' } = {}, opts = {})
   const f = checkDay(from || new Date().toLocaleDateString('sv-SE'), 'from')
   const t = to ? checkDay(to, 'to') : ''
   if (t && t < f) throw inputError('End date cannot be earlier than start date.（结束日期不能早于开始日期。）')
-  const res = log.decide(memDir, (rows) => rows.some((r) => r.action === 'open' && r.name === n && r.from === f)
+  const res = log.decide(memDir, (rows) => replay(rows).some((r) => r.name === n && r.from === f)
     ? null
-    : { id: 'ch_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...stamp(), action: 'open', name: n, from: f, to: t, note: String(note || '').slice(0, 200) }, opts)
+    : { id: 'ch_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...stamp(), action: 'open', name: n, from: f, to: t, note: clipText(String(note || ''), 200) }, opts)
   if (res.noop) return { ok: true, noop: true }
   return { ok: true, noop: false, id: res.row.id, at: res.row.at, name, from: f, to: t, note }
 }

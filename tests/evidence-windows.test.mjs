@@ -65,3 +65,23 @@ test('MCP and surface preserve full text unless excerptChars is supplied', t => 
   assert.ok(surface(dir, opt).block.includes(text))
   assert.match(surface(dir, { ...opt, excerptChars: 80 }).block, /这是节选/)
 })
+
+test('节选两端不切开代理对，偏移和预算按原文计算', () => {
+  const text = '😀'.repeat(300) + '灯塔' + '😀'.repeat(300)
+  const hit = { ...entry, then: { text } }
+  for (let maxChars = 80; maxChars < 200; maxChars++) {
+    const { windows, excerptChars } = evidenceWindows(text, '灯塔', [], maxChars)
+    assert.equal(windows.length, 1)
+    const [w] = windows
+    assert.ok(w.text.includes('灯塔'))
+    assert.equal(w.text, text.slice(w.offset, w.end))
+    assert.equal(w.text.length, excerptChars)
+    assert.ok(excerptChars <= maxChars)
+    for (const query of ['灯塔', '没有']) {
+      const rendered = renderTwoPart(hit, { now, excerpt: { query, maxChars } })
+      assert.ok(rendered.isWellFormed() && rendered.includes('😀'))
+      if (query === '灯塔') assert.ok(rendered.includes(query))
+    }
+    assert.ok(renderHitsForContext([hit], { query: '灯塔', budgetChars: maxChars + 300 }).text.isWellFormed())
+  }
+})

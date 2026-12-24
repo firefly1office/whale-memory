@@ -29,7 +29,7 @@ const issues = validateLineage(chainRows)   // [] 表示通过
 
 // 迁移：给存量链排序号（指针优先，排不出来退回时间排序并标记）
 const plan = planChainVersions(chainRows)
-// plan.orderBy === 'pointer' | 'time'
+// plan.orderBy === 'pointer' | 'time' | 'empty' | 'ambiguous'
 // plan.patches 是每条记录该补的字段，plan.issues 是排不出来的原因
 ```
 
@@ -40,6 +40,7 @@ const plan = planChainVersions(chainRows)
 - **I3** 后继的 `revisionOf` 指向前驱，前驱的 `supersededById` 指向后继
 - **I4** `supersedeReason` 只能取 `update | correction | expiry | retraction | dedupe | unknown`
 - **I5** 指针成环或断链时 `planChainVersions` 会报出来，不会静默乱排
+- **I6** 出现多个链头时返回 `ambiguous`，不排列版本，也不给补丁。
 
 ## 不做什么
 

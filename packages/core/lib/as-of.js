@@ -1,5 +1,5 @@
 // 「翻回那天的自己」用的时间口径：只在这里定义一次
-// 「2026-11-15」= 那天本地时间的最后一刻（23:59:59.999）；也接受完整的 ISO 时间
+// 「2026-11-15」= 那天本地时间的最后一刻；也接受完整的 ISO 时间
 // 没有时间戳的记录无法放到时间线上：截断时一律不算在"那时"里
 
 export function parseAsOf(v) {
@@ -13,7 +13,8 @@ export function parseAsOf(v) {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
   if (day) {
     const [y, m, d] = [Number(day[1]), Number(day[2]), Number(day[3])]
-    const end = new Date(y, m - 1, d, 23, 59, 59, 999)
+    // 午夜拨钟时，最后一小时可能重复或不存在。
+    const end = new Date(new Date(y, m - 1, d + 1).getTime() - 1)
     if (end.getFullYear() !== y || end.getMonth() !== m - 1 || end.getDate() !== d) throw new Error('as-of date does not exist: ' + s + '（as-of 日期不存在：' + s + '）')
     return end.getTime()
   }
@@ -30,3 +31,11 @@ export function before(row, until) {
 }
 
 export const dayOf = (ms) => new Date(ms).toLocaleDateString('sv-SE')
+
+// 日记和旧记录可能只有日期，按 UTC 零点解析会把它挪到前一天。
+export function localDay(at) {
+  const s = String(at || '')
+  if (s.length <= 10) return s
+  const t = Date.parse(s)
+  return Number.isFinite(t) ? dayOf(t) : s.slice(0, 10)
+}

@@ -36,7 +36,7 @@ export interface SuccessionPatch {
 }
 
 export interface LineageIssue {
-  code: 'I0' | 'I1' | 'I2' | 'I3' | 'I4' | 'I5';
+  code: 'I0' | 'I1' | 'I2' | 'I3' | 'I4' | 'I5' | 'I6';
   id: string;
   message: string;
 }
@@ -54,7 +54,7 @@ export interface ChainPlan {
   order: FactRecordLike[];
   patches: ChainPatch[];
   issues: LineageIssue[];
-  orderBy: 'pointer' | 'time' | 'empty';
+  orderBy: 'pointer' | 'time' | 'empty' | 'ambiguous';
 }
 
 export function nextFactVersion(predecessor?: FactRecordLike | null): number;

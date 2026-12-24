@@ -100,3 +100,13 @@ test('没有改动时渲染空串', () => {
   assert.equal(renderChanged([]), '')
   assert.equal(renderChanged(null), '')
 })
+test('昨晚改的主意今早看已经隔了一天', () => {
+  const dir = fresh()
+  const at = new Date(2026, 11, 23, 23).toISOString()
+  fs.writeFileSync(path.join(dir, 'self-experience.jsonl'), JSON.stringify({ id: 'e1', at, then: { text: '灯塔', thought: '坏了' } }))
+  fs.writeFileSync(path.join(dir, 'later-events.jsonl'), JSON.stringify({ id: 'e1', at, thought: '在换灯泡' }))
+  const list = changedSince(dir, { now: +new Date(2026, 11, 24, 8) })
+  assert.equal(list[0].daysAgo, 1)
+  assert.doesNotMatch(renderChanged(list), /今天/)
+  assert.doesNotMatch(renderChanged(list, { lang: 'en' }), /today/)
+})

@@ -23,7 +23,12 @@ const aliases = [
 ]
 const dictionary = new Map(aliases.flatMap(([key, ...forms]) => forms.map(form => [form, key])))
 const aliasPattern = new RegExp([...dictionary.keys()].sort((a, b) => b.length - a.length).join('|'), 'gu')
-const canonical = text => text.normalize('NFKC').toLowerCase().replace(aliasPattern, form => dictionary.get(form))
+// 只合并完整的三位分组，原文和引用仍保留逗号。
+export function ungroupNumbers(text) {
+  return text.replace(/(?<!\d)(?<!\d[.,])\d{1,3}(?:,\d{3})+(?!\d|,\d)/gu, n => n.replaceAll(',', ''))
+}
+
+const canonical = text => ungroupNumbers(text).normalize('NFKC').toLowerCase().replace(aliasPattern, form => dictionary.get(form))
   .replace(/周(?=[一二三四五六日天])/gu, '星期')
 export { canonical as canonicalRecallText }
 // Search the original BM25 index with equivalent names in either direction.
@@ -54,7 +59,7 @@ function deicticHead(q) {
 
 // Typed values, named places/people and requested attributes must occur in the
 // cited passage. A high score elsewhere in the record cannot supply them.
-const quantities = /[零〇一二两三四五六七八九十百千万半\d]+(?:公里|分钟|小时|千克|公斤|厘米|毫升|月份|元|块|岁|点|月|年|日|号|周|天|页|行|圈|趟|把|张|支|封|本|次|米|层|楼|颗|杯|台|名|位|斤)/gu
+const quantities = /[零〇一二两三四五六七八九十百千万半\d]+(?:\.\d+)?(?:公里|分钟|小时|千克|公斤|厘米|毫升|月份|元|块|岁|点|月|年|日|号|周|天|页|行|圈|趟|把|张|支|封|本|次|米|层|楼|颗|杯|台|名|位|斤)/gu
 const facets = /品牌|牌子|型号|学名|产地|邮资|配方|生日|价格|费用|报名费|学费|运费|票价|地址|邮编|电话号码|手机号|姓名|身份证号|保质期|序列号|材质|国籍|长度|重量|版本号/gu
 const negatives = /(?:没有|没能|没|从未|未曾|并未|不曾|不再|并非|不是|未|不)([\p{Script=Han}])/gu
 const qDigits = '零一二三四五六七八九'
@@ -224,7 +229,7 @@ function allows(p, rules, question) {
   if (rules.asksColor && !/[红黄蓝绿青紫黑白橙灰粉棕褐金银]/u.test(p)) return false
   if (rules.values.length || rules.questionUnit) {
     const numberText = magnitude(p)
-    if (rules.values.some(value => !new RegExp('(?<![0-9])' + value, 'u').test(numberText))) return false
+    if (rules.values.some(value => !new RegExp('(?<![0-9])(?<![0-9]\\.)' + value.replace('.', '\\.'), 'u').test(numberText))) return false
     if (rules.questionUnit && !new RegExp('[0-9半]+' + (rules.questionUnit === '钱' ? '[元块]' : rules.questionUnit), 'u').test(numberText)) return false
   }
   const negativePredicates = [...p.matchAll(negatives)].map(m => m[1])

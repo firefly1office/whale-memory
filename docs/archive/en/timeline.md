@@ -29,7 +29,7 @@ const issues = validateLineage(chainRows)   // [] means it passes
 
 // Migration: number the existing chains (pointers first; if that fails, fall back to time order and flag it)
 const plan = planChainVersions(chainRows)
-// plan.orderBy === 'pointer' | 'time'
+// plan.orderBy === 'pointer' | 'time' | 'empty' | 'ambiguous'
 // plan.patches is the field each record should get filled in with; plan.issues is why an order could not be worked out
 ```
 
@@ -40,6 +40,7 @@ const plan = planChainVersions(chainRows)
 - **I3** The successor's `revisionOf` points to the predecessor, and the predecessor's `supersededById` points to the successor
 - **I4** `supersedeReason` may only be `update | correction | expiry | retraction | dedupe | unknown`
 - **I5** When pointers form a cycle or the chain is broken, `planChainVersions` reports it instead of silently ordering things wrong
+- **I6** Multiple chain heads produce `ambiguous` with no proposed order or patches.
 
 ## What it does not do
 

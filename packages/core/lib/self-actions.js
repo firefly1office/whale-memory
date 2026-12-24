@@ -7,6 +7,7 @@
 //     需要留痕时，调用方自己算 HMAC 再传 triggerDigest。
 //
 // 存储是只追加的一行一条 JSONL：写坏了只坏一行，历史不会被重写。
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -119,12 +120,12 @@ export function createSelfActionLog({ dir, actions = [], maxLines = DEFAULT_MAX_
       v: 1,
       at: ts,
       day: dayOf(ts),
-      action: name.slice(0, 40),
+      action: clipText(name, 40),
       source: SOURCES.includes(source) ? source : 'unknown',
       outcome: normalizeOutcome(outcome),
-      ...(itemRef ? { itemRef: String(itemRef).slice(0, 64) } : {}),
+      ...(itemRef ? { itemRef: clipText(String(itemRef), 64) } : {}),
       ...(Number.isFinite(Number(triggerLen)) ? { triggerLen: Math.max(0, Math.floor(Number(triggerLen))) } : {}),
-      ...(triggerDigest ? { triggerDigest: String(triggerDigest).slice(0, 64) } : {}),
+      ...(triggerDigest ? { triggerDigest: clipText(String(triggerDigest), 64) } : {}),
     }
 
     try { fs.mkdirSync(base, { recursive: true }) } catch (error) { return fail('storage_error', { error }) }

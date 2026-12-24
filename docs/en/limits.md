@@ -94,7 +94,12 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 - **Reading does not create**: `loadAll` / `recall` / `currentView` / `book` / `exportMemory` / `badLines` return empty for a missing directory (0 rows / `null` / an empty book) and **do not** create it, nor do they create a database.
 - **A wrong target touches nothing**: `reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences` pointing at an entry that does not exist return `{ok: false}` **before** writing anything: no empty directory, no half event.
-- **One deliberate exception** where a target that does not exist still leaves something behind: `markRecalled(dir, id)` does not check existence (orphan recall events are ignored on read), so it creates the directory and appends one line to `recall-events.jsonl`. `eraseExperience` on a directory that does not exist returns `{ok: true, alreadyGone: true}` and does not create it.
+- `markRecalled(dir, id)` throws `EXPERIENCE_NOT_FOUND` for a missing or sealed experience. It creates no directory and appends no recall event in that case. A `false` return means the mark was not recorded. `eraseExperience` on a directory that does not exist returns `{ok: true, alreadyGone: true}` and does not create it.
+
+## Write inputs and receipts
+
+- `addExperience` and `addExperienceChecked` require strings for text, scene, thought, unfinished, kind and source. Omit `quote`, pass `null` or use `{ text, source? }` with string fields. Valid weights are `important`, `normal` and `minor`. Invalid inputs throw `INVALID_INPUT`.
+- On the first write, `factKey.setFact` returns `ok`, `noop`, `id`, `at`, `key`, `value` and the supplied optional fields. A later write includes the previous id in `supersededBy` only when the previous fact is known to be visible. A duplicate returns only `{ ok: true, noop: true, key, value }`.
 
 ## Draft manuscripts
 
@@ -116,6 +121,10 @@ Actual behavior:
 Import first prepares a complete copy in an `.import-stage-*` directory next to the target, then replaces the target. If copying or verification fails, the original directory is kept; if the replacement fails, it tries to restore the `.pre-import-*` backup. Between the two renames a `<memDir>.import-journal.json` is written (target / backup / stage / phase), and the next `import` / `export` first calls `recoverImport()`: if it crashed between the two renames, the `.pre-import-*` directory is renamed back and the stage and journal are cleaned up; if the new directory is already in place but the journal was not removed, the new directory and the backup are kept and only the journal is cleared. **Usually no manual action is needed**; only when automatic recovery fails are the journal, backup and stage kept and an error reported. In that case rename the backup back by hand using the journal's `backup` field, confirm the contents, then clean up. This procedure has no cross-filesystem transaction or power-loss durability guarantee.
 
 Therefore: **stop the host before export, import or purge**, or accept that the snapshot may be off by a few seconds. Do not let two host processes write to the same directory at the same time.
+
+## Recall results
+
+Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The array length equals `seedCount`. Hybrid retrieval can return `passage`, `verified` or `semantic` in `hybridMatch`. For automatic recall, `cuePrefilter` defaults to `false` and also accepts `short` or `any`.
 
 ## Recall language
 

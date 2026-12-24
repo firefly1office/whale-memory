@@ -32,7 +32,7 @@ selfExperience.recall(dir, '灯塔守灯人', { limit: 5, graphExpand: true })
 
 | 字段 | 含义 |
 | --- | --- |
-| `seeds` | 指到它的基础命中 id（最多留 5 条） |
+| `seeds` | 按排名列出指到它的全部基础命中 id |
 | `seedCount` | 一共有几条基础命中指到它 |
 | `kind` | 最强的那层关系：`refs` > `link` > `chapter` |
 

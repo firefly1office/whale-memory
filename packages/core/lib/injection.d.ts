@@ -2,7 +2,7 @@ import type { CueGate, CueTable } from './cue-table.js'
 
 /**
  * 这一轮要不要递记忆；递了之后调用 confirm() 才记为「想起」。
- * 传了 cueTable 才启用线索表旁路（默认关）：一个线索都对不上返回 reason='no-cue' 且不跑全库检索；
+ * 传了 cueTable 且启用 cuePrefilter 时，没有线索的适用问句返回 no-cue，跳过全库检索。
  * 覆盖率过门槛时 block 前面会多一行迟疑提醒，可用 cueGate 频控。
  */
 export function surface(memDir: string, options: {
@@ -20,8 +20,10 @@ export function surface(memDir: string, options: {
   cueGate?: CueGate | null
   /** 第几轮（频控用，宿主自己数） */
   turn?: number
-  /** 传了线索表还要不要插迟疑提醒；false = 只用旁路省检索 */
+  /** 传了线索表还要不要插迟疑提醒 */
   cueHint?: boolean
+  /** 默认不跳过全库检索，short 仅对短问句启用，any 对所有问句启用 */
+  cuePrefilter?: false | 'short' | 'any'
   /** 覆盖率门槛（默认 CUE_HINT_COVER） */
   cueMinCover?: number
 }): {
