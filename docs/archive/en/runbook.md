@@ -89,6 +89,8 @@ It is a good idea to run it once a week against the latest copy; the one taken b
    node tools/restore-check.mjs --from "<backup-package>" --data "$env:USERPROFILE\QQAgentData"
    ```
 
+   If you restored SQLite, also run `node tools/doctor.mjs <memory-dir>`. For `STORAGE_STALE`, run `node tools/resign-storage.mjs <memory-dir> --write`. It re-signs only when the rows match. Check again afterwards. If it refuses, keep the database and export its contents for comparison before rebuilding.
+
    If every item in `doctor` says `ok` and `restore-check` exits 0, the same memory is back.
 
 6. Start the host and say hello to her.

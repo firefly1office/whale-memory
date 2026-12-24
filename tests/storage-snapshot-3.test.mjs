@@ -550,3 +550,17 @@ test('③-3.5 墓碑写完、删行之前 SIGKILL，重启后隐藏且再撤回�
   assert.deepEqual(readJsonl(dir, 'self-experience.jsonl'), [otherBefore])
   void FULL
 })
+
+test('封存核对拒绝不存在的目录，无 SQLite 时照样数有效行和坏行', t => {
+  const dir = tmp(t)
+  const run = target => spawnSync(process.execPath, [path.join(repo, 'tools/check-seal-storage.mjs'), target], { encoding: 'utf8' })
+  const missing = run(path.join(dir, 'missing'))
+  assert.equal(missing.status, 2)
+  assert.ok(!missing.stderr.includes(dir))
+  assert.equal(run(dir).status, 0)
+  writeRows(dir, 'seal-events.jsonl', [sealRow('exp_a')])
+  fs.appendFileSync(sealEvents.eventsFile(dir), '{坏行')
+  const r = run(dir)
+  assert.equal(r.status, 1)
+  assert.deepEqual(JSON.parse(r.stdout), { present: false, relation: 'none', jsonl: 1, store: 0, bad: 1, storeBad: 0 })
+})

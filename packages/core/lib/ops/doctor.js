@@ -351,7 +351,7 @@ function checkIdentityUpgrade(dir) {
 
 // 为什么某个码会失败：直接说清要做什么，别只丢一个错误码
 const SQLITE_REASONS = {
-  STORAGE_STALE: '迁移之后 JSONL 又变过，sqlite 读出来会少东西；重新迁移（node tools/migrate-storage.mjs <dir> --write）或继续用 file 后端',
+  STORAGE_STALE: 'Run node tools/resign-storage.mjs <dir> --write to re-sign matching data. If it refuses, save and compare the database before rebuilding.（文件身份或内容已变。先运行上述命令，逐行一致才重签。若拒签，先保留库并导出核对，不要直接重新迁移。）',
   STORAGE_INCOMPLETE: '库缺表（多半是早期只搬了记录的库）；移走它重新迁移',
   STORAGE_NOT_MIGRATED: '还没迁移到 SQLite，但有 JSONL 数据；先跑 tools/migrate-storage.mjs，或继续用 file 后端',
   SQLITE_UNAVAILABLE: '这台机器的 Node 拿不到内置 node:sqlite（需要 >= 22.5），库打不开',
@@ -375,7 +375,7 @@ function checkStorage(dir, files) {
     let fileRows = null
     try { fileRows = loadAll(dir, { allowCorrupt: true, allowSealCorrupt: true, includeSealed: true, reason: 'doctor:migration-count' }) } catch { fileRows = null }
     if (fileRows !== null && fileRows.length !== rows.length) {
-      return check('迁移状态', false, DB_FILE + ' 可读，但条数和 JSONL 对不上：JSONL ' + fileRows.length + ' 条 / sqlite ' + rows.length + ' 条（库缺记录或没刷新，重新迁移）')
+      return check('迁移状态', false, DB_FILE + ' 可读，但条数和 JSONL 对不上：JSONL ' + fileRows.length + ' 条 / sqlite ' + rows.length + ' 条（先保留库并导出核对，不要直接重新迁移。Save and compare the database before rebuilding.）')
     }
     return check('迁移状态', true, DB_FILE + ' 可读：按 sqlite 读到经历 ' + rows.length + ' 条，和目录里的 JSONL 对得上')
   } catch (error) {
