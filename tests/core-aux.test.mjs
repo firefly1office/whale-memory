@@ -266,3 +266,26 @@ test('记忆块、上次想起和证据按本地日显示，纯日期不换时�
   process.env.TZ = 'America/New_York'
   assert.match(memory.renderBlock([{ at: row.day, text: '日出' }]), /12-24/)
 })
+
+test('末尾有半行时留言单独成行，第二天仍能看到', (t) => {
+  const data = tmp(t)
+  fs.mkdirSync(memDir(data), { recursive: true })
+  const file = path.join(memDir(data), 'notes-to-tomorrow.jsonl')
+  fs.writeFileSync(file, '{"te')
+  const note = waking.leaveNote(data, '给灯塔换灯泡')
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"te\n' + JSON.stringify(note) + '\n')
+  const now = new Date(note.at)
+  now.setDate(now.getDate() + 1)
+  assert.match(waking.buildWakingBlock(data, 'private_test', { now }), /给灯塔换灯泡/)
+})
+
+test('提示词历史有半行时，新版本仍可回退', (t) => {
+  const data = tmp(t)
+  prompt.save(data, '第一版')
+  fs.appendFileSync(path.join(memDir(data), 'prompt-overlay', 'history.jsonl'), '{"at"')
+  const second = prompt.save(data, '第二版')
+  assert.ok(second.ok)
+  prompt.save(data, '第三版')
+  assert.ok(prompt.revert(data, second.version).ok)
+  assert.equal(prompt.load(data), '第二版')
+})

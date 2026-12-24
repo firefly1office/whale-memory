@@ -1,6 +1,8 @@
 // 醒来块：每天第一次被唤醒时，给她一条自己的时间线
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLine } from './append-line.js'
+import { withFileLock } from './file-lock.js'
 import * as exp from './self-experience.js'
 import { assertSealReadable } from './visibility.js'
 import { isPrivateScope } from './scope-key.js'
@@ -113,6 +115,11 @@ export function leaveNote(dataDir, text) {
   const dir = path.join(dataDir, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(dir, { recursive: true })
   const row = { at: new Date().toISOString(), day: dayStr(), text: String(text || '').slice(0, 300) }
-  fs.appendFileSync(path.join(dir, 'notes-to-tomorrow.jsonl'), JSON.stringify(row) + '\n', 'utf8')
+  const file = path.join(dir, 'notes-to-tomorrow.jsonl')
+  try {
+    withFileLock(file + '.lock', () => appendLine(file, row))
+  } catch (error) {
+    throw Object.assign(new Error('Cannot save note.（留言写入失败。）'), { code: error.code })
+  }
   return row
 }

@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { appendLine } from './append-line.js'
 import { withFileLock } from './file-lock.js'
 
 const DIR = 'prompt-overlay'
@@ -59,17 +60,18 @@ export function save(dataDir, text, reason = '', opts = {}) {
       }
       atomicWrite(path.join(d, VERSIONS, stamp + '.md'), body)
       atomicWrite(path.join(d, ACTIVE), body)
-      fs.appendFileSync(path.join(d, 'history.jsonl'), JSON.stringify({
+      appendLine(path.join(d, 'history.jsonl'), {
         at: new Date().toISOString(),
         chars: body.length,
         hash: sha1(body),
         reason: String(reason || '').slice(0, 200),
         snapshot: stamp
-      }) + '\n', 'utf8')
+      })
       return { ok: true, version: stamp, chars: body.length, hash: sha1(body) }
     }, opts)
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) }
+  } catch (error) {
+    if (error.code === 'LOCK_TIMEOUT') return { ok: false, error: error.message }
+    return { ok: false, error: 'Cannot save prompt version.（提示词版本写入失败。）' }
   }
 }
 
