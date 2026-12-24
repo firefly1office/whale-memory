@@ -312,3 +312,47 @@ test('tool annotations describe owner, read-only and model-enabled tools', async
     }
   }
 })
+
+// 直接喂字节给 stdio 服务器：raw 是整段 stdin，回来的是每一行原文
+function pipe(data, raw, args = []) {
+  const r = spawnSync(process.execPath, [path.join(root, ENTRIES[0]), '--data', data, ...args], { input: raw, encoding: 'utf8', env: { ...process.env, WHALE_LANG: 'zh' } })
+  return r.stdout.split('\n').filter(Boolean)
+}
+const toolCall = (id, name, args = {}) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+
+test('MCP stdio：一行不是 UTF-8 时报错、不写，后面的消息照常', (t) => {
+  // 「今天去看海」的 GBK 字节
+  const gbk = Buffer.from([0xBD, 0xF1, 0xCC, 0xEC, 0xC8, 0xA5, 0xBF, 0xB4, 0xBA, 0xA3])
+  const [head, tail] = toolCall(1, 'memory_write', { text: '|' }).split('|')
+  const replies = pipe(tmp(t), Buffer.concat([Buffer.from(head), gbk, Buffer.from(tail + '\n' + toolCall(2, 'memory_read') + '\n')])).map((x) => JSON.parse(x))
+  assert.deepEqual(replies.find((x) => x.id === 2).result.structuredContent.items, [], '乱码不能写进记忆')
+  assert.equal(replies[0].id, null)
+  assert.equal(replies[0].error.code, -32700)
+  assert.match(replies[0].error.message, /UTF-8/)
+})
+
+test('MCP stdio：一行一条只认 \\n；正文里的 U+2028、U+2029、U+0085 照样写进去，按原 id 回，回来的行里都转义', (t) => {
+  const data = tmp(t)
+  const text = '抄了一段网页上的话\u2028第二行\u2029第三行\u0085第四行'
+  // 混用 \r\n、空行，最后一行不带换行
+  const lines = pipe(data, toolCall(1, 'memory_write', { text }) + '\r\n\n' + toolCall(2, 'memory_read') + '\n' + toolCall(3, 'memory_recall', { query: '网页' }))
+  for (const line of lines) assert.doesNotMatch(line, /[\u0085\u2028\u2029]/, 'structuredContent 里也要转义')
+  const replies = lines.map((x) => JSON.parse(x))
+  assert.deepEqual(replies.map((x) => x.id), [1, 2, 3])
+  assert.equal(replies[0].result.structuredContent.ok, true)
+  assert.equal(replies[1].result.structuredContent.items[0].text, text, '解析出来和写的一样')
+  assert.deepEqual(JSON.parse(replies[1].result.content[0].text), replies[1].result.structuredContent)
+})
+
+test('MCP stdio：一条消息分几段到、段落断在一个汉字中间，也拼得回来', async (t) => {
+  const child = spawn(process.execPath, [path.join(root, ENTRIES[0]), '--data', tmp(t)], { stdio: ['pipe', 'pipe', 'ignore'] })
+  t.after(() => child.kill())
+  const bytes = Buffer.from(toolCall(1, 'memory_write', { text: '海边' }) + '\n' + toolCall(2, 'memory_read') + '\n')
+  const cut = bytes.indexOf(Buffer.from('海')) + 1
+  child.stdin.write(bytes.subarray(0, cut))
+  await new Promise((r) => setTimeout(r, 150))
+  child.stdin.end(bytes.subarray(cut))
+  let out = ''
+  for await (const d of child.stdout.setEncoding('utf8')) out += d
+  assert.equal(JSON.parse(out.trim().split('\n')[1]).result.structuredContent.items[0].text, '海边')
+})

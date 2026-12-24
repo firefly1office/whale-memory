@@ -5,6 +5,7 @@ import { isIPv4 } from 'node:net'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { decodeUtf8, NOT_UTF8 } from '../lib/entry-input.js'
+import { jsonText } from '../lib/stored-lines.js'
 
 const MAX_BODY = 1024 * 1024
 const digest = token => createHash('sha256').update(token).digest()
@@ -51,7 +52,7 @@ export function resolveToken(data, tokenFile, env = process.env) {
 
 async function receive(req, res, handle, expected, protocols) {
   const end = (status, headers = {}) => res.writeHead(status, headers).end()
-  const json = (status, value) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
+  const json = (status, value) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(jsonText(value))
   if (req.headers.origin !== undefined && !validOrigin(req.headers.origin)) return end(403)
   if (!req.url.startsWith('/')) return end(404)
   const url = new URL(req.url, 'http://localhost')

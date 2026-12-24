@@ -22,7 +22,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import readline from 'node:readline'
 import { listenHttp, parseAddress, resolveToken } from './mcp-http.mjs'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
@@ -45,7 +44,7 @@ import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
-import { BLANK_DATA } from '../lib/entry-input.js'
+import { BLANK_DATA, decodeUtf8, eachLine, NOT_UTF8 } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -556,18 +555,20 @@ export function createServer(cfg) {
 
 export function serve(cfg, input = process.stdin, output = process.stdout) {
   const handle = createServer(cfg)
-  const rl = readline.createInterface({ input, crlfDelay: Infinity })
-  rl.on('line', (line) => {
+  // 整行都过 jsonText：structuredContent 里的 U+2028 之类也写成转义，对面按行读时不会把一条回复劈开
+  const write = message => { if (message) output.write(jsonText(message) + '\n') }
+  const unreadable = message => write({ jsonrpc: '2.0', id: null, error: { code: -32700, message } })
+  eachLine(input, (bytes) => {
+    const line = decodeUtf8(bytes)
+    if (line === null) return unreadable(NOT_UTF8)
     if (!line.trim()) return
     let msg
-    try { msg = JSON.parse(line) } catch { output.write(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Not valid JSON（不是合法的 JSON）' } }) + '\n'); return }
+    try { msg = JSON.parse(line) } catch { return unreadable('Not valid JSON（不是合法的 JSON）') }
     let reply
     try { reply = handle(msg) } catch (e) { reply = { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: String(e?.message || e) } } }
-    const write = message => { if (message) output.write(JSON.stringify(message) + '\n') }
     if (reply instanceof Promise) reply.then(write)
     else write(reply)
   })
-  return rl
 }
 
 // argv[1] 可能是一个开关或不存在的路径（被别的宿主 import 时）：判断不了就当不是直接运行

@@ -95,4 +95,9 @@ test('MCP HTTP：请求体不是 UTF-8 时 400，什么都不写', async t => {
   assert.deepEqual([id, error.code], [null, -32700])
   assert.match(error.message, /UTF-8/)
   assert.deepEqual((await (await post(call('memory_read', {}))).json()).result.structuredContent.items, [])
+  // 回来的 JSON 和 stdio 一样，把会被当成换行的三个字符写成转义
+  await post(call('memory_write', { text: '第一行\u2028第二行' }))
+  const raw = await (await post(call('memory_read', {}))).text()
+  assert.doesNotMatch(raw, /\u2028/)
+  assert.equal(JSON.parse(raw).result.structuredContent.items[0].text, '第一行\u2028第二行')
 })
