@@ -457,7 +457,7 @@ export function restoreCheck({ from, data = '' }) {
  */
 export function main(argv) {
   try {
-    const args = parseFlags(argv, { values: ['from', 'data'] })
+    const args = parseFlags(argv, { values: ['from', 'data'], switches: ['json'] })   // 输出本来就是 JSON，写不写 --json 都一样
     if (args.help) {
       console.log('用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]')
       return 0

@@ -171,12 +171,15 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
 
 if (isMainModule(import.meta.url)) {
   let args = null
-  try { args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'force'] }) } catch (e) {
+  try {
+    args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'force', 'dry-run'] })
+    if (args.apply && args['dry-run']) throw new Error('Use either --apply or --dry-run（--apply 和 --dry-run 只能写一个）')
+  } catch (e) {
     console.error(e.message)
     process.exit(2)
   }
   if (args.help) {
-    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写，--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
+    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
     process.exit(0)
   }
   const dataDir = path.resolve(args.data || process.env.WHALE_DATA_DIR || process.cwd())

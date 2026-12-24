@@ -94,9 +94,11 @@ test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停�
     const here = seed(script + '-here'), there = seed(script + '-there')
     const before = here.read()
     const go = (...args) => spawnSync(process.execPath, [path.join(root, 'tools', script), ...args], { encoding: 'utf8', cwd: here.data, env: { ...process.env, WHALE_DATA_DIR: '' } })
-    for (const args of [['--dta', there.data, '--apply'], ['--data', '--apply'], ['--data=', '--apply'], ['--apply', there.data], ['--data', there.data, '--data=' + here.data, '--apply'], ['--apply=true']]) {
+    for (const args of [['--dta', there.data, '--apply'], ['--data', '--apply'], ['--data=', '--apply'], ['--apply', there.data], ['--data', there.data, '--data=' + here.data, '--apply'], ['--apply=true'], ['--data', there.data, '--apply', '--dry-run']]) {
       assert.equal(go(...args).status, 2, script + ' ' + args.join(' '))
     }
+    // 默认就是只看不写，写上 --dry-run 是同一件事
+    assert.equal(go('--data', there.data, '--dry-run').status, 0)
     assert.equal(there.read(), before)
     const r = go('--data', there.data, '--apply')
     assert.equal(r.status, 0, r.stderr)

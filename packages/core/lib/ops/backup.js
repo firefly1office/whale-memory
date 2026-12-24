@@ -68,7 +68,7 @@ export function backup({ data, out, keep = 7 }) {
  */
 export function main(argv) {
   try {
-    const args = parseFlags(argv, { values: ['data', 'out', 'keep'] })
+    const args = parseFlags(argv, { values: ['data', 'out', 'keep'], switches: ['json'] })   // 输出本来就是 JSON，写不写 --json 都一样
     if (args.help) {
       console.log('用法：whale-memory backup --data <数据根目录> --out <备份目录> [--keep 7]\n每次都会真打一份；超过 --keep 份的旧备份会删掉，--keep 0 一份都不删。')
       return 0

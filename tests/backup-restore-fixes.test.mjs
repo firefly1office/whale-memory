@@ -287,11 +287,15 @@ test('备份、恢复演练的命令：看帮助、开关写错都不动手，�
     assert.equal(r.status, 1, extra.join(' '))
     assert.equal(JSON.parse(r.stdout).ok, false)
   }
+  assert.match(JSON.parse(go('backup.mjs', ...base, '--quiet').stdout).error, /remove it.*--keep.*去掉它再跑/)
   assert.deepEqual(fs.readdirSync(out), before)
   assert.equal(go('restore-check.mjs', '--help').status, 0)
+  assert.equal(go('restore-check.mjs', '--from', path.join(out, before[0]), '--json').status, 0)
   assert.equal(go('restore-check.mjs', '--from', path.join(out, before[0]), '--dta', data).status, 1)
-  assert.equal(go('backup.mjs', '--data=' + data, '--out=' + out, '--keep=1').status, 0)
+  // 写在定时任务里的旧命令：加了也不改变结果的 --json、同一个值写了两遍，照样备份
+  assert.equal(go('backup.mjs', '--data=' + data, '--out=' + out, '--keep=1', '--keep', '1', '--json').status, 0)
   assert.equal(fs.readdirSync(out).length, 1)
+  assert.notDeepEqual(fs.readdirSync(out), before)
 })
 
 sq('导入时剔掉了撤回过的行、库却重写不了：不装上去，说清原话可能还在', (t) => {
