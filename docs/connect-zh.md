@@ -6,6 +6,8 @@
 
 完整档中的 `memory_seal` 支持 `dryRun: true`。你可以先预览封存或解封；`sealed` 是目标状态，`noop` 表示按当前状态执行是否会省略追加。命令行可用 `whale-memory seal --id <id> --dry-run true`，解封时把 `seal` 换成 `unseal`。正式执行会再次核对当前状态。
 
+使用 MCP 2025-03-26 时，stdio 在协商该版本后接受批量请求。无状态 HTTP 要在每个批量请求里带上 `MCP-Protocol-Version: 2025-03-26`。通知没有回复。
+
 ## 用 stdio 连接
 
 在客户端新增一个 MCP 服务器，按下面的表填写，再保存并连接。

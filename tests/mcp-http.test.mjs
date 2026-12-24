@@ -61,6 +61,13 @@ test('stateless Streamable HTTP on a random loopback port', async t => {
   assert.deepEqual((await queryAuth.json()).result, {})
   assert.equal((await post(rpc('ping'), { 'mcp-protocol-version': 'unsupported' })).status, 400)
   assert.equal((await post([rpc('ping')])).status, 400)
+  const legacy = { 'mcp-protocol-version': '2025-03-26' }
+  const note = { jsonrpc: '2.0', method: 'notifications/initialized' }
+  const batch = await post([note, rpc('ping'), { ...rpc('ping'), id: 2 }], legacy)
+  assert.equal(batch.status, 200)
+  assert.deepEqual((await batch.json()).map(x => x.id), [1, 2])
+  assert.equal((await post([note], legacy)).status, 202)
+  assert.equal((await post([rpc('ping')], { 'mcp-protocol-version': '2025-06-18' })).status, 400)
   const over = Buffer.alloc(1024 * 1024 + 1)
   for (const body of [over, Readable.from([over.subarray(0, 100), over.subarray(100)])]) {
     // 服务器回 413 后就关连接，不等客户端传完。客户端还在上传时，Windows 关掉有未读数据的连接会发 RST，

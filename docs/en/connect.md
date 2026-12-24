@@ -6,6 +6,8 @@ Add `--profile compact` to expose detail lookup, recall, read, write and revise.
 
 In the full profile, pass `dryRun: true` to `memory_seal` to preview sealing or unsealing. `sealed` is the requested state and `noop` indicates whether the operation would skip appending an event. The CLI accepts `--dry-run true` for both `seal` and `unseal`.
 
+For MCP 2025-03-26, stdio accepts batches after version negotiation. With stateless HTTP, include `MCP-Protocol-Version: 2025-03-26` on each batch. Notifications receive no reply.
+
 ## Stdio
 
 Add an MCP server named `whale-memory`. Choose **Stdio**, enter `npx` as the command, then enter `-y` and `whale-memory-mcp` as two separate arguments. You can leave the working directory blank. The equivalent terminal command is `npx -y whale-memory-mcp`.

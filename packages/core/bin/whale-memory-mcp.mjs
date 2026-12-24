@@ -530,7 +530,22 @@ export function createServer(cfg) {
   const loop = createLoopGuard()
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const err = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
-  return function handle(msg) {
+  let negotiated = PROTOCOLS[0]
+  return function handle(msg, version) {
+    // 只有 stdio 的协商结果属于这条连接。无状态 HTTP 由每个请求自己给版本。
+    if ((version ?? negotiated) === '2025-03-26' && Array.isArray(msg) && msg.length) {
+      const collect = replies => {
+        const responses = replies.filter(Boolean)
+        return responses.length ? responses : null
+      }
+      const replies = msg.map(single)
+      return replies.some(r => r instanceof Promise) ? Promise.all(replies).then(collect) : collect(replies)
+    }
+    const reply = single(msg)
+    if (version === undefined && msg?.method === 'initialize' && reply?.result) negotiated = reply.result.protocolVersion
+    return reply
+  }
+  function single(msg) {
     const hasId = typeof msg?.id === 'string' || Number.isFinite(msg?.id)
     if (msg?.jsonrpc === '2.0' && !('method' in msg) && (hasId || msg.id === null)) {
       const success = 'result' in msg && !('error' in msg)

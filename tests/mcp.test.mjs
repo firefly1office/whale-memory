@@ -381,3 +381,17 @@ test('英文存储错误有双语说明和体检建议，代码只出现一次�
     assert.doesNotMatch(error, /不应回显|海边的灯塔/)
   }
 })
+
+test('只有协商了 2025-03-26 的连接按批回复，通知不占回复', t => {
+  const init = protocolVersion => ({ jsonrpc: '2.0', method: 'initialize', id: 0, params: { protocolVersion } })
+  const ping = { jsonrpc: '2.0', method: 'ping', id: 'a' }
+  const note = { jsonrpc: '2.0', method: 'notifications/initialized' }
+  const batch = [ping, note, { ...ping, id: 'b' }, [ping]]
+  const input = [init('2025-03-26'), [note], batch, [], init('2025-06-18'), batch]
+  const replies = pipe(tmp(t), input.map(x => JSON.stringify(x)).join('\n')).map(x => JSON.parse(x))
+  assert.equal(replies[0].result.protocolVersion, '2025-03-26')
+  assert.deepEqual(replies[1].map(x => x.id), ['a', 'b', null])
+  assert.equal(replies[1][2].error.code, -32600)
+  assert.equal(replies[2].error.code, -32600)
+  assert.equal(replies[4].error.code, -32600)
+})
