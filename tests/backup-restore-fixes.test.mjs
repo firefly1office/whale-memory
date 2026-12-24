@@ -317,7 +317,8 @@ sq('导入时剔掉了撤回过的行、库却重写不了：不装上去，说�
 
 test('每日备份按启动目录定位，拒绝放进原数据目录', t => {
   const { data, out } = layout(t)
-  // 用 node 模拟 7z，按子进程的工作目录解释输出路径。
+  // 用 node 模拟 7z，按子进程的工作目录解释输出路径。旁边放一个 package.json：上级目录里标了 "type": "module" 的也管不到它。
+  fs.writeFileSync(path.join(data, 'package.json'), '{}')
   fs.writeFileSync(path.join(data, 'a'), "const fs = require('node:fs'); fs.mkdirSync(require('node:path').dirname(process.argv[2]), { recursive: true }); fs.writeFileSync(process.argv[2], '7z')")
   const script = path.join(out, 'daily.mjs')
   fs.writeFileSync(script, fs.readFileSync(path.join(root, 'tools/daily-backup.mjs'), 'utf8')

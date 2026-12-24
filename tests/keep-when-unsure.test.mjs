@@ -171,6 +171,19 @@ test('迁移：新文件换上去了、旧的那份删不掉，算做成了，�
   }
 })
 
+test('迁移：事件文件是新建的，用完的临时名删不掉，也算做成了，不多一条也不少一条', (t) => {
+  for (const [migrate, file] of [[migrateLater, 'later-events.jsonl'], [migrateRecall, 'recall-events.jsonl']]) {
+    const { data, mem, main } = layout(t)
+    fs.writeFileSync(main, inline('exp_a', '一件事'))
+    const temp = path.join(mem, file) + '.tmp-'
+    const res = patched('rmSync', (real) => (p, ...rest) => (String(p).startsWith(temp) ? fail('EBUSY') : real(p, ...rest)), () => migrate({ dataDir: data, apply: true }))
+    assert.equal(res.ok, true, JSON.stringify(res))
+    assert.equal(res.leftover.length, 1)
+    assert.deepEqual(exp.loadAll(mem).map((r) => [r.later.length, r.recalls]), [[1, 2]])
+    assert.ok(!fs.readFileSync(main, 'utf8').includes(file.startsWith('later') ? '"later":[{' : '"recalls"'), '经历行里的已经搬走')
+  }
+})
+
 test('迁移：换上去以后旧的那份读不出来，也不当成没换成', (t) => {
   const { data, mem, main } = layout(t)
   fs.writeFileSync(main, inline('exp_a', '一件事'))
