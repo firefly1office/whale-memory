@@ -6,7 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
-import { withFileLock } from '../packages/core/lib/file-lock.js'
+import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
 import { eventsFile } from '../packages/core/lib/later-events.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { buildIdentityTable, classifyRow } from '../packages/core/lib/identity.js'
@@ -118,8 +118,12 @@ export function migrate({ dataDir, apply = false, backupDir = '' }) {
   if (!apply) return { ok: true, dryRun: true, experiences: rows.length, eventsToCreate: events.length }
   if (!events.length) return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: 0, skipped }
 
+  // 整库写锁要包住「复核」和「换文件」：库的写者写经历时等的是这一把，只拿事件锁挡不住它们
+  return withWriteLock(memDir(dataDir), () => applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipped }), { create: true })
+}
+
+function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipped }) {
   const dir = memDir(dataDir)
-  fs.mkdirSync(dir, { recursive: true })
   const bakDir = backupDir || path.join(dataDir, 'backups')
   fs.mkdirSync(bakDir, { recursive: true })
   const backup = path.join(bakDir, 'self-experience-pre-later-events-' + stamp() + '.jsonl')
@@ -300,7 +304,7 @@ export function migrate({ dataDir, apply = false, backupDir = '' }) {
         void later
         return rest
       })
-      // 宿主追加经历时不持锁：写前复核快照，变了就停，不能用旧快照覆盖。
+      // 不拿锁的写者（旧版本、宿主自己追加）锁挡不住：写前复核快照，变了就停，不能用旧快照覆盖。
       if (fs.readFileSync(file, 'utf8') !== experiencesText) {
         const err = new Error('经历文件在迁移期间被追加/修改（可能有并发写入），已停止')
         err.code = 'CONCURRENT_WRITE'

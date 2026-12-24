@@ -9,6 +9,7 @@ import { eventsFile, countByExp } from '../packages/core/lib/recall-events.js'
 import { classifyRow, buildIdentityTable } from '../packages/core/lib/identity.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
+import { withWriteLock } from '../packages/core/lib/file-lock.js'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -19,7 +20,11 @@ function memDir(dataDir) {
 function readRows(dataDir) {
   const file = path.join(memDir(dataDir), EXPERIENCES)
   let raw = ''
-  try { raw = fs.readFileSync(file, 'utf8') } catch { return { rows: [], raw: '', file } }
+  try { raw = fs.readFileSync(file, 'utf8') } catch (error) {
+    // 只有「还没有经历文件」能当成空库；权限、磁盘错误必须停下来，不能报「成功、0 条」
+    if (error?.code === 'ENOENT') return { rows: [], raw: '', file }
+    throw new Error('经历文件读不出来：' + String(error?.code || 'ERROR') + '。（the experiences file cannot be read）', { cause: error })
+  }
   const rows = []
   for (const line of raw.split('\n')) {
     if (!line.trim()) continue
@@ -79,9 +84,19 @@ function readerCounts(dir) {
   return out
 }
 
+const textOf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
+
+// 写盘时从读到写回都拿着整库写锁：库的写者都等这一把，插不进来
 export function migrate({ dataDir, apply = false, force = false, backupDir = '' }) {
   if (!dataDir) throw new Error('需要 dataDir')
-  const { rows, file } = readRows(dataDir)
+  const run = () => migrateInner({ dataDir, apply, force, backupDir })
+  return apply ? withWriteLock(memDir(dataDir), run, { create: true }) : run()
+}
+
+function migrateInner({ dataDir, apply, force, backupDir }) {
+  const { rows, raw, file } = readRows(dataDir)
+  const ev = eventsFile(memDir(dataDir))
+  const existingRaw = textOf(ev)
   const { events, conflicts, inlineByCur } = plan({ dataDir })
 
   if (!apply) {
@@ -93,7 +108,6 @@ export function migrate({ dataDir, apply = false, force = false, backupDir = '' 
   }
 
   const dir = memDir(dataDir)
-  fs.mkdirSync(dir, { recursive: true })
   const readerBefore = readerCounts(dir)
   const bakDir = backupDir || path.join(dataDir, 'backups')
   fs.mkdirSync(bakDir, { recursive: true })
@@ -101,13 +115,17 @@ export function migrate({ dataDir, apply = false, force = false, backupDir = '' 
   fs.copyFileSync(file, backup)
 
   // 1) 写事件文件（已存在则追加，保持只追加语义）
-  const ev = eventsFile(memDir(dataDir))
-  const existingRaw = fs.existsSync(ev) ? fs.readFileSync(ev, 'utf8') : ''
   const eventsBackup = existingRaw ? backup + '.events' : ''
   if (existingRaw) fs.copyFileSync(ev, eventsBackup)
   writeManifest(backup, { eventsBackup })
   const prefix = existingRaw && !existingRaw.endsWith('\n') ? '\n' : ''
-  atomicWrite(ev, existingRaw + prefix + events.map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : ''))
+  const nextEvents = existingRaw + prefix + events.map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '')
+  // 不拿锁的写者（旧版本、宿主自己追加）锁挡不住：写前复核快照，变了就停，不能用旧快照覆盖
+  const stopped = (what) => ({ ok: false, error: what + '在迁移期间被改动（可能有别的进程在写），已停止，没有盖掉新写的内容；停掉写入再跑一次。（the data changed during the migration; nothing was overwritten）', code: 'CONCURRENT_WRITE', backup, eventsBackup })
+  if (textOf(file) !== raw) return stopped('经历文件')
+  if (textOf(ev) !== existingRaw) return stopped('事件文件')
+  const evExisted = fs.existsSync(ev)
+  atomicWrite(ev, nextEvents)
 
   // 2) 重写经历行：只去掉 recalls / lastRecalledAt，其他字段原样
   const nextRows = rows.map((r) => {
@@ -116,6 +134,14 @@ export function migrate({ dataDir, apply = false, force = false, backupDir = '' 
     void lastRecalledAt
     return rest
   })
+  if (textOf(file) !== raw) {
+    // 经历没换，刚写的事件要撤下来，不然下次再跑会当成已经迁过；事件文件又被别人动过就不碰
+    if (textOf(ev) === nextEvents) {
+      if (evExisted) atomicWrite(ev, existingRaw)
+      else fs.rmSync(ev, { force: true })
+    }
+    return stopped('经历文件')
+  }
   atomicWrite(file, nextRows.map((r) => JSON.stringify(r)).join('\n') + '\n')
 
   // 3) 等价校验：读取端按身份看到的次数，迁移前后逐个相同（不能用已经被迁移掉的原始 r.id 逐行猜）。

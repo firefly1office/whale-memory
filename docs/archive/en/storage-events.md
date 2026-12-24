@@ -60,7 +60,7 @@ all of the above accept a cut-off moment until (going back to who she was that d
 - Old inline `later` → `later-events.jsonl`: `tools/migrate-later-events.mjs`
 - Old inline `recalls` → `recall-events.jsonl`: `tools/migrate-recall-events.mjs`
 
-Both tools are dry-run by default; back up first, validate, and rollback is possible; a rollback can be run repeatedly.
+Both tools are dry-run by default; back up first, validate, and rollback is possible; a rollback can be run repeatedly. When writing, they hold the directory write lock and check once more before replacing a file: if another process changed the data during the migration, they stop with `code: 'CONCURRENT_WRITE'` and overwrite nothing. It is still best to stop the host before migrating.
 
 ## Why there is no compaction
 

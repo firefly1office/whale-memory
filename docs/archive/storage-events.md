@@ -60,7 +60,7 @@ refsInfo / citedBy = 由经历行里的 then.refs 派生（0.12 起）
 - 旧的行内 `later` → `later-events.jsonl`：`tools/migrate-later-events.mjs`
 - 旧的行内 `recalls` → `recall-events.jsonl`：`tools/migrate-recall-events.mjs`
 
-两个工具都是默认 dry-run，先备份、校验、可回滚；回滚可以重复执行。
+两个工具都是默认 dry-run，先备份、校验、可回滚；回滚可以重复执行。写盘时拿整库写锁，换文件之前再核一遍：迁移期间文件被别的进程改过，就停下并回 `code: 'CONCURRENT_WRITE'`，不盖掉新写的内容。最好先停掉宿主再迁移。
 
 ## 为什么不做压缩
 
