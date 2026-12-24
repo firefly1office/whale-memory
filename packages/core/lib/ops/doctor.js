@@ -36,6 +36,7 @@ import * as tombstones from '../tombstones.js'
 import * as audit from '../audit.js'
 import * as imagined from '../imagined.js'
 import { DB_FILE } from '../sqlite-store.js'
+import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
 import { inventory, formatBytes, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
 
@@ -159,7 +160,20 @@ function checkLines(files, dirOk = true) {
   return check('行数', true, '经历 ' + records.lines + ' 行 · 六类事件 ' + eventTotal + ' 行（' + shown + '；— = 还没出现）')
 }
 
-function checkBad(files, dir) {
+// 夜间整理的建议不算「七个文件」（多数目录没有它），但它有坏行时整理会停下，也要说出来
+function derivedBad(dir) {
+  return DERIVED_OWNERS.map(({ name, valid }) => {
+    let text = ''
+    try { text = fs.readFileSync(path.join(dir, name), 'utf8') } catch (error) {
+      return { name, bad: 0, error: error && error.code === 'ENOENT' ? null : String((error && (error.code || error.message)) || error) }
+    }
+    const bad = text.split('\n').filter((line) => line.trim()).filter((line) => { try { return !valid(JSON.parse(line)) } catch { return true } }).length
+    return { name, bad, error: null }
+  })
+}
+
+function checkBad(main, dir) {
+  const files = [...main, ...derivedBad(dir)]
   const broken = files.filter((f) => f.error)
   const bad = files.filter((f) => f.bad > 0)
   if (bad.length) {

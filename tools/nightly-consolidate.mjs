@@ -86,69 +86,113 @@ function clip(text, max) {
 
 const count = (text) => [...text].length
 
-const OPENING = '「『“（(《'
-const CLOSING = '」』”）)》'
+const PAIRS = { '「': '」', '『': '』', '“': '”', '‘': '’', '（': '）', '(': ')', '《': '》', '【': '】', '〈': '〉' }
+const CLOSING = Object.values(PAIRS)
+const END = '。！？!?….'
+// 只有省略号不算句末：「我真的不……喜欢他」从中间断开，留下的那截和原话相反。中文里用一串句号当省略号的也算
+const ELLIPSIS = /^(?:…+|\.{2,}|。{2,})$/
 // 句点后面还是同一句的常见英文缩写；单个大写字母（J. Smith）也算
 const ABBREVIATION = /(?:^|[^A-Za-z])(?:Mr|Mrs|Ms|Dr|Prof|St|Jr|Sr|vs|etc|No|e\.g|i\.e|[A-Z])\.$/
+const WORD = /[\p{L}\p{N}]/u
 
 /**
  * 按整句切开，拼回去一字不差。拿不准就不切：
- * 引号、括号没合上时不算一句完；「他说「我不怕。」是假的」，引号后面紧接着正文也不算；
- * 英文句末后面要有空白，再往后是小写字母的不算。
+ * 引号、括号没合上时不算一句完（按类型配对）；「他说「我不怕。」是假的」，引号后面紧接着正文也不算；
+ * 省略号不算；英文句末后面要有空白，再往后是小写字母的不算。只从头到尾走一遍，长文本也不会变慢。
  */
 export function splitSentences(text) {
   const chars = [...String(text || '')]
   const out = []
+  const stack = [] // 还没合上的引号、括号，存等着的那个右边
   let start = 0
-  let depth = 0
-  let straight = false
+  let straight = false // 直双引号左右一个样，成对地数
+  let ending = '' // 刚读到的一串句末符号
+  let closed = false // 这串符号后面又合上了引号或括号
+
+  const kindAt = (i) => {
+    const ch = chars[i]
+    if (PAIRS[ch]) return 'open'
+    const top = stack[stack.length - 1]
+    if (ch === '"') return top === '"' ? 'close' : straight ? '' : 'open'
+    if (ch === "'" || ch === '’') {
+      const before = WORD.test(chars[i - 1] || '')
+      const after = WORD.test(chars[i + 1] || '')
+      if (before && after) return '' // don't 里的撇号
+      if (top === ch) return 'close'
+      return ch === "'" && !before && after ? 'open' : ''
+    }
+    return CLOSING.includes(ch) ? 'close' : ''
+  }
+
   for (let i = 0; i < chars.length; i += 1) {
     const ch = chars[i]
-    if (OPENING.includes(ch)) depth += 1
-    else if (CLOSING.includes(ch)) depth = Math.max(0, depth - 1)
-    else if (ch === '"') straight = !straight
-    if (depth || straight) continue
-
-    // 往回跳过刚合上的引号和括号，看它们里面是不是说完了一句
-    let mark = i
-    while (mark > start && (CLOSING.includes(chars[mark]) || chars[mark] === '"')) mark -= 1
-    const next = chars[i + 1] || ''
+    const kind = kindAt(i)
+    if (END.includes(ch)) {
+      if (closed) ending = ''
+      closed = false
+      ending += ch
+    } else if (kind === 'close') {
+      // 右边只合得上同一种左边；「1）」这样单独的右括号什么也不合
+      if (stack[stack.length - 1] === ch) stack.pop()
+      if (ch === '"') straight = false
+      if (ending) closed = true
+    } else {
+      ending = ''
+      closed = false
+      if (kind === 'open') {
+        stack.push(PAIRS[ch] || ch)
+        if (ch === '"') straight = true
+      }
+      continue
+    }
+    if (!ending || stack.length) continue
     // 还有连着的句末符号或引号，等走到最后一个再看
-    if (next && (CLOSING + '。！？!?…').includes(next)) continue
+    const next = chars[i + 1] || ''
+    if (next && (END.includes(next) || kindAt(i + 1) === 'close')) continue
+    if (ELLIPSIS.test(ending)) continue
     let end = i + 1
     while (end < chars.length && /\s/.test(chars[end])) end += 1
     const after = chars[end] || ''
     const spaced = end > i + 1 || !after
-    if (!'。！？!?….'.includes(chars[mark])) continue
+    const last = ending[ending.length - 1]
     if (spaced && /[a-z]/.test(after)) continue
-    if (mark < i && !spaced && !OPENING.includes(next)) continue
-    if (chars[mark] === '.' && (!spaced || ABBREVIATION.test(chars.slice(start, mark + 1).join('')))) continue
+    if (closed && !spaced && kindAt(i + 1) !== 'open') continue
+    if (last === '.' && (!spaced || ABBREVIATION.test(chars.slice(Math.max(start, i - 8), i + 1).join('')))) continue
+    // 网址里的 ? 和 !：后面紧跟着英文字母、数字、符号
+    if ('!?'.includes(last) && !spaced && /[\x21-\x7e]/.test(after)) continue
 
     // 句后的空白跟着前一句走
     out.push(chars.slice(start, end).join(''))
     start = end
     i = end - 1
+    ending = ''
+    closed = false
   }
   if (start < chars.length) out.push(chars.slice(start).join(''))
   return out
 }
 
+// 摘录都摆在一行里：换行换成空格，免得原话里的一行看着像建议自己的一行
+const inline = (text) => oneLine(String(text || '')).trim()
+const PARTIAL = '（摘录）'
+const onlySize = (total) => '（共 ' + total + ' 字，这里放不下）'
+
 /**
  * 从一段原话里取不超过 max 字。放得下就一字不少。
  * 放不下只在句子之间断开，先保最后一句：改了主意、还没想清楚，多半写在末尾，
  * 「我到今天还不知道」截成「我到…」，意思就没了。略掉多少字写明；连最后一句都放不下，就只报字数，不引半句。
+ * 原话比「共几个字」那句说明还短时，总是给原话。mark 是没放全时外面还要加的字数。
  */
-export function excerpt(text, max) {
-  // 摘录都摆在一行里：换行换成空格，免得原话里的一行看着像建议自己的一行
-  const source = oneLine(String(text || '')).trim()
+export function excerpt(text, max, mark = 0) {
+  const source = inline(text)
   const total = count(source)
-  if (total <= max) return { text: source, whole: true }
+  const none = onlySize(total)
+  if (total <= max || total <= count(none) + mark) return { text: source, whole: true }
   const sentences = splitSentences(source)
   const gap = (n) => '……（略 ' + n + ' 字）……'
-  const reserve = count(gap(total))
   const last = sentences[sentences.length - 1]
-  let used = count(last) + reserve
-  if (used > max) return { text: '（共 ' + total + ' 字，这里放不下）', whole: false }
+  let used = count(last) + count(gap(total)) + mark
+  if (used > max) return { text: none, whole: false }
   let head = ''
   for (const sentence of sentences.slice(0, -1)) {
     if (used + count(sentence) > max) break
@@ -159,29 +203,46 @@ export function excerpt(text, max) {
   return { text: head + gap(omitted) + last, whole: false }
 }
 
-/** 几段原话分一份字数：短的用不完，留给长的。 */
+// 这段话最少要占几个字：整段，或者「共几个字」那句说明，取短的
+const leastSize = (text) => {
+  const total = count(inline(text))
+  return Math.min(total, count(onlySize(total)) + count(PARTIAL))
+}
+
+/** 几段原话分一份字数：每段先留够最少的，剩下的平分；短的用不完，留给长的。 */
 function excerptAll(texts, max) {
-  const order = texts.map((text, i) => ({ i, size: count(String(text || '')) })).sort((a, b) => a.size - b.size || a.i - b.i)
+  const mark = count(PARTIAL)
+  const order = texts.map((text, i) => ({ i, size: count(inline(text)), least: leastSize(text) })).sort((a, b) => a.size - b.size || a.i - b.i)
   const out = new Array(texts.length)
-  let left = max
-  order.forEach(({ i }, k) => {
-    out[i] = excerpt(texts[i], Math.floor(left / (order.length - k)))
-    left = Math.max(0, left - count(out[i].text))
+  let spare = Math.max(0, max - order.reduce((n, one) => n + one.least, 0))
+  order.forEach(({ i, least }, k) => {
+    out[i] = excerpt(texts[i], least + Math.floor(spare / (order.length - k)), mark)
+    spare -= count(out[i].text) + (out[i].whole ? 0 : mark) - least
   })
   return out
 }
 
-/** 「日子「原话」；日子「原话」」。放不下的明说；条数多到连日子都排不完，先略最早的几条。 */
+/** 「日子「原话」；日子「原话」」。放不下的明说；条数多到每条只留最少的字也排不完，先略最早的几条。 */
 function listExcerpts(lead, entries) {
-  const frame = entries.reduce((n, entry) => n + count(entry.day) + 3, 0)
-  const parts = excerptAll(entries.map((entry) => entry.text), Math.max(0, MAX_SUMMARY - count(lead) - frame - 60))
-  const shown = entries.map((entry, i) => entry.day + (parts[i].whole ? '「' + parts[i].text + '」' : '（摘录）「' + parts[i].text + '」'))
-  const cut = parts.filter((part) => !part.whole).length
-  const tail = cut ? '（有 ' + cut + ' 条没放全，读过原文再决定）' : ''
-  let dropped = 0
-  const render = () => lead + (dropped ? '（更早的 ' + dropped + ' 条放不下，没列）' : '') + shown.slice(dropped).join('；') + tail
-  while (count(render()) > MAX_SUMMARY && dropped < shown.length - 1) dropped += 1
-  return render()
+  const show = (entry, part) => entry.day + (part.whole ? '' : PARTIAL) + '「' + part.text + '」'
+  const all = lead + entries.map((entry) => show(entry, { text: inline(entry.text), whole: true })).join('；')
+  if (count(all) <= MAX_SUMMARY) return all
+
+  const older = (n) => (n ? '（更早的 ' + n + ' 条放不下，没列）' : '')
+  const warn = (n) => (n ? '（有 ' + n + ' 条没放全，读过原文再决定）' : '')
+  const room = MAX_SUMMARY - count(lead) - count(older(entries.length)) - count(warn(entries.length))
+  const frame = (entry) => count(entry.day) + 3
+  let first = entries.length
+  let need = 0
+  while (first > 0) {
+    const more = frame(entries[first - 1]) + leastSize(entries[first - 1].text)
+    if (need + more > room && first < entries.length) break
+    need += more
+    first -= 1
+  }
+  const kept = entries.slice(first)
+  const parts = excerptAll(kept.map((entry) => entry.text), room - kept.reduce((n, entry) => n + frame(entry), 0))
+  return lead + older(first) + kept.map((entry, i) => show(entry, parts[i])).join('；') + warn(parts.filter((part) => !part.whole).length)
 }
 
 const dayOfLater = (note) => String(note.day || String(note.at || '').slice(0, 10) || '某天')
@@ -228,7 +289,7 @@ export function suggestionId(type, key) {
   return 'cons_' + crypto.createHash('sha1').update(String(type) + '\u0000' + String(key)).digest('hex').slice(0, 12)
 }
 
-const sourceText = (row) => String((row.then && row.then.text) || '') + ' ' + String((row.then && row.then.quote && row.then.quote.text) || '')
+const sourceText = (row) => (String((row.then && row.then.text) || '') + ' ' + quoteText(row)).trim()
 const quoteText = (row) => String((row.then && row.then.quote && row.then.quote.text) || '')
 const refsOf = (row) => (row.then && Array.isArray(row.then.refs) ? row.then.refs : [])
 
@@ -257,29 +318,33 @@ function laterMergeSuggestion(row, notes) {
   })
 }
 
-function quoteSourceSuggestion(row, note, span) {
-  const lead = '后记里的「' + span + '」在原话里找不到；这条的原话是：'
-  return makeSuggestion({
-    type: 'quote-not-in-source',
-    key: row.id + '\u0000' + span + '\u0000' + String(note.at || ''),
-    ids: [row.id],
-    summary: lead + excerpt(sourceText(row), MAX_SUMMARY - count(lead)).text,
-    reason: '后记（' + dayOfLater(note) + '）引了这段，但 then.text / then.quote.text 里没有',
-    detail: { span, note }
-  })
+// 引文核对的两类建议：开头那句话。引文里可能夹着换行，压成一行再拼
+const QUOTE_LEADS = {
+  'quote-not-in-source': (span) => '后记里的「' + oneLine(span) + '」在原话里找不到；这条的原话是：',
+  'quote-not-in-quote': (span) => '她写的话里引了「' + oneLine(span) + '」，但读到的原文里没有这段；原文是：'
 }
 
-function quoteInQuoteSuggestion(row, span) {
-  const lead = '她写的话里引了「' + span + '」，但读到的原文里没有这段；原文是：'
-  return makeSuggestion({
-    type: 'quote-not-in-quote',
-    key: row.id + '\u0000' + span,
-    ids: [row.id],
-    summary: lead + excerpt(quoteText(row), MAX_SUMMARY - count(lead)).text,
-    reason: 'then.text 的引文对不上 then.quote.text（她记下的原文）',
-    detail: { span }
-  })
+function quoteSuggestion(type, { key, ids, span, source, reason, detail = {} }) {
+  const lead = QUOTE_LEADS[type](span)
+  return makeSuggestion({ type, key, ids, summary: lead + excerpt(source, MAX_SUMMARY - count(lead)).text, reason, detail: { span, ...detail, source } })
 }
+
+const quoteSourceSuggestion = (row, note, span) => quoteSuggestion('quote-not-in-source', {
+  key: row.id + '\u0000' + span + '\u0000' + String(note.at || ''),
+  ids: [row.id],
+  span,
+  source: sourceText(row),
+  reason: '后记（' + dayOfLater(note) + '）引了这段，但 then.text / then.quote.text 里没有',
+  detail: { note }
+})
+
+const quoteInQuoteSuggestion = (row, span) => quoteSuggestion('quote-not-in-quote', {
+  key: row.id + '\u0000' + span,
+  ids: [row.id],
+  span,
+  source: quoteText(row),
+  reason: 'then.text 的引文对不上 then.quote.text（她记下的原文）'
+})
 
 // 同主题判据（两条，任一成立）：
 //   1. 显式引用：一方的 then.refs 里有另一方的 id；
@@ -419,7 +484,7 @@ export function planConsolidation(rows, { existingIds = new Set(), maxTopicRecor
 }
 
 // 看到的事实一字不少；原话里换行，后面几行往里缩，不会看着像建议自己的一行
-const factLine = (day, text) => indentFollowing('    - ' + day + '「' + String(text || '') + '」', '        ')
+const factLine = (lead, text) => indentFollowing('    - ' + lead + '「' + String(text || '') + '」', '        ')
 
 /** 一条建议的人读 diff（- 是看到的事实，+ 是建议，理由单列）。 */
 export function renderSuggestion(s, index) {
@@ -431,7 +496,7 @@ export function renderSuggestion(s, index) {
     for (const row of s.detail.rows) lines.push(factLine(row.day || '', row.text))
     lines.push('    + 建议：' + s.summary)
   } else {
-    lines.push('    - ' + s.summary)
+    lines.push(factLine(QUOTE_LEADS[s.type](s.detail.span), s.detail.source))
     lines.push('    + 建议：重写这条后记，按原话改；原话里没有的就别引')
   }
   lines.push('    理由：' + s.reason)
@@ -527,6 +592,23 @@ export function appendEvents(memDir, events, { now = Date.now() } = {}) {
     } catch { }
     fs.appendFileSync(file, prefix + rows.map((row) => JSON.stringify(row) + '\n').join(''), 'utf8')
     return rows
+  })
+}
+
+/**
+ * 把算好的建议写下来。算的时候不占整库写锁（几千条要算好几秒，她这时候写的话会等到超时）；
+ * 拿到锁以后再核一遍：牵涉到的经历刚被撤回或封存了，这条建议就不写，免得又把它的话抄一份。
+ * @returns {{ written: object[], changed: number }} changed：因为这个没写的有几条
+ */
+export function writeSuggestions(memDir, suggestions, { now = Date.now() } = {}) {
+  if (!suggestions.length) return { written: [], changed: 0 }
+  return withWriteLock(memDir, () => {
+    const usable = new Set(loadAll(memDir, { includeSealed: true, reason: 'nightly-consolidate:recheck-before-write' }).filter((row) => !row.sealed).map((row) => row.id))
+    const already = new Set(readEventLog(memDir).rows.map((row) => row.id))
+    const fresh = suggestions.filter((s) => !already.has(s.id))
+    const still = fresh.filter((s) => s.ids.every((id) => usable.has(id)))
+    const written = appendEvents(memDir, still.map(({ type, id, ids, summary, reason }) => ({ type, id, ids, summary, reason })), { now })
+    return { written, changed: fresh.length - still.length }
   })
 }
 
@@ -659,24 +741,19 @@ function run(argv) {
     const pending = plan.suggestions.filter((s) => !s.already)
 
     if (args.write) {
-      const written = appendEvents(dir, pending.map((s) => ({
-        type: s.type,
-        id: s.id,
-        ids: s.ids,
-        summary: s.summary,
-        reason: s.reason
-      })), { now: Date.now() })
+      const { written, changed } = writeSuggestions(dir, pending)
       if (args.json) {
         process.stdout.write(JSON.stringify({
           ok: true,
           dir,
           dryRun: false,
-          counts: { ...plan.stats, written: written.length, pending: pending.length },
+          counts: { ...plan.stats, written: written.length, pending: pending.length, changed },
           suggestions: plan.suggestions,
           written
         }) + '\n')
       } else {
         process.stdout.write('夜间整理（--write）：' + dir + '\n')
+        if (changed) process.stdout.write('有 ' + changed + ' 条建议牵涉的经历刚刚被撤回或封存了，没有写。\n')
         if (!written.length) {
           process.stdout.write('没有新建议，没有写任何文件。\n')
         } else {
@@ -705,8 +782,8 @@ function run(argv) {
   }
 
   try {
-    // 要写盘时，从读到写都拿着整库写锁：读完以后有人撤回了一条，不能再把它的话抄进建议里
-    return args.write || args.undo ? withWriteLock(dir, work) : work()
+    // 撤销只读写整理事件，很快，整个拿着整库写锁；写建议的锁在 writeSuggestions 里，算的时候不占
+    return args.undo ? withWriteLock(dir, work) : work()
   } catch (error) {
     process.stderr.write('夜间整理失败：' + msg(error) + '\n')
     return 1

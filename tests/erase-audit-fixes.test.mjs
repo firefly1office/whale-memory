@@ -75,6 +75,46 @@ sq('擦除：有 sqlite 时，正文/想法/后记/未完成/备注/联想理由
   }
 })
 
+// 上面那条只有两条短经历，数据页从没挪过。条数多了、正文长了，SQLite 写入时会拆页挪行，原地留下旧拷贝
+sq('擦除：写入时挪过的旧拷贝也不留在库文件里', (t) => {
+  const dir = NEW(t)
+  const ids = Array.from({ length: 120 }, (_, i) => exp.addExperience(dir, { text: '暗号' + String(i).padStart(4, '0') + '结尾' + '平常的一天'.repeat(4 + (i * 37) % 60) }).id)
+  migrate(dir)
+  const gone = ids.map((id, i) => ({ id, i })).filter(({ i }) => i % 4 === 0)
+  for (const { id } of gone) {
+    const r = eraseExperience(dir, { id, reason: '她要求忘掉', actor: 'self' })
+    assert.equal(r.removed.sqliteRecords, 1)
+    assert.equal('storeResidue' in r, false)
+  }
+  const left = gone.filter(({ i }) => hasBytes(dir, '暗号' + String(i).padStart(4, '0') + '结尾'))
+  assert.deepEqual(left, [])
+  assert.equal(exp.loadAll(dir).length, 90, '别的经历都在')
+  assert.ok(hasBytes(dir, '暗号0001结尾'), '对照：没撤回的搜得到')
+})
+
+sq('擦除：别的连接正占着读时，删得掉但清不干净，回执要说；它走了以后再撤一次就补上', async (t) => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const dir = NEW(t)
+  const a = exp.addExperience(dir, { text: '薄荷糖MARK7 的约定' + '长'.repeat(1500) })
+  for (let i = 0; i < 6; i++) exp.addExperience(dir, { text: '长'.repeat(1900) })
+  migrate(dir)
+  const reader = new DatabaseSync(path.join(dir, 'memory.sqlite'))
+  t.after(() => { try { reader.close() } catch { } })
+  reader.exec('PRAGMA journal_mode = WAL') // 不是 WAL 时，占着读的连接会让整个撤回做不成（一直如此）
+  reader.exec('BEGIN')
+  reader.prepare('SELECT count(*) FROM records').get()
+  const r = eraseExperience(dir, { id: a.id, reason: '她要求忘掉', actor: 'self' })
+  assert.equal(r.removed.sqliteRecords, 1)
+  assert.equal(r.storeResidue, true)
+  assert.equal(exp.loadAll(dir).some((row) => row.id === a.id), false, '接口读不到')
+  reader.exec('COMMIT')
+  reader.close()
+  const again = eraseExperience(dir, { id: a.id, reason: '补清', actor: 'self' })
+  assert.equal(again.alreadyGone, true)
+  assert.equal('storeResidue' in again, false)
+  assert.equal(hasBytes(dir, '薄荷糖MARK7'), '')
+})
+
 test('恢复"擦除之前"的备份：撤回记录与审计不能被抹掉', (t) => {
   const dir = NEW(t)
   const out = NEW(t)

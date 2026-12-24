@@ -11,7 +11,7 @@ import { writeFileAtomic, withOuterWriteLock } from './file-lock.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
 import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
 import * as tombstones from './tombstones.js'
-import { planJoint, readStoreEntries, readStoreEventLines, purgeStore, storeLeftovers, visibilityOf, newlyVisible, EVENT_OWNERS, DERIVED_OWNERS, ownersOf } from './withdrawal-plan.js'
+import { planJoint, readStoreEntries, readStoreEventLines, purgeStore, storeLeftovers, visibilityOf, newlyVisible, EVENT_OWNERS, DERIVED_OWNERS, ownersOf, tombKeys } from './withdrawal-plan.js'
 import * as sealEvents from './seal-events.js'
 import { buildIdentityTable, classifyRow, sealState } from './identity.js'
 import { isValid as factValid } from './fact-key.js'
@@ -783,12 +783,15 @@ function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
             skippedTombstoned = doomedJ.size
             purged['self-experience.jsonl'] = doomedJ.size
           }
-          // 事件：后记、想起、没弄完按 id，联想按两头，事实键按 expId，夜间整理的建议按 ids（键是两个容器合起来的）。认不出的坏行原样留着，交给 doctor。
+          // 事件：后记、想起、没弄完按 id，联想按两头，事实键按 expId（键是两个容器合起来的）。认不出的坏行原样留着，交给 doctor。
+          // 夜间整理的建议按 ids，牵涉到墓碑里任何一个键就剔（经历早就不在备份里、只剩建议的也剔），坏行说不清抄了谁，一起剔。
+          const everWithdrawn = new Set([...keys, ...tombKeys(marks.rows)])
           for (const spec of [...EVENT_OWNERS, ...DERIVED_OWNERS]) {
             const file = path.join(stage, spec.name)
             if (!fs.existsSync(file)) continue
             const evLines = readEntries(file)
-            const kept = evLines.filter((e) => !ownersOf(e.row, spec.keys).some((id) => keys.has(id)))
+            const gone = spec.valid ? everWithdrawn : keys
+            const kept = evLines.filter((e) => (!spec.valid || spec.valid(e.row)) && !ownersOf(e.row, spec.keys).some((id) => gone.has(id)))
             const removed = evLines.length - kept.length
             if (removed) {
               writeEntries(file, kept)

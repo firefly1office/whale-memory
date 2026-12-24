@@ -16,8 +16,8 @@
 //     本来就没有这条记录时返回 alreadyGone + `tombstone: false`（宿主能分清"已撤回"和"id 抄错了"）。
 //   · 只由宿主在"她本人或 Leo 明确要求"时调用；库不自动擦除，也没有定时清理。
 //
-// 做不到（文档里也写清）：备份与快照里的历史副本不追溯；SQLite 删除后文件页里可能残留旧字节
-// （安全删除 / VACUUM 不在承诺里）；多写者不承诺（契约 §6：单写者假设没改）——N3 起擦除和写者
+// 做不到（文档里也写清）：备份与快照里的历史副本不追溯；SQLite 删完行会重写整个库清掉旧字节，
+// 有别的连接占着时做不成，回执带 storeResidue；多写者不承诺（契约 §6：单写者假设没改）——N3 起擦除和写者
 // 共用一把目录写锁 `.write.lock`，同机同目录下串行，跨机/共享盘不在内；
 // seal 事件的 note 是人的自由文本，可能提到原话，不在本函数删除范围内。
 import fs from 'node:fs'
@@ -27,7 +27,7 @@ import { withFileLock, withWriteLock, writeFileAtomic } from './file-lock.js'
 import { readLines } from './jsonl-stream.js'
 import * as tombstones from './tombstones.js'
 import * as audit from './audit.js'
-import { eraseReadiness, eraseFromStore, eraseStoreConflicts, storeRecordJson, refreshStoreSources } from './sqlite-store.js'
+import { eraseReadiness, eraseFromStore, scrubStore, eraseStoreConflicts, storeRecordJson, refreshStoreSources } from './sqlite-store.js'
 import { isValid as laterValid } from './later-events.js'
 import { isValid as recallValid } from './recall-events.js'
 import { isValid as unfinishedValid } from './unfinished-events.js'
@@ -35,6 +35,7 @@ import { isValid as linkValid } from './link-events.js'
 import { isValid as factValid } from './fact-key.js'
 import { buildIdentityTable, tombstoneBasis, classifyRow, isExperienceKey } from './identity.js'
 import { inputError } from './write-receipt.js'
+import { DERIVED_OWNERS } from './withdrawal-plan.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -52,9 +53,10 @@ const EVENT_FILES = [
   { name: 'unfinished-events.jsonl', keys: ['id'], valid: unfinishedValid },
   { name: 'link-events.jsonl', keys: ['from', 'to'], valid: linkValid },
   { name: 'fact-events.jsonl', keys: ['expId'], valid: factValid },
-  // 夜间整理的建议（tools/nightly-consolidate.mjs 写）：summary 里抄着后记和原话，撤回时不删就等于没撤干净。
+  // 夜间整理的建议：summary 里抄着后记和原话，撤回时不删就等于没撤干净。
   // ids 是这条建议涉及的全部经历；一条归并建议只要涉及被撤回的那条，整条删，别的经历原文都还在。
-  { name: 'consolidate-events.jsonl', keys: ['ids'], valid: (row) => Boolean(row && typeof row.id === 'string' && row.id && Array.isArray(row.ids) && row.ids.every((id) => typeof id === 'string')) }
+  // derived：算出来的东西，坏行不拦撤回，说不清抄了谁就一起删（见 DERIVED_OWNERS）。
+  ...DERIVED_OWNERS.map((spec) => ({ ...spec, derived: true }))
 ]
 const LIMIT_REASON = 500
 
@@ -150,6 +152,14 @@ function rollbackFiles(dir, journal) {
   return failures
 }
 
+// 派生文件（夜间整理的建议）：牵涉到这些键的和说不清的坏行都删。返回各删了几行。
+function rewriteDerived(dir, file, ids, journal) {
+  const bad = file.bad
+  const touched = file.lines.filter((line) => file.valid(line.row) && eventIdsOf(line.row, file.keys).some((x) => ids.has(x))).length
+  rewriteTracked(dir, file.name, file.lines, (line) => file.valid(line.row) && !eventIdsOf(line.row, file.keys).some((x) => ids.has(x)), journal)
+  return { touched, bad }
+}
+
 /**
  * 整条撤回一条经历。
  *
@@ -185,7 +195,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     const events = EVENT_FILES.map((spec) => ({ ...spec, ...readLinesOf(dir, spec.name) }))
     // 坏行 = 解析不了，或者解析得了但这个模块自己判不合格（比如 choice 不认识的未完事件、缺字段的事实）
     for (const e of events) e.bad = e.lines.filter((line) => line.row === undefined || !e.valid(line.row)).length
-    const badEvent = events.find((e) => e.bad > 0)
+    const badEvent = events.find((e) => e.bad > 0 && !e.derived)
     if (badEvent) throw refuse('事件文件 ' + badEvent.name + ' 有 ' + badEvent.bad + ' 行无法解析：撤回没法保证删干净，先修好再撤回。（events are corrupt）', 'ERASE_EVENTS_CORRUPT', { file: badEvent.name, bad: badEvent.bad })
 
     // 2) 目录里有 SQLite 副本：打不开/不全就整次拒绝，顺便记下它跟 JSONL 对不对得上
@@ -208,7 +218,13 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       if (table.identities.some((one) => one.raws.has(key))) throw refuse('撤回只认当前 id，这个不是：' + key + '。（erase needs the current id）', 'ERASE_NEEDS_CURRENT_ID')
       const done = marks.rows.find((t) => (t.basis ? t.basis.cur === key : t.id === key))
       if (done) {
-        return { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned: 0, auditFailed: false, removed }
+        // 以前的版本撤回时不管夜间整理的建议，也清不干净库文件里的旧字节：再撤一次就补上
+        let cleaned = 0
+        for (const file of events.filter((e) => e.derived)) {
+          const got = rewriteDerived(dir, file, new Set([key, ...(done.ids || [])].map(String)), [])
+          cleaned += got.touched + got.bad
+        }
+        return { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned, auditFailed: false, removed, ...residue(scrubStore(dir)) }
       }
       // 独写（dualWrite:false）的记录只在库里：只认主键就是这个 id、内容 id 也是它、没有任何旧 id、不在墓碑里的那一行
       storeJson = storeRecordJson(dir, [key])
@@ -255,10 +271,15 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       if (typeof internals.beforeDelete === 'function') internals.beforeDelete(dir, { id: key, identity, basis })
       // 7) 先删事件、再删经历；每一步写之前都把原文记进 journal，失败就整体放回去（墓碑保留）。
       for (const file of events) {
-        removed[shortName(file.name)] = rewriteTracked(dir, file.name, file.lines, (line) => !eventIdsOf(line.row, file.keys).some((x) => eventIds.has(x)), journal)
+        if (!file.derived) {
+          removed[shortName(file.name)] = rewriteTracked(dir, file.name, file.lines, (line) => !eventIdsOf(line.row, file.keys).some((x) => eventIds.has(x)), journal)
+          continue
+        }
+        // 没跑过夜间整理的目录，回执和以前一样：删到了才带字段
+        const { touched, bad } = rewriteDerived(dir, file, eventIds, journal)
+        if (touched) removed[shortName(file.name)] = touched
+        if (bad) removed[shortName(file.name) + 'Bad'] = bad
       }
-      // 没跑过夜间整理的目录，回执和以前一样
-      if (!removed.consolidate) delete removed.consolidate
       removed.records = rewriteTracked(dir, RECORDS, records.lines, (line) => {
         const one = classifyRow(line.row)
         return !(one.ok && one.cur === key)
@@ -267,7 +288,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       const sq = eraseFromStore(dir, deleteKeys, { refreshSources: store.fresh, recordIds: [key], aliasIds: deleteKeys.filter((k) => k !== key) })
       if (sq.present) { removed.sqliteRecords = sq.records; removed.sqliteEvents = sq.events }
       removed.sqlite = Boolean(sq.present)
-      completed = { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed }
+      completed = { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...residue(!sq.present || sq.rewritten) }
     } catch (error) {
       // 删除失败时把已改文件放回去；墓碑一律保留，所以记录即使恢复也仍是 retired。
       const failures = rollbackFiles(dir, journal)
@@ -295,6 +316,9 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
 function emptyRemoved() {
   return { records: 0, later: 0, recall: 0, unfinished: 0, link: 0, fact: 0, sqlite: false, sqliteRecords: 0, sqliteEvents: 0 }
 }
+
+// 库里的行删了，但文件没能重写（别的连接占着、磁盘满）：旧字节可能还在。做成了就不带这个字段。
+const residue = (clean) => (clean ? {} : { storeResidue: true })
 
 const shortName = (file) => file.replace(/-events\.jsonl$/, '')
 

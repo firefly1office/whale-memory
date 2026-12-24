@@ -525,9 +525,8 @@ export function readRecords(db) {
 //   2. eraseFromStore()：一个事务里删 records + events（seal 留着），提交后按需刷新 sources。
 //      墓碑写失败不回滚删除，这个取舍写在 docs/erase-audit-zh.md 里。
 //
-// 注意：SQLite 删除行之后，旧字节可能还留在文件页里。擦除路径会先开 secure_delete（见 eraseFromStore）；
-// 其余删除路径不保证，所以"按原始字节能不能搜到正文"只对擦除做承诺。
-// 这不是"没擦掉"，是"磁盘上的碎片不追溯"——和备份里的历史副本一样，文档里写明不承诺。
+// 注意：SQLite 删除行之后，旧字节可能还留在文件页里，所以撤回删完行会把整个库重写一遍（见 rewriteStore）。
+// 其余删除路径不保证，"按原始字节能不能搜到正文"只对撤回做承诺。
 
 // 库文件本身的存在性/形状：不存在 = null；是目录 / 0 字节 = 抛（不能当"没有库"糊弄过去）
 function statDatabase(dir) {
@@ -680,6 +679,34 @@ export function eraseStoreConflicts(dir, ids, { recordIds = null, aliasIds = [] 
   return true
 }
 
+/**
+ * 把整个库重写一遍（VACUUM），文件里只剩还在的行。返回做没做成。
+ *
+ * 只在删除时开 secure_delete 不够：平时写入会拆页、挪行，挪走以后原地留着一份旧拷贝，
+ * 它不属于任何一行，删行时清不到（120 条里撤回 30 条，有 2 条的正文还搜得到）。
+ * 临时库放在内存里，免得把正文写进系统临时目录；WAL 也并回去清空，不然旧页还在主文件里。
+ * 磁盘满、别的连接正占着读，都会做不成：行已经删了，接口读不到，只是文件里的旧字节还没清。
+ */
+export function rewriteStore(db) {
+  try {
+    db.exec('PRAGMA temp_store = MEMORY')
+    db.exec('PRAGMA busy_timeout = 1000') // 行已经删了，别为了清旧字节让她多等
+    db.exec('VACUUM')
+    const wal = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()
+    return Number(wal?.busy || 0) === 0
+  } catch {
+    return false
+  }
+}
+
+/** 以前撤回过、库里只可能剩旧字节：单独重写一遍。没有库返回 true（没什么要清的）。 */
+export function scrubStore(dir) {
+  if (!statDatabase(dir)) return true
+  const db = openDatabase(dir, { readOnly: false })
+  if (!db) return true
+  try { return rewriteStore(db) } finally { try { db.close() } catch { } }
+}
+
 export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = null, aliasIds = [] } = {}) {
   if (!statDatabase(dir)) return { present: false, records: 0, events: 0 }
   const wanted = [...new Set((Array.isArray(ids) ? ids : []).map(String).filter(Boolean))]
@@ -688,7 +715,7 @@ export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = n
   try {
     let records = 0
     let events = 0
-    // 擦除要把旧页里的字节也抹掉：否则被删的正文还留在库文件里（验收抓到的）
+    // 删行时先把腾出来的地方写零；下面的重写万一做不成，至少这一次删的字节没了
     db.exec('PRAGMA secure_delete = ON')
     beginImmediate(db)
     try {
@@ -711,7 +738,8 @@ export function eraseFromStore(dir, ids, { refreshSources = false, recordIds = n
       try { db.exec('ROLLBACK') } catch { }
       throw error
     }
-    return { present: true, records, events }
+    // 行删掉不等于字节没了：重写整个库，被删的正文才真的不在文件里
+    return { present: true, records, events, rewritten: rewriteStore(db) }
   } finally {
     try { db.close() } catch { }
   }

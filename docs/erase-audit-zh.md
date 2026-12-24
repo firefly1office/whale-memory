@@ -48,7 +48,7 @@ eraseExperience('/path/to/memory-dir', {
 | 这条经历有弱旧 id：旧 id 和别的经历共用，或者在墓碑里出现过 | `ERASE_SHARED_ALIAS` |
 | 经历文件有坏行（解析不了，或不合格） | `ERASE_RECORDS_CORRUPT` |
 | 墓碑文件有坏行 | `ERASE_TOMBSTONES_CORRUPT` |
-| 五类事件文件（后记、想起、没弄完、联想、事实）或夜间整理的建议（`consolidate-events.jsonl`）里有坏行：解析不了，或者解析得了但这个模块自己判不合格 | `ERASE_EVENTS_CORRUPT` |
+| 五类事件文件（后记、想起、没弄完、联想、事实）里有坏行：解析不了，或者解析得了但这个模块自己判不合格 | `ERASE_EVENTS_CORRUPT` |
 | 以前撤回过、记录又回来了，但现在的记录和墓碑核不上（见下面「重撤」） | `ERASE_RETIRED_UNVERIFIED` |
 | 这条只在 `memory.sqlite` 里（JSONL 没有），但身份核不清：内容 id 和主键对不上、带旧 id、或在墓碑里出现过 | `ERASE_STORE_RECORD_UNCERTAIN` |
 | 库里事件的索引和内容指向的经历对不上，又牵涉到这条经历 | `ERASE_STORE_INDEX_CONFLICT` |
@@ -65,7 +65,7 @@ eraseExperience('/path/to/memory-dir', {
 
 - `self-experience.jsonl` 里这条经历的全部物理行（同一 id 的重复行一起删，数量记在 `removed.duplicates`）；
 - 这条经历自己的键上的事件：当前 id，加上它**独占的强旧 id**（见[契约 §3.2 的旧 id 三类](contract-v1-zh.md)）。包括 `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl`（两头都看）里的行，和 `fact-events.jsonl` 里 `expId` 指向它的事实键；
-- [夜间整理](nightly-consolidate-zh.md)写下的、涉及这条经历的建议（`consolidate-events.jsonl` 里 `ids` 含它的行）：里面抄着它的原话。一条归并建议牵涉几条经历的，整条删，别的经历不受影响。删了几条记在 `removed.consolidate`，没有就不带这个字段；
+- [夜间整理](nightly-consolidate-zh.md)写下的、涉及这条经历的建议（`consolidate-events.jsonl` 里 `ids` 含它的行）：里面抄着它的原话。一条归并建议牵涉几条经历的，整条删，别的经历不受影响。删了几条记在 `removed.consolidate`。这个文件是算出来的，里面的坏行不拦撤回：说不清抄了谁，一起删，行数记在 `removed.consolidateBad`。没有就不带这两个字段；
 - 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里对应的行（章节的索引存的是章节 id，不碰）。库里的记录只按当前 id 删，强旧 id 只用来删挂在上面的事件。
 
 不动：
@@ -77,7 +77,7 @@ eraseExperience('/path/to/memory-dir', {
 
 ### 重复调用与异常情形
 
-- **幂等。** 第二次调用返回 `{ ok: true, alreadyGone: true, tombstone: true }`，不写第二块墓碑。id 抄错（本来就没有这条）也是 `alreadyGone: true`，但 `tombstone: false`，宿主能分清「已撤回」和「根本没有」。目录不存在时同样回 `alreadyGone: true, tombstone: false`，不建目录。
+- **幂等。** 第二次调用返回 `{ ok: true, alreadyGone: true, tombstone: true }`，不写第二块墓碑。它会顺手补清旧版本撤回时没管的两处：夜间整理的建议（清了几行记在 `cleaned`）和 `memory.sqlite` 里的旧字节。id 抄错（本来就没有这条）也是 `alreadyGone: true`，但 `tombstone: false`，宿主能分清「已撤回」和「根本没有」。目录不存在时同样回 `alreadyGone: true, tombstone: false`，不建目录。
 - **重撤**：以前撤回过、记录又被带回来（比如手工恢复了备份，或者上次删行失败），这条经历是 retired，默认看不见。按当前 id 再撤一次，只有同时满足下面几条才真的删，返回 `resurrected: true`，不写第二块墓碑，审计记 `erase-resurrected`：
   - 每一条提到这个 id 的墓碑，说的都是这条经历自己（新墓碑的 `basis.cur` 就是它）；
   - 它现在在文件里第一行的哈希，等于墓碑记的 `hash`；
@@ -103,7 +103,8 @@ eraseExperience('/path/to/memory-dir', {
 - 删除和 `sources` 更新在同一个事务里，要么都成，要么都不成。
 - 擦除前库和 JSONL 对得上，事务里会把 `sources` 刷成当前 JSONL 的字节数，库继续可读；本来就过期，则照删，但把 `sources` 全写成 `-1`，库保持过期（读路径 fail closed）。
 - 库里的归属冲突先在写墓碑之前查一遍，删除事务里再查一遍。两次之间库被别人改了、事务里那次拦下来时，墓碑已经写下、保留。
-- 擦除会先开 `secure_delete`，删完后按原始字节搜整个目录搜不到正文。前提是没有别的连接正开着：WAL 模式下如果还有读者，旧页可能留到下次检查点。这时留着的是物理字节，接口层读不到。不做 `VACUUM`。
+- 删完行会把整个库重写一遍（`VACUUM`，临时库放在内存里），库文件里按原始字节也搜不到正文。只在删除时开 `secure_delete` 不够：平时写入会拆页、挪行，原地留下的旧拷贝不属于任何一行，删行时清不到。一万条、10 MB 的库，撤回一条多花不到 0.1 秒（实测）。
+- 重写可能做不成：别的连接正占着读，或者磁盘满了。这时行已经删了，接口读不到，只是文件里的旧字节还没清；回执带 `storeResidue: true`。停掉别的读者，用同一个 id 再撤一次就会补做。
 
 ## 墓碑 `tombstones.jsonl`
 

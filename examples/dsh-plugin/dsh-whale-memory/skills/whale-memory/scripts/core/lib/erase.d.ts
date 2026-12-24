@@ -9,6 +9,8 @@ export interface EraseRemoved {
   fact: number
   /** 涉及这条经历的夜间整理建议（consolidate-events.jsonl）；没有删到时不带这个字段 */
   consolidate?: number
+  /** 夜间整理建议里解析不了、说不清抄了谁的坏行：一起删掉几行；没有时不带这个字段 */
+  consolidateBad?: number
   /** 文件里同一个 id 出现多次时，除第一行外多删了几行 */
   duplicates?: number
   /** 目录里有 memory.sqlite 时，是否也删了库里的副本 */
@@ -20,8 +22,10 @@ export interface EraseRemoved {
 export interface EraseResult {
   ok: true
   id: string
-  /** 第二次（或本来就没有）：没删任何东西，也没再写墓碑 */
+  /** 第二次（或本来就没有）：没有经历可删，也没再写墓碑 */
   alreadyGone: boolean
+  /** alreadyGone 时：以前的版本撤回后留下的夜间整理建议，这次补清了几行 */
+  cleaned?: number
   /** 撤回时间（ISO 8601）；alreadyGone 且从没写过墓碑时是空串 */
   at: string
   /** 删除前那一行的 sha256 */
@@ -31,6 +35,11 @@ export interface EraseResult {
   actor?: string
   reason?: string
   removed: EraseRemoved
+  /**
+   * 只在没清干净时出现：memory.sqlite 里的行已经删掉、接口读不到，但文件没能重写
+   * （别的连接占着、磁盘满），被删的字节可能还在。停掉别的读者，用同一个 id 再撤一次就会补做。
+   */
+  storeResidue?: true
 }
 
 /**

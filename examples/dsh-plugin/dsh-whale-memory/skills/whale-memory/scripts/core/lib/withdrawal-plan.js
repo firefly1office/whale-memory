@@ -10,7 +10,7 @@
 //   · 剔完之后由调用方在剔完的数据上再核一遍可见性（visibilityOf / newlyVisible），剔前看不见、剔后看得见就拒绝。
 // 事件种类和撤回时一样：后记、想起、没弄完按 id，联想按两头，事实键按 expId。封存事件保留，章节不指向经历。
 import crypto from 'node:crypto'
-import { openDatabase, beginImmediate, writeSources, sourceVersions, invalidateSources, STORE_EVENT_OWNERS, judgeStoreEvent } from './sqlite-store.js'
+import { openDatabase, beginImmediate, rewriteStore, writeSources, sourceVersions, invalidateSources, STORE_EVENT_OWNERS, judgeStoreEvent } from './sqlite-store.js'
 import { buildIdentityTable, classifyRow, sealState } from './identity.js'
 import { lastActions } from './seal-events.js'
 
@@ -194,8 +194,11 @@ export const EVENT_OWNERS = Object.freeze([
   { name: 'fact-events.jsonl', keys: ['expId'] }
 ])
 
-// 夜间整理的建议：抄着经历的话，剔撤回过的经历时一起剔；但它不决定谁看得见，所以不放进 EVENT_OWNERS
-export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'] }])
+// 夜间整理的建议（tools/nightly-consolidate.mjs 写）：抄着经历的话，撤回和导入剔除时一起删；
+// 它不决定谁看得见，所以不放进 EVENT_OWNERS。它是算出来的，丢了能重算，所以可以放手删：
+// 牵涉到墓碑里任何一个键的、解析不了说不清抄了谁的，都删，不像别的事件文件那样遇到坏行就整次拒绝。
+const consolidateValid = (row) => Boolean(row && typeof row === 'object' && typeof row.id === 'string' && row.id && Array.isArray(row.ids) && row.ids.every((id) => typeof id === 'string'))
+export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'], valid: consolidateValid }])
 
 /** 一行事件指向的经历 id（按这个文件自己的字段；字段是数组时每一项都算） */
 export function ownersOf(row, keys) {
@@ -283,6 +286,7 @@ export function purgeStore(dir, entries, doomedIdx, keys, { refreshSources = fal
       try { db.exec('ROLLBACK') } catch { }
       throw error
     }
+    if (!rewriteStore(db)) throw coded('memory.sqlite 里的行删掉了，但没能把库重写一遍，撤回过的原话可能还留在文件的空闲处。', 'IMPORT_STORE_RESIDUE')
     return { records: doomedRowids.length, events: doomedSeqs.length }
   } finally {
     try { db.close() } catch { }

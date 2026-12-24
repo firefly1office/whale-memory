@@ -153,7 +153,7 @@ When importing a backup (`import`, and the import `restore-check` does in a temp
 
 - later notes, recalls, unfinished and link events on their current id and strong legacy ids;
 - fact keys written from them (rows in `fact-events.jsonl` whose `expId` points to them);
-- nightly review suggestions that involve them (rows in `consolidate-events.jsonl` whose `ids` include them);
+- nightly review suggestions that involve them (rows in `consolidate-events.jsonl` whose `ids` include any key in the tombstones, even if the experience itself is not in the backup; unparseable rows go too, because nobody can tell whose words they copied);
 - the same experiences and events in `memory.sqlite`. After removing them, it reads the database again to confirm they are gone before installing.
 
 Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were.

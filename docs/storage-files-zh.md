@@ -153,7 +153,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 
 - 它们的当前 id 和强旧 id 上的后记、想起、没弄完、联想事件；
 - 依据它们写下的事实键（`fact-events.jsonl` 里 `expId` 指向它们的行）；
-- 涉及它们的夜间整理建议（`consolidate-events.jsonl` 里 `ids` 含它们的行）；
+- 涉及它们的夜间整理建议（`consolidate-events.jsonl` 里 `ids` 碰到墓碑里任何一个键的行，经历本来就不在备份里的也算；解析不了的坏行说不清抄了谁，一起剔）；
 - `memory.sqlite` 里同一批经历和事件。剔完会再从库里读一遍，确认真的没了才装进去。
 
 封存事件和撤回时一样保留（只有 id、动作和理由）。没有要剔的行的文件，一个字节都不改。

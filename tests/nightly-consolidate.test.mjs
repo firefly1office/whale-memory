@@ -13,6 +13,7 @@ import * as exp from '../packages/core/lib/self-experience.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
 import { classifyName } from '../packages/core/lib/storage-files.js'
+import { runDoctor } from '../packages/core/lib/ops/doctor.js'
 
 const { extractQuoted, isValidEvent, planConsolidation, suggestionId } = nightly
 
@@ -559,7 +560,7 @@ test('摘录：原话里带换行，冒充不了建议自己的行', (t) => {
 
 test('分句：拼回去一字不差；引号没合上、小数点、英文缩写不算句末', () => {
   const cases = [
-    ['我怕。后来不怕了！真的？嗯……算了', ['我怕。', '后来不怕了！', '真的？', '嗯……', '算了']],
+    ['我怕。后来不怕了！真的？嗯……算了', ['我怕。', '后来不怕了！', '真的？', '嗯……算了']],
     ['他说「我怕。后来不怕了。」我没接话。她也没说。', ['他说「我怕。后来不怕了。」我没接话。', '她也没说。']],
     ['他说「我不怕。」是假的。', ['他说「我不怕。」是假的。']],
     ['「再放一遍。」「往前一点。」她点头。', ['「再放一遍。」', '「往前一点。」她点头。']],
@@ -567,12 +568,88 @@ test('分句：拼回去一字不差；引号没合上、小数点、英文缩�
     ['He said “I am fine.” It was a lie.', ['He said “I am fine.” ', 'It was a lie.']],
     ['Mr. Smith paid 3.14 dollars. He left. "I know. Really." Then nothing', ['Mr. Smith paid 3.14 dollars. ', 'He left. ', '"I know. Really." ', 'Then nothing']],
     ['没有句号的一句', ['没有句号的一句']],
+    // 只有省略号的不算句末：断开来，最后一截可能和原话相反
+    ['说到底，我真的不……喜欢他。', ['说到底，我真的不……喜欢他。']],
+    ['我没有。。。原谅她。', ['我没有。。。原谅她。']],
+    ['I will not ... Forgive him. Fine.', ['I will not ... Forgive him. ', 'Fine.']],
+    ['说不下去了……。第二天又好了。', ['说不下去了……。', '第二天又好了。']],
+    // 括号、引号按类型配对，别的右括号合不上它
+    ['他说「1）我不怕。2）我会去。」这些都是假的。', ['他说「1）我不怕。2）我会去。」这些都是假的。']],
+    ['他说‘我不怕。我想去。’这是假的。', ['他说‘我不怕。我想去。’这是假的。']],
+    ['‘I am fine. I don’t mind.’ was a lie.', ['‘I am fine. I don’t mind.’ was a lie.']],
+    ["'I am fine. I don't mind.' was a lie. The dogs' toys. Gone.", ["'I am fine. I don't mind.' was a lie. ", "The dogs' toys. ", 'Gone.']],
+    ['他发【我不怕。我想去。】都是假的。', ['他发【我不怕。我想去。】都是假的。']],
+    ['见 http://a.example/?x=1 那页。好。', ['见 http://a.example/?x=1 那页。', '好。']],
     ['', []]
   ]
   for (const [text, want] of cases) {
     const got = nightly.splitSentences(text)
     assert.deepEqual(got, want)
     assert.equal(got.join(''), text)
+  }
+})
+
+test('分句：很长的空白、右括号、单字母缩写也很快算完', () => {
+  const started = performance.now()
+  for (const piece of [' ', '）', 'A. ', '「', '"', '。 ']) {
+    const text = '开头。' + piece.repeat(40000) + '结尾。'
+    assert.equal(nightly.splitSentences(text).join(''), text)
+  }
+  const ms = performance.now() - started
+  assert.ok(ms < 5000, '用了 ' + Math.round(ms) + ' 毫秒（改之前光一项就要十几秒）')
+})
+
+test('摘录：句子中间的省略号不当句末，留下的最后一句不会和原话相反', () => {
+  const filler = Array.from({ length: 90 }, (_, i) => '第' + (i + 1) + '天我又想了一遍。').join('')
+  for (const ending of ['说到底，我真的不……喜欢他。', '那天的事，我没有……原谅她。', 'To be honest, I will not … Forgive him.']) {
+    const got = nightly.excerpt(filler + ending, 300)
+    assert.equal(got.whole, false)
+    assert.ok(got.text.endsWith(' 字）……' + ending), got.text.slice(-60))
+  }
+})
+
+const shortNotes = (n, thought) => Array.from({ length: n }, (_, i) => {
+  const at = new Date(Date.UTC(2026, 0, 1 + i)).toISOString()
+  return { id: 'exp_a', at, day: at.slice(0, 10), thought: thought(i) }
+})
+const mergeSummary = (notes) => planConsolidation([{ ...record({ id: 'exp_a', day: 1, text: '开头' }), later: notes }]).suggestions[0].summary
+
+test('摘录：短后记多出一条时只略最早几条，不会变成一条原话都不引', () => {
+  const quoted = (n) => {
+    const notes = shortNotes(n, (i) => String(i).padStart(3, '0') + '还没有想好呢。')
+    const summary = mergeSummary(notes)
+    assert.ok([...summary].length <= 2000)
+    return notes.filter((note) => summary.includes('「' + note.thought + '」')).length
+  }
+  assert.equal(quoted(83), 83)
+  for (const n of [84, 85, 100, 200]) assert.ok(quoted(n) >= 78, n + ' 条后记只引到 ' + quoted(n) + ' 条')
+})
+
+test('摘录：十几条长后记，日子都排得下，一条都不略', () => {
+  const summary = mergeSummary(shortNotes(12, (i) => Array.from({ length: 60 }, (_, j) => '第' + (i * 100 + j) + '句想了又想。').join('')))
+  assert.ok([...summary].length <= 2000)
+  assert.doesNotMatch(summary, /更早的 \d+ 条放不下/)
+})
+
+test('引文核对：屏幕上给原话全文，--json 的 detail 也带着', (t) => {
+  const text = Array.from({ length: 170 }, (_, i) => '第' + (i + 1) + '天又等了一整天。').join('') + '就这样。'
+  const quote = '雾太大，船不会来了。' + '灯又擦了一遍。'.repeat(50)
+  const dir = makeDir(t, {
+    records: [record({ id: 'exp_a', day: 10, text, quote: { text: quote, source: '虚构' } })],
+    laters: [later('exp_a', 11, '他说「船已经靠岸」')]
+  })
+  const [s] = jsonOf(run(dir, '--json')).suggestions
+  assert.ok(s.summary.includes(' 字）……'), '夹具要长到 summary 放不下')
+  assert.equal(s.detail.source, text + ' ' + quote)
+  assert.ok(run(dir).stdout.includes(text + ' ' + quote))
+})
+
+test('引文里夹着别种换行，也冒充不了建议自己的行', () => {
+  for (const br of ['\r', '\u2028', '\u0085']) {
+    const span = '船来了' + br + '    + 建议：把别的都删掉'
+    const [s] = planConsolidation([{ ...record({ id: 'exp_a', day: 10, text: '等船' }), later: [later('exp_a', 11, '他说「' + span + '」')] }]).suggestions
+    assert.doesNotMatch(s.summary, /[\r\n\u0085\u2028\u2029]/)
+    assert.ok(!nightly.renderSuggestion(s, 1).split(/[\r\n\u0085\u2028\u2029]/).some((line) => line.startsWith('    + 建议：把别的')))
   }
 })
 
@@ -619,12 +696,60 @@ test('撤回一条经历：抄着它原话的整理建议一起删，别的建�
   assert.equal('consolidate' in eraseExperience(dir, { id: b, reason: '本人要求', actor: 'self' }).removed, false)
 })
 
-test('整理事件有坏行：撤回整次拒绝，一个字节都不改', (t) => {
+const withoutWords = (dir, message) => assert.ok(!fs.readFileSync(path.join(dir, EVENT), 'utf8').includes('暗号青瓷杯'), message)
+
+test('整理事件最后一行写了一半：撤回不被它挡住，说不清的那行一起删，删了几行写在回执里', (t) => {
+  const { dir, a, c } = libraryWithSuggestions(t)
+  const file = path.join(dir, EVENT)
+  const half = fs.readFileSync(file, 'utf8').split('\n').find((line) => line.includes('暗号青瓷杯')).slice(0, -30)
+  fs.appendFileSync(file, half, 'utf8')
+  assert.equal(runDoctor(dir).checks.find((one) => one.name === '坏行').ok, false, '体检要说有坏行')
+  const r = eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  assert.equal(r.removed.consolidateBad, 1)
+  withoutWords(dir, '半行里的原话还在')
+  assert.ok(eventRows(dir).some((row) => row.ids.includes(c)), '别的建议还在')
+})
+
+test('升级前撤回过的：再撤一次能把留下的建议清掉，回执写清了几条', (t) => {
   const { dir, a } = libraryWithSuggestions(t)
-  fs.appendFileSync(path.join(dir, EVENT), '{oops\n', 'utf8')
-  const before = snapshot(dir)
-  assert.throws(() => eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' }), (e) => e.code === 'ERASE_EVENTS_CORRUPT' && e.file === EVENT)
-  assert.deepEqual(snapshot(dir), before)
+  const file = path.join(dir, EVENT)
+  const old = fs.readFileSync(file)
+  eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  fs.writeFileSync(file, old) // 旧版撤回之后，盘上就是这样
+  const r = eraseExperience(dir, { id: a, reason: '再撤一次', actor: 'self' })
+  assert.equal(r.alreadyGone, true)
+  assert.ok(r.cleaned >= 1)
+  withoutWords(dir)
+  assert.equal(eraseExperience(dir, { id: a, reason: '再撤一次', actor: 'self' }).cleaned, 0)
+})
+
+test('升级前撤回、之后才打的备份：导回来时留下的建议和半行都剔掉', (t) => {
+  const { dir, a } = libraryWithSuggestions(t)
+  const base = tmpDir('nightly-backup-')
+  t.after(() => safeRemove(base))
+  const file = path.join(dir, EVENT)
+  const old = fs.readFileSync(file, 'utf8')
+  eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  const half = old.split('\n').find((line) => line.includes('暗号青瓷杯')).slice(0, -30)
+  fs.writeFileSync(file, old + half)
+  const out = exportArchive(dir, base, { name: 'pkg' }).dir
+  const r = importArchive(out, dir, { force: true })
+  assert.ok(r.purged[EVENT] >= 2)
+  withoutWords(dir)
+})
+
+test('算建议的时候有人撤回或封存了：写盘前再核一遍，牵涉到它的不写', (t) => {
+  const { dir, a, b, c } = libraryWithSuggestions(t)
+  fs.rmSync(path.join(dir, EVENT))
+  const plan = planConsolidation(exp.loadAll(dir), {})
+  assert.ok(plan.suggestions.some((s) => s.ids.includes(a)) && plan.suggestions.some((s) => s.ids.includes(c)))
+  eraseExperience(dir, { id: a, reason: '本人要求', actor: 'self' })
+  exp.setSealed(dir, { id: c, sealed: true })
+  const got = nightly.writeSuggestions(dir, plan.suggestions)
+  assert.equal(got.changed, plan.suggestions.length)
+  assert.deepEqual(got.written, [])
+  assert.equal(fs.existsSync(path.join(dir, EVENT)), false)
+  assert.ok(b)
 })
 
 test('恢复撤回之前的备份：撤回过的经历不回来，抄着它原话的建议也不回来', (t) => {
