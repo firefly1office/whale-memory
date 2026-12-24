@@ -32,7 +32,7 @@ The demo schedules an opportunity, enters explicitly, creates a fictional draft,
 
 The self-contained browser page is built with `node build.mjs --check`. The `electron/` directory contains a sandboxed shell and session-bound preload. The `local-entry/` directory contains the reference blank-page entry; it does not expose the bookshelf or writer.
 
-**Using an MCP client?** Starting with 0.2.0, run `npx -y -p whale-desk@0.2.0 whale-desk-mcp` for reservations, withdrawal, versioned works, and read-only verification. See [the MCP guide](mcp.md)（[中文](mcp-zh.md)）.
+**Using an MCP client?** Run `npx -y -p whale-desk whale-desk-mcp` for reservations, withdrawal, versioned works, and read-only verification. See [the MCP guide](mcp.md)（[中文](mcp-zh.md)）.
 
 ## Verify
 

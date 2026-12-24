@@ -4,7 +4,7 @@
 
 ## 一键接入
 
-不知道 MCP 怎么启动的话：下载 [whale-desk-setup-0.2.0.zip](https://github.com/firefly1office/whale-memory/releases/download/desk-v0.2.0/whale-desk-setup-0.2.0.zip)，解压后 Windows 双击 `Windows-双击运行.cmd`，macOS 双击 `macOS-双击运行.command`（被拦就右键 > 打开），Linux 在目录里运行 `node setup.mjs`。需要 Node.js 22.13 或更新。
+在[发布页](https://github.com/firefly1office/whale-memory/releases)找到最新的 `desk-v` 版本，下载对应的 `whale-desk-setup-*.zip`，解压后 Windows 双击 `Windows-双击运行.cmd`，macOS 双击 `macOS-双击运行.command`（被拦就右键 > 打开），Linux 在目录里运行 `node setup.mjs`。需要 Node.js 22.13 或更新。
 
 它会把书桌装到 `~/.whale-memory/desk-app`，试启动一次确认能用，再登记到本机已装的 Claude Desktop、Claude Code、Cursor、Windsurf、Codex CLI（改配置前先备份）。其他客户端照 `~/.whale-memory/desk-app/mcp-config.json` 填。完成后重开客户端。`node setup.mjs --remove` 撤销登记，数据保留。源码见 [`setup/`](setup/)。
 
@@ -13,7 +13,7 @@
 Node.js 22.13+，推荐 Node.js 24：
 
 ```sh
-npx -y -p whale-desk@0.2.0 whale-desk-mcp --data ./my-desk-data
+npx -y -p whale-desk whale-desk-mcp --data ./my-desk-data
 ```
 
 不传 `--data` 时，数据放在用户主目录的 `.whale-memory/desk`。不要把数据目录放在程序安装目录里。
@@ -21,7 +21,7 @@ npx -y -p whale-desk@0.2.0 whale-desk-mcp --data ./my-desk-data
 Claude Code 示例：
 
 ```sh
-claude mcp add whale-desk -- npx -y -p whale-desk@0.2.0 whale-desk-mcp
+claude mcp add whale-desk -- npx -y -p whale-desk whale-desk-mcp
 ```
 
 通用 MCP 客户端配置：
@@ -34,7 +34,7 @@ claude mcp add whale-desk -- npx -y -p whale-desk@0.2.0 whale-desk-mcp
       "args": [
         "-y",
         "-p",
-        "whale-desk@0.2.0",
+        "whale-desk",
         "whale-desk-mcp",
         "--data",
         "C:\\Users\\YOUR_NAME\\whale-desk-data"
@@ -53,7 +53,7 @@ whale-desk 没有第三方依赖，入口是包里的 `mcp.mjs`。
 从 npm 安装：
 
 ```sh
-npm install whale-desk@0.2.0
+npm install whale-desk
 node node_modules/whale-desk/mcp.mjs --data ./my-desk-data
 ```
 
@@ -120,13 +120,13 @@ Release 页上的 Source code 压缩包是整个仓库的快照，根目录 `pac
 
 同一张书桌一次只能由一个客户端打开。遇到占用提示，先关闭另一个客户端再试。Windows 下盘符大小写不影响重开。授权绑定原路径，移动或改名后请先把整个目录放回原位置，保留 `current.json`。
 
-- 数据目录里可能有不止一张书桌：以前两个客户端同时第一次启动，会各建一张，只有一张有入口。现在只会建一张；发现没在用的，启动时在 stderr、平时在 `desk_status` 的 `otherDesks` 里报数量和子目录名，不合并，也不删。
+- 数据目录里可能有不止一张书桌：以前两个客户端同时第一次启动，会各建一张，只有一张有入口。现在只保证建一张，第二个服务会提示占用并退出。发现没在用的，启动时在 stderr、平时在 `desk_status` 的 `otherDesks` 里报数量和子目录名，不合并，也不删。
 
 ## 授权期限与续签
 
 书桌的每次预约都要有一份有效授权。MCP 服务自己签发，一份管 7 天、开放 200 次（到点开放就算一次，没进去也算）。所以最远只能约到 7 天以后。
 
-- **到期或次数用完会自动续签**：启动时查一次，约新时间之前再查一次；要约的时间落在到期之后也先续。续的还是 7 天、200 次，作品不受影响。改约不续：要改到授权到期以后，先撤回再约。
+- **到期或次数用完会自动续签**：启动时查一次，约新时间之前再查一次。未结束的预约保留原授权，等结束后再续；要约的时间落在到期之后也先续。续的还是 7 天、200 次，作品不受影响。改约不续：要改到授权到期以后，先撤回再约。
 - **被撤回的授权绝不续**：之后约时间一律回 `forbidden`，重启也一样。MCP 没有撤回授权的工具，由持有数据目录的宿主调 `admin.stopGrant`；`desk_time_cancel` 只撤回这一次预约，不撤授权。
 - `canSchedule` 为 `true` 才表示现在能约；授权被撤回时是 `false`。
 - 这份授权由本地夹具身份签发，只管程序什么时候可以开放时间，不代表任何人的同意。

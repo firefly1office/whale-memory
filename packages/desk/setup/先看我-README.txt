@@ -19,6 +19,7 @@ Linux：在本目录运行  node setup.mjs
 
 完成后重新打开客户端，对它说「看看书桌现在的状态」试试。
 书桌数据在 ~/.whale-memory/desk。
+两个客户端同时首次打开同一目录只会建一张书桌。第二个服务会提示占用并退出。
 升级或删掉旧版 Node.js 后，重新运行一次本脚本。
 撤销登记：node setup.mjs --remove（只撤指向这次安装的那项；数据和程序都留着）
 Windows 用户目录路径里含 % 的，自动登记 Claude Code / Codex 可能失败，按提示手动运行即可。
@@ -38,5 +39,7 @@ and registers it with Claude Desktop, Claude Code, Cursor, Windsurf and Codex CL
 Configs are backed up first; a "whale-desk" entry that does not point to this install is kept (--force replaces it).
 For other clients, copy the entry from ~/.whale-memory/desk-app/mcp-config.json
 (VS Code uses "servers" instead of "mcpServers"). Restart your client afterwards.
+If two clients first open the same directory together, only one desk is created.
+The second MCP server reports that the desk is in use and exits.
 Rerun after upgrading or removing a Node.js version.
 Undo: node setup.mjs --remove (only the entry pointing to this install; keeps data and program).

@@ -105,6 +105,39 @@ deskTest('临时目录为链接时，演示只清掉自己创建的目录', (t) 
   assert.deepEqual(fs.readdirSync(real), ['stage-a-keep'])
 })
 
+test('安装程序从书桌包取版本，解压后的安装目录也能单独运行', (t) => {
+  const root = tmpDir('whale-setup-')
+  t.after(() => safeRemove(root))
+  const setup = path.join(root, 'setup')
+  fs.mkdirSync(setup)
+  const src = fs.readFileSync(path.join(desk, 'setup/setup.mjs'), 'utf8')
+  // 只读版本，不能探测客户端或真的安装。
+  const probe = path.join(setup, 'setup.mjs')
+  const main = src.indexOf('// ---------- main ----------')
+  assert.ok(main > 0)
+  fs.writeFileSync(probe, src.slice(0, main) + '\nconsole.log(PKG_VERSION)')
+  const manifest = path.join(root, 'package.json')
+  fs.writeFileSync(manifest, JSON.stringify({ name: 'whale-desk', version: '9.8.7-test.1' }))
+  const version = () => execFileSync(process.execPath, [probe], { encoding: 'utf8' }).trim()
+  assert.equal(version(), '9.8.7-test.1')
+  fs.renameSync(manifest, path.join(setup, 'package.json'))
+  assert.equal(version(), '9.8.7-test.1')
+})
+
+test('中英文安装说明的版本与书桌包同步，写明第二个服务退出', () => {
+  const read = name => fs.readFileSync(path.join(desk, name), 'utf8')
+  const { version } = JSON.parse(read('package.json'))
+  for (const file of ['README.md', 'README.en.md', 'mcp-zh.md', 'mcp.md', 'setup/先看我-README.txt']) {
+    const doc = read(file)
+    for (const [, v] of doc.matchAll(/(?:whale-desk@|whale-desk-setup-|desk-v)(\d+\.\d+\.\d+(?:-[\w.-]+?)?(?:\+[\w.-]+?)?)(?=\.zip|[^\w.-]|$)/g)) {
+      assert.equal(v, version, file)
+    }
+    if (file.startsWith('mcp')) {
+      assert.match(doc, /第二个.*服务.*退出|second .*server.*exits/i, file)
+    }
+  }
+})
+
 test('我的空档在整分时隐藏秒，有秒时保留', () => {
   const lines = fs.readFileSync(path.join(desk, 'ui.mjs'), 'utf8').split(/\r?\n/)
   const helpers = lines.filter((line) => /^\s*const (shanghai|clockTime|display)=ms=>/.test(line))
