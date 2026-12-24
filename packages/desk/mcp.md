@@ -83,6 +83,8 @@ Use an `operationId` only for an identical retry. Different content requires a n
 
 ## Data directory
 
+Only one client can open a desk at a time. If it is in use, close the other client and retry. Windows drive letter case does not matter. The grant binds the desk to its original path. If you moved or renamed the directory, restore it to its original location with `current.json` intact.
+
 - A data directory may hold more than one desk: two clients starting for the first time at the same moment used to create one each, and only one of them stayed reachable. Only one is created now. Desks that are not in use are reported on stderr at startup and under `otherDesks` in `desk_status` (count and subdirectory names); nothing is merged or deleted.
 
 ## Grant term and renewal

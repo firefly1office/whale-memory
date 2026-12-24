@@ -306,7 +306,18 @@ export async function main(argv) {
     process.stdout.write(VERSION + '\n')
     return null
   }
-  const session = await createMcpSession(cfg.data)
+  let session
+  try { session = await createMcpSession(cfg.data) } catch (error) {
+    if (!isMain) throw error
+    const message = error.code === 'DESK_BUSY'
+      ? '书桌已被占用，请先关闭另一个客户端。 / Another client is using this desk. Close it first.'
+      : error.code === 'DESK_ROOT_MISMATCH'
+        ? '书桌路径不符，数据目录可能已移动，请恢复到原位置。 / Desk path mismatch. Restore the data directory to its original location.'
+        : '书桌启动失败，请检查数据目录和权限。 / Cannot open desk. Check the data directory and permissions.'
+    process.stderr.write(message + '\n')
+    process.exitCode = 1
+    return null
+  }
   process.stderr.write('whale-desk-mcp ' + VERSION + ' · local data: ' + cfg.data + '\n')
   if (session.otherDesks.length) process.stderr.write(otherDesksNote(session.otherDesks) + '\n')
   return serve(session)

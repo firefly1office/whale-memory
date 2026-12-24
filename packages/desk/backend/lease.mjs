@@ -25,7 +25,13 @@ export function acquire(control){
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=0; BEGIN IMMEDIATE')
     if(db.prepare('SELECT marker FROM writer').get()?.marker!==1)throw Error()
     held=true
-  }catch{db.close();throw Error('unavailable')}
+  }catch(cause){
+    db.close()
+    const error=Error('unavailable')
+    // 只有 SQLITE_BUSY 能说明锁被占用，损坏的锁文件不能这样报。
+    if(cause.errcode===5)error.code='DESK_BUSY'
+    throw error
+  }
   return Object.freeze({
     active:()=>held&&db.isTransaction,
     release(){

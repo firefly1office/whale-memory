@@ -1182,8 +1182,14 @@ export function openFrontFixture({ context, restoreBase, options = {} }) {
   let base
   if (restoreBase !== undefined) {
     base = path.resolve(restoreBase)
-    if (path.dirname(base) !== path.resolve(baseRoot) ||
-        !/^front-fixture-[A-Za-z0-9_-]+$/.test(path.basename(base)) ||
+    // 授权绑定了保存时的绝对路径。只接受同一目录的大小写差异，沿用原拼写。
+    const parent = path.dirname(base)
+    const root = path.resolve(baseRoot)
+    if (parent !== root && (path.relative(root, parent) !== '' ||
+        fs.realpathSync.native(parent) !== fs.realpathSync.native(root))) {
+      throw Object.assign(Error('invalid fixture restore root'), { code: 'DESK_ROOT_MISMATCH' })
+    }
+    if (!/^front-fixture-[A-Za-z0-9_-]+$/.test(path.basename(base)) ||
         !fs.lstatSync(base).isDirectory() || fs.lstatSync(base).isSymbolicLink()) {
       throw Error('invalid fixture restore root')
     }
