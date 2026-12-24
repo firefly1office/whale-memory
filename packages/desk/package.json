@@ -1,6 +1,6 @@
 {
   "name": "whale-desk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Private, scheduled, versioned writing desk architecture for an AI companion",
   "type": "module",
   "main": "./api.mjs",

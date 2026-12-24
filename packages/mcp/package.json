@@ -1,6 +1,6 @@
 {
   "name": "whale-memory-mcp",
-  "version": "0.45.1",
+  "version": "0.46.0",
   "mcpName": "io.github.firefly1office/whale-memory",
   "type": "module",
   "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as whale-memory-core, under the name MCP clients expect.",
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "whale-memory-core": "0.45.1"
+    "whale-memory-core": "0.46.0"
   },
   "keywords": [
     "mcp",

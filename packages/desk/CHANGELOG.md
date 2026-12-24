@@ -1,6 +1,6 @@
 # whale-desk 变更记录
 
-## [Unreleased]
+## [0.2.1] - 2026-12-25
 
 ### Added
 
