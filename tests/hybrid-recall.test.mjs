@@ -472,3 +472,21 @@ test('verified 的引用不能拼接同一条经历中的不同事件或另一�
     { id: 'one-event', then: { text: '重新装好相机的挂绳。' } }]
   assert.deepEqual(ids(hybridRank({ rows, query, verified: true })), ['one-event'])
 })
+
+for (const ranker of ['hybrid', 'verified']) {
+  test(ranker + ' 核对完整金额和小数，保留带千分位的原文', t => {
+    const find = (text, query) => {
+      const dir = tmp(t)
+      exp.addExperience(dir, { text })
+      return exp.recall(dir, query, { ranker }).map(r => r.then.text)
+    }
+    const comma = '换空调花了1,200元，师傅下午来的'
+    const plain = comma.replace(',', '')
+    assert.deepEqual(find(comma, '换空调花了1200元'), [comma])
+    assert.deepEqual(find(plain, '换空调花了1,200元'), [plain])
+    assert.deepEqual(find(comma, '换空调花了200元'), [])
+    const run = '跑了3.5公里，腿很酸'
+    assert.deepEqual(find(run, '跑了3.5公里'), [run])
+    for (const n of ['5', '3', '3.6']) assert.deepEqual(find(run, '跑了' + n + '公里'), [])
+  })
+}
