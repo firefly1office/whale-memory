@@ -143,3 +143,9 @@ test('group statements cross rooms only with owner attribution when requested', 
   assert.equal(createAudience({ ownerId: OWNER, isActive: () => false, groupToPrivate: 'owner-only' })
     .permits(GROUP, LOCAL, { ownerStatement: true }), false)
 })
+
+test('紧贴字母或下划线的连续六位数字也脱敏，整串脱敏优先', () => {
+  assert.equal(redactSensitive('QQ12345678 _13800138000_ 11010119900101123X wx12345'),
+    'QQ（数字略） _（数字略）_ （数字略）X wx12345')
+  assert.equal(redactSensitive('a123456@example.com abcdef123456ghijklmnopqr'), '（邮箱略） （长串略）')
+})
