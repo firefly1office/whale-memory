@@ -67,9 +67,14 @@ function main(argv) {
   for (const file of argv) {
     let text
     try {
-      text = fs.readFileSync(file, 'utf8')
-    } catch (error) {
-      console.error(`✗ ${file}：读不了（${error.code || error.message}）`)
+      const bytes = fs.readFileSync(file)
+      const bom = bytes.length >= 2 ? bytes.readUInt16BE(0) : 0
+      const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'utf-8'
+      text = new TextDecoder(encoding, { fatal: true, ignoreBOM: encoding === 'utf-8' }).decode(bytes)
+      // 无 BOM 的宽字符文本可能被当成夹着空字符的 UTF-8，规则会全部漏掉。
+      if (text.includes('\0')) throw new Error()
+    } catch {
+      console.error('Cannot read text file. Check access and encoding.（文件读不了，请检查权限和编码。）')
       bad += 1
       continue
     }
