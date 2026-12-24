@@ -15,6 +15,7 @@
  */
 
 /** 全角/半角里能伪造卡片结构的符号，从名字里去掉。 */
+import { clipText } from './text-boundary.js';
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const NAME_BREAKERS = /[：:，,。.；;、｜|「」『』“”"'\t\n\r\v\f\u001c-\u001e\u0085\u2028\u2029]/g;
 
@@ -130,7 +131,7 @@ export function renderPersonCard(card, { now = Date.now(), minEvidence = 3 } = {
   // 引用/转发里的话可能是别人说的，归到她认识的人头上会张冠李戴：这种直接不用。
   const rawSample = cleanSample(card.最近一句);
   let sample = /^\[(?:引用|合并转发|转发|回复)/.test(rawSample) ? '' : rawSample;
-  sample = sample.slice(0, 28);
+  sample = clipText(sample, 28);
   const tail = sample && sample !== '[图片]' && sample !== '[表情]' ? `。最近说过「${sample}」` : '';
 
   if (!parts.length) return '';

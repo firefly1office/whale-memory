@@ -304,3 +304,19 @@ test('夏令时切换时醒来仍取本地昨天的记录和留言', (t) => {
     assert.match(block, /浇花/)
   }
 })
+
+test('留言、醒来块和记忆块在表情中间截断时只退一个码元', (t) => {
+  const data = tmp(t)
+  const text = '灯' + '🌊'.repeat(250)
+  const note = waking.leaveNote(data, text)
+  assert.equal(note.text, text.slice(0, 299))
+  const now = new Date(note.at)
+  now.setDate(now.getDate() + 1)
+  exp.addExperience(memDir(data), { text, thought: text, unfinished: text.slice(0, 99) })
+  const block = waking.buildWakingBlock(data, 'private_test', { now })
+  assert.ok(block.includes(text.slice(0, 59)) && block.isWellFormed())
+  const items = memory.recall(memDir(data), '')
+  assert.equal(items[0].text.length, 399)
+  assert.ok(memory.renderBlock(items).isWellFormed())
+  assert.ok(memory.renderBlock(items, { maxChars: 32 }).isWellFormed())
+})

@@ -1,5 +1,6 @@
 // 她自己的提示词 overlay：不碰默认段，整段追加；版本只追加，可回退
 // 护栏：大小上限、控制字符清理、重复内容不写、原子写、单写者锁、篡改可检测
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -64,7 +65,7 @@ export function save(dataDir, text, reason = '', opts = {}) {
         at: new Date().toISOString(),
         chars: body.length,
         hash: sha1(body),
-        reason: String(reason || '').slice(0, 200),
+        reason: clipText(String(reason || ''), 200),
         snapshot: stamp
       })
       return { ok: true, version: stamp, chars: body.length, hash: sha1(body) }
@@ -109,7 +110,7 @@ export function render(basePrompt, dataDir, { marker = '\n\n<!-- 她自己的补
   if (full.length <= MAX_APPEND_TOTAL) return { text: full, appended: true, truncated: false }
   const room = MAX_APPEND_TOTAL - base.length - marker.length
   return {
-    text: base + marker + overlay.slice(0, Math.max(0, room)),
+    text: base + marker + clipText(overlay, Math.max(0, room)),
     appended: true,
     truncated: true,
     note: 'overlay 超过总长上限，已截断；建议她精简。'

@@ -1,4 +1,5 @@
 // 她自己的设置：软限制归她，硬熔断归系统
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { addExperience } from './self-experience.js'
@@ -48,7 +49,7 @@ export function save(dataDir, patch, reason = '') {
     // 走同一条追加入口：末尾没换行、文件损坏之类的问题都由 addExperience 处理
     addExperience(path.join(dataDir, 'plugin-data', 'biomimetic-memory'), {
       text: '我把自己的设置改了：' + JSON.stringify(patch),
-      thought: String(reason || '').slice(0, 200),
+      thought: clipText(String(reason || ''), 200),
       kind: '决定',
       source: 'own-decision'
     })

@@ -1,3 +1,4 @@
+import { wholeRange } from './text-boundary.js'
 import { loadAll, recall } from './self-experience.js'
 import { assertSealReadable } from './visibility.js'
 import { queryTerms, matchedTerms } from './query-match.js'
@@ -55,7 +56,7 @@ function directValue(row, topic, attribute, prefix) {
 function excerpt(text, topic) {
   const index = text.indexOf(topic)
   const start = Math.max(0, index - 48)
-  return text.slice(start, start + Math.max(144, topic.length + 48))
+  return wholeRange(text, start, start + Math.max(144, topic.length + 48)).text
 }
 
 // “我织的那条围巾”“去年冬天织的围巾”这类说法，中心词在“的”后面。

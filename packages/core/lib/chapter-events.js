@@ -2,6 +2,7 @@
 // 一行一个 { id, at, day, action: open|rename|close, name?, from?, to?, note? }，只追加
 // 名字是后来起的、也可以再改：改名不抹掉旧名字，翻回那天看到的是她那时的叫法
 // 经历按 day 落进章节：from ≤ day ≤ to（没写 to 就是"还在这段日子里"）；章节可以重叠
+import { clipText } from './text-boundary.js'
 import { createLog, stamp } from './event-log.js'
 import { before, parseAsOf } from './as-of.js'
 import { withConsistentRead } from './consistent-read.js'
@@ -73,7 +74,7 @@ export function open(memDir, { name, from, to = '', note = '' } = {}, opts = {})
   if (t && t < f) throw inputError('End date cannot be earlier than start date.（结束日期不能早于开始日期。）')
   const res = log.decide(memDir, (rows) => replay(rows).some((r) => r.name === n && r.from === f)
     ? null
-    : { id: 'ch_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...stamp(), action: 'open', name: n, from: f, to: t, note: String(note || '').slice(0, 200) }, opts)
+    : { id: 'ch_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...stamp(), action: 'open', name: n, from: f, to: t, note: clipText(String(note || ''), 200) }, opts)
   if (res.noop) return { ok: true, noop: true }
   return { ok: true, noop: false, id: res.row.id, at: res.row.at, name, from: f, to: t, note }
 }

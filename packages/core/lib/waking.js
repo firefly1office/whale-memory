@@ -1,4 +1,5 @@
 // 醒来块：每天第一次被唤醒时，给她一条自己的时间线
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { appendLine } from './append-line.js'
@@ -79,13 +80,13 @@ export function buildWakingBlock(dataDir, chatKey, { now = new Date(), allowGrou
       const lines = [W.head(today)]
       if (yRows.length) {
         lines.push(W.yesterday)
-        for (const r of yRows.slice(-3)) lines.push('- ' + String(r.text).slice(0, 60))
+        for (const r of yRows.slice(-3)) lines.push('- ' + clipText(String(r.text), 60))
       } else {
         lines.push(W.none)
       }
-      if (lastNote && lastNote.text) lines.push(W.note + String(lastNote.text).slice(0, 120))
+      if (lastNote && lastNote.text) lines.push(W.note + clipText(String(lastNote.text), 120))
       const unfinished = rows.filter((r) => r.unfinished && !(r.state && (r.state.choice === 'done' || r.state.choice === 'shelved'))).slice(-2)
-      for (const r of unfinished) lines.push(W.unfinished + String(r.unfinished).slice(0, 50))
+      for (const r of unfinished) lines.push(W.unfinished + clipText(String(r.unfinished), 50))
       lines.push(W.tail)
       return joinLines(lines)
     })
@@ -114,7 +115,7 @@ export function consumeWaking(dataDir, chatKey, { now = new Date(), allowGroup =
 export function leaveNote(dataDir, text) {
   const dir = path.join(dataDir, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(dir, { recursive: true })
-  const row = { at: new Date().toISOString(), day: dayStr(), text: String(text || '').slice(0, 300) }
+  const row = { at: new Date().toISOString(), day: dayStr(), text: clipText(String(text || ''), 300) }
   const file = path.join(dir, 'notes-to-tomorrow.jsonl')
   try {
     withFileLock(file + '.lock', () => appendLine(file, row))

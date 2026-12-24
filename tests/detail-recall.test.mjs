@@ -144,3 +144,11 @@ test('detail CLI agrees with the public API in both distributions', (t) => {
   }
   for (const query of ['', ' ', 'a'.repeat(501)]) assert.throws(() => recallDetail(dir, query))
 })
+
+test('追问的证据摘录两端只留完整字符', t => {
+  const text = '😀'.repeat(40) + '。外婆喉咙痛。' + '😀'.repeat(80)
+  const { dir } = scenario(t, { records: [text] })
+  const result = recallDetail(dir, '后来怎么样了？', { context: '外婆喉咙痛' })
+  const sample = result.candidates[0].evidence[0].text
+  assert.ok(sample.includes('外婆喉咙痛') && sample.isWellFormed())
+})

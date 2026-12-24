@@ -8,6 +8,7 @@
  * 纯函数，无 IO。
  */
 
+import { clipText } from './text-boundary.js';
 import { oneLine } from './stored-lines.js';
 
 /** 值里不能带这些：它们说明后面接的是从句，不是名字。 */
@@ -46,7 +47,7 @@ export function extractFacts(text, meta = {}) {
       kind,
       value: v,
       subject,
-      text: raw.slice(0, 120),
+      text: clipText(raw, 120),
       ts: Number(meta.ts) || 0,
       personId: String(meta.personId || ''),
       chatKey: String(meta.chatKey || ''),

@@ -1,6 +1,7 @@
 // 她选择的遗忘：封存 / 解封。一行一个 { id, at, day, action, note? }，只追加
 // 封存不是删除：原文、后记、选择都还在；只是不再被主动想起（召回、醒来、别的回想里的摘要都避开它）
 // 要真的抹掉一条，用 eraseExperience（阶段 4：整条撤回 + 墓碑）；封存事件本身不删
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { withFileLock, withWriteLock } from './file-lock.js'
@@ -30,7 +31,7 @@ export function appendRow(memDir, row, opts = {}) {
 }
   function makeRow({ id, action, note }) {
   const now = new Date()
-  return { id: String(id), at: now.toISOString(), day: now.toLocaleDateString('sv-SE'), action, note: String(note || '').slice(0, 200) }
+  return { id: String(id), at: now.toISOString(), day: now.toLocaleDateString('sv-SE'), action, note: clipText(String(note || ''), 200) }
 }
 
 // 调用前必须已经持有锁
