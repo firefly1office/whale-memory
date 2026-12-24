@@ -18,7 +18,7 @@ export interface BackupResult {
   kept: string[]
   /** 这一次轮换删掉的备份（只会是本工具建的 memory-backup-*） */
   removed: string[]
-  /** 经历主文件不见了、事件文件还在时才带：这一份里没有经历，而且这一轮没有轮换掉任何旧备份 */
+  /** 主文件缺失而事件还在，或经历、封存核不上而保留了旧备份时提醒 */
   warning?: string
 }
 

@@ -108,9 +108,9 @@
 - `self-experience.jsonl` 不见了、后记、想起、封存这些指着经历的事件还在时，体检一直判红，`backup` 却照报 `ok: true`，`restore-check` 说「可恢复」、退出 0。每晚自动备份的人，几天以后最后一份还有经历的备份就被 `--keep` 轮换删掉了，一路没有一个提醒。
 - 现在三样用同一条判断。`backup` 照样打包，回执多一个 `warning`，这一轮**不删任何旧备份**；`restore-check` 的「恢复后能读」不通过，结论「不可恢复」，退出 1。
 - 怎么算丢：一条经历都没有（主文件不见了，或者是空的），却有事件指着没撤回过的经历。带 `expId` 的事实算，只建过章节的新目录不算，经历只写在 `memory.sqlite` 里的不算。
-- 主文件丢了以后宿主又写了新的，里面又有了经历，体检和恢复演练就看不出来；备份的轮换看得出来：删一份旧备份之前逐条核对，旧的里面每一条经历，新的这份里要么还有，要么有撤回记录。缺了哪一条，或者哪边读不出来、核不了，那份旧的就留着，回执带 `warning`。
+- 主文件丢了以后宿主又写了新的，里面又有了经历，体检和恢复演练就看不出来；备份的轮换看得出来：删一份旧备份之前逐条核对，旧的里面每一条经历，新的这份里要么还有，要么有撤回记录。封存日志也要接得上，原先封着的仍要封着，后来解封或撤回的除外。缺失、分叉或核不清就留着旧包，回执带 `warning`。 Rotation keeps the older backup and warns if seal history breaks or a sealed experience becomes visible without a later unseal.
 - 轮换在包内只读核对 SQLite 快照，不再把可能含有已撤回正文的整库复制到临时目录。 Backup rotation checks SQLite snapshots in place, without leaving temporary copies of withdrawn text.
-- 主文件在的目录、还没写过经历的新目录，输出和以前一样。
+- 经历和封存都核得上的目录、还没写过经历的新目录，输出和以前一样。
 - **会变的地方**：这种坏目录打出的包，`restore-check` 的退出码从 0 变成 1；`backup` 的回执多 `warning`，旧备份会越攒越多，直到主文件找回来。经历主文件是符号链接的（备份本来就不打包链接指向的内容），也会看到这个提醒。
 
 ### Fixed — 事实卡文件里改坏的一行，不再被下一次保存删掉

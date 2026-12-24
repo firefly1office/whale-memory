@@ -114,6 +114,46 @@ test('轮换：旧的那份、新的那份，哪边读不出来都不删', (t) =
   assert.ok(backup({ data, out, keep: 1 }).removed.includes(path.basename(old.dir)), '都读得出来了，照常轮换')
 })
 
+for (const backend of ['file', 'sqlite']) (backend === 'sqlite' ? sq : test)('轮换：封存日志截空要保留旧包，接着解封可以轮换（' + backend + '）', (t) => {
+  const { data, mem, out } = layout(t)
+  const { id } = exp.addExperience(mem, { text: '封存过的原话' })
+  if (backend === 'sqlite') {
+    const r = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), mem, '--write'], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  assert.ok(exp.setSealed(mem, { id, sealed: true }, { backend }).ok)
+  const good = backup({ data, out })
+  const log = path.join(mem, 'seal-events.jsonl')
+  const saved = fs.readFileSync(log)
+  fs.truncateSync(log)
+  const result = backup({ data, out, keep: 1 })
+  assert.deepEqual(result.removed, [])
+  assert.match(result.warning, /封存.*Seal/)
+  assert.ok(fs.existsSync(good.dir))
+  fs.writeFileSync(log, saved)
+  assert.ok(exp.setSealed(mem, { id, sealed: false }).ok)
+  const next = backup({ data, out, keep: 1 })
+  assert.ok(next.removed.includes(path.basename(good.dir)))
+})
+
+test('轮换：旧的解封行不能顶替后来丢失的封存，行内封存也要核', (t) => {
+  const { data, mem, main, out } = layout(t)
+  const { id } = exp.addExperience(mem, { text: '去看了海' })
+  const row = JSON.parse(fs.readFileSync(main))
+  fs.writeFileSync(main, JSON.stringify({ ...row, sealed: true }) + '\n')
+  const good = backup({ data, out })
+  fs.writeFileSync(main, JSON.stringify(row) + '\n')
+  assert.deepEqual(backup({ data, out, keep: 1 }).removed, [])
+  assert.ok(fs.existsSync(good.dir))
+  const log = path.join(mem, 'seal-events.jsonl')
+  const unseal = JSON.stringify({ id, action: 'unseal' }) + '\n'
+  fs.writeFileSync(log, unseal)
+  assert.ok(exp.setSealed(mem, { id, sealed: true }).ok)
+  const sealed = backup({ data, out })
+  fs.writeFileSync(log, unseal)
+  assert.ok(backup({ data, out, keep: 1 }).kept.includes(path.basename(sealed.dir)))
+})
+
 sq('轮换：核对新旧包不在临时目录再复制整库', (t) => {
   const { data, mem, out } = layout(t)
   const { id } = exp.addExperience(mem, { text: '待撤回的原话' })
