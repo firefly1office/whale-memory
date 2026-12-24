@@ -42,7 +42,7 @@
       "sha256": "23f388c6c05f709a40d2fd5bab38e30c884824aaeff56995993525c719d3706f"
     },
     "backend/harness.mjs": {
-      "sha256": "95e079de016a52ad2b6d51cbb90b0e562fefec4e52e6608999081ea10d5a64cf"
+      "sha256": "20c13cb0923820183c07fc07deee55618f226920f2b2136ac6f4fc2148ca6124"
     },
     "backend/host-environment.mjs": {
       "sha256": "2f58dd35a54d4883439d6d6fc58303d5c60b0e1029a9731ff3b84c0e541a6cb1"
