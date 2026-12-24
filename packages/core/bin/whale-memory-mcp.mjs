@@ -505,7 +505,7 @@ function checkedArgs(tool, given) {
     for (const [key, value] of Object.entries(args)) {
       const field = schema.properties[key]
       if (typeof value === 'string' && field?.type === 'array') args[key] = list(value)
-      if (value === '' && field?.enum && !schema.required.includes(key)) delete args[key]
+      if (value === '' && field?.enum && (key === 'mode' || key === 'kind')) delete args[key]
     }
   }
   const problem = validateArgs(schema, args)

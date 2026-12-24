@@ -64,6 +64,7 @@ test('MCP memory_write：想法给成对象、引文给成字符串或缺 text�
   refused(call('memory_write', { text: '读完一封旧信', thought: { a: '有点想家' } }), /arguments\.thought must be a string/)
   refused(call('memory_write', { text: '读完一封旧信', quote: '灯火可亲' }), /arguments\.quote must be an object/)
   refused(call('memory_write', { text: '读完一封旧信', quote: { source: '信' } }), /Missing arguments\.quote\.text/)
+  refused(call('memory_write', { text: '读完一封旧信', weight: '' }), /arguments.weight/)
   refused(call('memory_write', { text: '读完一封旧信', feeling: [null] }), /arguments\.feeling\[0\] must be a string/)
   refused(call('memory_write', '{"text":"读完一封旧信"}'), /arguments must be an object/)
   assert.deepEqual(items(), [])
@@ -74,6 +75,7 @@ test('MCP memory_write：想法给成对象、引文给成字符串或缺 text�
 test('MCP 读工具：字段名拼错、类型不对要报错；醒来那一次不会被写错的 peek 用掉', (t) => {
   const { call, seed } = mcp(t)
   seed()
+  refused(call('memory_recall', { query: '灯塔', ranker: '' }), /arguments.ranker/)
   refused(call('memory_read', { as_of: '2020-01-01' }), /Unknown field arguments\.as_of（.*可用：.*asOf/)
   refused(call('memory_recall', { query: '灯塔', limit: '' }), /arguments\.limit must be a number/)
   refused(call('memory_waking', { peek: 'true' }), /arguments\.peek must be a boolean/)
@@ -219,6 +221,8 @@ test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同�
     assert.doesNotMatch(r.stdout, /隐私正文/)
   }
   assert.equal(cli('seal', '--id', id, '--dry-run', '--dry-run=true').status, 0)
+  assert.equal(cli('--dry-run', 'seal', '--id', id).status, 0)
+  assert.equal(cli('purge', '--yes', 'false', '--yes=false').status, 0)
   assert.deepEqual(JSON.parse(cli('read').stdout).items.map((x) => x.id), [id])
   assert.equal(JSON.parse(cli('purge', '--yes').stdout).removed, 1)
 })

@@ -130,7 +130,7 @@ export function checkArgShape(argv, known, program) {
   return options
 }
 
-/** 记忆 CLI/** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
+/** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
 export const CLI_FLAGS = Object.freeze({
   write: ['text', 'scene', 'feeling', 'thought', 'unfinished', 'quote', 'source', 'weight', 'kind', 'refs'],
   'memory-layers': ['layer', 'limit', 'as-of'],
@@ -160,12 +160,13 @@ export const CLI_FLAGS = Object.freeze({
   settings: ['json', 'reason']
 })
 export const CLI_GLOBAL_FLAGS = Object.freeze(['data', 'lang'])
+const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
 const CLI_BOOLEAN = new Set(['mark', 'explain', 'sealed', 'force', 'yes', 'dry-run', 'all', 'peek', 'diary'])
 
 // 两个入口找命令、子命令时也得用同一条分词规则。
-function takesNext(name, next) {
+function takesNext(name, next, expectingWord) {
   return next !== undefined && !next.startsWith('--') &&
-    (!CLI_BOOLEAN.has(name) || next === 'true' || next === 'false')
+    (!expectingWord || !CLI_BOOLEAN.has(name) || next === 'true' || next === 'false')
 }
 
 export function positionalArgs(argv) {
@@ -173,16 +174,18 @@ export function positionalArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (!a.startsWith('--')) bare.push(a)
-    else if (!a.includes('=') && takesNext(a.slice(2), argv[i + 1])) i++
+    else if (!a.includes('=')) {
+      const expectingWord = !bare.length || (bare.length === 1 && WITH_SUBCOMMAND.has(bare[0]))
+      if (takesNext(a.slice(2), argv[i + 1], expectingWord)) i++
+    }
   }
   return bare
 }
 
-const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
 export const missingValue = (name) => '--' + name + ' is missing a value（--' + name + ' 缺少参数值）'
 
 /**
- * 记忆 CLI 的参数按命令核一遍，有问题就抛，这时还什么都没做。
+ * 按命令检查开关名和参数形状。文档核对只有占位值，实际执行还要由 parseCliArgs 检查取值。
  * 按命令分开核：revise --dry-run true 这种写法里开关是真有的，但这个命令没有预览，忽略它就是真写进去了。
  * 报错不原样带出多出来的词：正文没加引号，或者正文以 -- 开头，多出来的那段就是她写的话。
  */
@@ -205,7 +208,7 @@ export function checkCliArgs(argv, cmd) {
     }
     let value
     if (a.includes('=')) value = a.slice(name.length + 3)
-    else if (takesNext(name, argv[i + 1])) value = argv[++i]
+    else if (takesNext(name, argv[i + 1], words > 0)) value = argv[++i]
     else if (CLI_BOOLEAN.has(name)) value = 'true'
     else throw new Error(missingValue(name))
     if (options.has(name) && options.get(name) !== value) {
