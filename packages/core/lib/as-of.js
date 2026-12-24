@@ -30,3 +30,11 @@ export function before(row, until) {
 }
 
 export const dayOf = (ms) => new Date(ms).toLocaleDateString('sv-SE')
+
+// 日记和旧记录可能只有日期，按 UTC 零点解析会把它挪到前一天。
+export function localDay(at) {
+  const s = String(at || '')
+  if (s.length <= 10) return s
+  const t = Date.parse(s)
+  return Number.isFinite(t) ? dayOf(t) : s.slice(0, 10)
+}

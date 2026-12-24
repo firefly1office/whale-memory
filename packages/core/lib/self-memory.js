@@ -1,5 +1,6 @@
 // 她自己的记忆：统一读取她自己的经历、日记、自述；按相关度取回
 // 匹配口径和 self-experience.recall 是同一套（query-match.js）：虚词不算、长查询要过比例门槛
+import { localDay } from './as-of.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { loadAll } from './self-experience.js'
@@ -64,7 +65,7 @@ export function renderBlock(items, { title = '【我的记忆（我自己的，�
   if (!items || !items.length) return ''
   const lines = [title]
   for (const r of items) {
-    const when = String(r.at || '').slice(5, 10)
+    const when = (r.day || localDay(r.at)).slice(5, 10)
     lines.push('- ' + (when ? when + ' ' : '') + String(r.text).slice(0, 70) + (r.thought ? '（当时想：' + String(r.thought).slice(0, 40) + '）' : ''))
   }
   const out = joinLines(lines)

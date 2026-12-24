@@ -16,7 +16,7 @@ import { queryTerms, requiredOverlap, matchedTerms, normalizeText, contentUnits,
 import { hybridRank } from './hybrid-recall.js'
 import { embedRank } from './embed-recall.js'
 import { expandHits } from './graph-expand.js'
-import { parseAsOf, before, dayOf } from './as-of.js'
+import { parseAsOf, before, dayOf, localDay } from './as-of.js'
 import { readSnapshot, appendToStore } from './sqlite-store.js'
 import { similarOptions, pickSimilar } from './similar-write.js'
 import { readLines, readLinesAsync } from './jsonl-stream.js'
@@ -197,7 +197,7 @@ function normalize(r, known = null) {
     id: classified.cur,
     ...(classified.raw ? { formerId: classified.raw } : {}),
     at: r.at || '',
-    day: r.day || String(r.at || '').slice(0, 10),
+    day: r.day || localDay(r.at),
     author: 'self',
     source: r.source || 'own-time',
     ...(r.chatKey ? { chatKey: r.chatKey } : {}),
@@ -1547,7 +1547,7 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
   return commitRecallMarks(dir, pending)
 }
 
-const laterDay = (l) => l.day || String(l.at || '').slice(0, 10)
+const laterDay = (l) => l.day || localDay(l.at)
 const sameLater = (a, b) => a === b || (a.at === b.at && a.thought === b.thought)
 
 // 两段式的文字：zh（默认，原样不变）/ en。宿主按自己的用户选；鲸鲸的插件不传 lang，照旧是中文
@@ -1661,7 +1661,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
     if (now !== null) lines.push(L.nowTime + now.toLocaleString(L.locale, { hour12: false }))
   }
   if (entry.sealed) lines.push(L.sealed(entry.sealed))
-  lines.push(L.recalls(Number(entry.recalls || 0), entry.lastRecalledAt ? String(entry.lastRecalledAt).slice(0, 10) : ''))
+  lines.push(L.recalls(Number(entry.recalls || 0), localDay(entry.lastRecalledAt)))
   const later = Array.isArray(entry.later) ? entry.later : []
   if (later.length) {
     const last = later[later.length - 1]
@@ -1691,7 +1691,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
   }
   const st = entry.unfinishedState
   if (st && t.unfinished) {
-    const when2 = st.day || String(st.at || '').slice(0, 10)
+    const when2 = st.day || localDay(st.at)
     const history = st.history || []
     // 只看最近一次决定之前的那一次，不用 includes 猜
     const prev = history.length >= 2 ? history[history.length - 2] : ''

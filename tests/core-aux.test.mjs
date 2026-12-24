@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import os from 'node:os'
 import path from 'node:path'
+import * as memory from '../packages/core/lib/self-memory.js'
+import * as exp from '../packages/core/lib/self-experience.js'
+import * as evidence from '../packages/core/lib/evidence-policy.js'
 import * as waking from '../packages/core/lib/waking.js'
 import * as prompt from '../packages/core/lib/self-prompt.js'
 import * as settings from '../packages/core/lib/self-settings.js'
@@ -246,4 +249,20 @@ test('醒来块安全默认：没 chatKey 或群聊一律空白', (t) => {
 
   assert.equal(waking.consumeWaking(dataDir, ''), false)
   assert.equal(waking.consumeWaking(dataDir, 'group_123456'), false)
+})
+
+test('记忆块、上次想起和证据按本地日显示，纯日期不换时区', (t) => {
+  const old = process.env.TZ
+  t.after(() => { if (old === undefined) delete process.env.TZ; else process.env.TZ = old })
+  process.env.TZ = 'Asia/Shanghai'
+  const dir = tmp(t)
+  const at = '2026-12-23T22:00:00.000Z'
+  const row = { id: 'e1', at, day: '2026-12-24', then: { text: '看了日出' } }
+  fs.writeFileSync(path.join(dir, 'self-experience.jsonl'), JSON.stringify(row))
+  fs.writeFileSync(path.join(dir, 'recall-events.jsonl'), JSON.stringify({ id: row.id, at }))
+  assert.match(memory.renderBlock(memory.recall(dir, '日出')), /12-24/)
+  assert.match(exp.renderTwoPart(exp.loadAll(dir)[0]), /上次是 2026-12-24/)
+  assert.match(evidence.render({ status: 'known', fact: { at, value: '城西' } }), /2026-12-24/)
+  process.env.TZ = 'America/New_York'
+  assert.match(memory.renderBlock([{ at: row.day, text: '日出' }]), /12-24/)
 })

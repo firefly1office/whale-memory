@@ -2,6 +2,7 @@
 // 一条 fact：{ id, subject, slot, value, at, source?, supersedes? }
 // 规则：as-of、被取代、后继缺席；没有记录就返回「不知道」，不推断
 
+import { localDay } from './as-of.js'
 const ts = (v) => {
   const n = Date.parse(String(v || ''))
   return Number.isFinite(n) ? n : null
@@ -116,7 +117,7 @@ export function render(verdict) {
     return '没有记录：' + (verdict && verdict.reason ? verdict.reason : '查不到')
   }
   const f = verdict.fact
-  const when = f.at.slice(0, 10)
+  const when = localDay(f.at)
   const src = f.source ? '（' + f.source + '）' : ''
   return String(f.value) + ' · ' + when + src
 }
