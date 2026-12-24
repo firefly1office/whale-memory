@@ -6,6 +6,7 @@
  *
  * 文件：<dir>/fact-cards.jsonl，一行一条，便于人工查看和手改。
  */
+import { clipText } from './text-boundary.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withFileLock, withWriteLock, writeFileAtomic } from './file-lock.js';
@@ -169,7 +170,7 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
         value: fact.value,
         subject,
         ...(!subject && fact.personId ? { personId: String(fact.personId) } : {}),
-        quote: String(fact.quote || '').slice(0, 80),
+        quote: clipText(String(fact.quote || ''), 80),
         chatKey,
         sources: chatKey ? [chatKey] : [],
         ts: Number(fact.ts) || now,
@@ -195,7 +196,7 @@ function mergeFacts(existing, facts, now = Date.now(), supersede = true) {
     const observedAt = Number(fact.ts) || (trackCurrent ? now : 0);
     if (observedAt >= (Number(cur.ts) || 0)) {
       cur.ts = observedAt || cur.ts;
-      cur.quote = String(fact.quote || cur.quote || '').slice(0, 80);
+      cur.quote = clipText(String(fact.quote || cur.quote || ''), 80);
       // 时间相同时按本次写入顺序选当前值；保存顺序也供下次读取使用。
       if (trackCurrent) {
         byKey.delete(key);
@@ -260,7 +261,7 @@ const SELF_NAMES = new Set(['我', '鲸', 'self', '小鲸鱼', '鲸鲸']);
 function subjectOf(fact) {
   const raw = String(fact?.subject || '').trim();
   if (!raw || SELF_NAMES.has(raw)) return '你';
-  return raw.slice(0, 12);
+  return clipText(raw, 12);
 }
 
 /** 模型常把整句塞进 value：「我爸爸是山中晨雾」。这里去掉多余的主语和系词。 */
@@ -273,13 +274,13 @@ function cleanValue(fact) {
   if (fact?.kind === 'dislike') v = v.replace(/^(?:不|别)(?:爱|喜欢|吃|喝|玩|看|要)?/, '').trim();
   // 值里带「不+动词」的，多半是句子不是名词短语，宁可不用
   if (/[不别][好吃玩喝看说想]/.test(v)) return '';
-  return v.slice(0, 20);
+  return clipText(v, 20);
 }
 
 function renderText(fact) {
   const label = KIND_LABEL[fact.kind] || '记得';
   const who = subjectOf(fact);
-  const value = cleanValue(fact) || String(fact?.value || '').slice(0, 20);
+  const value = cleanValue(fact) || clipText(String(fact?.value || ''), 20);
   if (fact.kind === 'relation') return who === '你' ? `你${value}` : `${who}${value}`;
   if (fact.kind === 'name') return who === '你' ? `别人叫你${value}` : `${who}叫${value}`;
   if (fact.kind === 'place') return who === '你' ? `你在${value}` : `${who}在${value}`;

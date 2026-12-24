@@ -1,8 +1,10 @@
 // 她自己的提示词 overlay：不碰默认段，整段追加；版本只追加，可回退
 // 护栏：大小上限、控制字符清理、重复内容不写、原子写、单写者锁、篡改可检测
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import { appendLine } from './append-line.js'
 import { withFileLock } from './file-lock.js'
 
 const DIR = 'prompt-overlay'
@@ -59,17 +61,18 @@ export function save(dataDir, text, reason = '', opts = {}) {
       }
       atomicWrite(path.join(d, VERSIONS, stamp + '.md'), body)
       atomicWrite(path.join(d, ACTIVE), body)
-      fs.appendFileSync(path.join(d, 'history.jsonl'), JSON.stringify({
+      appendLine(path.join(d, 'history.jsonl'), {
         at: new Date().toISOString(),
         chars: body.length,
         hash: sha1(body),
-        reason: String(reason || '').slice(0, 200),
+        reason: clipText(String(reason || ''), 200),
         snapshot: stamp
-      }) + '\n', 'utf8')
+      })
       return { ok: true, version: stamp, chars: body.length, hash: sha1(body) }
     }, opts)
-  } catch (e) {
-    return { ok: false, error: String(e && e.message ? e.message : e) }
+  } catch (error) {
+    if (error.code === 'LOCK_TIMEOUT') return { ok: false, error: error.message }
+    return { ok: false, error: 'Cannot save prompt version.（提示词版本写入失败。）' }
   }
 }
 
@@ -107,7 +110,7 @@ export function render(basePrompt, dataDir, { marker = '\n\n<!-- 她自己的补
   if (full.length <= MAX_APPEND_TOTAL) return { text: full, appended: true, truncated: false }
   const room = MAX_APPEND_TOTAL - base.length - marker.length
   return {
-    text: base + marker + overlay.slice(0, Math.max(0, room)),
+    text: base + marker + clipText(overlay, Math.max(0, room)),
     appended: true,
     truncated: true,
     note: 'overlay 超过总长上限，已截断；建议她精简。'

@@ -42,16 +42,16 @@
       "sha256": "23f388c6c05f709a40d2fd5bab38e30c884824aaeff56995993525c719d3706f"
     },
     "backend/harness.mjs": {
-      "sha256": "95e079de016a52ad2b6d51cbb90b0e562fefec4e52e6608999081ea10d5a64cf"
+      "sha256": "20c13cb0923820183c07fc07deee55618f226920f2b2136ac6f4fc2148ca6124"
     },
     "backend/host-environment.mjs": {
       "sha256": "2f58dd35a54d4883439d6d6fc58303d5c60b0e1029a9731ff3b84c0e541a6cb1"
     },
     "backend/host-trust.mjs": {
-      "sha256": "80d4f4d8d0ab6fb9534c4a625bfbd20688df11675232cd3369353dc8b7136133"
+      "sha256": "f16a740b1b8114928a511885f2ddaf4c238a56d2c24152b9fbe130fd402381f2"
     },
     "backend/lease.mjs": {
-      "sha256": "8f7dd54a4eeafcc6068c2ef9e2c45173bd980b03a87a9cc46114ea6aada731d8"
+      "sha256": "34f72d0ddfd775163b1642444a174c4a22ff2021805a04cfeeaf3f1b1e0f0ef2"
     },
     "backend/ordinary-entry.mjs": {
       "sha256": "2ff57c81eef78fa711b6410c9ce40c6c6764139e2111115ad811d6d92970c9bc"
@@ -63,7 +63,7 @@
       "sha256": "3ab0ee6bc423e15ad751d082c0c3fefc82998f89054d8fd8920cbfe9da2caac7"
     },
     "backend/scheduler.mjs": {
-      "sha256": "e6b90c7c56535c899219ca8809383d3b0340cf65a2aede93aab7ef56b3fabacb"
+      "sha256": "4bb418380e43e49124878a598da902ede97a6273ded9850e9eca24160763a984"
     },
     "backend/synthetic.mjs": {
       "sha256": "cdf3c8bd4bcb7ea59fc1db1dbd043a30b8d381f3a20e86d785af616f4b215d7a"
@@ -72,7 +72,7 @@
       "sha256": "8c02a6198d11d18e5fe94e4e1a5a144df950902c6fde5c665c738c082fbb88a2"
     },
     "backend/verifier.mjs": {
-      "sha256": "f3d12c3e319cb45afe03b60380fd91ece0e0ba625949c350fd977bcabc18a8bc"
+      "sha256": "d3a8d7e151fdd0a8288b57eb947fe8f7d8a8bb7dbecf0afbc06fca1294bd6b17"
     }
   }
 }

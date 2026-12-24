@@ -1,5 +1,6 @@
 // 「这件没弄完的事」后来怎么样了：想通 / 先放下 / 再接着想
 // 一行一个 { id, at, day, choice, note? }，只追加；不改 then.unfinished，也不冒充后记
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { withFileLock, withWriteLock } from './file-lock.js'
@@ -22,7 +23,7 @@ function makeRow({ id, choice, note }) {
     at: now.toISOString(),
     day: now.toLocaleDateString('sv-SE'),
     choice,
-    note: String(note || '').slice(0, 200)
+    note: clipText(String(note || ''), 200)
   }
 }
 

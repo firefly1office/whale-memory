@@ -10,7 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { createHash } from 'node:crypto'
-import { contentUnits, coverage, matchedTerms, queryTerms } from './query-match.js'
+import { contentUnits, coverage, matchedTerms, queryTerms, separateEmoji } from './query-match.js'
 import { beforeImaginedLabel, eventClauseEnd, factualWitness, imaginedEvent, occurrenceClues } from './event-evidence.js'
 import { calendarEventQuery } from './recall-calendar.js'
 import { quantityConflict } from './event-quantity.js'
@@ -244,7 +244,7 @@ export function tokensOf(text) {
   const s = String(text || '').toLowerCase()
   const out = []
   for (const w of s.match(/[a-z]{2,}/g) || []) if (!STOP_EN.has(w)) out.push(w)
-  for (const run of s.replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
+  for (const run of separateEmoji(s).replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
     const chars = [...run]
     for (let n = 2; n <= 3; n++) {
       for (let i = 0; i + n <= chars.length; i++) {

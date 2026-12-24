@@ -1,4 +1,5 @@
 // 她自己的经历 v2：写下时拍下"当时"，回想分「当时 / 现在」两段；重要的写细，次要的简写
+import { clipText, wholeRange } from './text-boundary.js'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -16,7 +17,7 @@ import { queryTerms, requiredOverlap, matchedTerms, normalizeText, contentUnits,
 import { hybridRank } from './hybrid-recall.js'
 import { embedRank } from './embed-recall.js'
 import { expandHits } from './graph-expand.js'
-import { parseAsOf, before, dayOf } from './as-of.js'
+import { parseAsOf, before, dayOf, localDay } from './as-of.js'
 import { readSnapshot, appendToStore } from './sqlite-store.js'
 import { similarOptions, pickSimilar } from './similar-write.js'
 import { readLines, readLinesAsync } from './jsonl-stream.js'
@@ -197,7 +198,7 @@ function normalize(r, known = null) {
     id: classified.cur,
     ...(classified.raw ? { formerId: classified.raw } : {}),
     at: r.at || '',
-    day: r.day || String(r.at || '').slice(0, 10),
+    day: r.day || localDay(r.at),
     author: 'self',
     source: r.source || 'own-time',
     ...(r.chatKey ? { chatKey: r.chatKey } : {}),
@@ -1112,7 +1113,7 @@ function resolveId(dir, id, operation = 'write') {
 function refList(refs) {
   const list = Array.isArray(refs) ? refs.slice() : String(refs || '').split(/[,，\s]+/).filter(Boolean)
   if (list.length > LIMITS.refs) throw inputError(`refs allows at most ${LIMITS.refs} entries; got ${list.length}. Pick the most important ones.（出处最多 ${LIMITS.refs} 条，现在是 ${list.length} 条。挑最主要的几件写。）`)
-  for (const key of list) if (!isExperienceKey(key)) throw Object.assign(new Error('refs contains an invalid experience key: ' + String(key) + '（出处里有不合法的经历键）'), { code: 'INVALID_EXPERIENCE_KEY' })
+  for (const key of list) if (!isExperienceKey(key)) throw inputError('refs contains an invalid experience key: ' + String(key) + '（出处里有不合法的经历键）', 'INVALID_EXPERIENCE_KEY')
   return list
 }
 
@@ -1122,8 +1123,8 @@ function resolveRefsWithContext(context, refs) {
   const out = []
   for (const x of list) {
     const hit = context.state.resolveForWrite(x, 'write', { corrupt: context.corrupt, sealCorrupt: context.sealCorrupt })
-    if (hit.kind === 'ambiguous') throw Object.assign(new Error('A legacy id in refs is shared by several experiences: ' + x + '. Use the current id listed by `read`.（出处里的旧 id 有几条经历共用：' + x + '。用 read 里列出的当前 id。）'), { code: 'EXPERIENCE_AMBIGUOUS' })
-    if (hit.kind !== 'found' || hit.retired) throw Object.assign(new Error('refs points to an experience that does not exist: ' + x + '. A look-back can only cite experiences already written.（出处里有找不到的经历：' + x + '。回想只能引用已经写下的经历。）'), { code: 'EXPERIENCE_NOT_FOUND' })
+    if (hit.kind === 'ambiguous') throw inputError('A legacy id in refs is shared by several experiences: ' + x + '. Use the current id listed by `read`.（出处里的旧 id 有几条经历共用：' + x + '。用 read 里列出的当前 id。）', 'EXPERIENCE_AMBIGUOUS')
+    if (hit.kind !== 'found' || hit.retired) throw inputError('refs points to an experience that does not exist: ' + x + '. A look-back can only cite experiences already written.（出处里有找不到的经历：' + x + '。回想只能引用已经写下的经历。）', 'EXPERIENCE_NOT_FOUND')
     if (!out.includes(hit.cur)) out.push(hit.cur)
   }
   return out
@@ -1218,7 +1219,15 @@ function addExperienceToStore(dir, input) {
 }
 
 function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '', unfinished = '', quote = null, weight = 'normal', kind = '其它', state = null, source = 'own-time', refs = [] }, backend = 'file') {
-  if (!String(text || '').trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
+  for (const [name, value] of Object.entries({ text, scene, thought, unfinished, kind, source })) {
+    if (typeof value !== 'string') throw inputError(`${name} must be a string.（${name} 必须是字符串。）`)
+  }
+  if (!text.trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
+  if (!WEIGHTS.has(weight)) throw inputError('weight must be important, normal or minor.（weight 只能是 important、normal 或 minor。）')
+  if (quote !== null && (typeof quote !== 'object' || Array.isArray(quote) || typeof quote.text !== 'string' ||
+      (quote.source !== undefined && typeof quote.source !== 'string'))) {
+    throw inputError('quote requires a text string and an optional source string.（quote 应是含字符串 text 的对象，可选的 source 也要是字符串。）')
+  }
   const safeText = tooLong('text', text, LIMITS.text)
   const safeScene = tooLong('scene', scene, LIMITS.scene)
   const safeThought = tooLong('thought', thought, LIMITS.thought)
@@ -1244,7 +1253,7 @@ function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '',
     author: 'self',
     source,
     kind: safeKind,
-    weight: WEIGHTS.has(weight) ? weight : 'normal',
+    weight,
     then: {
       text: safeText,
       scene: safeScene,
@@ -1547,7 +1556,7 @@ function recallInner(dir, query, { limit = 3, minOverlap = 1, mark = false, minR
   return commitRecallMarks(dir, pending)
 }
 
-const laterDay = (l) => l.day || String(l.at || '').slice(0, 10)
+const laterDay = (l) => l.day || localDay(l.at)
 const sameLater = (a, b) => a === b || (a.at === b.at && a.thought === b.thought)
 
 // 两段式的文字：zh（默认，原样不变）/ en。宿主按自己的用户选；鲸鲸的插件不传 lang，照旧是中文
@@ -1624,8 +1633,10 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
     const { query, maxChars } = excerpt
     const matched = matchedTerms(queryTerms(query).terms, text)
     // 0.40：窗口起点落在「（想象）」标签后面的，把标签补回窗口前面，节选里不出现不带标签的想象
-    const windows = relabelWindows(text, evidenceWindows(text, query, matched, maxChars).windows)
-    const sample = windows.length ? windows.map(w => w.text).join(' …… ') : text.slice(0, maxChars)
+    // 原始证据窗口的偏移供宿主定位；渲染时才收齐两端的字符。
+    const ranges = evidenceWindows(text, query, matched, maxChars).windows
+    const windows = relabelWindows(text, ranges.map(w => wholeRange(text, w.offset, w.end)))
+    const sample = windows.length ? windows.map(w => w.text).join(' …… ') : clipText(text, maxChars)
     const suffix = lang === 'en' ? ' (excerpt of ' + text.length + ' chars, read by id for full text): '
       : '（节选，全文 ' + text.length + ' 字，可以按 id 翻全文）：'
     return label.replace(/[:：]\s*$/, '') + suffix + sample
@@ -1650,7 +1661,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
   let asOfDay = ''
   if (entry.viewAsOf) {
     const d = new Date(entry.viewAsOf)
-    const endOfDay = d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59 && d.getMilliseconds() === 999
+    const endOfDay = d.getDate() !== new Date(d.getTime() + 1).getDate()
     asOfDay = dayOf(d.getTime()) + (endOfDay ? '' : ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }))
   }
   if (asOfDay) {
@@ -1661,7 +1672,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
     if (now !== null) lines.push(L.nowTime + now.toLocaleString(L.locale, { hour12: false }))
   }
   if (entry.sealed) lines.push(L.sealed(entry.sealed))
-  lines.push(L.recalls(Number(entry.recalls || 0), entry.lastRecalledAt ? String(entry.lastRecalledAt).slice(0, 10) : ''))
+  lines.push(L.recalls(Number(entry.recalls || 0), localDay(entry.lastRecalledAt)))
   const later = Array.isArray(entry.later) ? entry.later : []
   if (later.length) {
     const last = later[later.length - 1]
@@ -1691,7 +1702,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
   }
   const st = entry.unfinishedState
   if (st && t.unfinished) {
-    const when2 = st.day || String(st.at || '').slice(0, 10)
+    const when2 = st.day || localDay(st.at)
     const history = st.history || []
     // 只看最近一次决定之前的那一次，不用 includes 猜
     const prev = history.length >= 2 ? history[history.length - 2] : ''

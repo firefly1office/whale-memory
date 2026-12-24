@@ -74,7 +74,7 @@ node packages/desk/build.mjs --check
 
 `electron/` 提供真实 Electron 主进程和 preload 参考壳：按 `webContents.id` 绑定页面会话，刷新、导航和销毁会撤销页面凭证；默认启用 `sandbox`、`contextIsolation`，关闭 `nodeIntegration`。运行时需要显式提供隔离宿主与系统 Node 24，不包含宿主内核。
 
-**使用 MCP 客户端？** 从 0.2.0 起可直接运行 `npx -y -p whale-desk@0.2.0 whale-desk-mcp`，支持预约、撤回、作品增版和只读核验。见[ MCP 接入指南](mcp-zh.md)（[English](mcp.md)）。
+**使用 MCP 客户端？** 可直接运行 `npx -y -p whale-desk whale-desk-mcp`，支持预约、撤回、作品增版和只读核验。见[ MCP 接入指南](mcp-zh.md)（[English](mcp.md)）。
 
 `local-entry/` 另收录已部署过的**空白入口**参考实现：本机主动回合、单独确认、选时、撤回、自然截止和窗口沙箱证明。它只开放空白页，书架和写作关闭；其宿主上下文契约需要按目标宿主适配。
 

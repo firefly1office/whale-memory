@@ -40,7 +40,7 @@ const charCount = (s) => { let n = 0; for (const _ of s) n += 1; return n }   //
 
 /**
  * 按工具表里用到的那一小块 JSON Schema 校验：object（properties / required / additionalProperties:false）、
- * string（maxLength，按字数）/ number / boolean / array（items）/ enum。返回第一处不符的说明，全对返回 ''。
+ * string（maxLength，按字数）/ number / integer / boolean / array（items）/ enum。返回第一处不符的说明，全对返回 ''。
  * 只为挡住「字段名拼错被悄悄忽略」「类型给错」「长得离谱」，不是通用校验器。
  */
 export function validateArgs(schema, value, where = 'arguments') {
@@ -71,6 +71,11 @@ export function validateArgs(schema, value, where = 'arguments') {
     }
     return ''
   }
+  if (want === 'integer') {
+    if (!Number.isSafeInteger(value)) return where + ' must be an integer（要是整数）'
+    if (value < schema.minimum || value > schema.maximum) return where + ' is out of range（整数超出范围）'
+    return ''
+  }
   if (want === 'number') return typeof value === 'number' && Number.isFinite(value) ? '' : where + ' must be a number（要是数字）'
   if (want === 'string') {
     if (typeof value !== 'string') return where + ' must be a string（类型要是 string）'
@@ -94,33 +99,35 @@ export function withoutNulls(schema, value) {
 
 // ── 命令行开关 ──────────────────────────────────────────────────────────
 // 各种横线：半角减号、连字符、长短破折号、减号、全角减号……只有两个半角减号开头才是开关
-const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]/
+const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]+/
 
 // MCP 和本机服务没有位置参数：每个参数要么是认得的 --开关，要么是紧跟在开关后面的值。
 // 拼错（--read-only）、单横线（-readonly）、长破折号（—readonly）、全角（－－readonly）、
 // 少了横线（readonly=true）、同一个开关写两次——都直接报错。悄悄忽略任何一个，都可能等于把写工具放开。
 export function checkArgShape(argv, known, program) {
-  const dashed = (a) => new Error('Options start with two ASCII hyphens (--), got: ' + a + '（开关要用两个半角减号 -- 开头，这里是「' + a + '」：单横线、长破折号、全角减号都不认）')
-  const seen = new Set()
+  const dashed = () => new Error('Options start with two ASCII hyphens (--). Use --name=value for ambiguous values（开关要用两个半角减号 -- 开头，容易混淆的值请用 --名字=值）')
+  const options = new Map()
   for (let i = 0; i < argv.length; i += 1) {
     const a = String(argv[i])
-    if (a.startsWith('--')) {
-      const name = a.slice(2).split('=')[0]
-      if (!known.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...known].map((k) => '--' + k).join(' ') + '）')
-      if (seen.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
-      seen.add(name)
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !String(next).startsWith('--')) {
-          if (DASH_LIKE.test(String(next))) throw dashed(String(next))
-          i += 1   // 这是 --name 的值
-        }
-      }
-      continue
+    if (!a.startsWith('--')) {
+      if (DASH_LIKE.test(a)) throw dashed()
+      throw new Error('Unexpected argument (' + program + ' takes no positional arguments)（多出来的参数，开关要写成 --名字 值）')
     }
-    if (DASH_LIKE.test(a)) throw dashed(a)
-    throw new Error('Unexpected argument: ' + a + ' (' + program + ' takes no positional arguments; options look like --name value)（多出来的参数：' + a + '。' + program.replace('whale-memory-', '') + ' 不收位置参数，开关要写成 --名字 值）')
+    const name = a.slice(2).split('=')[0]
+    if (!known.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...known].map((k) => '--' + k).join(' ') + '）')
+    if (options.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
+    let value = ''
+    if (a.includes('=')) value = a.slice(name.length + 3)
+    else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) {
+      value = argv[++i]
+      // -notes 是路径；-readonly 和 readonly=true 可能是写错的安全开关。
+      const key = value.replace(DASH_LIKE, '').split('=')[0]
+      if ((DASH_LIKE.test(value) || value.includes('=')) && known.has(key)) throw dashed()
+      if (DASH_LIKE.test(value) && !['data', 'token-file', 'lang'].includes(name)) throw dashed()
+    } else if (name === 'lang' || name === 'host') throw new Error(missingValue(name))
+    options.set(name, value)
   }
+  return options
 }
 
 /** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
@@ -154,15 +161,37 @@ export const CLI_FLAGS = Object.freeze({
 })
 export const CLI_GLOBAL_FLAGS = Object.freeze(['data', 'lang'])
 const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
+const CLI_BOOLEAN = new Set(['mark', 'explain', 'sealed', 'force', 'yes', 'dry-run', 'all', 'peek', 'diary'])
+
+// 两个入口找命令、子命令时也得用同一条分词规则。
+function takesNext(name, next, expectingWord) {
+  return next !== undefined && !next.startsWith('--') &&
+    (!expectingWord || !CLI_BOOLEAN.has(name) || next === 'true' || next === 'false')
+}
+
+export function positionalArgs(argv) {
+  const bare = []
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]
+    if (!a.startsWith('--')) bare.push(a)
+    else if (!a.includes('=')) {
+      const expectingWord = !bare.length || (bare.length === 1 && WITH_SUBCOMMAND.has(bare[0]))
+      if (takesNext(a.slice(2), argv[i + 1], expectingWord)) i++
+    }
+  }
+  return bare
+}
+
 export const missingValue = (name) => '--' + name + ' is missing a value（--' + name + ' 缺少参数值）'
 
 /**
- * 记忆 CLI 的参数按命令核一遍，有问题就抛，这时还什么都没做。
+ * 按命令检查开关名和参数形状。文档核对只有占位值，实际执行还要由 parseCliArgs 检查取值。
  * 按命令分开核：revise --dry-run true 这种写法里开关是真有的，但这个命令没有预览，忽略它就是真写进去了。
  * 报错不原样带出多出来的词：正文没加引号，或者正文以 -- 开头，多出来的那段就是她写的话。
  */
 export function checkCliArgs(argv, cmd) {
   const flags = [...CLI_FLAGS[cmd], ...CLI_GLOBAL_FLAGS]
+  const options = new Map()
   let words = WITH_SUBCOMMAND.has(cmd) ? 2 : 1
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]
@@ -177,8 +206,25 @@ export function checkCliArgs(argv, cmd) {
       const known = flags.map((x) => '--' + x).join(' ')
       throw new Error('Unknown option ' + en + ' for ' + cmd + '. It accepts: ' + known + '（' + cmd + ' 不认识 ' + zh + '；可用：' + known + '）')
     }
-    if (a.includes('=')) continue
-    i += 1
-    if (argv[i] === undefined || argv[i].startsWith('--')) throw new Error(missingValue(name))
+    let value
+    if (a.includes('=')) value = a.slice(name.length + 3)
+    else if (takesNext(name, argv[i + 1], words > 0)) value = argv[++i]
+    else if (CLI_BOOLEAN.has(name)) value = 'true'
+    else throw new Error(missingValue(name))
+    if (options.has(name) && options.get(name) !== value) {
+      throw new Error('--' + name + ' has conflicting values（--' + name + ' 的值前后不一致）')
+    }
+    options.set(name, value)
   }
+  return options
+}
+
+export function parseCliArgs(argv, cmd) {
+  const options = checkCliArgs(argv, cmd)
+  for (const [name, value] of options) {
+    if (CLI_BOOLEAN.has(name) && value !== 'true' && value !== 'false') {
+      throw new Error('--' + name + ' must be true or false（--' + name + ' 只接受 true 或 false）')
+    }
+  }
+  return options
 }

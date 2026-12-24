@@ -382,12 +382,38 @@ export function inside(a, b) {
 // cannot disguise overlapping source and destination directories.
 function physicalPath(file) {
   const abs = path.resolve(file)
-  try { return fs.realpathSync(abs) } catch (error) {
+  try { return fs.realpathSync.native(abs) } catch (error) {
     if (error.code !== 'ENOENT') throw error
     const parent = path.dirname(abs)
     if (parent === abs) throw error
     return path.join(physicalPath(parent), path.basename(abs))
   }
+}
+
+// 硬链接没有唯一的真实路径，要比磁盘和文件编号。只走实际子目录，不顺着目录链接去扫别处。
+function containsFile(dir, target) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (containsFile(file, target)) return true
+    } else {
+      const st = fs.statSync(file, { bigint: true, throwIfNoEntry: false })
+      if (st && st.dev === target.dev && st.ino === target.ino) return true
+    }
+  }
+  return false
+}
+
+export function exportFilePath(memDir, file) {
+  const target = path.resolve(file)
+  const st = fs.statSync(target, { bigint: true, throwIfNoEntry: false })
+  // 原子替换会改链接本身，直接写会改它指到的文件，两处都要查。断链无法确定落点。
+  if (inside(target, memDir) || inside(path.dirname(target), memDir) ||
+      (!st && fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) ||
+      (st && fs.statSync(memDir, { throwIfNoEntry: false }) && containsFile(memDir, st))) {
+    throw new Error('Choose an output outside the memory directory, without links to its files（请导出到记忆目录之外，不要使用指向库文件的链接）')
+  }
+  return target
 }
 
 // 导出包里的相对路径：正反斜杠、绝对路径、盘符相对路径、任何 '..' 段都拒绝，

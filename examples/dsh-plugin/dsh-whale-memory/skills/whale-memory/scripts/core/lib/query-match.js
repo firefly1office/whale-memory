@@ -20,8 +20,13 @@ const STOP = new Set([
   'yesterday', 'today', 'tomorrow', 'just', 'some', 'any', 'how', 'why', 'when', 'who', 'are', 'not'
 ])
 
+// 组合表情里的非符号码元也作分隔。逐个替换，带位置的分词仍能指回原文。
+export function separateEmoji(text) {
+  return text.replace(/(?<=\p{Emoji})[\ufe0e\ufe0f]|\u200d(?=\p{Extended_Pictographic})|\u20e3/gu, ' ')
+}
+
 export function normalizeText(s) {
-  return String(s || '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')
+  return separateEmoji(String(s || '').toLowerCase()).replace(/[\s\p{P}\p{S}]+/gu, '')
 }
 
 // 拉丁词按整词比：normalizeText 会把空格抹掉，抹完再 includes 就成了子串比。
@@ -40,7 +45,7 @@ export function queryTerms(q) {
   for (const w of lower.match(/[a-z]+/g) || []) {
     if (w.length >= 2 && !STOP.has(w) && !FILLER.has(w)) terms.add(w)
   }
-  for (const run of lower.replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
+  for (const run of separateEmoji(lower).replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
     for (let i = 0; i + 2 <= run.length; i++) {
       const g = run.slice(i, i + 2)
       // 垫话本身不携带内容：「说说 / 上次 / 之前」这类两字组单独命中，不该把一段记忆叫出来
@@ -80,7 +85,7 @@ export function contentUnits(q) {
   for (const w of lower.match(/[a-z]+/g) || []) {
     if (w.length >= 2 && !STOP.has(w) && !FILLER.has(w)) units.push({ u: w, word: true, pairs: [] })
   }
-  for (const run of lower.replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
+  for (const run of separateEmoji(lower).replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
     const skip = new Set()
     for (let i = 0; i < run.length; i++) for (const L of SKIP_LENS) if (i + L <= run.length && SKIP_WORDS.has(run.slice(i, i + L))) for (let k = i; k < i + L; k++) skip.add(k)
     const content = (i) => i >= 0 && i < run.length && !skip.has(i) && !STOP_CHARS.has(run[i])

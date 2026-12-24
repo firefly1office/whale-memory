@@ -37,67 +37,56 @@ const isInt = (v) => Number.isSafeInteger(v)
 const has = (o, k) => Object.hasOwn(o, k)
 const tokenOk = (v) => typeof v === 'string' && v !== '__proto__' && TOKEN_RE.test(v)
 
-function invalid() { return { ok: false, code: 'invalid' } }
+function invalid(error) {
+  return error ? { ok: false, code: 'invalid', error } : { ok: false, code: 'invalid' }
+}
+
+const fields = {
+  workspace_list: [], time_read: [],
+  workspace_read: ['itemId', 'revision'],
+  workspace_create: ['title', 'text', 'operationId'],
+  workspace_save: ['itemId', 'baseRevision', 'baseVersion', 'text', 'operationId'],
+  workspace_set_status: ['itemId', 'baseVersion', 'status', 'operationId'],
+  time_set: ['baseVersion', 'startMs', 'endMs', 'operationId'],
+  time_cancel: ['baseVersion', 'operationId'],
+}
 
 // 白名单和字段校验只留在受信侧。页面传来的路径、作用域、授权引用、证明、回合号、
 // 钥匙或写者选项都没有入口。
 function validatePageArgs(name, args) {
-  if (!isPlain(args)) return { ok: false, code: 'invalid' }
-  const keys = Object.keys(args)
-  const require = (list) => list.every((k) => has(args, k)) && keys.every((k) => list.includes(k))
-  const str = (v) => typeof v === 'string'
-  const intAt = (v, min) => isInt(v) && v >= min
-  const textOk = (v) => str(v) && Buffer.byteLength(v, 'utf8') <= MAX_TEXT_BYTES
-  const titleOk = (v) => str(v) && v.length <= MAX_TITLE
-  if (name === 'workspace_list' || name === 'time_read') {
-    return require([]) ? { ok: true, args: {} } : invalid()
+  if (!isPlain(args) || !has(fields, name)) return invalid()
+  const allowed = fields[name]
+  if (Object.keys(args).some((key) => !allowed.includes(key)))
+    return invalid('含多余参数。 / Unexpected argument.')
+  const checked = {}
+  for (const key of allowed) {
+    if (!has(args, key)) {
+      if (key === 'revision') continue
+      return invalid(`缺少参数 ${key}。 / Missing argument ${key}.`)
+    }
+    const value = args[key]
+    if (key === 'itemId' && (typeof value !== 'string' || !ITEM_RE.test(value)))
+      return invalid('itemId 请用目录或新建返回的编号。 / Use the itemId from list or create.')
+    if (key === 'title' && (typeof value !== 'string' || value.length > MAX_TITLE))
+      return invalid('title 须为字符串，最多 200 个 UTF-16 码元。 / Use at most 200 UTF-16 code units for title.')
+    if (key === 'text' && (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') > MAX_TEXT_BYTES))
+      return invalid('text 须为字符串，按 UTF-8 最多 16 KiB。 / Use a string up to 16 KiB in UTF-8 for text.')
+    if (key === 'operationId' && !tokenOk(value))
+      return invalid('operationId 限 8–128 位英文字母、数字或 _.:-，禁用 __proto__。 / Use 8–128 ASCII letters, digits or _.:- except __proto__.')
+    if (key === 'status' && !['active', 'paused', 'done'].includes(value))
+      return invalid('status 只能是 active、paused 或 done。 / Use active, paused or done for status.')
+    if (key === 'baseVersion' || key === 'baseRevision' || key === 'revision') {
+      const min = TIME.has(name) ? 0 : 1
+      if (!isInt(value) || value < min)
+        return invalid(`${key} 须为不小于 ${min} 的安全整数。 / Use a safe integer of at least ${min} for ${key}.`)
+    }
+    if ((key === 'startMs' || key === 'endMs') && !isInt(value))
+      return invalid(`${key} 须为整数毫秒。 / Use integer milliseconds for ${key}.`)
+    checked[key] = value
   }
-  if (name === 'workspace_read') {
-    if (!require(['itemId', 'revision']) && !require(['itemId'])) return invalid()
-    if (!str(args.itemId) || !ITEM_RE.test(args.itemId)) return invalid()
-    if (has(args, 'revision') && !intAt(args.revision, 1)) return invalid()
-    return { ok: true, args: has(args, 'revision')
-      ? { itemId: args.itemId, revision: args.revision } : { itemId: args.itemId } }
-  }
-  if (name === 'workspace_create') {
-    if (!require(['title', 'text', 'operationId'])) return invalid()
-    if (!titleOk(args.title) || !textOk(args.text) || !tokenOk(args.operationId)) return invalid()
-    return { ok: true, args: { title: args.title, text: args.text, operationId: args.operationId } }
-  }
-  if (name === 'workspace_save') {
-    if (!require(['itemId', 'baseRevision', 'baseVersion', 'text', 'operationId'])) return invalid()
-    if (!str(args.itemId) || !ITEM_RE.test(args.itemId) ||
-        !intAt(args.baseRevision, 1) || !intAt(args.baseVersion, 1) ||
-        !textOk(args.text) || !tokenOk(args.operationId)) return invalid()
-    return { ok: true, args: {
-      itemId: args.itemId, baseRevision: args.baseRevision, baseVersion: args.baseVersion,
-      text: args.text, operationId: args.operationId,
-    } }
-  }
-  if (name === 'workspace_set_status') {
-    if (!require(['itemId', 'baseVersion', 'status', 'operationId'])) return invalid()
-    if (!str(args.itemId) || !ITEM_RE.test(args.itemId) || !intAt(args.baseVersion, 1) ||
-        !['active', 'paused', 'done'].includes(args.status) || !tokenOk(args.operationId)) return invalid()
-    return { ok: true, args: {
-      itemId: args.itemId, baseVersion: args.baseVersion, status: args.status,
-      operationId: args.operationId,
-    } }
-  }
-  if (name === 'time_set') {
-    if (!require(['baseVersion', 'startMs', 'endMs', 'operationId'])) return invalid()
-    if (!intAt(args.baseVersion, 0) || !isInt(args.startMs) || !isInt(args.endMs) ||
-        args.endMs <= args.startMs || !tokenOk(args.operationId)) return invalid()
-    return { ok: true, args: {
-      baseVersion: args.baseVersion, startMs: args.startMs, endMs: args.endMs,
-      operationId: args.operationId,
-    } }
-  }
-  if (name === 'time_cancel') {
-    if (!require(['baseVersion', 'operationId'])) return invalid()
-    if (!intAt(args.baseVersion, 0) || !tokenOk(args.operationId)) return invalid()
-    return { ok: true, args: { baseVersion: args.baseVersion, operationId: args.operationId } }
-  }
-  return invalid()
+  if (name === 'time_set' && checked.endMs <= checked.startMs)
+    return invalid('endMs 须晚于 startMs。 / endMs must be after startMs.')
+  return { ok: true, args: checked }
 }
 
 function payloadOf(args) {
@@ -156,21 +145,24 @@ export function createInteractiveFixture({ env, options = {} }) {
 
   function cleanupOrphanTimeSlots() {
     const row = getPlan()
-    const grantRef = row.grant_ref
+    function cleanupReason(slot) {
+      if (slot.state !== 'scheduled' && slot.state !== 'offered') return null
+      // 旧版可能在空档尚未结束时换了计划授权，不能让两张授权互相代替。
+      if (slot.id === row.slot_ref) return slot.grant_ref === row.grant_ref ? null : 'grant_unverified'
+      return slot.grant_ref === row.grant_ref ? 'orphan_cleanup' : null
+    }
     let clean = true
     for (const slot of env.scheduler.list(env.cfg.scope)) {
-      if (slot.grant_ref !== grantRef || slot.id === row.slot_ref) continue
-      if (slot.state !== 'scheduled' && slot.state !== 'offered') continue
+      const reason = cleanupReason(slot)
+      if (!reason) continue
       try {
-        const stopped = env.scheduler.stop(slot.id, 'orphan_cleanup', 'fd.orphan.' + slot.id)
+        const stopped = env.scheduler.stop(slot.id, reason, 'fd.orphan.' + slot.id)
         if (!stopped?.ok || !['accepted', 'alreadyStopped'].includes(stopped.result)) clean = false
       } catch { clean = false }
     }
     if (clean) {
       try {
-        if (env.scheduler.list(env.cfg.scope).some(slot =>
-          slot.grant_ref === grantRef && slot.id !== row.slot_ref &&
-          (slot.state === 'scheduled' || slot.state === 'offered'))) clean = false
+        if (env.scheduler.list(env.cfg.scope).some(cleanupReason)) clean = false
       } catch { clean = false }
     }
     return clean
@@ -200,8 +192,8 @@ export function createInteractiveFixture({ env, options = {} }) {
       .run(grantRef, now)
     plan = getPlan()
   }
-  if (!env.registry.get(plan.grant_ref)) throw Error('front desk plan grant unavailable')
-  if (!env.grants.get(plan.grant_ref)) env.grants.set(plan.grant_ref, env.registry.get(plan.grant_ref))
+  const planGrant = env.registry.get(plan.grant_ref)
+  if (planGrant) env.grants.set(plan.grant_ref, planGrant)
 
   // 撤回、环境或工具对不上：和调度器用同一份判断，报 error。
   // lapsed 只有两种：不在有效期内，或开放次数用完。
@@ -218,7 +210,10 @@ export function createInteractiveFixture({ env, options = {} }) {
   // 被撤回的在 grantStatus 就是 error，走不到签新的那一步。
   function renewLapsedGrant(neededUntil = 0) {
     if (options.renewGrant !== true) return
-    const { grant, error, lapsed } = grantStatus(getPlan().grant_ref)
+    const row = getPlan()
+    // 最后一次开放已用掉额度，但进入和撤回仍要靠这张授权。
+    if (row.slot_ref && !TERMINAL.has(env.scheduler.get(row.slot_ref)?.state)) return
+    const { grant, error, lapsed } = grantStatus(row.grant_ref)
     if (error) return
     const now = env.now()
     const until = now + (grant.window.until - grant.window.from)
@@ -230,7 +225,6 @@ export function createInteractiveFixture({ env, options = {} }) {
   }
 
   // 崩溃后恢复：中止上次未完成的排期留下的孤儿 slot，防止它们在无人知情时打开。
-  // 只清理由本适配层专用 plan grant 产生的、未记入 plan 的 scheduled/offered 空档。
   // 清理未能确认时必须在 tick 启动前拒绝打开；pending 令牌保留给下一次受信清理，
   // 不能在这里标成 abandoned 后继续放行。
   if (!cleanupOrphanTimeSlots()) {
@@ -285,6 +279,8 @@ export function createInteractiveFixture({ env, options = {} }) {
     }
     return {
       ok: true, version: row.version, slot: window, slotId, state, reason,
+      ...(reason === 'grant_unverified' && { note: '无法核实预约的原授权，预约已取消。 / Reservation cancelled because its original grant could not be verified.' }),
+      ...(reason === 'grant_revoked' && { note: '预约授权已撤回，预约已取消。 / Reservation cancelled because its grant was revoked.' }),
       scopeUnresolved, writerExited, canEdit, canCancel, canSchedule, now,
     }
   }
@@ -418,8 +414,9 @@ export function createInteractiveFixture({ env, options = {} }) {
     const scopeUnresolved = env.scheduler.scopeBlocked(env.cfg.scope)
     if (name === 'time_set') {
       const now = env.now()
-      if (args.startMs <= now || args.endMs <= args.startMs) return { ok: false, code: 'invalid' }
-      if (args.endMs - args.startMs > 3_600_000) return { ok: false, code: 'invalid' }
+      if (args.startMs <= now) return invalid('startMs 须晚于现在。 / startMs must be in the future.')
+      if (args.endMs - args.startMs > 3_600_000)
+        return invalid('endMs 与 startMs 最多相差 1 小时。 / Maximum duration is 1 hour.')
       if (slot && slot.state === 'unresolved') return { ok: false, code: 'unresolved' }
       if (scopeUnresolved) return { ok: false, code: 'unresolved' }
       if (slot && ['offered', 'active', 'closing'].includes(slot.state))
@@ -731,6 +728,15 @@ export function createInteractiveFixture({ env, options = {} }) {
     return slot?.state === 'active' && Date.now() < slot.deadline
   }
 
+  async function waitForWriter(api) {
+    let timer
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('writer ready timeout')), 10_000)
+    })
+    try { await Promise.race([api.readyPromise, timeout]) }
+    finally { clearTimeout(timer) }
+  }
+
   async function ensureWriter() {
     if (closed) return { ok: false, code: 'unavailable' }
     let writer = currentWriter
@@ -777,10 +783,7 @@ export function createInteractiveFixture({ env, options = {} }) {
       currentWriter = api
       clearReads()
       try {
-        await Promise.race([
-          api.readyPromise,
-          new Promise((_, reject) => setTimeout(() => reject(new Error('writer ready timeout')), 10_000)),
-        ])
+        await waitForWriter(api)
       } catch {
         api.kill()
         return { ok: false, code: 'storage_error' }
@@ -802,10 +805,7 @@ export function createInteractiveFixture({ env, options = {} }) {
           nextWriterOptions = { fault: null, dropResultOnce: false }
           currentWriter = api
           clearReads()
-          await Promise.race([
-            api.readyPromise,
-            new Promise((_, reject) => setTimeout(() => reject(new Error('writer ready timeout')), 10_000)),
-          ])
+          await waitForWriter(api)
           return { ok: true, writer: api }
         } catch { return { ok: false, code: 'storage_error' } }
       }
@@ -926,6 +926,9 @@ export function createInteractiveFixture({ env, options = {} }) {
     if (!r.ok) {
       if (r.code === 'commit_unknown' || r.code === 'storage_error' || r.timeout || r.dead)
         return { ok: false, code: 'storage_error' }
+      // 有操作号才说明已通过句柄检查，到达了后端的状态转换校验。
+      if (name === 'workspace_set_status' && r.code === 'invalid' && meta.effect?.operationId)
+        return { ok: false, code: 'conflict', error: '状态不能重复设置，paused 和 done 之间须先恢复为 active。 / Choose a different status. Switch to active before moving between paused and done.' }
       return mapGatewayError(r)
     }
     if (!writerAlive(writer)) return { ok: false, code: 'storage_error' }
@@ -1182,8 +1185,14 @@ export function openFrontFixture({ context, restoreBase, options = {} }) {
   let base
   if (restoreBase !== undefined) {
     base = path.resolve(restoreBase)
-    if (path.dirname(base) !== path.resolve(baseRoot) ||
-        !/^front-fixture-[A-Za-z0-9_-]+$/.test(path.basename(base)) ||
+    // 授权绑定了保存时的绝对路径。只接受同一目录的大小写差异，沿用原拼写。
+    const parent = path.dirname(base)
+    const root = path.resolve(baseRoot)
+    if (parent !== root && (path.relative(root, parent) !== '' ||
+        fs.realpathSync.native(parent) !== fs.realpathSync.native(root))) {
+      throw Object.assign(Error('invalid fixture restore root'), { code: 'DESK_ROOT_MISMATCH' })
+    }
+    if (!/^front-fixture-[A-Za-z0-9_-]+$/.test(path.basename(base)) ||
         !fs.lstatSync(base).isDirectory() || fs.lstatSync(base).isSymbolicLink()) {
       throw Error('invalid fixture restore root')
     }

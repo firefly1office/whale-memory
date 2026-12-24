@@ -7,6 +7,7 @@
  * 这一层只负责问和整理（不写存储）；写不写、写哪里由调用方决定。
  */
 
+import { clipText } from './text-boundary.js';
 const KINDS = ['project', 'budget', 'like', 'dislike', 'place', 'name', 'relation', 'goal', 'other'];
 
 const SYSTEM = `你在帮一位 AI 陪伴者整理"关于对方的稳定事实"。
@@ -50,8 +51,8 @@ export async function judgeFacts({ messages, chatCompletion, maxMessages = 40, l
   const rows = (Array.isArray(messages) ? messages : [])
     .map((m, i) => ({
       ref: String(m.ref || `M${i + 1}`),
-      sender: String(m.sender || '').slice(0, 20),
-      text: String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+      sender: clipText(String(m.sender || ''), 20),
+      text: clipText(String(m.text || '').replace(/\s+/g, ' ').trim(), 200),
       ts: Number(m.ts) || 0
     }))
     .filter((m) => m.text);
@@ -75,10 +76,10 @@ export async function judgeFacts({ messages, chatCompletion, maxMessages = 40, l
   const out = [];
   for (const row of list) {
     const kind = String(row?.kind || '').toLowerCase();
-    const value = String(row?.value || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20);
+    const value = clipText(String(row?.value || '').replace(/[\u0000-\u001f]/g, '').trim(), 20);
     if (!KINDS.includes(kind) || !value) continue;
-    const subject = String(row?.subject || '').slice(0, 20);
-    const quote = String(row?.quote || '').trim().slice(0, 80);
+    const subject = clipText(String(row?.subject || ''), 20);
+    const quote = clipText(String(row?.quote || '').trim(), 80);
     // 引文必须整句能在对应消息里找到，否则这条不采信。只核开头几个字的话，后半句可以随便编。
     const key = quoteKey(row?.quote);
     const quotedIn = (m) => key !== '' && comparable(m.text).includes(key);
@@ -100,7 +101,7 @@ export async function judgeFacts({ messages, chatCompletion, maxMessages = 40, l
       kind,
       value,
       subject: subject || source.sender,
-      quote: quote || source.text.slice(0, 40),
+      quote: quote || clipText(source.text, 40),
       ts: source.ts,
       ref: source.ref
     });

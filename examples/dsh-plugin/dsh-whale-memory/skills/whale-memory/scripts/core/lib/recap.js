@@ -2,7 +2,7 @@
 // 只列事实——写下了什么、改过什么想法、感觉怎么变的、哪些事想通或放下了、哪些还没弄完
 // 不调模型、不下结论、不替她归纳；她封存了的不列。要不要写回想、从哪几件事想到的，由她定
 import { loadAll } from './self-experience.js'
-import { parseAsOf, dayOf } from './as-of.js'
+import { parseAsOf, dayOf, localDay } from './as-of.js'
 import { joinLines } from './stored-lines.js'
 
 const snippet = (s, n = 40) => { const c = [...String(s || '')]; return c.length > n ? c.slice(0, n).join('') + '…' : c.join('') }
@@ -24,9 +24,9 @@ export function recap(dir, { days = 7, asOf = null, now = new Date() } = {}) {
   const feelingShifts = []
   for (const r of rows) {
     const inRange = (r.later || []).filter((l) => within(l.at))
-    for (const l of inRange) revised.push({ ...head(r), thought: String(l.thought || ''), feeling: l.feeling || [], at: l.at, laterDay: l.day || String(l.at || '').slice(0, 10) })
+    for (const l of inRange) revised.push({ ...head(r), thought: String(l.thought || ''), feeling: l.feeling || [], at: l.at, laterDay: l.day || localDay(l.at) })
     const felt = [...inRange].reverse().find((l) => Array.isArray(l.feeling) && l.feeling.length)
-    if (felt) feelingShifts.push({ ...head(r), then: r.then.feeling || [], now: felt.feeling, laterDay: felt.day || String(felt.at || '').slice(0, 10) })
+    if (felt) feelingShifts.push({ ...head(r), then: r.then.feeling || [], now: felt.feeling, laterDay: felt.day || localDay(felt.at) })
   }
   const settled = []
   const reopened = []

@@ -1,4 +1,5 @@
 // 主动查询档的独立分词与 BM25。实现照搬 A9a，不依赖主线召回入口。
+import { separateEmoji } from './query-match.js'
 import { createHash } from 'node:crypto'
 import { scanLatinTokens, hasLatinLetters } from './latin-tokens.js'
 
@@ -89,7 +90,7 @@ export function legacyTokensOf(text) {
   const s = String(text || '').toLowerCase()
   const out = []
   for (const w of s.match(/[a-z]{2,}/g) || []) if (!STOP_EN.has(w)) out.push(w)
-  for (const run of s.replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
+  for (const run of separateEmoji(s).replace(/[a-z]+/g, ' ').split(/[\s\p{P}\p{S}]+/u)) {
     const chars = [...run]
     for (let n = 2; n <= 3; n++) {
       for (let i = 0; i + n <= chars.length; i++) {
@@ -107,7 +108,7 @@ export function legacyTokensOf(text) {
 // 逐字小写只用于计算映射宽度；切词始终使用整串小写结果，保留 final sigma 等上下文规则。
 export function legacyTokenSpans(text) {
   const raw = String(text || '')
-  const lowered = raw.toLowerCase()
+  const lowered = separateEmoji(raw.toLowerCase())
   const originalStarts = new Array(lowered.length)
   const originalEnds = new Array(lowered.length)
   let loweredOffset = 0

@@ -25,7 +25,6 @@ import readline from 'node:readline'
 import { spawn, spawnSync } from 'node:child_process'
 
 const PKG = 'whale-desk'
-const PKG_VERSION = '0.2.0'
 const NAME = 'whale-desk'
 const MIN_NODE = [22, 13]
 const MUST_HAVE_TOOL = 'desk_status'
@@ -52,6 +51,19 @@ const die = (zh, en) => { say('\n✗ ' + zh, en); process.exit(1) }
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 // ---------- helpers ----------
+
+// 源码树用上级的清单，单独打包时把 packages/desk/package.json 随 setup.mjs 放在一起。
+function packageVersion() {
+  const local = new URL('./package.json', import.meta.url)
+  const file = fs.existsSync(local) ? local : new URL('../package.json', import.meta.url)
+  try {
+    const { name, version } = JSON.parse(fs.readFileSync(file, 'utf8'))
+    if (name === PKG && typeof version === 'string' && /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) return version
+  } catch {}
+  die('无法读取书桌版本，请重新解压完整安装包。', 'Cannot read the whale-desk version. Extract the complete setup archive again.')
+}
+
+const PKG_VERSION = REMOVE ? null : packageVersion()
 
 function quoteWin(a) {
   return /^[\w\-.:\\/=@]+$/.test(a) ? a : '"' + a.replace(/"/g, '""') + '"'

@@ -317,7 +317,7 @@ export function mountDesk(openSession){
   const shanghai=ms=>new Date(ms+8*3600000).toISOString().slice(0,19)
   const dateOf=ms=>shanghai(ms).slice(0,10)
   const clockTime=ms=>{const t=shanghai(ms).slice(11,19);return t.endsWith(':00')?t.slice(0,5):t}
-  const display=ms=>{const s=shanghai(ms);return s.slice(0,10)+' '+(s.slice(11,19)===':00'?s.slice(11,16):s.slice(11,19))}
+  const display=ms=>{const s=shanghai(ms);return s.slice(0,10)+' '+(s.endsWith(':00')?s.slice(11,16):s.slice(11,19))}
   const timeInput=ms=>{const t=shanghai(ms).slice(11,19);return t.endsWith(':00')?t.slice(0,5):t}
   const timeOfInput=(date,time)=>{
     const m=/^(\d\d):(\d\d)(?::(\d\d))?$/.exec(time)

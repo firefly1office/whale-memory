@@ -8,12 +8,13 @@ export type GraphKind = 'refs' | 'link' | 'chapter'
 
 /** 扩展补进来的那条经历的标记：因为哪几条种子、什么关系、几条种子指到它 */
 export interface RecallVia {
-  /** 指到它的基础命中 id；种子本身有排名，这里只留前 5 条 */
+  /** 指到它的基础命中 id，按基础命中排名列全 */
   seeds: string[]
-  /** 一共几条种子指到它（≥ seeds.length） */
+  /** 一共几条种子指到它（= seeds.length） */
   seedCount: number
   /** 最强的那个关系（refs > link > chapter） */
   kind: GraphKind
+  view?: 'full'
 }
 
 export type ExpandedExperience = Experience & { via: RecallVia }
@@ -30,7 +31,7 @@ export interface Adjacency {
 }
 
 export const KINDS: readonly GraphKind[]
-export const internals: { KIND_PRIORITY: Record<GraphKind, number>; MAX_VIA_SEEDS: number }
+export const internals: { KIND_PRIORITY: Record<GraphKind, number> }
 
 /** 从 loadAll 形状的 rows 建邻接表；includeSealed 默认 false（封存的不参与） */
 export function buildAdjacency(rows: Experience[], opts?: { includeSealed?: boolean }): Adjacency

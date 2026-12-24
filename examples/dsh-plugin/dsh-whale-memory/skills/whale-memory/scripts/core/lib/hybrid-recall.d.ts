@@ -51,4 +51,4 @@ export function hybridRank(opts: {
   onAudit?: (audit: HybridAudit) => void
   /** 输入应来自默认视图；带 sealed 标记的行和指向它们的引用默认丢掉，true 时不丢 */
   includeSealed?: boolean
-}): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' | 'verified'; hybridEvidence?: HybridEvidence }>
+}): Array<Experience & { hybridScore: number; hybridCover: number; hybridMatch?: 'passage' | 'verified' | 'semantic'; hybridEvidence?: HybridEvidence }>

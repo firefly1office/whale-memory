@@ -1,6 +1,7 @@
 // 想起是事件：只追加，不改经历正文
 // 一行一个 { id, at, query, chatKey?, backfilled? }
 // 参数是记忆目录本身（<data>/plugin-data/biomimetic-memory），与 self-experience 一致
+import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import { withFileLock } from './file-lock.js'
@@ -27,8 +28,8 @@ export function buildRow({ id, query = '', chatKey = '', backfilled = false } = 
   const row = {
     id: String(id),
     at: new Date().toISOString(),
-    query: String(query || '').slice(0, 200),
-    chatKey: String(chatKey || '').slice(0, 120)
+    query: clipText(String(query || ''), 200),
+    chatKey: clipText(String(chatKey || ''), 120)
   }
   if (backfilled) row.backfilled = true
   return row

@@ -4,6 +4,8 @@ export function stamp(): string
 export function collectFiles(root: string): Array<{ name: string; abs: string }>
 /** a 是否等于 b 或在 b 里面（解析现存父目录的真实路径，含目录链接） */
 export function inside(a: string, b: string): boolean
+/** 返回导出文件的绝对路径。目标位于记忆目录内或与库文件同一身份时抛错。 */
+export function exportFilePath(memDir: string, file: string): string
 /** 越界路径（正反斜杠、绝对路径、盘符、..）抛错 */
 export function safeJoin(root: string, name: string): string
 

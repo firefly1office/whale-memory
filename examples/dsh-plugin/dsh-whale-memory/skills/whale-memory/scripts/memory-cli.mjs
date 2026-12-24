@@ -25,6 +25,8 @@ import * as chapterEvents from './core/lib/chapter-events.js'
 // 文件不存在时 readAll 返回 { rows: [], bad: 0 }，老目录照常体检。
 import * as factKey from './core/lib/fact-key.js'
 import * as book from './core/lib/book.js'
+import { storageEntry } from './core/lib/storage-entries.js'
+import { classifyName } from './core/lib/storage-files.js'
 import * as archive from './core/lib/archive.js'
 import * as unsaid from './core/lib/unsaid.js'
 import * as imagined from './core/lib/imagined.js'
@@ -34,19 +36,13 @@ import { changedSince } from './core/lib/changed.js'
 import { writeFailure } from './core/lib/write-receipt.js'
 import { jsonText } from './core/lib/stored-lines.js'
 import { refsUpdatedOf } from './core/lib/refs-updated.js'
-import { BLANK_DATA, checkCliArgs, CLI_FLAGS, missingValue } from './core/lib/entry-input.js'
+import { BLANK_DATA, parseCliArgs, CLI_FLAGS, positionalArgs } from './core/lib/entry-input.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
-// 参数写成 --name value 或 --name=value 都行
+let options = new Map()
 function arg(name, fallback = null) {
-  const eq = process.argv.find((a) => a.startsWith('--' + name + '='))
-  if (eq !== undefined) return eq.slice(name.length + 3)
-  const i = process.argv.indexOf('--' + name)
-  if (i < 0) return fallback
-  const v = process.argv[i + 1]
-  if (v === undefined || v.startsWith('--')) throw new Error(missingValue(name))
-  return v
+  return options.get(name) ?? fallback
 }
 
 // --limit 必须是非负整数：0 表示一条都不要，负数直接拒绝（不能变成“全部”）
@@ -63,7 +59,10 @@ function weightArg() {
   return w
 }
 
-function out(obj) { console.log(jsonText(obj, 2)) }
+function out(obj) {
+  console.log(jsonText(obj, 2))
+  if (obj.ok === false) process.exitCode = 1
+}
 
 // 打包与恢复的实现在核心库 archive.js（备份工具、恢复检查也用同一份）
 function doExport(outArg, memDir = MEM_DIR) { return archive.exportArchive(memDir, outArg) }
@@ -91,8 +90,35 @@ function doPurge(yes) {
   }
   const listed = targets.map((t) => ({ path: t.path, label: t.label }))
   if (!yes) return { ok: true, dryRun: true, targets: listed, note: '导出目录在数据根之外，不在这里处理，请自行确认。' }
-  for (const t of targets) fs.rmSync(t.path, { recursive: true, force: true })
-  return { ok: true, removed: targets.length, targets: listed, note: '已删除上面这些；导出的备份目录请自行清理。' }
+  try {
+    const linked = removeTargets(targets)
+    const note = linked ? '已清理联接指向的库文件，保留联接和无关文件；导出的备份目录请自行清理。' : '已删除上面这些；导出的备份目录请自行清理。'
+    return { ok: true, removed: targets.length, targets: listed, note }
+  } catch (cause) {
+    throw new Error('Purge incomplete. Check the remaining memory files（没有清干净，请检查残留的库文件）', { cause })
+  }
+}
+
+function removeTargets(targets) {
+  const linked = fs.lstatSync(MEM_DIR, { throwIfNoEntry: false })?.isSymbolicLink()
+  const real = linked && fs.realpathSync.native(MEM_DIR)
+  // 联接指到的目录可能还放着别人的文件。只删盘点认得的库文件，遇到库内链接不追删。
+  const entries = () => fs.readdirSync(real, { withFileTypes: true }).filter((entry) => {
+    const { type, hit } = storageEntry(real, entry)
+    if ((hit && type === 'link') || (!hit && classifyName(entry.name))) throw new Error('Unexpected memory entry')
+    return hit
+  })
+  for (const t of targets) {
+    if (linked && t.path === MEM_DIR) {
+      for (const e of entries()) fs.rmSync(path.join(real, e.name), { recursive: true, force: true })
+    } else fs.rmSync(t.path, { recursive: true, force: true })
+  }
+  if (linked && (fs.realpathSync.native(MEM_DIR) !== real || entries().length)) throw new Error('Unexpected memory entry')
+  for (const t of targets) {
+    if (linked && t.path === MEM_DIR) continue
+    if (fs.lstatSync(t.path, { throwIfNoEntry: false })) throw new Error('Unexpected memory entry')
+  }
+  return linked
 }
 
 // 能力层体检：不是“文件在不在”，是真的写进去、读回来、导出去、再导回来
@@ -244,23 +270,6 @@ function usage() {
   ]
 }
 
-// 位置无关：跳过 --flag / --flag=value / --flag value，第一个裸词是命令，第二个是子命令。
-// 这样 `--data ./x read` 和 `read --data ./x` 等价（P2-11）。
-function positionalArgs(argv) {
-  const bare = []
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]
-    if (a.startsWith('--')) {
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !next.startsWith('--')) i++
-      }
-      continue
-    }
-    bare.push(a)
-  }
-  return bare
-}
 const POSITIONAL = positionalArgs(process.argv.slice(2))
 const cmd = POSITIONAL[0]
 const SUB = POSITIONAL[1]
@@ -271,7 +280,7 @@ if (process.argv.includes('--help') || ['-h', 'help'].includes(cmd)) out({ ok: t
 else try {
   // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
   if (cmd === 'write' && process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
-  if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) checkCliArgs(process.argv.slice(2), cmd)
+  if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) options = parseCliArgs(process.argv.slice(2), cmd)
   // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
   const given = arg('data')
   if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
@@ -290,7 +299,7 @@ else try {
     const row = exp.addExperience(MEM_DIR, {
       text,
       scene: arg('scene', '') || '',
-      feeling: (arg('feeling', '') || '').split(',').map((s) => s.trim()).filter(Boolean),
+      feeling: arg('feeling', '') || '',
       thought: arg('thought', '') || '',
       unfinished: arg('unfinished', '') || '',
       quote: arg('quote') ? { text: arg('quote'), source: arg('source', '') || '' } : null,
@@ -402,7 +411,6 @@ else try {
     if (!id || typeof thought !== 'string' || !thought.trim()) throw new Error('Need --id and --thought (they cannot be blank)（需要 --id 与 --thought（不能是空白））')
     const res = exp.reviseExperience(MEM_DIR, { id, thought, reason: arg('reason', '') || '', feeling: arg('feeling', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'export') {
     const dir = arg('out')
     if (!dir) throw new Error('Need --out <dir>（需要 --out <目录>）')
@@ -422,16 +430,13 @@ else try {
     if (!id || !state) throw new Error('Need --id and --state done|shelved|reopen（需要 --id 与 --state done|shelved|reopen）')
     const res = exp.setUnfinishedState(MEM_DIR, { id, choice: state, note: arg('note', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'seal' || cmd === 'unseal') {
     // 她不想再被这件事主动提醒：封存。不删除任何东西；想回来就 unseal
     const id = arg('id')
     if (!id) throw new Error('Need --id（需要 --id）')
     const preview = arg('dry-run', 'false')
-    if (!['true', 'false'].includes(preview)) throw new Error('--dry-run must be true or false')
     const res = exp.setSealed(MEM_DIR, { id, sealed: cmd === 'seal', note: arg('note', '') || '', dryRun: preview === 'true' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'recap') {
     // 这几天的事实整理，给她写回想用；不调模型、不下结论
     const days = Number(arg('days', '7'))
@@ -441,7 +446,6 @@ else try {
     // 事后联想：她发现两件事有关，亲手连起来；必须说为什么
     const res = exp.linkExperiences(MEM_DIR, { from: arg('from', '') || '', to: arg('to', '') || '', reason: arg('reason', '') || '' })
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'chapter') {
     // 人生章节：她给一段日子起名字；改名保留旧名；经历按日期自动落进去
     const sub = SUB
@@ -467,7 +471,6 @@ else try {
     else if (sub === 'discard') res = unsaid.discardUnsaid(MEM_DIR, { chatKey, id: arg('id', '') || '' })
     else throw new Error('unsaid subcommands: leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id .. (all require --chat)（unsaid 子命令：leave --kind draft|question|held --text ".." [--reason ..] / list [--all true] / spoken --id .. / discard --id ..（均须提供 --chat））')
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'imagined') {
     // 想象的抽屉（0.40）：只出 JSON（成功、失败都是），不做人读渲染——适配器按 JSON 解析，
     // 解析失败会把输出带进异常和日志
@@ -483,21 +486,19 @@ else try {
     } else if (sub === 'letgo') res = imagined.letGoImagined(MEM_DIR, { chatKey, id: arg('id', '') || '' })
     else throw new Error('imagined subcommands: leave --text ".." / list [--all true] [--limit N] [--before id] / letgo --id .. (all require --chat)（imagined 子命令：leave --text ".." / list [--all true] [--limit N] [--before id] / letgo --id ..（均须提供 --chat））')
     out(res)
-    if (!res.ok) process.exitCode = 1
   } else if (cmd === 'book') {
     // 她的书：人能读的 Markdown 自传；封存的默认不收；--as-of 导出那时的她
     const bookSealed = String(arg('sealed', 'false')) === 'true'
     const md = book.renderBook(MEM_DIR, { asOf: arg('as-of', '') || null, includeSealed: bookSealed, ...(bookSealed ? { reason: 'cli:book --sealed' } : {}), title: arg('title', '') || undefined })
     const file = arg('out', '') || ''
     if (file) {
-      const target = path.resolve(file)
-      if (target === MEM_DIR || target.startsWith(MEM_DIR + path.sep)) throw new Error('Do not write the book inside the memory directory: ' + target + '（书不要写进记忆目录里：' + target + '）')
+      const target = archive.exportFilePath(MEM_DIR, file)
       fs.mkdirSync(path.dirname(target), { recursive: true })
       fs.writeFileSync(target, md, 'utf8')
       out({ ok: true, file: target, chars: md.length })
     } else out({ ok: true, markdown: md })
   } else if (cmd === 'waking') {
-    const chatProvided = process.argv.some((a) => a === '--chat' || a.startsWith('--chat='))
+    const chatProvided = options.has('chat')
     const chatRaw = arg('chat', '')
     if (chatProvided && !String(chatRaw || '').trim()) throw new Error('--chat cannot be empty（--chat 不能是空值）')
     const chat = String(chatRaw || '').trim() || 'local:owner'

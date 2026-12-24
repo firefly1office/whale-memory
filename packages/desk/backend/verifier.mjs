@@ -41,7 +41,7 @@ function apply(expected, op) {
   if (kind === 'workspace_save') {
     const item = state.items[args.itemId]
     if (!item) return 'missing_item'
-    if (!cleanText(args.text)) return 'bad_args'
+    if (cleanText(args.text) === null) return 'bad_args'
     const current = head(item)
     if (item.status !== 'active') return 'inactive'
     if (args.baseVersion !== item.version || args.baseRevision !== current.revision) return 'conflict'

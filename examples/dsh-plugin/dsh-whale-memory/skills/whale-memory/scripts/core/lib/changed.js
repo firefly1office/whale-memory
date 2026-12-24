@@ -4,6 +4,7 @@
 // 而是"我哪天怎么想、后来怎么想"的差。宿主可以把它递给她，让她发现自己变过。
 //
 // 纯读取，不改任何文件。
+import { dayDiff } from './time-sense.js'
 import { loadAll } from './self-experience.js'
 import { wantsFullView, sealedSwitch, dropMarked } from './visibility.js'
 import { joinLines } from './stored-lines.js'
@@ -57,7 +58,7 @@ export function changedSince(dir, { days = 30, limit = 5, now = Date.now(), incl
       then: thenText,
       now: nowText,
       at,
-      daysAgo: Math.floor((now - at) / DAY),
+      daysAgo: dayDiff(at, now) ?? Math.floor((now - at) / DAY),
       // 全量视图里封存的那条带上标记，renderChanged 默认不渲染它
       ...(entry.sealed ? { sealed: true } : {})
     })

@@ -1,9 +1,10 @@
-import { magnitude } from './verified-recall.js'
+import { magnitude, ungroupNumbers } from './verified-recall.js'
 
 // Distinguish a quantity from an ordinal, time of day, range, minimum, or
 // approximate value. Unknown values do not establish a contradiction.
-const quantities = /(?<![第点.\d零〇一二两三四五六七八九十百千万])([\d零〇一二两三四五六七八九十百千万]+)\s*(公里|千米|公斤|千克|分钟|小时|毫升|厘米|元|趟|分(?!钟|贝|米|钱|期|之)|页|圈|个)/gu
-function values(text) {
+const quantities = /(?<![第点.\d零〇一二两三四五六七八九十百千万])([\d零〇一二两三四五六七八九十百千万]+(?:\.\d+)?)\s*(公里|千米|公斤|千克|分钟|小时|毫升|厘米|元|趟|分(?!钟|贝|米|钱|期|之)|页|圈|个)/gu
+function values(input) {
+  const text = ungroupNumbers(input)
   const result = new Map()
   for (const m of text.matchAll(quantities)) {
     const left = text.slice(0, m.index), tail = text.slice(m.index + m[0].length)
@@ -24,7 +25,7 @@ function values(text) {
 }
 
 export function quantityConflict(query) {
-  if (!/[趟分元页圈个米克斤时升]/u.test(query)) return null
+  if (!/[趟分元页圈个里米克斤时升]/u.test(query)) return null
   const asked = values(query)
   if (!asked.size) return null
   return text => {

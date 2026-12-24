@@ -21,7 +21,8 @@ const VERIFIER_CHILD = fileURLToPath(new URL('./verifier-child.mjs', import.meta
 const WRITE_ACTIONS = ['workspace_create', 'workspace_save', 'workspace_set_status']
 
 export function createEnvironment({ t0 = 1_950_000_000_000, scope = 'synthetic-stage-a-1' } = {}) {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'stage-a-'))
+  // 临时目录可能是链接，创建和清理都用同一个真实父目录。
+  const base = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'stage-a-'))
   const cfg = {
     root: path.join(base, 'data'),
     control: path.join(base, 'trust'),
