@@ -81,6 +81,10 @@ The Source code archives on a Release page are snapshots of the whole repository
 
 Use an `operationId` only for an identical retry. Different content requires a new ID. `desk_noop` is valid and has no side effects.
 
+## Data directory
+
+- A data directory may hold more than one desk: two clients starting for the first time at the same moment used to create one each, and only one of them stayed reachable. Only one is created now. Desks that are not in use are reported on stderr at startup and under `otherDesks` in `desk_status` (count and subdirectory names); nothing is merged or deleted.
+
 ## Boundaries
 
 The MCP client receives requested titles and text and may log them. The desk's privacy boundary does not exclude the calling client itself.

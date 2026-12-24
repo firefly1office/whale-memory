@@ -6,6 +6,7 @@ import readline from 'node:readline'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { openFrontFixture } from './interactive-host.mjs'
+import { acquire, provisionLease } from './backend/lease.mjs'
 
 const VERSION = (() => {
   try { return JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version } catch { return '0.0.0' }
@@ -28,6 +29,7 @@ const baseVersion = int('Plan version returned by desk_status, normally 0 for th
 const itemId = str('Work item ID returned by desk_workspace_list or create.')
 const text = str('Fictional or explicitly authorized work text. It will be returned to this MCP client on reads.')
 const runOperation = Symbol('runOperation')
+const FIXTURE_DIR = /^front-fixture-[A-Za-z0-9_-]+$/
 
 function parseArgs(argv) {
   const get = (name) => {
@@ -127,6 +129,18 @@ function publicPlan(fixture) {
   return plan
 }
 
+function publicStatus({ fixture, otherDesks }) {
+  return otherDesks.length ? {
+    ...publicPlan(fixture),
+    otherDesks: { count: otherDesks.length, directories: otherDesks, note: otherDesksNote(otherDesks) },
+  } : publicPlan(fixture)
+}
+
+function otherDesksNote(names) {
+  return `数据目录里还有 ${names.length} 张没在用的书桌（子目录 ${names.join('、')}），里面可能有作品；没有合并，也没有删。` +
+    ` / The data directory also holds ${names.length} desk(s) not in use (subdirectory ${names.join(', ')}). They may contain works; nothing was merged or deleted.`
+}
+
 async function waitForOffer(fixture, timeoutMs) {
   const started = Date.now()
   while (Date.now() - started <= timeoutMs) {
@@ -166,7 +180,7 @@ function createServer(session) {
     const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}
     let result
     try {
-      if (tool.name === 'desk_status') result = publicPlan(session.fixture)
+      if (tool.name === 'desk_status') result = publicStatus(session)
       else if (tool.name === 'desk_noop') result = { ok: true, code: 'noop', changed: false }
       else if (tool.name === 'desk_verify') result = await session.fixture.admin.verify()
       else if (tool.name === 'desk_wait') {
@@ -212,15 +226,32 @@ export function serve(session, input = process.stdin, output = process.stdout) {
   return rl
 }
 
+// 几个客户端可能同时第一次打开同一个数据目录。从看指针到写指针都在这把锁里，
+// 否则各建各的书桌，后写指针的会让先建的那张、连同里面的作品没有入口。
+// 锁由 SQLite 持有，进程没了就自动放开。
+async function lockDataRoot(root) {
+  if (!fs.existsSync(path.join(root, 'writer.sqlite'))) {
+    try { provisionLease(root) } catch (error) { if (error?.code !== 'EEXIST') throw error }
+  }
+  const giveUpAt = Date.now() + 10_000
+  for (;;) {
+    try { return acquire(root) } catch (error) {
+      if (Date.now() >= giveUpAt) throw error
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+}
+
+function writePointer(pointer, value) {
+  const temp = pointer + '.' + randomUUID() + '.tmp'
+  fs.writeFileSync(temp, JSON.stringify(value, null, 2), { mode: 0o600 })
+  fs.renameSync(temp, pointer)
+}
+
 export async function createMcpSession(dataRoot) {
   const root = path.resolve(dataRoot)
   fs.mkdirSync(root, { recursive: true, mode: 0o700 })
   const pointer = path.join(root, 'current.json')
-  let restoreBase
-  if (fs.existsSync(pointer)) {
-    const saved = JSON.parse(fs.readFileSync(pointer, 'utf8'))
-    if (saved?.version === 1 && typeof saved.base === 'string') restoreBase = saved.base
-  }
   const timers = new Set()
   const context = {
     bundled: false,
@@ -233,14 +264,26 @@ export async function createMcpSession(dataRoot) {
       },
     },
   }
-  const fixture = openFrontFixture({ context, restoreBase, options: {} })
-  fs.writeFileSync(pointer, JSON.stringify({ version: 1, base: fixture.base }, null, 2), { mode: 0o600 })
+  const lock = await lockDataRoot(root)
+  let fixture, otherDesks
+  try {
+    let restoreBase
+    if (fs.existsSync(pointer)) {
+      const saved = JSON.parse(fs.readFileSync(pointer, 'utf8'))
+      if (saved?.version === 1 && typeof saved.base === 'string') restoreBase = saved.base
+    }
+    fixture = openFrontFixture({ context, restoreBase, options: {} })
+    if (!restoreBase) writePointer(pointer, { version: 1, base: fixture.base })
+    otherDesks = fs.readdirSync(root, { withFileTypes: true })
+      .filter((item) => item.isDirectory() && FIXTURE_DIR.test(item.name) && item.name !== path.basename(fixture.base))
+      .map((item) => item.name).sort()
+  } finally { lock.release() }
   const attached = await fixture.adapter.attach()
   if (!attached.ok) throw Error('Unable to attach desk session')
   const handle = attached.handle
   let closed = false
   return {
-    fixture,
+    fixture, otherDesks,
     invoke: (name, args) => fixture.adapter.invoke(handle, name, args),
     async close() {
       if (closed) return
@@ -265,6 +308,7 @@ export async function main(argv) {
   }
   const session = await createMcpSession(cfg.data)
   process.stderr.write('whale-desk-mcp ' + VERSION + ' · local data: ' + cfg.data + '\n')
+  if (session.otherDesks.length) process.stderr.write(otherDesksNote(session.otherDesks) + '\n')
   return serve(session)
 }
 
