@@ -58,6 +58,8 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 | `consolidate-events.jsonl` | [夜间整理](nightly-consolidate-zh.md)的建议，里面抄着后记和原话。只有用 `--write` 跑过那个工具才会出现；召回不读它 | 建议没了，经历和后记不受影响；再跑一次能重新算出来，撤销过的会再提一次 |
 | `later-events-migration-receipt.json` | 后记迁移工具的回执，里面有迁移过的后记 | 再跑那个迁移时，可能把同一条后记多迁一遍 |
 | `later-events.jsonl.rolled-back-*`、`recall-events.jsonl.rolled-back-*` | 迁移回滚时挪到一边的事件文件。库不再读它，但里面是完整的事件行 | 那份旧事件没了。确认回滚没问题以后再删 |
+| `.memory.sqlite.resign-backup-*` | 重签（`resign-storage --write`）之前的整份库副本。库不再读它，但**里面有完整正文，撤回管不到**。现在的版本重签成功会自己删掉，只有没做成时才留下；0.45.1 和更早的版本每重签一次留一份 | 那份旧副本没了，记忆不受影响。确认库读得通以后就删；撤回过经历的，更要删 |
+| `seal-events.jsonl.backup-*` | 补写封存日志（`repair-seal-events --write`）之前的旧日志：id、动作和封存理由，没有经历正文 | 补写之前的样子没了。确认补写没问题以后再删 |
 
 ### 设置
 
@@ -126,7 +128,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 
 1. 在客户端配置里改 `--data`，或者改 `WHALE_DATA_DIR`。
 2. 对新位置跑一次 `whale-memory doctor <新的记忆目录>`，确认全部通过、条数和搬家前一样。
-3. 复制或恢复后文件身份会变，旧 `sources` 会判过期。先跑 `node tools/resign-storage.mjs <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件。旧版本用过只写库、或原始运维写入让库里多出 JSONL 没有的行时，重签会拒绝；先导出核对，**别为了让体检通过直接重新迁移**，迁移只从 JSONL 重建，只在库里的东西会丢。
+3. 复制或恢复后文件身份会变，旧 `sources` 会判过期。先跑 `node tools/resign-storage.mjs <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。旧版本用过只写库、或原始运维写入让库里多出 JSONL 没有的行时，重签会拒绝；先导出核对，**别为了让体检通过直接重新迁移**，迁移只从 JSONL 重建，只在库里的东西会丢。
 
 令牌文件：
 
@@ -143,6 +145,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
   - 收回时改名留下的 `*.stale-*` 不一定会被清掉，可以手动删。
 - **别删**：记忆本身那一类里的任何一个文件。不想再被想起的经历用封存；要整条抹掉，用撤回，见[擦除与审计](erase-audit-zh.md)。直接删文件不会留下撤回记录。
 - **删之前想清楚**：记录和设置。删了不影响记忆，但想起次数、审计、设置和迁移留下的旧事件就回不来了。
+- **确认没问题就该删**：`.memory.sqlite.resign-backup-*` 和 `*.rolled-back-*`。库不读它们，里面却是完整的正文或事件行，撤回经历时碰不到。体检会在结尾提醒，撤回的回执也会用 `leftoverCopies` 点名。
 - **用 `sqlite` 后端时**，库会记下经历文件和六类事件文件（`later`、`seal`、`recall`、`unfinished`、`link`、`chapter`）的字节数，每次双写都会更新这份登记。读的时候现在的字节数和上一次登记的对不上，就拒绝读，报 `STORAGE_STALE`。所以删掉一个登记时有内容的这类文件，读的时候会报错；登记时本来就是 0 字节（比如从来没写过后记），删了库察觉不到。别的 JSONL（墓碑、日记、事实卡等）不在这份登记里，删了库也察觉不到，但它们各自的东西就没了，见上面的表。
 - **认不出的文件**（体检里「认不出」那一行）：这个版本判断不了它们从哪来。可能是你自己放进去的，可能是别的程序留下的，也可能是更新或更旧版本的库写的。体检不会动它们，删之前先核实。
 - 用 `import --force true` 覆盖一个已有数据的目录时，记忆目录**旁边**会留下 `<目录名>.pre-import-*`，里面是覆盖前的旧数据。确认新数据没问题以后再删。导入到空目录不会留下它。
@@ -179,7 +182,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 这层保护有前提：
 
 - **得有墓碑。** 墓碑要么在目标目录里，要么在备份包里。拿撤回之前打的备份导进一个全新的目录（比如新电脑），那里没有记下这次撤回的墓碑，撤回过的经历会回来。搬家时尽量用撤回之后打的备份；要用更早的备份，先把旧目录的 `tombstones.jsonl` 拷进新的记忆目录，这时目录不是空的了，导入要加 `--force true`。
-- **迁移工具留下的文件不剔。** `later-events-migration-receipt.json` 和 `*.rolled-back-*` 是原样拷的，里面可能还有撤回过的经历的后记。
+- **工具留下的旧副本不剔。** `later-events-migration-receipt.json`、`*.rolled-back-*` 和 `.memory.sqlite.resign-backup-*` 是原样拷的，里面可能还有撤回过的经历：前两种是后记和事件，后一种是整份库，连正文都在。
 - 撤回本身的其它局限（别的记录里转述的话、备份和快照里的副本等）见[擦除与审计](erase-audit-zh.md#局限)。
 
 ## 体检会不会改动文件

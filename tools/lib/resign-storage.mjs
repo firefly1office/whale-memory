@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { classifyRow } from '../../packages/core/lib/identity.js'
-import { openDatabase, readRecords, readEvents, writeSources, sourceVersions, KIND_NAMES, DB_FILE } from '../../packages/core/lib/sqlite-store.js'
+import { openDatabase, readRecords, readEvents, readSnapshot, writeSources, sourceVersions, KIND_NAMES, DB_FILE } from '../../packages/core/lib/sqlite-store.js'
 import { withWriteLock } from '../../packages/core/lib/file-lock.js'
 import * as laterEvents from '../../packages/core/lib/later-events.js'
 import * as sealEvents from '../../packages/core/lib/seal-events.js'
@@ -51,34 +51,50 @@ function compare(db, dir, suffix = '') {
   }
 }
 
+// 副本是一整份库，里面有全部正文，撤回也碰不到它：重签成功、新库核过能打开，就删掉；没做成才留着，并说清楚在哪。
+function keptCopy(backup) {
+  const name = path.basename(backup)
+  return '重签前的库副本留在记忆目录里：' + name + '（里面有完整正文，撤回管不到它；查清楚以后手动删掉）。（a copy of the database holding full text was kept: ' + name + '）'
+}
+
 export async function resignStorage(dir, { write = false } = {}) {
   const db = openDatabase(dir, { readOnly: true })
   if (!db) throw new Error('没有 memory.sqlite，不能重签')
   const backup = path.join(dir, '.' + DB_FILE + '.resign-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + process.pid)
   try {
-    compare(db, dir)
-    if (!write) return { ok: true, write: false }
-    // 先打一份一致的数据库备份，再只更新 sources；记录和事件一个字节不改。
-    db.prepare('VACUUM INTO ?').run(backup)
-  } finally {
-    try { db.close() } catch { }
-  }
-  return withWriteLock(dir, () => {
-    const target = openDatabase(dir, { readOnly: false })
     try {
-      target.exec('BEGIN IMMEDIATE')
-      try {
-        // VACUUM 与拿锁之间也不能放过变化：在写事务里再逐行核一次。
-        compare(target, dir, '（重签前复核）')
-        writeSources(target, sourceVersions(dir))
-        target.exec('COMMIT')
-        return { ok: true, write: true, backup }
-      } catch (error) {
-        try { target.exec('ROLLBACK') } catch { }
-        throw error
-      }
+      compare(db, dir)
+      if (!write) return { ok: true, write: false }
+      // 先打一份一致的数据库备份，再只更新 sources；记录和事件一个字节不改。
+      db.prepare('VACUUM INTO ?').run(backup)
     } finally {
-      try { target.close() } catch { }
+      try { db.close() } catch { }
     }
-  })
+    return withWriteLock(dir, () => {
+      const target = openDatabase(dir, { readOnly: false })
+      try {
+        target.exec('BEGIN IMMEDIATE')
+        try {
+          // VACUUM 与拿锁之间也不能放过变化：在写事务里再逐行核一次。
+          compare(target, dir, '（重签前复核）')
+          writeSources(target, sourceVersions(dir))
+          target.exec('COMMIT')
+        } catch (error) {
+          try { target.exec('ROLLBACK') } catch { }
+          throw error
+        }
+      } finally {
+        try { target.close() } catch { }
+      }
+      // 和正常读取一样重新打开读一遍（含新鲜度），读得通才删副本
+      readSnapshot(dir)
+      try { fs.rmSync(backup) } catch (error) {
+        return { ok: true, write: true, backup, note: '重签成功，但副本没删掉（' + String(error?.code || 'ERROR') + '）。' + keptCopy(backup) }
+      }
+      return { ok: true, write: true }
+    })
+  } catch (error) {
+    if (fs.existsSync(backup)) error.message = String(error.message) + '；' + keptCopy(backup)
+    throw error
+  }
 }

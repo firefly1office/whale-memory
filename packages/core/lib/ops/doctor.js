@@ -11,7 +11,8 @@
 // 不是记忆 CLI 的 --data 数据根。
 //
 // --json 打一个对象：{ version, dir, at, ok, checks: [{ name, ok, detail }], notices: [..] }；
-// notices（0.41 起）是不算失败的提醒，现在只有一种：想象抽屉文件超过 LIMITS.warnBytes（只给大小）。
+// notices（0.41 起）是不算失败的提醒，现在有两种：想象抽屉文件超过 LIMITS.warnBytes（只给大小）；
+// 目录里有撤回管不到、里面有正文的旧副本（只给文件名）。
 // 不带 --json 打中文人读版本（一行一项）。
 //
 // 退出码：全部通过 0，任一项失败 1（目录/文件读不出来算失败，不当成"没问题"；
@@ -39,6 +40,7 @@ import { DB_FILE } from '../sqlite-store.js'
 import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
 import { inventory, formatBytes, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
+import { isLeftoverCopy } from '../storage-files.js'
 
 // 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
@@ -414,6 +416,13 @@ function drawerNotices(dir) {
   return [imagined.internals.FILE + ' 已经 ' + formatBytes(bytes) + '（' + bytes + ' 字节），超过提醒线 ' + formatBytes(imagined.LIMITS.warnBytes) + '：正常写很多年也到不了这么大，多半有循环或脚本在往里写。先查是谁在写，再看 docs/pitfalls.md「想象抽屉太大」']
 }
 
+// 重签前的库副本、迁移回滚挪开的旧文件：库不读它们，里面却有完整正文，撤回也碰不到。不判失败、不替人删，只点名。
+function leftoverNotices(inv) {
+  const names = inv.files.filter((f) => isLeftoverCopy(f.name, f.type)).map((f) => f.name)
+  if (!names.length) return []
+  return ['目录里有 ' + names.length + ' 个旧副本（' + names.join('、') + '）：库不再读，里面却有完整正文，撤回经历时碰不到它们。确认现在的数据没问题以后手动删掉']
+}
+
 /** 跑一遍体检：返回 { version, dir, at, ok, checks, inventory }。不改数据（SQLite 自己的合并见文件开头）。 */
 export function runDoctor(dir) {
   const target = path.resolve(String(dir || ''))
@@ -432,7 +441,7 @@ export function runDoctor(dir) {
     checkInventory(inv)
   ]
   // 提醒不算没通过，不进任何一项的 detail：程序看 notices，人读版在结尾打「提醒：」
-  const notices = drawerNotices(target)
+  const notices = [...drawerNotices(target), ...leftoverNotices(inv)]
   return {
     version: VERSION,
     dir: target,

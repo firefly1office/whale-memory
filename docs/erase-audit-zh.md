@@ -74,6 +74,7 @@ eraseExperience('/path/to/memory-dir', {
 - `chapter-events.jsonl`：章节按日子命名一段时间，不指向某一条经历。
 - 别的经历的正文，一个字节都不动。包括它们 `then.refs` 里引用了被撤回这条：那是她当时写下的原文，不替她删改；读的时候那段引用显示成「找不到了」，只留 id。
 - 不属于任何一条经历的「孤儿」事件：撤回不顺手清理它们。
+- 库不再读、里面却有完整正文的旧副本：重签前的库副本（`.memory.sqlite.resign-backup-*`）和迁移回滚挪开的旧文件（`*.rolled-back-*`）。目录里有这类文件时，回执多带一个 `leftoverCopies`，列出文件名；没有就不带。它们可能还有用，库不替你删，**确认用不着以后手动删掉，这次撤回才算干净**。
 
 ### 重复调用与异常情形
 
@@ -194,7 +195,8 @@ exportMemory(dir, { personId: 'p_2' })                      // 只导这个人�
   - 剔掉的是它的全部物理行，和它在备份里的当前 id、强旧 id 上的事件（后记、想起、结案、联想、事实键）；`memory.sqlite` 里的同一批也剔掉，剔完从库里复读确认。封存事件和撤回时一样保留。
   - 下面这些情况拒绝导入，只报条数、不报 id，目标目录不动，也不留下新建的目录：备份里别的经历的当前 id 或旧 id 出现在墓碑的键里、又证明不了（`IMPORT_TOMBSTONE_UNCERTAIN`）；合并墓碑、或者剔完之后，有经历或事件会从看不见变成看得见、或者事件换了主人（`IMPORT_WOULD_UNSEAL`）；要剔行时事实文件有坏行（`IMPORT_FACTS_CORRUPT`）；墓碑有坏行；库里主键和内容 id 对不上又牵涉到撤回；库里有要核对的但拿不到 `node:sqlite` 或库读不了。
   - 返回值里 `skippedTombstoned`、`skippedOrphanEvents` 是 JSONL 里剔掉的经历和事件行数，`purged` 按文件列出，库里剔掉的在 `purged.sqliteRecords`、`purged.sqliteEvents`。
-  - 没有墓碑的地方（比如拿撤回前的备份导进新电脑上的空目录）保护不了；迁移工具留下的回执和 `*.rolled-back-*` 原样拷过去，不剔。别的工具手工覆盖目录则记录会回来，它们是 retired、默认看不见，满足重撤条件时再撤一次可以真的删掉（`resurrected: true`）。详见[数据目录里的文件](storage-files-zh.md#撤回和恢复备份)。
+  - 没有墓碑的地方（比如拿撤回前的备份导进新电脑上的空目录）保护不了；迁移工具留下的回执、`*.rolled-back-*` 和重签前的库副本（`.memory.sqlite.resign-backup-*`）原样拷过去，不剔。别的工具手工覆盖目录则记录会回来，它们是 retired、默认看不见，满足重撤条件时再撤一次可以真的删掉（`resurrected: true`）。详见[数据目录里的文件](storage-files-zh.md#撤回和恢复备份)。
+- **记忆目录里的旧副本要手动删。** `.memory.sqlite.resign-backup-*`（重签前的整份库）和 `*.rolled-back-*`（迁移回滚挪开的旧文件）撤回管不到，回执的 `leftoverCopies` 和体检的提醒会点名。0.45.1 和更早的版本每次 `resign-storage --write` 都会留下一份，现在的版本只有重签没做成时才留。`later-events-migration-receipt.json` 里也有迁移过的后记，它要留着防止重复迁移，不在 `leftoverCopies` 里。
 - **别处可能还留着相关的话。** 擦除只按这条经历自己的 id 删，扫不到别人的文本：`seal-events.jsonl` 里那条封存的 `note`（最多 200 字自由文本，可能提到原话）、别的记录的 `recall-events.query`（查询原文）、别的记录的后记里转述的话。宿主如果在同一目录用 `fact-store` 存事实卡，`fact-cards.jsonl` 里的 `quote`（最多 80 字原话）也不会被擦除碰到：事实卡只记会话来源，不记来自哪条经历，库对不上号。记录不可变，也不替别人改。
 - **引用会悬空。** 别的记录 `then.refs` 里指向被撤回那条的 id 会留着，读的时候显示「找不到了」。
 - **封存事件保留。** `seal-events.jsonl` 里那条 id 还在，只有 id、动作和封存理由，没有正文。

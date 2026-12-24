@@ -261,7 +261,7 @@ sq('③-3.2 旧 sources 只有字节数判过期；逐行一致可无损重签',
   const before = fs.readFileSync(path.join(dir, 'self-experience.jsonl'), 'utf8')
   const got = await resignStorage(dir, { write: true })
   assert.equal(got.write, true)
-  assert.equal(fs.existsSync(got.backup), true)
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes('resign-backup')), [], '重签成功就不留库副本')
   assert.equal(fs.readFileSync(path.join(dir, 'self-experience.jsonl'), 'utf8'), before)
   assert.equal(exp.loadAll(dir, { backend: 'sqlite' }).length, 1)
 })

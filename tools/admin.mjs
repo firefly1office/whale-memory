@@ -336,7 +336,9 @@ export function createServer(dir, { limit = DEFAULT_LIMIT, now = () => new Date(
             ok: true,
             id: result.id,
             alreadyGone: Boolean(result.alreadyGone),
-            tombstone: Boolean(result.tombstone)
+            tombstone: Boolean(result.tombstone),
+            ...(result.leftoverCopies ? { leftoverCopies: result.leftoverCopies } : {}),
+            ...(result.storeResidue ? { storeResidue: true } : {})
           })
         } catch (error) {
           const status = String(error && error.code || '').includes('CORRUPT') ? 409 : 400

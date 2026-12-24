@@ -78,6 +78,22 @@ const MIGRATING = new RegExp('^[.]memory[.]sqlite[.]migrating-' + PID + '-[0-9a-
 // 迁移回滚挪开的事件文件：file + '.rolled-back-' + ISO 时间去掉 : 和 . 截到毫秒（tools/lib/migration-backup.mjs）
 const ROLLED_BACK = /^(later-events[.]jsonl|recall-events[.]jsonl)[.]rolled-back-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}$/
 
+// 重签前的库副本：'.memory.sqlite.resign-backup-' + ISO 时间去掉 : 和 . + '-' + pid（tools/lib/resign-storage.mjs）。
+// 重签成功会自己删掉；没做成时、以及 0.45.1 以前的每一次重签都会留下
+const TOOL_STAMP = '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}Z-' + PID
+const RESIGN_BACKUP = new RegExp('^[.]memory[.]sqlite[.]resign-backup-' + TOOL_STAMP + '$')
+// 补写封存日志前的旧日志：'seal-events.jsonl.backup-' + 同样的时间和 pid（tools/lib/seal-maintenance.mjs）
+const SEAL_BACKUP = new RegExp('^seal-events[.]jsonl[.]backup-' + TOOL_STAMP + '$')
+
+/**
+ * 库不再读、里面却有完整正文的旧副本：重签前的库副本、迁移回滚挪开的文件。
+ * 撤回只改现役的文件，碰不到它们，所以撤回的回执和体检按这个判断点名。
+ */
+export function isLeftoverCopy(name, type) {
+  const n = String(name || '')
+  return type === 'file' && (RESIGN_BACKUP.test(n) || ROLLED_BACK.test(n))
+}
+
 // 名字 + 形状 → { category, what }；type 为 null 时只看名字（给文档和测试用）
 function match(n, type) {
   const is = (want) => type === null || type === want
@@ -94,6 +110,8 @@ function match(n, type) {
   if (tmpB && TMP_B36_FILES.has(tmpB[1])) return is('file') ? { category: 'runtime', what: '写到一半的临时文件（正式文件不受影响）' } : null
   if (MIGRATING.test(n)) return is('file') ? { category: 'runtime', what: '没做完的 SQLite 迁移留下的半成品' } : null
   if (ROLLED_BACK.test(n)) return is('file') ? { category: 'record', what: '迁移回滚时挪开的事件文件：库不再读它，但里面是完整的事件行' } : null
+  if (RESIGN_BACKUP.test(n)) return is('file') ? { category: 'record', what: '重签前的整份库副本：库不再读它，里面有完整正文，撤回管不到；确认库没问题以后手动删' } : null
+  if (SEAL_BACKUP.test(n)) return is('file') ? { category: 'record', what: '补写封存日志之前的旧日志：id、动作和封存理由，没有经历正文' } : null
   return null
 }
 
