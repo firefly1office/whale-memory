@@ -6,7 +6,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { loadFacts, relevantFacts, renderFactsLine, saveFacts, confidenceOf } from '../packages/core/lib/fact-store.js'
 import { extractFacts } from '../packages/core/lib/fact-card.js'
-import { tmpDir } from './_safety.mjs'
+import { tmpDir, safeRemove } from './_safety.mjs'
 
 const newTmp = () => tmpDir('facts-')
 
@@ -323,4 +323,24 @@ test('inferences require opt-in, roleplay stays hidden, reports are attributed',
     assert.ok(renderFactsLine(shown).includes(provenance === 'reported' ? '（听别人说的）' : '（推测，没确认）'))
     assert.ok(renderFactsLine(shown, { lang: 'en' }).includes(provenance === 'reported' ? 'reported by someone else' : 'inferred, unconfirmed'))
   }
+})
+
+test('有坏字节的行：JSON 看着合法也算看不懂，原样留着', (t) => {
+  const dir = tmpDir('fact-bytes-')
+  t.after(() => safeRemove(dir))
+  const file = path.join(dir, 'fact-cards.jsonl')
+  const broken = Buffer.concat([Buffer.from('{"kind":"like","value":"'), Buffer.from([0xe8, 0x9b]), Buffer.from('"}\n')])
+  fs.writeFileSync(file, broken)
+  assert.equal(saveFacts(dir, [{ kind: 'like', value: '米饭' }]).bad, 1)
+  assert.ok(fs.readFileSync(file).includes(broken))
+  assert.deepEqual(loadFacts(dir).map((f) => f.value), ['米饭'])
+})
+
+test('名字恰好写成 person:A 的，不和按 personId 分的 A 合成一个人', (t) => {
+  const dir = tmpDir('fact-owner-')
+  t.after(() => safeRemove(dir))
+  const place = { kind: 'place', value: '成都' }
+  const got = saveFacts(dir, [{ ...place, subject: 'person:A', ts: 1 }, { ...place, personId: 'A', ts: 2 }, { ...place, subject: 'subject:person:A', ts: 3 }])
+  assert.deepEqual([got.added, got.updated], [3, 0])
+  assert.equal(loadFacts(dir).some((f) => f.supersededBy), false)
 })
