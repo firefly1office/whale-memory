@@ -10,6 +10,33 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 
+test('撤回模块的导出、事件定义和两种回执与声明一致', async (t) => {
+  const { tmpDir, safeRemove } = await import('./_safety.mjs')
+  const { addExperience } = await import('../packages/core/lib/self-experience.js')
+  const mod = await import('../packages/core/lib/erase.js')
+  const types = read('packages/core/lib/erase.d.ts')
+  const declared = [...types.matchAll(/^export (?:declare )?(?:function|const) (\w+)/gm)].map(m => m[1])
+  assert.deepEqual(declared.sort(), Object.keys(mod).sort())
+  const { EVENT_FILES, EVENT_FILE_NAMES } = mod.internals
+  assert.deepEqual(EVENT_FILES.map(file => file.name), EVENT_FILE_NAMES)
+  for (const file of EVENT_FILES) {
+    assert.ok(Array.isArray(file.keys))
+    assert.equal(typeof file.valid, 'function')
+  }
+  const dir = tmpDir('whale-erase-types-')
+  t.after(() => safeRemove(dir))
+  const { id } = addExperience(dir, { text: '虚构' })
+  const erase = () => mod.eraseExperience(dir, { id, actor: 'self', reason: '测试' })
+  const first = erase(), again = erase()
+  assert.equal(first.resurrected, false)
+  assert.equal(again.auditFailed, false)
+  for (const key of Object.keys(mod.internals)) assert.match(types, new RegExp('\\b' + key + ':'))
+  assert.doesNotMatch(types, /EVENT_FILES: string\[\]/)
+  assert.match(types, /EVENT_FILE_NAMES: string\[\]/)
+  assert.match(types, /resurrected\??: boolean/)
+  assert.match(types, /auditFailed\??: false/)
+})
+
 // 只看顶层导出语句：`export * as X from '...'` 与 `export { a, b as c } from '...'`
 function exportNames(source) {
   const names = []

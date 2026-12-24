@@ -150,6 +150,22 @@ test('我的空档在整分时隐藏秒，有秒时保留', () => {
 deskTest('书桌包入口每个运行时导出都有对应类型声明', async () => {
   const api = await import('../packages/desk/api.mjs')
   const types = fs.readFileSync(path.join(desk, 'index.d.ts'), 'utf8')
-  const declared = [...types.matchAll(/export declare (?:function|const) (\w+)/g)].map((m) => m[1])
+  const declared = [...types.matchAll(/^export (?:declare )?(?:function|const|class) (\w+)/gm)].map((m) => m[1])
   assert.deepEqual(declared.sort(), Object.keys(api).sort())
+  for (const name of declared) assert.equal(typeof api[name], name === 'workspace' ? 'object' : 'function', name)
+})
+
+deskTest('没有写者时核验也返回 Promise，宿主声明保留核验和只读库的结果', async (t) => {
+  const { readClosedVault } = await import('../packages/desk/api.mjs')
+  const { fixture } = await reservation(t, false)
+  const result = fixture.admin.verify()
+  assert.ok(result instanceof Promise)
+  assert.deepEqual(await result, { verdict: 'indeterminate', reasons: ['no_writer'], operations: 0 })
+  const { value, epoch, stamp } = readClosedVault(fixture.env.cfg)
+  assert.equal(value.format, 'private-desk/v1')
+  assert.equal(typeof epoch, 'string')
+  assert.equal(typeof stamp, 'string')
+  const types = fs.readFileSync(path.join(desk, 'index.d.ts'), 'utf8')
+  assert.match(types, /verify\(\): Promise<VerificationResult>/)
+  assert.match(types, /readClosedVault\(.*\): \{ value: .*epoch: string; stamp: string \}/)
 })

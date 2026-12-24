@@ -19,21 +19,13 @@ export interface EraseRemoved {
   sqliteEvents: number
 }
 
-export interface EraseResult {
+interface EraseReceipt {
   ok: true
   id: string
-  /** 第二次（或本来就没有）：没有经历可删，也没再写墓碑 */
-  alreadyGone: boolean
-  /** alreadyGone 时：以前的版本撤回后留下的夜间整理建议，这次补清了几行 */
-  cleaned?: number
   /** 撤回时间（ISO 8601）；alreadyGone 且从没写过墓碑时是空串 */
   at: string
-  /** 删除前那一行的 sha256 */
-  hash?: string
-  /** 这次有没有墓碑在手：true = 确实撤回并留了墓碑（或之前已撤回）；false = 本来就没有这条记录（id 可能抄错） */
-  tombstone: boolean
-  actor?: string
-  reason?: string
+  actor: string
+  reason: string
   removed: EraseRemoved
   /**
    * 只在没清干净时出现：memory.sqlite 里的行已经删掉、接口读不到，但文件没能重写
@@ -47,6 +39,22 @@ export interface EraseResult {
   leftoverCopies?: string[]
 }
 
+export type EraseResult = EraseReceipt & ({
+  alreadyGone: false
+  tombstone: true
+  hash: string
+  /** 是否重新删掉了与旧墓碑匹配的记录 */
+  resurrected: boolean
+  cleaned?: never
+  auditFailed?: never
+} | ({
+  alreadyGone: true
+  /** 这次补清的夜间整理建议行数 */
+  cleaned: number
+  auditFailed: false
+  resurrected?: never
+} & ({ tombstone: true; hash: string } | { tombstone: false; hash: undefined })))
+
 /**
  * 整条撤回：记录 + later / recall / unfinished / link / fact 事件和涉及它的夜间整理建议物理删除，seal 事件保留，
  * 成功后在 tombstones.jsonl 留一块墓碑（id / 时间 / 原因 / 哈希，不含正文）。
@@ -55,4 +63,14 @@ export interface EraseResult {
  * 只由宿主在"她本人或 Leo 明确要求"时调用；库不自动擦除。
  */
 export function eraseExperience(dir: string, opts: { id: string; reason: string; actor: string; now?: Date | string }): EraseResult
-export const internals: { RECORDS: string; EVENT_FILES: string[] }
+export declare const internals: {
+  RECORDS: string
+  EVENT_FILES: { name: string; keys: string[]; valid(row: unknown): boolean; derived?: true }[]
+  EVENT_FILE_NAMES: string[]
+  beforeDelete: null | ((dir: string, info: {
+    id: string
+    identity: { cur: string; S: Set<string>; W: Set<string>; raws: Set<string>; retired: boolean }
+    basis: { cur: string; curHeldBy: string[]; own: string[]; shared: string[] }
+  }) => void)
+  auditRecord: typeof import('./audit.js').record
+}
