@@ -192,7 +192,7 @@ Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chi
 
 ## Explore the project
 
-- [Original and later thoughts, illustrated in Chinese](docs/assets/then-later.png) · [Host responsibilities](docs/host-boundary-zh.md)
+- [Original and later thoughts, illustrated](docs/assets/then-later.en.svg) · [Host responsibilities](docs/host-boundary-zh.md)
 - [whale-desk](packages/desk/README.md) is a separate preview of a private workspace with scheduling and versioned drafts. [Autonomy agreement](packages/desk/AUTONOMY.md)
 - [Backup and restore drills](docs/scale-zh.md) · [English docs](docs/en/README.md) · [Chinese docs](docs/README.md)
 
