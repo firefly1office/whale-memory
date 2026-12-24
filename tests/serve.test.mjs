@@ -1102,3 +1102,18 @@ test('HTTP：整数给成字符串、抽屉带额外空字段时在调用工具�
   assert.equal(c.call('memory_unsaid', { action: 'discard', id: 'x', imagining: null }).body.error.code, 'invalid_arguments')
   assert.equal(c.post('/v1/tools/memory_waking', 'false').body.error.code, 'invalid_arguments')
 })
+
+test('HTTP 体检保留命令行的旧副本提醒，不泄露路径或正文', async (t) => {
+  const { runDoctor } = await import('../packages/core/lib/ops/doctor.js')
+  const cfg = cfgFor(tmp(t))
+  fs.mkdirSync(cfg.mem, { recursive: true })
+  const copy = '.memory.sqlite.resign-backup-2026-12-20T08-30-00-123Z-4321'
+  fs.writeFileSync(path.join(cfg.mem, copy), '旧正文')
+  const cli = runDoctor(cfg.mem)
+  const { report } = client(createApp(cfg, { doctor: runDoctor })).get('/v1/doctor').body
+  assert.equal(report.ok, cli.ok)
+  assert.ok(cli.notices.some((s) => s.includes(copy)))
+  assert.deepEqual(report.notices, cli.notices)
+  assert.ok(!JSON.stringify(report).includes(path.basename(cfg.data)))
+  assert.doesNotMatch(JSON.stringify(report), /旧正文/)
+})
