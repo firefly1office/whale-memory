@@ -12,9 +12,9 @@ node tools/nightly-consolidate.mjs examples/samples --json
 
 ## 再放一遍 / Play it again
 
-[`replay/`](replay/) 单独放着虚构的听录音记录和一组互相冲突的后记。运行下方命令，找找「没」和「梦里」对工具输出有什么影响。对照 [中文稿](../../docs/reappraisal-zh.md) 看完整后记与归并摘要的差别。
+[`replay/`](replay/) 单独放着虚构的听录音记录和一组互相冲突的后记。运行下方命令，找找「没」和「梦里」对工具输出有什么影响。对照 [中文稿](../../docs/reappraisal-zh.md) 看每条后记按出处能说到哪里。
 
-The separate [replay sample](replay/) pairs a fictional listening session with conflicting notes. Check the effect of a negation or the words “in a dream.” [Read the translation and compare the summary with the full note](../../docs/en/reappraisal.md).
+The separate [replay sample](replay/) pairs a fictional listening session with conflicting notes. Check the effect of a negation or the words “in a dream.” [Read the translation and see what each note's sources support](../../docs/en/reappraisal.md).
 
 ```sh
 node tools/nightly-consolidate.mjs examples/samples/replay --json

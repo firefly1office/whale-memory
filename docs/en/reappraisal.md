@@ -80,11 +80,11 @@ From the repository root, use Node.js 20 or later. No model, API key or network 
 node tools/nightly-consolidate.mjs examples/samples/replay --json
 ```
 
-**Measured locally** on Windows with Node.js 24.21.0, tool revision `32ff3b8`. The tool read 1 entry and 9 later notes, checked 8 quotations, made 2 suggestions and wrote 0. Only “Make it shorter” (剪短一点) triggered `quote-not-in-source`. The `merge-later` suggestion grouped all the notes together, including the contradictory ones. Sample filenames and contents were unchanged.
+**Measured locally** on Windows with Node.js 24.21.0, first with tool revision `32ff3b8`, then again after the excerpt fix described below. The counts were the same. The tool read 1 entry and 9 later notes, checked 8 quotations, made 2 suggestions and wrote 0. Only “Make it shorter” (剪短一点) triggered `quote-not-in-source`. The `merge-later` suggestion grouped all the notes together, including the contradictory ones. Sample filenames and contents were unchanged.
 
 The [quote check](../../tools/nightly-consolidate.mjs) looks at the words inside quotation marks. The negation and the phrase “in a dream” sit outside the quoted request in the sample. This command reads the sample directory. It never consults the imagination drawer.
 
-One more thing to look for in the output. The composer's later note contains no quotation marks, so the quote check skips it. In our run, the `merge-later` suggestion's `summary` cut the note off at 我到… (“I still…”). Open `detail.notes` in the same suggestion to see the full ending, “I still don't know.” **Keeping only the summary could erase her uncertainty.**
+We ran into one more thing while writing this page. The composer's later note contains no quotation marks, so the quote check skips it. Back then, the `merge-later` suggestion's `summary` cut the note off at 我到… (“I still…”). **Keeping only that summary would have erased her uncertainty.** We've since fixed the tool. An excerpt now keeps every word when it fits. When it doesn't, it breaks only between sentences, keeps the last one and says how many characters were left out. Run the command above and the `summary` shows the whole sentence.
 
 ## Over to you
 
