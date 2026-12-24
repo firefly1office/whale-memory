@@ -40,7 +40,7 @@ const charCount = (s) => { let n = 0; for (const _ of s) n += 1; return n }   //
 
 /**
  * 按工具表里用到的那一小块 JSON Schema 校验：object（properties / required / additionalProperties:false）、
- * string（maxLength，按字数）/ number / boolean / array（items）/ enum。返回第一处不符的说明，全对返回 ''。
+ * string（maxLength，按字数）/ number / integer / boolean / array（items）/ enum。返回第一处不符的说明，全对返回 ''。
  * 只为挡住「字段名拼错被悄悄忽略」「类型给错」「长得离谱」，不是通用校验器。
  */
 export function validateArgs(schema, value, where = 'arguments') {
@@ -69,6 +69,11 @@ export function validateArgs(schema, value, where = 'arguments') {
       const problem = validateArgs(schema.items, value[i], where + '[' + i + ']')
       if (problem) return problem
     }
+    return ''
+  }
+  if (want === 'integer') {
+    if (!Number.isSafeInteger(value)) return where + ' must be an integer（要是整数）'
+    if (value < schema.minimum || value > schema.maximum) return where + ' is out of range（整数超出范围）'
     return ''
   }
   if (want === 'number') return typeof value === 'number' && Number.isFinite(value) ? '' : where + ' must be a number（要是数字）'

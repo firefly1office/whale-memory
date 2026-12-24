@@ -167,7 +167,7 @@ export const searchAllows = (owner) => (row) => {
 function searchTool(cfg) {
   const M = cfg.mem
   const allows = searchAllows(Boolean(cfg.owner))   // 跟兄弟工具一样按 cfg.owner 的真假判
-  // stdio 这一路没有 schema 校验：多出来的键、类型不对、越界，都在这里报 SEARCH_ARG_INVALID
+  // 直接调用工具也要保留 SEARCH_ARG_INVALID。
   const invalid = () => searchError('SEARCH_ARG_INVALID')
   return {
     name: 'memory_search', title: '查以前的对话', annotations: READ,
@@ -495,20 +495,33 @@ const stableJson = (v) => JSON.stringify(sortKeys(v))
 // ── 参数核对 ────────────────────────────────────────────────────────────
 // 按工具表核一遍再跑，和本机服务同一份核对。不核的话，类型给错、字段名拼错都会做成别的事还回成功：
 // sealed: "false" 封存了，peek: "true" 用掉了今天的醒来，as_of 查的是今天。
-// 没填的可选参数给成 null 当没传。工具自己一直收得对、说得清的照旧交给它：feeling、refs 写成一串字，
-// 几选一的参数给空串，缺必填（need 那几句）。
 function checkedArgs(tool, given) {
-  const { properties } = tool.inputSchema
-  const isObject = given && typeof given === 'object' && !Array.isArray(given)
-  // 这两个自己管：memory_search 有自己的错误码；关着的想象抽屉不收参数，给什么都只回打开方法
-  if (tool.name === 'memory_search' || !Object.keys(properties).length) return isObject ? given : {}
-  // 想象抽屉里的一条：这两个工具会说清楚为什么不收，别让「不认识的字段」抢在前面
-  if (carriesImagined(given) && ['memory_write', 'memory_unsaid'].includes(tool.name)) return given
-  const args = withoutNulls(tool.inputSchema, given ?? {})
-  const toolChecks = ([k, v]) => Object.hasOwn(properties, k) && typeof v === 'string' && (properties[k].type === 'array' || (properties[k].enum && v === ''))
-  const problem = validateArgs({ ...tool.inputSchema, required: [] }, given && !isObject ? given : Object.fromEntries(Object.entries(args).filter((entry) => !toolChecks(entry))))
-  if (problem) throw inputError(problem, 'INVALID_ARGUMENTS')
-  return args
+  const schema = tool.inputSchema
+  // MCP 客户端常给可选字段补 null。查询档的 limit 和 maxChars 约定不收 null。
+  const search = tool.name === 'memory_search'
+  const args = withoutNulls(search ? { ...schema, properties: { asOf: ASOF } } : schema, given)
+  const object = args !== null && typeof args === 'object' && !Array.isArray(args)
+  if (object) {
+    for (const [key, value] of Object.entries(args)) {
+      const field = schema.properties[key]
+      if (typeof value === 'string' && field?.type === 'array') args[key] = list(value)
+      if (value === '' && field?.enum && !schema.required.includes(key)) delete args[key]
+    }
+  }
+  const problem = validateArgs(schema, args)
+  if (!problem) return args
+  // 保留原来专用的拒绝说明，但任何参数错误都不能再交给工具执行。
+  if (search) throw searchError('SEARCH_ARG_INVALID')
+  if (object && tool.name === 'memory_imagined' && !Object.keys(schema.properties).length) {
+    throw inputError(IMAGINED_OFF_RESULT.warning, IMAGINED_OFF_RESULT.code)
+  }
+  if (tool.name === 'memory_write' && carriesImagined(given)) throw inputError(NOT_AN_EXPERIENCE, 'INVALID_ARGUMENTS')
+  if (object) {
+    const missing = schema.required.find((k) => !Object.hasOwn(args, k))
+    if (missing === 'sealed') throw inputError('Missing sealed: true seals it, false unseals it（缺少 sealed：true 是封存，false 是解封）', 'INVALID_ARGUMENTS')
+    if (missing) throw inputError('Missing ' + missing + ' (it cannot be blank)（缺少 ' + missing + '（不能是空白））', 'INVALID_ARGUMENTS')
+  }
+  throw inputError(problem, 'INVALID_ARGUMENTS')
 }
 
 // ── 协议 ────────────────────────────────────────────────────────────────
@@ -554,7 +567,7 @@ export function createServer(cfg) {
     if (method === 'tools/call') {
       const tool = byName.get(params?.name)
       if (!tool) return err(id, -32602, 'No such tool: ' + params?.name + '（没有这个工具：' + params?.name + '）')
-      const args = params.arguments ?? {}
+      const args = params.arguments === undefined ? {} : params.arguments
       const pack = (res) => ok(id, { content: [{ type: 'text', text: jsonText(res, 1) }], structuredContent: res, isError: res && res.ok === false })
       const key = () => tool.name + '\n' + stableJson(args)
       const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'

@@ -105,7 +105,7 @@ test('MCP：原来就说得清的几处不变——缺必填、想象抽屉里�
 
 test('MCP 和本机服务用的是同一份核对；工具表里每个字段的类型它都认得', (t) => {
   assert.equal(servedValidateArgs, validateArgs)
-  // 以后往工具表里加它不认识的类型，等于那个字段不核对。整数由各工具自己核（excerptChars、limit、maxChars）
+  // 以后往工具表里加它不认识的类型，等于那个字段不核对。整数也走共用检查
   const known = new Set(['object', 'array', 'string', 'number', 'boolean', 'integer'])
   const walk = (s, where) => {
     assert.ok(known.has(s.type), where + '：' + s.type)
@@ -238,3 +238,27 @@ for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeAr
     assert.equal(parse(['--data=-readonly']).data, path.resolve('-readonly'))
   })
 }
+
+test('MCP：想象标记不能绕过抽屉校验，额外字段即使为 null 也不能丢弃', (t) => {
+  const { call } = mcp(t, { owner: true, imagined: true })
+  const { id } = call('memory_unsaid', { action: 'leave', text: '草稿' }).structuredContent
+  for (const extra of [{ dryRun: true, imagining: null }, { imagined: true }, { imagining: null }]) {
+    refused(call('memory_unsaid', { action: 'discard', id, ...extra }), /Unknown field/)
+  }
+  assert.equal(call('memory_unsaid', { action: 'list' }).structuredContent.items.length, 1)
+})
+
+test('MCP：空值、假值和数组都不是参数对象，不消耗醒来次数', (t) => {
+  const { call, seed } = mcp(t)
+  seed()
+  for (const value of [false, 0, '', null, []]) refused(call('memory_waking', value), /must be an object/)
+  assert.match(call('memory_waking', { peek: true }).structuredContent.block, /灯是谁点的/)
+})
+
+test('MCP：整数给成字符串或小数，抽屉不写', (t) => {
+  const { call } = mcp(t, { owner: true, imagined: true })
+  for (const limit of ['5', 1.5]) {
+    refused(call('memory_imagined', { action: 'leave', text: '草稿', limit }), /integer/)
+  }
+  assert.deepEqual(call('memory_imagined', { action: 'list' }).structuredContent.items, [])
+})

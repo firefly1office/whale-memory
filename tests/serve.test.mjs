@@ -1095,3 +1095,10 @@ test('真起一个监听：本机模型没开时回错误，服务还在', async
   assert.ok(failed.status >= 500, '没查成不能回成功：' + failed.status)
   assert.equal((await call('memory_read', {})).status, 200, '一次失败不能带走整个服务')
 })
+
+test('HTTP：整数给成字符串、抽屉带额外空字段时在调用工具前拒绝', (t) => {
+  const c = client(createApp(cfgFor(tmp(t), { owner: true })))
+  assert.equal(c.call('memory_recall', { query: '灯', excerptChars: '100' }).body.error.code, 'invalid_arguments')
+  assert.equal(c.call('memory_unsaid', { action: 'discard', id: 'x', imagining: null }).body.error.code, 'invalid_arguments')
+  assert.equal(c.post('/v1/tools/memory_waking', 'false').body.error.code, 'invalid_arguments')
+})

@@ -44,6 +44,7 @@ import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
+import { searchError } from '../lib/memory-search.js'
 import { writeFailure } from '../lib/write-receipt.js'
 import { checkArgShape, decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
 
@@ -408,6 +409,10 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
       try { args = JSON.parse(raw) } catch { return fail(400, 'invalid_json', 'The request body is not valid JSON（请求体不是合法的 JSON）') }
     }
     const problem = validateArgs(schemas.get(tool.name), args)
+    // 查询档的整数原来由工具拒绝，沿用它的错误码，不能让旧客户端误判。
+    if (problem && tool.name === 'memory_search' && /^arguments[.](limit|maxChars) /.test(problem)) {
+      return fail(400, 'rejected', searchError('SEARCH_ARG_INVALID').message)
+    }
     if (problem) return fail(400, 'invalid_arguments', problem)
     if (Object.prototype.hasOwnProperty.call(args, 'asOf')) {
       const bad = asOfProblem(args.asOf)
