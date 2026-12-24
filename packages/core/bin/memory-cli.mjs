@@ -466,8 +466,7 @@ else try {
     const md = book.renderBook(MEM_DIR, { asOf: arg('as-of', '') || null, includeSealed: bookSealed, ...(bookSealed ? { reason: 'cli:book --sealed' } : {}), title: arg('title', '') || undefined })
     const file = arg('out', '') || ''
     if (file) {
-      const target = path.resolve(file)
-      if (target === MEM_DIR || target.startsWith(MEM_DIR + path.sep)) throw new Error('Do not write the book inside the memory directory: ' + target + '（书不要写进记忆目录里：' + target + '）')
+      const target = archive.exportFilePath(MEM_DIR, file)
       fs.mkdirSync(path.dirname(target), { recursive: true })
       fs.writeFileSync(target, md, 'utf8')
       out({ ok: true, file: target, chars: md.length })
