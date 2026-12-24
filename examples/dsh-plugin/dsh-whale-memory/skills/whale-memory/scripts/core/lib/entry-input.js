@@ -1,4 +1,4 @@
-// CLI、MCP、本机服务几个入口收东西时共用的规矩：字节怎么变成字，参数对不对得上。只做判断和转换，不碰记忆文件。
+// CLI、MCP、本机服务几个入口收东西时共用的规矩：字节怎么变成字，开关和参数对不对得上。只做判断和转换，不碰记忆文件。
 
 // 不是 UTF-8 就当场不收。按 UTF-8 硬解会把坏字节换成 U+FFFD（�），JSON 照样合法，
 // 乱码就当成「当时」写进去了，而当时写下的改不了，原话找不回来。
@@ -90,4 +90,95 @@ export function withoutNulls(schema, value) {
   return Object.fromEntries(Object.entries(value)
     .filter(([key, v]) => !(v === null && known(key)))
     .map(([key, v]) => [key, known(key) ? withoutNulls(schema.properties[key], v) : v]))
+}
+
+// ── 命令行开关 ──────────────────────────────────────────────────────────
+// 各种横线：半角减号、连字符、长短破折号、减号、全角减号……只有两个半角减号开头才是开关
+const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]/
+
+// MCP 和本机服务没有位置参数：每个参数要么是认得的 --开关，要么是紧跟在开关后面的值。
+// 拼错（--read-only）、单横线（-readonly）、长破折号（—readonly）、全角（－－readonly）、
+// 少了横线（readonly=true）、同一个开关写两次——都直接报错。悄悄忽略任何一个，都可能等于把写工具放开。
+export function checkArgShape(argv, known, program) {
+  const dashed = (a) => new Error('Options start with two ASCII hyphens (--), got: ' + a + '（开关要用两个半角减号 -- 开头，这里是「' + a + '」：单横线、长破折号、全角减号都不认）')
+  const seen = new Set()
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = String(argv[i])
+    if (a.startsWith('--')) {
+      const name = a.slice(2).split('=')[0]
+      if (!known.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...known].map((k) => '--' + k).join(' ') + '）')
+      if (seen.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
+      seen.add(name)
+      if (!a.includes('=')) {
+        const next = argv[i + 1]
+        if (next !== undefined && !String(next).startsWith('--')) {
+          if (DASH_LIKE.test(String(next))) throw dashed(String(next))
+          i += 1   // 这是 --name 的值
+        }
+      }
+      continue
+    }
+    if (DASH_LIKE.test(a)) throw dashed(a)
+    throw new Error('Unexpected argument: ' + a + ' (' + program + ' takes no positional arguments; options look like --name value)（多出来的参数：' + a + '。' + program.replace('whale-memory-', '') + ' 不收位置参数，开关要写成 --名字 值）')
+  }
+}
+
+/** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
+export const CLI_FLAGS = Object.freeze({
+  write: ['text', 'scene', 'feeling', 'thought', 'unfinished', 'quote', 'source', 'weight', 'kind', 'refs'],
+  'memory-layers': ['layer', 'limit', 'as-of'],
+  'recall-dual': ['port', 'model', 'query', 'embed-port', 'embed-model', 'layer', 'context', 'as-of'],
+  'recall-local': ['port', 'model', 'query', 'review', 'context', 'limit', 'as-of'],
+  detail: ['query', 'as-of', 'context'],
+  recall: ['query', 'limit', 'mark', 'explain', 'mode', 'ranker', 'context', 'as-of', 'sealed'],
+  read: ['from', 'to', 'limit', 'id', 'as-of', 'sealed'],
+  changed: ['days', 'limit'],
+  revise: ['id', 'thought', 'reason', 'feeling'],
+  export: ['out'],
+  import: ['from', 'force'],
+  purge: ['yes'],
+  doctor: [],
+  unfinished: ['id', 'state', 'note'],
+  seal: ['id', 'note', 'dry-run'],
+  unseal: ['id', 'note', 'dry-run'],
+  recap: ['days', 'as-of'],
+  link: ['from', 'to', 'reason'],
+  chapter: ['name', 'from', 'to', 'note', 'id', 'as-of'],
+  unsaid: ['chat', 'kind', 'text', 'reason', 'all', 'id'],
+  imagined: ['chat', 'text', 'all', 'limit', 'before', 'id'],
+  book: ['out', 'as-of', 'sealed', 'title'],
+  waking: ['chat', 'peek'],
+  memory: ['query', 'diary', 'limit'],
+  prompt: ['text', 'reason', 'limit', 'version'],
+  settings: ['json', 'reason']
+})
+export const CLI_GLOBAL_FLAGS = Object.freeze(['data', 'lang'])
+const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
+export const missingValue = (name) => '--' + name + ' is missing a value（--' + name + ' 缺少参数值）'
+
+/**
+ * 记忆 CLI 的参数按命令核一遍，有问题就抛，这时还什么都没做。
+ * 按命令分开核：revise --dry-run true 这种写法里开关是真有的，但这个命令没有预览，忽略它就是真写进去了。
+ * 报错不原样带出多出来的词：正文没加引号，或者正文以 -- 开头，多出来的那段就是她写的话。
+ */
+export function checkCliArgs(argv, cmd) {
+  const flags = [...CLI_FLAGS[cmd], ...CLI_GLOBAL_FLAGS]
+  let words = WITH_SUBCOMMAND.has(cmd) ? 2 : 1
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i]
+    if (!a.startsWith('--')) {
+      words -= 1
+      if (words < 0) throw new Error('Unexpected extra argument (number ' + (i + 1) + '). Options look like --name value; put quotes around text with spaces.（多出来的参数（第 ' + (i + 1) + ' 个）：开关要写成 --名字 值，带空格的文字要加引号）')
+      continue
+    }
+    const name = a.slice(2).split('=')[0]
+    if (!flags.includes(name)) {
+      const [en, zh] = /^[A-Za-z][\w-]{0,39}$/.test(name) ? ['--' + name, '--' + name] : ['(argument number ' + (i + 1) + ')', '第 ' + (i + 1) + ' 个参数']
+      const known = flags.map((x) => '--' + x).join(' ')
+      throw new Error('Unknown option ' + en + ' for ' + cmd + '. It accepts: ' + known + '（' + cmd + ' 不认识 ' + zh + '；可用：' + known + '）')
+    }
+    if (a.includes('=')) continue
+    i += 1
+    if (argv[i] === undefined || argv[i].startsWith('--')) throw new Error(missingValue(name))
+  }
 }
