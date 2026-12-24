@@ -129,9 +129,9 @@ export function createGrantExecutionGuard(dir, grantRef, schedulerFile) {
   const valid = (current, expected) => {
     if (!current || current.revoked === 1) return false
     const grant = JSON.parse(current.record)
-    const slot = slots.prepare('SELECT state,run_id,deadline FROM slots WHERE id=?').get(expected.slotId)
+    const slot = slots.prepare('SELECT state,run_id,deadline,grant_ref FROM slots WHERE id=?').get(expected.slotId)
     return grant.scope === expected.scope && grant.route?.kind === 'synthetic' &&
-      slot?.state === 'active' && slot.run_id === expected.runId && Date.now() < slot.deadline
+      slot?.state === 'active' && slot.grant_ref === grantRef && slot.run_id === expected.runId && Date.now() < slot.deadline
   }
   return Object.freeze({
     check(expected = {}) {

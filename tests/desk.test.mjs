@@ -3,12 +3,92 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
 const desk = fileURLToPath(new URL('../packages/desk/', import.meta.url))
 const [major, minor] = process.versions.node.split('.').map(Number)
 const deskTest = major > 22 || (major === 22 && minor >= 13) ? test : test.skip
+
+async function reservation(t, offered) {
+  const { createHostEnvironment, createInteractiveFixture } = await import('../packages/desk/api.mjs')
+  const base = tmpDir('whale-grant-')
+  const open = () => createInteractiveFixture({
+    env: createHostEnvironment({ base }), options: { maxOpportunities: 1, renewGrant: true },
+  })
+  let fixture = open()
+  t.after(async () => { await fixture.close(); safeRemove(base) })
+  let { handle } = await fixture.adapter.attach()
+  const invoke = (name, args) => fixture.adapter.invoke(handle, name, args)
+  const startMs = Date.now() + (offered ? 300 : 60_000)
+  const booked = await invoke('time_set', { baseVersion: 0, startMs, endMs: startMs + 60_000, operationId: 'reserve-01' })
+  assert.equal(booked.ok, true)
+  if (offered) {
+    await sleep(350)
+    fixture.env.scheduler.tick()
+    assert.equal(fixture.admin.plan().state, 'offered')
+  }
+  return {
+    get fixture() { return fixture },
+    grant: () => fixture.admin.state().planRow.grant_ref,
+    invoke,
+    async restart() {
+      await fixture.close()
+      fixture = open()
+      handle = (await fixture.adapter.attach()).handle
+    },
+  }
+}
+
+for (const state of ['scheduled', 'offered', 'active']) {
+  deskTest(`重启后撤回计划授权立即阻止写入（${state}）`, async (t) => {
+    const r = await reservation(t, state !== 'scheduled')
+    const original = r.grant()
+    await r.restart()
+    if (state === 'active') assert.ok((await r.invoke('workspace_list', {})).ok)
+    const { admin } = r.fixture
+    assert.equal(admin.plan().state, state)
+    assert.equal(admin.stopGrant(r.grant()).res.result, 'accepted')
+    assert.equal(admin.plan().state, state === 'active' ? 'closing' : 'cancelled')
+    assert.equal((await r.invoke('workspace_create', { title: '稿', text: '字', operationId: 'after-stop' })).ok, false)
+    assert.equal(r.grant(), original)
+    await r.restart()
+    assert.equal(r.fixture.admin.plan().canSchedule, false)
+  })
+}
+
+deskTest('写者只能使用本次预约的授权，同一作用域的新授权不能替代', async (t) => {
+  const { createGrantExecutionGuard } = await import('../packages/desk/api.mjs')
+  const r = await reservation(t, true)
+  assert.ok((await r.invoke('workspace_list', {})).ok)
+  const { env, admin } = r.fixture
+  const [slot] = admin.state().slots
+  const expected = { slotId: slot.id, runId: slot.run_id, scope: env.cfg.scope }
+  for (const ref of [slot.grant_ref, env.issueGrant()]) {
+    const guard = createGrantExecutionGuard(env.trustDir, ref, path.join(env.base, 'sched', 'slots.sqlite'))
+    try { assert.equal(guard.check(expected), ref === slot.grant_ref) }
+    finally { guard.close() }
+  }
+})
+
+for (const fault of ['已撤回', '缺失', '计划换过两次授权']) {
+  deskTest(`重启先核预约授权（${fault}）`, async (t) => {
+    const r = await reservation(t, fault !== '已撤回')
+    const { env, _db } = r.fixture
+    if (fault === '已撤回') env.registry.revoke(r.grant())
+    else if (fault === '缺失') env.scheduler.db.exec("UPDATE slots SET grant_ref=''")
+    else {
+      for (let i = 0; i < 2; i++) _db.prepare('UPDATE plan SET grant_ref=?').run(env.issueGrant())
+    }
+    await r.restart()
+    const plan = await r.invoke('time_read', {})
+    assert.equal(plan.state, 'cancelled')
+    assert.match(plan.note, /授权.*\/ .*grant/i)
+    assert.doesNotMatch(JSON.stringify(plan), /grant-[a-f0-9]{32}/)
+    assert.equal((await r.invoke('workspace_create', { title: '稿', text: '字', operationId: 'old-grant' })).ok, false)
+  })
+}
 
 deskTest('临时目录为链接时，演示只清掉自己创建的目录', (t) => {
   const root = tmpDir('whale-demo-')

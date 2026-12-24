@@ -53,6 +53,7 @@ export class Scheduler {
         "n INTEGER PRIMARY KEY AUTOINCREMENT, slot_id TEXT, state TEXT, reason TEXT, at INTEGER NOT NULL);"
       )
       const columns = this.db.prepare('PRAGMA table_info(slots)').all().map((row) => row.name)
+      if (!columns.includes('grant_ref')) this.db.exec('ALTER TABLE slots ADD COLUMN grant_ref TEXT')
       if (!columns.includes('start_claimed_at')) this.db.exec('ALTER TABLE slots ADD COLUMN start_claimed_at INTEGER')
       this.lastWall = this.now()
       this.lastMono = this.mono()
@@ -69,6 +70,19 @@ export class Scheduler {
     const now = this.now()
     const events = []
     this._tx(() => {
+      // 撤授权和停预约写在两个库里，进程可能在两次提交之间退出。
+      for (const slot of this.db.prepare(
+        "SELECT * FROM slots WHERE state IN ('scheduled','offered')"
+      ).all()) {
+        const { grant, error } = this._grantUsable(slot.grant_ref)
+        if (!error && grant.scope === slot.scope && grant.authGeneration === slot.generation &&
+            grant.window.from <= slot.starts && grant.window.until >= slot.ends) continue
+        const reason = error === 'grant_revoked' ? error : 'grant_unverified'
+        this.db.prepare(
+          "UPDATE slots SET state='cancelled', reason=?, seq=seq+1, updated_at=? WHERE id=?"
+        ).run(reason, now, slot.id)
+        events.push({ slotId: slot.id, state: 'cancelled', reason, at: now })
+      }
       const rows = this.db.prepare(
         "SELECT * FROM slots WHERE state IN ('active','closing')"
       ).all()

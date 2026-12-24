@@ -145,21 +145,24 @@ export function createInteractiveFixture({ env, options = {} }) {
 
   function cleanupOrphanTimeSlots() {
     const row = getPlan()
-    const grantRef = row.grant_ref
+    function cleanupReason(slot) {
+      if (slot.state !== 'scheduled' && slot.state !== 'offered') return null
+      // 旧版可能在空档尚未结束时换了计划授权，不能让两张授权互相代替。
+      if (slot.id === row.slot_ref) return slot.grant_ref === row.grant_ref ? null : 'grant_unverified'
+      return slot.grant_ref === row.grant_ref ? 'orphan_cleanup' : null
+    }
     let clean = true
     for (const slot of env.scheduler.list(env.cfg.scope)) {
-      if (slot.grant_ref !== grantRef || slot.id === row.slot_ref) continue
-      if (slot.state !== 'scheduled' && slot.state !== 'offered') continue
+      const reason = cleanupReason(slot)
+      if (!reason) continue
       try {
-        const stopped = env.scheduler.stop(slot.id, 'orphan_cleanup', 'fd.orphan.' + slot.id)
+        const stopped = env.scheduler.stop(slot.id, reason, 'fd.orphan.' + slot.id)
         if (!stopped?.ok || !['accepted', 'alreadyStopped'].includes(stopped.result)) clean = false
       } catch { clean = false }
     }
     if (clean) {
       try {
-        if (env.scheduler.list(env.cfg.scope).some(slot =>
-          slot.grant_ref === grantRef && slot.id !== row.slot_ref &&
-          (slot.state === 'scheduled' || slot.state === 'offered'))) clean = false
+        if (env.scheduler.list(env.cfg.scope).some(cleanupReason)) clean = false
       } catch { clean = false }
     }
     return clean
@@ -189,8 +192,8 @@ export function createInteractiveFixture({ env, options = {} }) {
       .run(grantRef, now)
     plan = getPlan()
   }
-  if (!env.registry.get(plan.grant_ref)) throw Error('front desk plan grant unavailable')
-  if (!env.grants.get(plan.grant_ref)) env.grants.set(plan.grant_ref, env.registry.get(plan.grant_ref))
+  const planGrant = env.registry.get(plan.grant_ref)
+  if (planGrant) env.grants.set(plan.grant_ref, planGrant)
 
   // 撤回、环境或工具对不上：和调度器用同一份判断，报 error。
   // lapsed 只有两种：不在有效期内，或开放次数用完。
@@ -207,7 +210,10 @@ export function createInteractiveFixture({ env, options = {} }) {
   // 被撤回的在 grantStatus 就是 error，走不到签新的那一步。
   function renewLapsedGrant(neededUntil = 0) {
     if (options.renewGrant !== true) return
-    const { grant, error, lapsed } = grantStatus(getPlan().grant_ref)
+    const row = getPlan()
+    // 最后一次开放已用掉额度，但进入和撤回仍要靠这张授权。
+    if (row.slot_ref && !TERMINAL.has(env.scheduler.get(row.slot_ref)?.state)) return
+    const { grant, error, lapsed } = grantStatus(row.grant_ref)
     if (error) return
     const now = env.now()
     const until = now + (grant.window.until - grant.window.from)
@@ -219,7 +225,6 @@ export function createInteractiveFixture({ env, options = {} }) {
   }
 
   // 崩溃后恢复：中止上次未完成的排期留下的孤儿 slot，防止它们在无人知情时打开。
-  // 只清理由本适配层专用 plan grant 产生的、未记入 plan 的 scheduled/offered 空档。
   // 清理未能确认时必须在 tick 启动前拒绝打开；pending 令牌保留给下一次受信清理，
   // 不能在这里标成 abandoned 后继续放行。
   if (!cleanupOrphanTimeSlots()) {
@@ -274,6 +279,8 @@ export function createInteractiveFixture({ env, options = {} }) {
     }
     return {
       ok: true, version: row.version, slot: window, slotId, state, reason,
+      ...(reason === 'grant_unverified' && { note: '无法核实预约的原授权，预约已取消。 / Reservation cancelled because its original grant could not be verified.' }),
+      ...(reason === 'grant_revoked' && { note: '预约授权已撤回，预约已取消。 / Reservation cancelled because its grant was revoked.' }),
       scopeUnresolved, writerExited, canEdit, canCancel, canSchedule, now,
     }
   }
