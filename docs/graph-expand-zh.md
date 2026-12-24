@@ -14,14 +14,14 @@
 ## 怎么打开
 
 ```js
-import { selfExperience } from 'whale-memory-core'
+import { graphExpand, selfExperience } from 'whale-memory-core'
 
 const dir = './memory'
 const a = selfExperience.addExperience(dir, { text: '夜里翻完灯塔那一章，守灯人整晚没睡', thought: '他是在等人' })
 const b = selfExperience.addExperience(dir, { text: '在海边捡到一只贝壳，壳上有一道裂纹', thought: '像没说完的话' })
 selfExperience.linkExperiences(dir, { from: a.id, to: b.id, reason: '都是没说完的等待' })
 
-selfExperience.recall(dir, '灯塔守灯人', { limit: 5 })
+const baseHits = selfExperience.recall(dir, '灯塔守灯人', { limit: 5 })
 // → 只有 a
 
 selfExperience.recall(dir, '灯塔守灯人', { limit: 5, graphExpand: true })
@@ -76,13 +76,12 @@ selfExperience.recall(dir, '灯塔守灯人', { limit: 5, graphExpand: true })
 - **与 `ranker: 'verified'` 不兼容。** 同时传会抛错。
 - 和 `hybrid` / `embed` 排序可以同用：先按各自的排序得到基础命中，再补邻居。
 
-## 单独使用
+## 直接调用图扩展函数
 
 `graph-expand.js` 是纯函数（不读盘、不写盘），也可以单独用，输入是 `loadAll` 形状的 rows：
 
 ```js
-import { graphExpand, selfExperience } from 'whale-memory-core'
-
+// 接上面的例子，使用同一个 dir、a 和 baseHits
 const rows = selfExperience.loadAll(dir)
 const graph = graphExpand.buildAdjacency(rows)          // { byId, edges, chapters, rowChapters }
 graphExpand.neighboursOf(graph, a.id)                    // [{ id, kind }]，一跳邻居

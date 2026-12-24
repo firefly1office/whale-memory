@@ -209,7 +209,8 @@ export function checkCliArgs(argv, cmd) {
     let value
     if (a.includes('=')) value = a.slice(name.length + 3)
     else if (takesNext(name, argv[i + 1], words > 0)) value = argv[++i]
-    else if (CLI_BOOLEAN.has(name)) value = 'true'
+    // 清库的 --yes 要写明 true：单写一个开关就把整库删掉，太容易误按
+    else if (CLI_BOOLEAN.has(name) && name !== 'yes') value = 'true'
     else throw new Error(missingValue(name))
     if (options.has(name) && options.get(name) !== value) {
       throw new Error('--' + name + ' has conflicting values（--' + name + ' 的值前后不一致）')

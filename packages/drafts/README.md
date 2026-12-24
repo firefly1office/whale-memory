@@ -11,6 +11,8 @@ Pure Node.js (>= 20), no dependencies, no network, no model calls.
 ```js
 import { saveDraft, readDraft, listHistory } from 'whale-drafts'
 
+const dir = './data' // Start with an empty directory.
+
 saveDraft(dir, { scopeKey: 'private:owner', itemId: 'story-1', baseRevision: 0, text: '灯灭的时候，海刚好退了。' })
 // { ok: true, revision: 1, at: ... }
 

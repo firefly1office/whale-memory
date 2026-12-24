@@ -17,7 +17,7 @@ test('打包产物在空项目里能安装并按 README 运行', () => {
   const tgz = packed.stdout.trim().split(/\r?\n/).pop()
   try {
     fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify({ name: 'consumer', private: true }), 'utf8')
-    const installed = spawnSync('npm', ['install', path.join(tmp, tgz), '--no-audit', '--no-fund'], { cwd: tmp, encoding: 'utf8', shell: true })
+    const installed = spawnSync('npm', ['install', '--offline', path.join(tmp, tgz), '--no-audit', '--no-fund'], { cwd: tmp, encoding: 'utf8', shell: true })
     assert.equal(installed.status, 0, installed.stderr)
     const run = spawnSync(process.execPath, ['node_modules/whale-emotion-intake/example.mjs'], { cwd: tmp, encoding: 'utf8' })
     assert.equal(run.status, 0, run.stderr)
@@ -27,6 +27,7 @@ test('打包产物在空项目里能安装并按 README 运行', () => {
     assert.deepEqual(out.self, ['闷'])
     assert.equal(out.write.dim, 'v')
     assert.equal(out.write.value, -0.15)
+    assert.equal(out.write.a, 1)
     assert.equal(out.write.source, 'self_felt')
     assert.equal(out.moment, true)
   } finally {

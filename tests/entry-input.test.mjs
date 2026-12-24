@@ -247,7 +247,7 @@ test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同�
     ['purge', '--data', path.join(data, 'other'), '--yes=true'],
     ['seal', '--id', id, '--dry-run', 'true', '--dry-run=false'],
     ['write', '--text', '灯塔', '--text=隐私正文'],
-    ['purge', '--yes='], ['purge', '--yes', '1'], ['waking', '--peek=False']
+    ['purge', '--yes='], ['purge', '--yes', '1'], ['purge', '--yes'], ['--yes', 'purge'], ['waking', '--peek=False']
   ]) {
     const r = cli(...args)
     assert.equal(r.status, 1, args[0])
@@ -258,7 +258,7 @@ test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同�
   assert.equal(cli('--dry-run', 'seal', '--id', id).status, 0)
   assert.equal(cli('purge', '--yes', 'false', '--yes=false').status, 0)
   assert.deepEqual(JSON.parse(cli('read').stdout).items.map((x) => x.id), [id])
-  assert.equal(JSON.parse(cli('purge', '--yes').stdout).removed, 1)
+  assert.equal(JSON.parse(cli('purge', '--yes=true').stdout).removed, 1, '清库要写明 true')
 })
 
 for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(40) })]]) {

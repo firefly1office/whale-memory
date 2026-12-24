@@ -18,7 +18,7 @@ node tools/nightly-consolidate.mjs <memory-dir>            # 默认 dry-run：�
 node tools/nightly-consolidate.mjs <memory-dir> --write    # 把建议追加进 consolidate-events.jsonl
 node tools/nightly-consolidate.mjs <memory-dir> --undo     # 撤销最后一条建议
 node tools/nightly-consolidate.mjs <memory-dir> --undo --id cons_xxx   # 撤销指定的一条
-node tools/nightly-consolidate.mjs <memory-dir> --json     # 机器可读（counts / suggestions / written）
+node tools/nightly-consolidate.mjs <memory-dir> --json     # 机器可读（counts / suggestions；加 --write 才有顶层 written）
 ```
 
 | 参数 | 说明 |

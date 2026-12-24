@@ -21,7 +21,7 @@ the host puts that into the context, or chooses not to
 ## Only three entry points
 
 ```js
-const rows = loadAll(dataDir)                 // all experiences (the host can filter by id)
+const rows = loadAll(dataDir).filter((r) => !r.sealed)   // exclude sealed entries
 const row = currentView(dataDir, id)          // one entry, including the merged later
 const text = renderTwoPart(row)               // the two parts: "then / now"
 ```
@@ -30,13 +30,13 @@ The retrieval layer only has to produce an **id**; everything else belongs to wh
 
 ## A runnable toy example
 
-`examples/with-vector/` contains a 60-line fake vector store (character bigrams hashed into 64 dimensions, cosine similarity), with no service dependency:
+`examples/with-vector/` contains a local vector store (character bigrams hashed into 64 dimensions, cosine similarity), with no service dependency:
 
 ```sh
 node examples/with-vector/host.mjs
 ```
 
-It demonstrates: the vector store finds candidate ids → `loadAll()` fetches them → `renderTwoPart()` renders them → render again after the character changes her mind.
+It demonstrates: the vector store finds candidate ids → `loadAll()` fetches them → `renderTwoPart()` renders them → render again after the character changes her mind. The host filters out sealed entries both when indexing and when fetching candidates by id.
 
 ## Three boundaries
 

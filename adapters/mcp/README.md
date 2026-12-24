@@ -18,6 +18,7 @@ npx -y whale-memory-mcp
 | --- | --- |
 | `--owner true` | 打开**没说出口的抽屉**（`memory_unsaid`），按 `local:owner` 处理。只在你自己的机器上、给角色自己用时才打开 |
 | `--imagined true` | 再打开**想象的抽屉**（`memory_imagined`，0.40 起，测试功能），要和 `--owner true` 一起用。默认关闭：工具表里有它，但只是关着的一版（不收参数、不存东西，调用只返回测试提示和打开方法）；已经开着 `--owner` 的连接升级后也不会自动打开。打开之前，先按 [宿主边界](../../docs/host-boundary-zh.md) 第四节做到「整次调用不进会话下游」 |
+| `--profile compact` | 只列出 `memory_detail`、`memory_recall`、`memory_read`、`memory_write` 和 `memory_revise`，只读时只列前三项。默认 `full` |
 | `--readonly true` | 只给读的工具；醒来块只看，不占用当天那一次 |
 | `--similar-check false` | 关掉 `memory_write` 的写前比相近（默认开着，见下面「一件事记一次」） |
 
@@ -35,7 +36,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | --- | --- | --- |
 | `memory_recall` | 读 | 按字面回想经历。提供同一会话的上轮话题 `context` 时默认用 hybrid。可显式选择实验模式 `ranker: "verified"`，在返回的 `items[].evidence` 中查看匹配原文。只查未封存的经历 |
 | `memory_detail` | 读 | 核对具体细节。supported 提供有依据的值，related 给出相关经历原文，ambiguous 列出多条候选，unmatched 表示本次未查到。追问“后来怎么样了？”时，可用 `context` 传入同一会话的上轮话题 |
-| `memory_recall_local` | 读 | 实验工具。宿主设置 `WHALE_LOCAL_RECALL_PORT` 后才会列出，将最多五条可见候选发送给本机推理进程。返回相关记录与原文片段 |
+| `memory_recall_local` | 读 | 实验工具。完整档下宿主设置 `WHALE_LOCAL_RECALL_PORT` 后才会列出，将最多五条可见候选发送给本机推理进程。返回相关记录与原文片段 |
 | `memory_recall_dual` | 读 | 主人模式且设置本机模型端口时可用。按层查原文，一般事件优先用已有核对路径，查空后用词面和向量补查。 |
 | `memory_attention` | 读 | 同一主人服务的入站消息与唤醒入口。传入递增回合号，返回本回合可展示的一段原文或空块。 |
 | `memory_read` | 读 | 按时间翻经历：当时写下的、后来的想法、没弄完的事。封存着的不给，用 `id` 点名也不给，也不报封存了几条（0.43 起；MCP 没有读取封存内容的选项，要看用命令行 `read --sealed true`）。引用的那条在这条写下之后又添了后记时，带 `refsUpdated`（`id`、`count`、`latest`） |

@@ -6,10 +6,10 @@
 
 ## 规模
 
-- 每次召回都会**读全量**、逐条扫描。没有索引、没有向量、没有分片。
+- 默认字面召回会**读全量**、逐条扫描，不用向量或持久索引。
 - 一条经历约 0.5 KB，一万条约 5 MB。
-- 一万条以内，一次召回在百毫秒以内；几万条会开始明显变慢；到十万级，这个实现就不合适了。具体测量数字和复现命令（`node tools/bench-recall.mjs --n=10000`）见[规模实测](reports/limits.md)（中文）。
-- **事件文件只增不减**：每想起一次多一行 `recall-events.jsonl`，每改一次主意多一行 `later-events.jsonl`，每做一次“想通 / 暂放 / 再拾起”多一行 `unfinished-events.jsonl`，每封存或解封一次多一行 `seal-events.jsonl`，每连一对事、每开 / 改 / 结束一个章节各多一行 `link-events.jsonl` / `chapter-events.jsonl`（后面几个量都很小）。估算容量时，要把这几份也算进去，不只是经历本身。
+- 早期基准中，一万条的召回中位数为 68.3 ms，实际耗时取决于机器、版本和数据；几万条会开始明显变慢；到十万级，这个实现就不合适了。具体测量数字和复现命令（`node tools/bench-recall.mjs --n=10000`）见[规模实测](reports/limits.md)（中文）。
+- **日常变更追加事件**：每记下一条命中的「想起」（例如 CLI `recall --mark true`）多一行 `recall-events.jsonl`，每改一次主意多一行 `later-events.jsonl`，每做一次“想通 / 暂放 / 再拾起”多一行 `unfinished-events.jsonl`，每封存或解封一次多一行 `seal-events.jsonl`，每连一对事、每开 / 改 / 结束一个章节各多一行 `link-events.jsonl` / `chapter-events.jsonl`（后面几个量都很小）。估算容量时，要把这几份也算进去，不只是经历本身。
 
 **故意的**：先保“原文不可改”和“没有记录就说没有”，再谈吞吐。要上十万级，宿主应当自己加索引（见 [composition.md](archive/composition.md)），而不是把向量塞进这里。
 
@@ -36,7 +36,7 @@ node adapters/cli/memory-cli.mjs doctor
 
 `ok: true` 才说明这套代码在当前机器上真的能写能读。升级前后各跑一次；换机器也先跑它。
 
-**关于索引**：本项目故意不做内置索引，原文是唯一真相。如果你的宿主需要索引（比如 FTS、向量），应当**在写入时旁路生成**，并且保证索引删掉后能从原文重建——索引只是加速，不是来源。任何“索引里有、原文里没有”的状态都算 bug。
+**关于索引**：默认字面召回不建持久索引，原文是唯一真相。如果你的宿主需要索引（比如 FTS、向量），应当**在写入时旁路生成**，并且保证索引删掉后能从原文重建——索引只是加速，不是来源。任何“索引里有、原文里没有”的状态都算 bug。
 
 ## 提示词 overlay 是持久的
 
@@ -67,7 +67,7 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 它只处理数据根目录下的这些位置：
 
 - `plugin-data/biomimetic-memory/`（经历、日记、事件、设置、提示词 overlay）
-- `plugin-data/biomimetic-memory.pre-import-*`（`import --force` 留下的备份）
+- `plugin-data/biomimetic-memory.pre-import-*`（`import --force true` 留下的备份）
 - `backups/self-experience-pre-{later,recall}-events-*.jsonl*`（迁移备份）
 
 **不处理**：`export` 的输出目录。导出包在你指定的地方，`purge` 不替你删，需要自己清理。
@@ -149,9 +149,9 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 
 ## MCP 适配器
 
-- MCP 客户端算“受信的本机进程”：连上的客户端能读写全部记忆（抽屉除外，除非 `--owner true`）。不要把它接到别人能发消息的地方，除非宿主先校验调用者。
+- MCP 客户端算“受信的本机进程”：默认能读写未封存的经历。`--readonly true` 关闭写入，`--owner true` 打开没说出口的抽屉，想象抽屉还要加 `--imagined true`。不要把它接到别人能发消息的地方，除非宿主先校验调用者。
 - 故意不提供导入、导出、删除、改提示词、改设置；这些只能走 CLI。
-- MCP 只有 stdio 传输，不开端口。要一个常驻的 HTTP 入口，另有[本机服务](../adapters/http/README.md)：只听回环地址、必须带令牌、默认不运行；它仍然不对外——要给别的机器用，请在宿主那一侧（反向代理 / SSH 隧道）自己解决鉴权与加密。
+- MCP 默认用 stdio，不开端口。加 `--http 7777` 可启用[本机 Streamable HTTP](connect-zh.md)，只听回环地址，需要令牌。要一个常驻的 HTTP 入口，另有[本机服务](../adapters/http/README.md)：只听回环地址、必须带令牌、默认不运行；它仍然不对外——要给别的机器用，请在宿主那一侧（反向代理 / SSH 隧道）自己解决鉴权与加密。
 
 ## 不保证
 

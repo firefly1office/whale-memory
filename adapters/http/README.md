@@ -1,6 +1,6 @@
 # 本机服务
 
-**这对角色意味着什么**：常驻宿主不用每个动作冷启动一次 CLI，也不用把 MCP 的 stdio 接到非 Node 进程里。它可以对着本机 HTTP/JSON 探活、超时重试、重放写请求，拿到的还是同一套记忆和同一套边界。CLI 每次起进程，MCP 只走 stdio；这个服务补的是常驻入口。
+**这对角色意味着什么**：常驻宿主不用每个动作冷启动一次 CLI，也不用把 MCP 的 stdio 接到非 Node 进程里。它可以对着本机 HTTP/JSON 探活、超时重试、重放写请求，拿到的还是同一套记忆和同一套边界。MCP 也可用 `--http`，走的是另一套协议。
 
 它不是有 SLA 的服务：单进程、同步执行、一次一个请求。也不直接对外。
 
@@ -71,20 +71,24 @@ node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file 
 | --- | --- | --- |
 | `GET /healthz` | 不要 | `{"ok":true}` |
 | `GET /v1/info` | 要 | 名称、版本、API 版本、契约版本、`readonly` / `owner` / `lang`、当前开着的工具名、限制（请求体大小、幂等键有效期、认幂等键的工具） |
-| `GET /v1/tools` | 要 | 工具表：名字、说明、参数 schema、annotations。和 MCP 的工具表相同 |
+| `GET /v1/tools` | 要 | 工具表：名字、说明、参数 schema、annotations，以本服务的启动配置为准 |
 | `POST /v1/tools/<工具名>` | 要 | 调一个工具。请求体是参数的 JSON |
-| `GET /v1/doctor` | 要 | 对记忆目录做一次只读体检，返回 `report`（有提醒时带 `notices`，不带 `dir`、各项的 `detail` 或本机绝对路径）。这个进程没接体检时回 `501 not_available` |
-| `GET /v1/metrics` | 要 | HTTP 计数与工具耗时。不含正文、查询、id |
+| `GET /v1/doctor` | 要 | 对记忆目录做一次只读体检，返回 `report`（`ok`、`checks` 和 `counts`，有提醒时带 `notices`）。每项只有 `name`、`ok` 和可选的坏行计数 `badLines`，不返回 `dir`、`detail` 或本机绝对路径。这个进程没接体检时回 `501 not_available` |
+| `GET /v1/metrics` | 要 | HTTP 计数与工具耗时，不含正文、查询、id。`http.lastMemoryWriteAt` 是本实例最近一次 `memory_write` 成功新增经历的 UTC 时间，启动后还没新增时为 `null`。重放、失败、相近未写都不更新它 |
 
 方法用错回 `405`，并带 `Allow` 头。路径不存在回 `404 not_found`。工具不存在，或者被 `--readonly` / `--owner` 关着，回 `404 unknown_tool`。
 
 ## 工具
 
-工具表与 MCP 适配器完全相同，见 [`../mcp/README.md`](../mcp/README.md)。工具名：
+工具说明见 [`../mcp/README.md`](../mcp/README.md)。默认工具：
 
-`memory_recall`、`memory_read`、`memory_recap`、`memory_chapters`、`memory_book`、`memory_waking`、`memory_write`、`memory_revise`、`memory_unfinished`、`memory_seal`、`memory_link`、`memory_chapter`、`memory_unsaid`。
+`memory_detail`、`memory_recall`、`memory_search`、`memory_read`、`memory_recap`、`memory_chapters`、`memory_book`、`memory_waking`、`memory_write`、`memory_revise`、`memory_unfinished`、`memory_seal`、`memory_link`、`memory_chapter`、`memory_imagined`（未开启）。
+
+`--owner true` 增加 `memory_unsaid`，只读时只允许 `list`。本机模型工具见下文，以 `GET /v1/tools` 为准。
 
 ## curl 例子
+
+把下面的 `<result.id>` 和 `<result.at>` 换成第一条写入返回的 `result.id` 和 `result.at`。最后一次翻读应能看到原文，`later` 为空。
 
 ```sh
 TOKEN=$(cat /path/to/serve.token)
@@ -105,13 +109,13 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
 curl -sS http://127.0.0.1:7411/v1/tools/memory_revise \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<上一步返回的 id>","thought":"后来我又觉得，修好它不只是为了出海。"}'
+  -d '{"id":"<result.id>","thought":"后来我又觉得，修好它不只是为了出海。"}'
 
 # 翻回那天的自己：只看那天及以前写下的、想过的
 curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<上一步返回的 id>","asOf":"2026-01-02"}'
+  -d '{"id":"<result.id>","asOf":"<result.at>"}'
 ```
 
 这四条在测试里真的跑过（`tests/serve.test.mjs` 会把文档里的例子逐条发给服务）。
@@ -245,7 +249,7 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（设了 `WHALE_LOCAL_RECALL_PORT` 才有），它们返回 Promise；统一写成 `await app.handle(…)` 也可以。
+`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（需设置 `WHALE_LOCAL_RECALL_PORT`，后两项还需 `--owner true`），它们返回 Promise；统一写成 `await app.handle(…)` 也可以。
 
 ```js
 import { listen } from 'whale-memory-core/serve'

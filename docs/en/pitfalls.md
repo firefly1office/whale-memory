@@ -26,6 +26,8 @@ After sealing, it is no longer actively recalled, but the original text, later n
 - The imagined drawer (0.40+) is plain text too and goes along with backups. "Letting go" only hides an item by default; it is still there when you list all. There is no single-item withdrawal in the first version; the only way to delete is `purge` for the whole library.
 - The migration drill (`tools/migrate-drill.mjs`) copies the whole library into the work directory you give it and leaves it there, so that directory holds a plain-text copy of the drawers.
 - The evidence check only knows the listed phrasings (盼着, 梦见, 要是能 …) and the library's own display label "（想象）" / "(imagined)". An experience written as "在想象中我们去了海边" may still be taken as having happened, and a real event written after the label in the same field is taken as not having happened.
+- An imagined-drawer row copied into the experience file counts as corrupt and blocks default reads. The erasure API treats its ID as already gone. Whole-store export and import carry the row along. Move it out of the file by hand.
+- Drawer reads and writes take the store write lock. Calling a drawer function while holding that lock can block until timeout (30 seconds by default).
 
 ## 4. One writer only
 
@@ -42,7 +44,7 @@ The session gates of the waking block (`waking`), the unsaid drawer (`unsaid`) a
 
 - "Only the owner can see this" must be guaranteed by your host.
 - If the host passes a wrong `chatKey`, private content can end up in a group chat.
-- An MCP client is treated as a trusted local process: once connected it can read and write all memories. Do not connect it anywhere other people can send messages.
+- An MCP client is treated as a trusted local process: by default it can read and write unsealed experiences. `--readonly true` disables writes. Do not connect it anywhere other people can send messages.
 
 ## 6. The prompt overlay is the weakest link
 
@@ -86,7 +88,7 @@ These are not problems in the library itself; they show up after wiring it into 
 
 ## 12. The imagined drawer has grown too large
 
-One imagining is at most 1000 characters; years of normal use keep `imagined-events.jsonl` well under tens of MB. The health check (`whale-memory doctor`) adds a notice once it is over 64 MB (size only; the check still passes). A file that large almost always means a loop or a script keeps writing to it.
+One imagining is at most 1000 characters; years of normal use keep `imagined-events.jsonl` well under tens of MB. The health check (`whale-memory doctor <memory-dir>`) adds a notice once it is over 64 MB (size only; the check still passes). A file that large almost always means a loop or a script keeps writing to it.
 
 What happens now (0.41+):
 

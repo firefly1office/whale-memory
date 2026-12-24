@@ -17,7 +17,7 @@
 
 包含多点闲聊、一个词、结束聊天、允许沉默、审美分歧、不懂的知识、拒绝剧透、拒绝虚假赞美、被敷衍、已声明的不愿聊，以及跨日话题与想说但没说的话。最后几题只向两组提供**相同的虚构状态**，不证明已经实现跨会话持续状态。
 
-`chosenUnsaid` 是虚构的、角色已选中的待说材料。没有自动读取真实 unsaid。后续接入仍应由角色主动打开私聊抽屉、选择是否说；只有确认消息实际发出，才标为 spoken，失败或沉默保留原状态。记忆的递回继续遵守 `docs/injection.md` 的条件，不因相关就每轮注入。
+`chosenUnsaid` 是虚构的、角色已选中的待说材料。没有自动读取真实 unsaid。后续接入仍应由角色主动打开私聊抽屉、选择是否说；只有确认消息实际发出，才标为 spoken，失败或沉默保留原状态。记忆的递回继续遵守 [注入条件](../../docs/archive/injection.md) 的条件，不因相关就每轮注入。
 
 ## 复现和盲评
 
@@ -27,7 +27,7 @@ node examples/conversation-rhythm/run.mjs
 node examples/conversation-rhythm/run.mjs --provider <adapter.mjs> --out <新目录>
 ```
 
-adapter 导出 `generate(messages,{signal})` 返回解析好的 JSON；可选导出 metadata 和 lastResponse（用量、完成原因等，不包含密钥）。采样共 40 次请求，可能产生费用。两组调用顺序随机选择起始组后交替，每题每组一次，无失败重试。默认只列计划，不调用模型。
+adapter 导出 `generate(messages,{signal})` 返回解析好的 JSON 对象，例如 `{"action":"reply","text":"好啊。"}` 或 `{"action":"silent","text":""}`；可选导出 metadata 和 lastResponse（用量、完成原因等，不包含密钥）。采样共 40 次请求，可能产生费用。两组调用顺序随机选择起始组后交替，每题每组一次，无失败重试。默认只列计划，不调用模型。
 
 输出：
 

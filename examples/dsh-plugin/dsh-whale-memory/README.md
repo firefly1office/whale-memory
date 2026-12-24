@@ -91,7 +91,7 @@ node $CLI read --limit 1 --data $DATA   # unfinishedState.choice 应为 done
 node $CLI waking --chat "local:owner" --peek true --data $DATA
 ```
 
-`--peek true` 表示只预览、不占当天的额度；真正的次日效果要第二天才看得到。想现在就看重启后的效果，用仓库里的 [`examples/first-day/`](../../first-day/)：它会把时钟推到次日，再打印醒来块和翻读结果。
+`--peek true` 表示只预览、不占当天的额度；真正的次日效果要第二天才看得到。想现在就看重启后的效果，用仓库里的 [`examples/first-day/`](../../first-day/)：`run.mjs` 用两个进程模拟重启，保留目录后再运行 `choose.mjs`，就能看到模拟次日的醒来块和翻读结果。
 
 ## 确认数据没有落进仓库
 

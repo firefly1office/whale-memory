@@ -1,6 +1,6 @@
 # Local Service
 
-**What this means for the character**: a long-running host can call the same memory over local HTTP/JSON. It does not have to cold-start the CLI for every action, and a non-Node host does not have to speak MCP over stdio. Health checks, timeout retries, and idempotent retries for writes have an entry point. The boundaries are the same as MCP: `then` cannot be changed; when there is no record, say there is none; sealed entries are not exposed; the drawer stays closed by default; no import, export, delete, prompt editing, or settings changes.
+**What this means for the character**: a long-running host can call the same memory over local HTTP/JSON. MCP also supports `--http` with a different protocol. It does not have to cold-start the CLI for every action, and a non-Node host does not have to speak MCP over stdio. Health checks, timeout retries, and idempotent retries for writes have an entry point. The boundaries are the same as MCP: `then` cannot be changed; when there is no record, say there is none; sealed entries are not exposed; the drawer stays closed by default; no import, export, delete, prompt editing, or settings changes.
 
 This is not a service with an SLA. It is one process, synchronous, one request at a time. It is not meant to be exposed directly.
 
@@ -71,20 +71,24 @@ Every route except `GET /healthz` requires a token. `GET /healthz` needs no toke
 | --- | --- | --- |
 | `GET /healthz` | No | `{"ok":true}` |
 | `GET /v1/info` | Yes | Name, version, API version, contract version, `readonly` / `owner` / `lang`, enabled tool names, limits (body size, idempotency TTL, idempotent tools) |
-| `GET /v1/tools` | Yes | Tool table: names, descriptions, input schemas, annotations. Same tools as MCP |
+| `GET /v1/tools` | Yes | Tool table: names, descriptions, input schemas, annotations for this service configuration |
 | `POST /v1/tools/<tool>` | Yes | Calls one tool. The body is the arguments as JSON |
-| `GET /v1/doctor` | Yes | Runs a read-only check on the memory directory and returns `report` (without `dir`; the directory inside check details is written as `<memory-dir>`, never as a local absolute path). Returns `501 not_available` if this process has no doctor wired in |
-| `GET /v1/metrics` | Yes | HTTP counters and tool timings. `http.lastMemoryWriteAt` gives the UTC time of the last successful new `memory_write` on this service instance, or `null` since startup. Replayed responses, failed writes and calls not written because of a similar entry leave it unchanged. |
+| `GET /v1/doctor` | Yes | Runs a read-only check on the memory directory and returns `report` with `ok`, `checks` and `counts`, plus `notices` when there is something to point out. Each check contains `name`, `ok` and optionally `badLines` counts. Neither `dir` nor `detail` is returned. Returns `501 not_available` if this process has no doctor wired in |
+| `GET /v1/metrics` | Yes | HTTP counters and tool timings, without text, queries or IDs. `http.lastMemoryWriteAt` gives the UTC time of the last successful new `memory_write` on this service instance, or `null` since startup. Replayed responses, failed writes and calls not written because of a similar entry leave it unchanged. |
 
 A wrong method returns `405` with an `Allow` header. An unknown path returns `404 not_found`. An unknown tool, or a tool switched off by `--readonly` / `--owner`, returns `404 unknown_tool`.
 
 ## Tools
 
-The tool table is exactly the same as in the MCP adapter; see [`../../adapters/mcp/README.md`](../../adapters/mcp/README.md). Tool names:
+For tool descriptions see [`../../adapters/mcp/README.md`](../../adapters/mcp/README.md). Default tools:
 
-`memory_recall`, `memory_read`, `memory_recap`, `memory_chapters`, `memory_book`, `memory_waking`, `memory_write`, `memory_revise`, `memory_unfinished`, `memory_seal`, `memory_link`, `memory_chapter`, `memory_unsaid`.
+`memory_detail`, `memory_recall`, `memory_search`, `memory_read`, `memory_recap`, `memory_chapters`, `memory_book`, `memory_waking`, `memory_write`, `memory_revise`, `memory_unfinished`, `memory_seal`, `memory_link`, `memory_chapter`, `memory_imagined` (disabled).
+
+`--owner true` adds `memory_unsaid`, limited to `list` in read-only mode. See below for local model tools. Check `GET /v1/tools` for the active list.
 
 ## curl example
+
+Replace `<result.id>` and `<result.at>` with `result.id` and `result.at` from the first write. The final read should show the original text with an empty `later` array.
 
 ```sh
 TOKEN=$(cat /path/to/serve.token)
@@ -105,13 +109,13 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_recall \
 curl -sS http://127.0.0.1:7411/v1/tools/memory_revise \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<id returned above>","thought":"Later I thought fixing it was not only about going to sea."}'
+  -d '{"id":"<result.id>","thought":"Later I thought fixing it was not only about going to sea."}'
 
 # Turn back to that day: only what had been written and thought by then
 curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{"id":"<id returned above>","asOf":"2026-01-02"}'
+  -d '{"id":"<result.id>","asOf":"<result.at>"}'
 ```
 
 These four calls are executed in the test suite (`tests/serve.test.mjs` sends every example in this document to a real service).
@@ -245,7 +249,7 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention`, which wait for a local model and return a Promise (they exist only when `WHALE_LOCAL_RECALL_PORT` is set). Writing `await app.handle(…)` everywhere also works.
+`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention`, which wait for a local model and return a Promise (all require `WHALE_LOCAL_RECALL_PORT`, and the last two also require `--owner true`). Writing `await app.handle(…)` everywhere also works.
 
 ```js
 import { listen } from 'whale-memory-core/serve'

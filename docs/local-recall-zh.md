@@ -25,14 +25,14 @@ llama-server -m Qwen3-4B-Q4_K_M.gguf --alias recall-judge \
 注意：
 
 - 只监听 `127.0.0.1`。whale-memory 只会连 IPv4 回环地址，不跟随重定向。
-- 每个推理槽（`-np`）要装得下整个请求。输入超过上下文窗口时，服务会报错，错误会原样传给调用方。
+- 每个推理槽（`-np`）要装得下整个请求。输入超过上下文窗口时，服务会报错，调用方收到 HTTP 状态码，不含模型服务的错误正文。
 - 如果一个端口后面挂了多个模型（llama-swap，或 `llama-server` 自带的路由模式），路由必须把 chat 请求里的 `grammar`、`logprobs` / `top_logprobs` 和 JSON 结构输出（`response_format`）原样转给 `llama-server`。丢掉其中任何一个，核对结果都会不可靠。
 
 ## 配置
 
 | 环境变量 | 含义 |
 | --- | --- |
-| `WHALE_LOCAL_RECALL_PORT` | 模型服务的端口。设置后，MCP 服务器会多出 `memory_recall_local` 工具；CLI 的 `--port` 默认取它 |
+| `WHALE_LOCAL_RECALL_PORT` | 模型服务的端口。设置后，MCP 完整档会多出 `memory_recall_local` 工具；CLI 的 `--port` 默认取它 |
 | `WHALE_LOCAL_RECALL_MODEL` | 请求里带的模型名（路由配置里的名称或别名）。单模型服务可以留空 |
 | `WHALE_LOCAL_RECALL_TOKEN` | 服务要求的 Bearer 令牌，只填令牌本身 |
 
@@ -62,7 +62,7 @@ whale-memory recall-local --data ./demo --query "阿秋把叮当作响的小玩�
 
 ### review 各档
 
-所有档位都先让规则检索给出能核对的命中，模型至多再补一条。
+除 `event` 单独定位事件外，其余档位保留规则检索能核对的命中，模型至多再补一条。
 
 | 档位 | 做什么 |
 | --- | --- |
@@ -83,11 +83,11 @@ whale-memory recall-local --data ./demo --query "阿秋把叮当作响的小玩�
 whale-memory recall-dual --data ./demo --query "展馆那盏灯还要做什么？" --layer working
 ```
 
-参数在 `recall-local` 的基础上多了 `--layer`（`all`、`working`、`episodic`、`reflective`、`then`、`later`）、`--embed-port` 和 `--embed-model`。后两个指向你自己的 `/v1/embeddings` 服务；不给就用记忆库自己的词共现统计生成向量，不发任何外部请求。
+与 `recall-local` 共用 `--port`、`--model`、`--query`、`--context` 和 `--as-of`，不接受 `--review`、`--limit`。另有 `--layer`（`all`、`working`、`episodic`、`reflective`、`then`、`later`）、`--embed-port` 和 `--embed-model`。后两个指向你自己的 `/v1/embeddings` 服务；不配向量服务就用记忆库自己的词共现统计生成向量。核对候选仍会请求本机模型。
 
 ## 在 MCP 里用
 
-设置了 `WHALE_LOCAL_RECALL_PORT` 之后，MCP 服务器会出现只读工具 `memory_recall_local`，参数是 `query`、`context`、`limit`、`review`（`grounded`、`contrast`、`premise`、`event`）和 `asOf`。以主人身份启动（`--owner true`）时，还会出现 `memory_recall_dual` 和 `memory_attention`，说明见[分层记忆与双通道回想](layered-recall-zh.md)。
+设置了 `WHALE_LOCAL_RECALL_PORT` 之后，MCP 完整档会出现只读工具 `memory_recall_local`，参数是 `query`、`context`、`limit`、`review`（`grounded`、`contrast`、`premise`、`event`）和 `asOf`。以主人身份启动（`--owner true`）时，还会出现 `memory_recall_dual` 和 `memory_attention`，说明见[分层记忆与双通道回想](layered-recall-zh.md)。
 
 stdio 方式在客户端的环境变量表单里填这些变量；HTTP 方式在启动记忆服务的终端里设置。完整的接入步骤见[接到你的客户端](connect-zh.md)。
 
@@ -96,6 +96,7 @@ stdio 方式在客户端的环境变量表单里填这些变量；HTTP 方式在
 ```js
 import { recallLocal } from 'whale-memory-core'
 
+const memoryDir = './demo/plugin-data/biomimetic-memory'
 const result = await recallLocal(memoryDir, '阿秋把小玩意留在了哪里？', {
   port: 8081,
   context: '上轮在聊搬家',

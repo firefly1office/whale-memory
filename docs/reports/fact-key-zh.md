@@ -41,18 +41,22 @@
 
 ```js
 import * as factKey from './packages/core/lib/fact-key.js'
+import { addExperience } from './packages/core/lib/self-experience.js'
+
+const dir = './memory'
+const row = addExperience(dir, { text: '阿秋说她喜欢拿铁' })
 
 factKey.setFact(dir, { key: '她.咖啡', value: '喜欢拿铁', about: '阿秋', expId: row.id })
-// → { event, noop: false, supersededBy: '<被取代那条的 id，第一次写是空串>' }
+// → 首次返回 { ok: true, noop: false, id, at, key, value, about, expId }。有可见前任时另带 supersededBy。
 
 factKey.currentFacts(dir)            // 每个键只剩最新一条；坏行 fail closed
 factKey.readFacts(dir)               // { all, current, byKey, bad }；all 里旧的一代带 supersededBy
 factKey.historyOf(dir, '她.咖啡')     // 一个键的完整家谱（旧 → 新）
-factKey.factsForExp(dir, expId)      // 某条经历带出来的事实，每条带 isCurrent
-factKey.derive(rows, { until })      // 纯函数：事件行 → 现行（将来其它容器走这里）
+factKey.factsForExp(dir, row.id)      // 某条经历带出来的事实，每条带 isCurrent
+factKey.derive(factKey.readAll(dir).rows, { until: Date.now() })      // 纯函数：事件行 → 现行（将来其它容器走这里）
 ```
 
-- **noop**：同一个键同一个值、同一个 `about` / `expId` 再写一次，不产生新事件，返回那一条（`noop: true`）。
+- **noop**：同一个键同一个值、同一个 `about` / `expId` 再写一次，不产生新事件，只返回 `{ ok: true, noop: true, key, value }`。
 - **as-of**：`readFacts / currentFacts / historyOf` 收 `{ until }`（毫秒时间戳），按那一刻重放——
   之后写的事件看不见，于是看到的是当年那一代。
 - **撤销**：读全量 → 想退回旧值，再 `setFact` 一次就行（家谱不会丢）。
@@ -118,7 +122,7 @@ factKey.derive(rows, { until })      // 纯函数：事件行 → 现行（将�
    `{ allowCorrupt: true }`。
 3. **`until` 会校验**：毫秒时间戳、`2026-11-15` 这样的日期都收，看不懂抛 `FACT_BAD_UNTIL`——此前传日期字符串会
    **静默返回空**。
-4. **`doctor` 看得见事实文件的坏行**：`事件文件可解析` 这一步把 `fact-events.jsonl` 也算进去，否则 `erase` 因它
+4. **CLI 自检（`whale-memory cli doctor`）看得见事实文件的坏行**：`事件文件可解析` 这一步把 `fact-events.jsonl` 也算进去，否则 `erase` 因它
    拒绝时，体检还会说"没有坏行"。
 5. **用例补了三处**：`removed.fact` 计数（之前改坏不会红）、跨文件 `expId`、`until` 字符串与毫秒等价。
    测试数 9 → 13。

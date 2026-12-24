@@ -62,7 +62,7 @@ node --test tests/autobiographical-demo.test.mjs tests/first-day.test.mjs tests/
 node tools/privacy-canary.mjs
 ```
 
-**Measured locally** · 50 tests passed, 0 failed, 0 skipped. The privacy canary passed. These checks cover the paths tested. They establish nothing about a live host's outgoing replies, long-term autonomous learning or subjective experience.
+**Measured locally** · On `c928518`, 59 tests passed, 0 failed, 0 skipped. The privacy canary passed. These checks cover the paths tested. They establish nothing about a live host's outgoing replies, long-term autonomous learning or subjective experience.
 
 **A small fictional counterexample is welcome.** Try pairing “If I play a concert, I want to leave a bar of silence” with “I left a bar of silence in rehearsal today.” Which parts answer “What did you try today?” Can a system preserve the inspiration without inventing a performance? Then add “I've decided to remove the rest.” Both the original score and the current decision should remain traceable.
 

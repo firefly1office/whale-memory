@@ -19,6 +19,8 @@
 ```js
 import { createSelfActionLog } from 'whale-memory-core/self-actions'
 
+const dir = './data'
+const since = Date.now()
 const log = createSelfActionLog({ dir, actions: ['draft_save', 'draft_read', 'project_start'] })
 
 log.record({ action: 'draft_save', source: 'self', outcome: 'ok', itemRef: 'it_1' })

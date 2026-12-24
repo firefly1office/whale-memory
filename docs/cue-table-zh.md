@@ -20,6 +20,8 @@
 import { cueTable, selfExperience, injection } from 'whale-memory-core'
 
 const dir = './memory'
+const userText = '你还记得灯塔那个守灯人吗'
+const n = 1
 const table = cueTable.buildCueTable(selfExperience.loadAll(dir))   // 每次 loadAll 之后重建；纯函数，不读盘
 const gate = cueTable.createCueGate()                               // 频控；由你的宿主保存状态
 
@@ -38,7 +40,7 @@ const r = injection.surface(dir, {
 
 ```js
 const look = cueTable.lookupCues(table, '你还记得灯塔那个守灯人吗')
-// { units: 4, cover: 0.75, bestId: '...', hits: [{ id, matched, cover }] }
+// 空库返回 { units: 4, cover: 0, bestId: '', hits: [] }。命中时 hits 每项含 id、matched、cover。
 ```
 
 ## 线索怎么抽、覆盖怎么算

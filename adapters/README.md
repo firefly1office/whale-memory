@@ -1,6 +1,6 @@
 # 适配层
 
-目标是让非 QQ Agent 的宿主也能用这套记忆。两条路：
+目标是让非 QQ Agent 的宿主也能用这套记忆。可用以下方式接入。
 
 ## 1. CLI（推荐，任何宿主都能用）
 
@@ -11,16 +11,18 @@ adapters/cli/memory-cli.mjs
 任何能执行命令的 agent（DSH、自建、别的框架）都能调用，输出 JSON。
 示例与命令表见 [`dsh/SKILL.md`](dsh/SKILL.md)。
 
+在仓库根目录运行。把 `exp_xxx` 换成第一条写入返回的 `id`，把 `<at>` 换成同一次返回的 `at`。
+
 ```bash
-export WHALE_DATA_DIR=/path/to/data
-node adapters/cli/memory-cli.mjs write --text "..." --feeling "轻松" --weight important
-node adapters/cli/memory-cli.mjs recall --query "那本书里那个人" --limit 2
+export WHALE_DATA_DIR=./demo
+node adapters/cli/memory-cli.mjs write --text "读到那本书里的守灯人" --feeling "轻松" --weight important --unfinished "想知道他在等谁"
+node adapters/cli/memory-cli.mjs recall --query "守灯人" --limit 2
 node adapters/cli/memory-cli.mjs waking --chat "local:owner"
 node adapters/cli/memory-cli.mjs unfinished --id exp_xxx --state done
 node adapters/cli/memory-cli.mjs revise --id exp_xxx --thought "现在想起来没那么难过了" --feeling "释然"
-node adapters/cli/memory-cli.mjs write --text "我好像总在等别人先开口" --kind 回想 --refs exp_aaa,exp_bbb
-node adapters/cli/memory-cli.mjs read --id exp_xxx --as-of 2026-11-15
-node adapters/cli/memory-cli.mjs export --out D:\备份
+node adapters/cli/memory-cli.mjs write --text "我好像总在等别人先开口" --kind 回想 --refs exp_xxx
+node adapters/cli/memory-cli.mjs read --id exp_xxx --as-of "<at>"
+node adapters/cli/memory-cli.mjs export --out ./exports
 ```
 
 也可以每条命令带 `--data /path/to/data`，优先于环境变量。`/path/to/data` 是下面有 `plugin-data/` 的数据根目录。
@@ -33,7 +35,7 @@ node adapters/cli/memory-cli.mjs export --out D:\备份
 npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 ```
 
-stdio、只在本机、零依赖。抽屉默认不开（`--owner true` 才开），`--readonly true` 只给读的工具；导入、导出、删除、改提示词这些留在 CLI。配置写法和工具表见 [`mcp/README.md`](mcp/README.md)。
+默认用 stdio，也可以加 `--http 7777` 启用本机 Streamable HTTP。抽屉默认不开（`--owner true` 才开），`--readonly true` 只给读的工具；导入、导出、删除、改提示词这些留在 CLI。配置写法和工具表见 [`mcp/README.md`](mcp/README.md)。
 
 ## 2b. 本机服务（HTTP/JSON：常驻宿主、非 Node 宿主）
 
@@ -41,7 +43,7 @@ stdio、只在本机、零依赖。抽屉默认不开（`--owner true` 才开）
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
 ```
 
-只听回环地址、必须带令牌、零依赖。工具表与 MCP 同一张，守的边界一条不少（不提供导入、导出、删除、改提示词、改设置）；
+只听回环地址、必须带令牌、零依赖。工具基于 MCP 完整档，守的边界一条不少（不提供导入、导出、删除、改提示词、改设置）；
 多出来的是传输层该管的事：探活、参数校验（拼错的字段直接 400）、写入幂等键、不含正文的日志与指标。
 路由、错误码、安全模型见 [`http/README.md`](http/README.md)。
 
@@ -52,7 +54,7 @@ import * as exp from './packages/core/lib/self-experience.js'
 ```
 
 适合你在自己的 agent 里已经有工具注册与提示词拼接，只缺记忆内核。
-完整契约见 [`../docs/archive/porting.md`](../docs/archive/porting.md)。
+完整契约见 [数据与行为契约](../docs/contract-v1-zh.md)。
 
 ## 4. Python（零第三方依赖的单文件封装）
 

@@ -6,10 +6,10 @@ This document states plainly how big it can get, what it cannot do, and which of
 
 ## Scale
 
-- Every recall **reads everything** and scans entry by entry. No index, no vectors, no sharding.
+- Default literal recall **reads everything** and scans entry by entry without vectors or a persistent index.
 - One experience is about 0.5 KB; 10,000 are about 5 MB.
-- Up to 10,000 entries, one recall takes well under a second; at tens of thousands it starts to get noticeably slower; at hundreds of thousands, this implementation is no longer suitable. The measured numbers and the command to reproduce them (`node tools/bench-recall.mjs --n=10000`) are in the [scale measurements](../reports/limits.md) (Chinese).
-- **Event files only grow**: every recall adds a line to `recall-events.jsonl`, every change of mind adds a line to `later-events.jsonl`, every resolve (done / shelved / reopen) adds a line to `unfinished-events.jsonl`, every seal or unseal adds a line to `seal-events.jsonl`, and every linked pair and every chapter opened / renamed / closed adds a line to `link-events.jsonl` / `chapter-events.jsonl` respectively (the last few are small). When you estimate capacity, count these files too, not only the experiences.
+- An early benchmark measured a median of 68.3 ms for 10,000 entries. Timing depends on the machine, version and data. Expect slowdowns at tens of thousands of entries, and at hundreds of thousands, this implementation is no longer suitable. The measured numbers and the command to reproduce them (`node tools/bench-recall.mjs --n=10000`) are in the [scale measurements](../reports/limits.md) (Chinese).
+- **Ordinary changes append events**: each hit recorded as recalled (for example, with CLI `recall --mark true`) adds a line to `recall-events.jsonl`, every change of mind adds a line to `later-events.jsonl`, every resolve (done / shelved / reopen) adds a line to `unfinished-events.jsonl`, every seal or unseal adds a line to `seal-events.jsonl`, and every linked pair and every chapter opened / renamed / closed adds a line to `link-events.jsonl` / `chapter-events.jsonl` respectively (the last few are small). When you estimate capacity, count these files too, not only the experiences.
 
 **On purpose**: first guarantee "the original text cannot be changed" and "no record means saying there is none", then talk about throughput. To reach hundreds of thousands, the host should add its own index (see [composition.md](../archive/en/composition.md)) instead of stuffing vectors in here.
 
@@ -36,7 +36,7 @@ node adapters/cli/memory-cli.mjs doctor
 
 Only `ok: true` shows that this code can really write and read on the current machine. Run it once before and once after an upgrade; on a new machine, run it first too.
 
-**About indexes**: this project deliberately has no built-in index; the original text is the single source of truth. If your host needs an index (for example FTS or vectors), generate it **on the side at write time**, and make sure it can be rebuilt from the original text after the index is deleted. An index only speeds things up; it is never a source. Any state where "the index has it but the original text does not" counts as a bug.
+**About indexes**: default literal recall builds no persistent index; the original text is the single source of truth. If your host needs an index (for example FTS or vectors), generate it **on the side at write time**, and make sure it can be rebuilt from the original text after the index is deleted. An index only speeds things up; it is never a source. Any state where "the index has it but the original text does not" counts as a bug.
 
 ## The prompt overlay is persistent
 
@@ -67,7 +67,7 @@ node adapters/cli/memory-cli.mjs purge --data <data-root-dir> --yes true  # real
 It only handles these locations under the data root directory:
 
 - `plugin-data/biomimetic-memory/` (experiences, diary, events, settings, prompt overlay)
-- `plugin-data/biomimetic-memory.pre-import-*` (backups left by `import --force`)
+- `plugin-data/biomimetic-memory.pre-import-*` (backups left by `import --force true`)
 - `backups/self-experience-pre-{later,recall}-events-*.jsonl*` (migration backups)
 
 **Not handled**: the output directory of `export`. Export packages are wherever you put them; `purge` does not delete them for you, and you need to clean them up yourself.
@@ -84,7 +84,7 @@ Single entries and related cases:
 - **Deleting the whole store** is `purge` (above).
 - `then` is deliberately immutable: if it could be changed, memories could be washed, and the "autobiography" would no longer hold. So the "right to be forgotten" and append-only are resolved like this: **changing content is never allowed; retracting a whole entry is allowed, but it must leave a tombstone**. Historical copies in backups / snapshots are **not retroactive**; old copies the tools leave in the memory directory (the database from before a re-sign, files moved aside by a migration rollback) are out of reach too: the receipt lists them in `leftoverCopies`, and you delete them by hand. If the old content still has another hard link, the receipt says so in `hardLinked`; that copy is left alone too.
 - **The unsaid drawer** is also plain text and also goes along with backups; "discard" only means she herself no longer sees it, and the original text is still in the file. Drawer items have no `exp_` id, so they cannot be retracted; to truly erase them, the only way is `purge` or handling the files by hand.
-- **Sealing is not deletion**: `seal --id` means she is no longer actively reminded of this thing. It is not recalled, does not go into the waking block, and its content is not revealed when another recollection cites it. But the original text and later notes are still on disk; `read --id` can still read it by name, and it is in export packages too. Sealing is her choice, not a privacy deletion for the user; to truly erase the text, use `eraseExperience` (the state row in `seal-events.jsonl` stays, see the erase doc) or `purge` the whole store.
+- **Sealing is not deletion**: `seal --id` means she is no longer actively reminded of this thing. It is not recalled, does not go into the waking block, and its content is not revealed when another recollection cites it. But the original text and later notes are still on disk; since 0.43, reading it by name requires `read --id <id> --sealed true`, and it is in export packages too. Sealing is her choice, not a privacy deletion for the user; to truly erase the text, use `eraseExperience` (the state row in `seal-events.jsonl` stays, see the erase doc) or `purge` the whole store.
 
 ## Does writing create the directory automatically?
 
@@ -112,13 +112,15 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 Actual behavior:
 
-- `addExperience` / `reviseExperience` / `setSealed` / `markRecalled` / `setUnfinishedState` / `linkExperiences` writes **all go through one directory write lock**, `.write.lock` (mkdir mutual exclusion), and the read-compute-write happens inside it: an experience is "append one line"; later notes / seals / recalls are separate event files, each with its own lock on top. It is not a transaction, but writers on the same machine and directory are serialized.
+- `addExperience` / `reviseExperience` / `setSealed` / `markRecalled` / `setUnfinishedState` / `linkExperiences` writes first take a sibling lock `<parent>/.<directory-name>.write.lock` that stays in place when import replaces the directory, then `.write.lock` inside the directory (both use mkdir), and the read-compute-write happens inside it: an experience is "append one line"; later notes / seals / recalls are separate event files, each with its own lock on top. It is not a transaction, but writers on the same machine and directory are serialized.
 - Appends to event files such as `later-events` / `recall-events` **take one more file lock** (mkdir mutual exclusion); the mkdir in the lock layer retries on Windows EPERM, **rename does not retry**.
 - Writes to `self-settings` and `prompt` are "lock + temp file + rename".
 - `eraseExperience` takes the directory write lock `.write.lock` plus its own `erase.lock`, and rewrites experience / event files through `writeFileAtomic` (temp file + rename); it **does not take** the `.lock` of each event file, so it cannot deadlock against the event-append path (erasing completes even while another process holds an event file's lock). Writers are on the same directory write lock, so "erasing while writing" is either serialized or the writer fails closed. This is still hardening under the single-writer assumption, not a promise about multiple writers (contract section 6).
-- `export` / `import` **do not take a lock**: exporting while the host is still writing may give a snapshot where one file is new and another is old; importing while the host is still writing is not blocked by anything either.
+- `export` does not take the outer lock. Concurrent writes can therefore leave some files in the snapshot newer than others. `import` holds the outer lock from reading and merging existing history through installation or rollback. Library writers on the same machine take the same lock and wait their turn.
 
 Import first prepares a complete copy in an `.import-stage-*` directory next to the target, then replaces the target. If copying or verification fails, the original directory is kept; if the replacement fails, it tries to restore the `.pre-import-*` backup. Between the two renames a `<memDir>.import-journal.json` is written (target / backup / stage / phase), and the next `import` / `export` first calls `recoverImport()`: if it crashed between the two renames, the `.pre-import-*` directory is renamed back and the stage and journal are cleaned up; if the new directory is already in place but the journal was not removed, the new directory and the backup are kept and only the journal is cleared. **Usually no manual action is needed**; only when automatic recovery fails are the journal, backup and stage kept and an error reported. In that case rename the backup back by hand using the journal's `backup` field, confirm the contents, then clean up. This procedure has no cross-filesystem transaction or power-loss durability guarantee.
+
+Restoring preserves prior seals and unseals. The logs must share a common prefix with one extending the other. The original order is kept without deduplication. Divergent histories raise `IMPORT_SEAL_LOG_DIVERGED` and require manual review. A mismatch between database and JSONL seal histories on either side raises `IMPORT_STORAGE_DIVERGED`. The current seal log is checked again before replacement.
 
 Therefore: **stop the host before export, import or purge**, or accept that the snapshot may be off by a few seconds. Do not let two host processes write to the same directory at the same time.
 
@@ -134,9 +136,9 @@ Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The
 
 ## MCP adapter
 
-- An MCP client counts as a "trusted local process": a connected client can read and write all memories (except the drawer, unless `--owner true`). Do not connect it to anywhere other people can send messages to, unless the host verifies the caller first.
+- An MCP client counts as a "trusted local process": by default it can read and write unsealed experiences. `--readonly true` disables writing. `--owner true` opens the unsaid drawer. The imagined drawer also requires `--imagined true`. Do not connect it to anywhere other people can send messages to, unless the host verifies the caller first.
 - Import, export, delete, prompt changes and settings changes are deliberately not provided; these are CLI-only.
-- MCP uses stdio only and opens no port. For a long-running HTTP entry point there is a separate [local service](service.md): loopback only, token required, not running by default. It is still not meant to face the network; put your own reverse proxy or SSH tunnel in front if you need access from another machine.
+- MCP uses stdio by default and opens no port in that mode. `--http 7777` enables [Streamable HTTP](connect.md) on loopback only, with a required token. For a long-running HTTP entry point there is a separate [local service](service.md): loopback only, token required, not running by default. It is still not meant to face the network; put your own reverse proxy or SSH tunnel in front if you need access from another machine.
 
 ## Non-guarantees
 
