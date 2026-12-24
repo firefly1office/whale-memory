@@ -42,18 +42,25 @@ export function journalArtifacts(target, journal) {
   return { backup, stage, backupExists: Boolean(backup) && fs.existsSync(backup), stageExists: Boolean(stage) && fs.existsSync(stage) }
 }
 
+const hasPair = (target) => {
+  const { backups, stages } = scanInterruptedSiblings(target)
+  return backups.length > 0 && stages.length > 0
+}
+
 // 暂存还在就没有装完。旧目录也在旁边时，同名目标只能是另外建出来的。
 export function interruption(target, exists) {
   if (fs.existsSync(importJournalPath(target))) {
     if (!exists) return 'missing'
     const journal = readImportJournal(target)
-    if (!journal) return 'conflict'
-    const { backupExists, stageExists } = journalArtifacts(target, journal)
-    return backupExists && stageExists ? 'conflict' : ''
+    if (journal) {
+      const { backupExists, stageExists } = journalArtifacts(target, journal)
+      return backupExists && stageExists ? 'conflict' : ''
+    }
+    // 日志读不懂（坏了，或者整个目录搬过家）就看旁边：两样都在才算没装完。光是日志不对，目录是好的，不拦
+    return hasPair(target) ? 'conflict' : ''
   }
   if (exists) return ''
-  const { backups, stages } = scanInterruptedSiblings(target)
-  return backups.length && stages.length ? 'missing' : ''
+  return hasPair(target) ? 'missing' : ''
 }
 
 export function importInterrupted(memDir) {

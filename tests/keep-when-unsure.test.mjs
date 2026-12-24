@@ -478,6 +478,22 @@ importArchive(process.argv[1], process.argv[2], { force: true })`, pack.dir, mem
   assert.equal(none.tombstone, false)
 })
 
+test('导入日志读不懂、记忆目录好好的：照常写、照常备份；旧目录和暂存都在旁边才拦', (t) => {
+  // 第三种是整个目录搬过家，日志里记的还是老地方
+  for (const text of ['', '{"format":"whale-mem', JSON.stringify({ format: 'whale-memory-import-journal', version: 1, target: path.resolve('/搬家前/biomimetic-memory') })]) {
+    const { data, mem, out } = layout(t)
+    fs.writeFileSync(importJournalPath(mem), text)
+    fs.mkdirSync(mem + '.pre-import-留着的旧库')
+    assert.ok(exp.addExperience(mem, { text: '照常写' }).id)
+    assert.ok(backup({ data, out }).ok)
+    assert.equal('error' in recoverImport(mem), false)
+    fs.mkdirSync(mem + '.import-stage-没装完')
+    assert.throws(() => exp.addExperience(mem, { text: '写不进' }), { code: 'WRITE_IMPORT_INTERRUPTED' })
+    assert.throws(() => backup({ data, out }), { code: 'IMPORT_TARGET_CONFLICT' })
+    assert.match(recoverImport(mem).error, /对不上.*interrupted/)
+  }
+})
+
 test('撤回：旧内容还有别的名字指着（硬链接），回执提醒；库自己的临时名不算', (t) => {
   const { base, mem, main } = layout(t)
   const a = exp.addExperience(mem, { text: '要撤的' })

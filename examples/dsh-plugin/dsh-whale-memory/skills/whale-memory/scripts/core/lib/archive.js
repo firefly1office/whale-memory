@@ -8,7 +8,7 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import { loadAll } from './self-experience.js'
 import { writeFileAtomic, withOuterWriteLock } from './file-lock.js'
-import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings } from './import-state.js'
+import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
 export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
 import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
@@ -132,7 +132,7 @@ export function recoverImport(memDir) {
 
   if (!journal) {
     if (targetExists) {
-      return journalExists ? recoverResult(target, 'journal-unreadable-target-intact', { error: conflictMessage }) : recoverResult(target, 'no-journal')
+      return recoverResult(target, journalExists ? 'journal-unreadable-target-intact' : 'no-journal', interruption(target, true) ? { error: conflictMessage } : {})
     }
     // 日志丢了（老版本崩溃/被手工删掉）时按老命名兜底：备份与暂存同时存在才动手
     const siblings = scanInterruptedSiblings(target)
@@ -193,7 +193,7 @@ export function recoverImport(memDir) {
 }
 
 function recoveryNeedsAttention(recovery) {
-  return recovery.action === 'target-conflict' || recovery.action === 'journal-unreadable-target-intact' || recovery.action === 'restore-failed' || recovery.action === 'missing-target-and-artifacts'
+  return recovery.action === 'target-conflict' || (recovery.action === 'journal-unreadable-target-intact' && Boolean(recovery.error)) || recovery.action === 'restore-failed' || recovery.action === 'missing-target-and-artifacts'
 }
 
 function recoveryBusyError() {
