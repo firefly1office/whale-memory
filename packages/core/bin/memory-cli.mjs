@@ -34,6 +34,7 @@ import { changedSince } from '../lib/changed.js'
 import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
+import { BLANK_DATA } from '../lib/entry-input.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
@@ -234,7 +235,9 @@ let MEM_DIR = ''
 let LANG = 'zh'
 try {
   // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
-  DATA = path.resolve(arg('data', '') || process.env.WHALE_DATA_DIR || path.join(process.cwd(), 'data'))
+  const given = arg('data')
+  if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
+  DATA = path.resolve(given || process.env.WHALE_DATA_DIR || path.join(process.cwd(), 'data'))
   // 盘符/根不存在时直接报错：读不到不能当"她没写过"（P2-1）。存在但为空的目录仍算新库。
   const dataRoot = path.parse(DATA).root
   if (dataRoot && !fs.existsSync(dataRoot)) {

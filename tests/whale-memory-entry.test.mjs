@@ -278,3 +278,31 @@ test('薄包装：tools/doctor.mjs、backup.mjs、restore-check.mjs 的导出仍
   assert.equal(RECORDS_FILE, 'self-experience.jsonl')
   assert.equal(FILES.length, 7)
 })
+
+test('--data 写了却是空的：各个入口都报错，不悄悄换成默认目录里的库', async (t) => {
+  // 工作目录里放一个默认位置的库：以前空值就落到它身上
+  const cwd = tmp(t)
+  assert.equal(wm(['write', '--data', path.join(cwd, 'data'), '--text', '默认库里原有的一条'], cwd).status, 0)
+  const lines = () => fs.readFileSync(path.join(memDirOf(path.join(cwd, 'data')), 'self-experience.jsonl'), 'utf8').trim().split('\n').length
+  for (const blank of [['--data', ''], ['--data='], ['--data', '  ']]) {
+    // purge 只跑默认的「只列不删」
+    for (const args of [['write', ...blank, '--text', '本该进另一个库的一条'], ['purge', ...blank], ['read', ...blank]]) {
+      const r = wm(args, cwd)
+      assert.equal(r.status, 1, JSON.stringify(args) + '：' + r.stdout)
+      assert.equal(json(r).ok, false)
+      assert.match(json(r).error, /--data is empty.*（--data 是空的/)
+      assert.equal(json(r).targets, undefined, '不能把默认库列成要删的目标')
+    }
+    assert.equal(lines(), 1, '没有写进默认库')
+  }
+  const { parseArgs } = await import('../packages/core/bin/whale-memory-mcp.mjs')
+  const { parseServeArgs } = await import('../packages/core/bin/whale-memory-serve.mjs')
+  // 漏了值（--data 后面直接是下一个开关）和空值一样
+  for (const argv of [['--data', ''], ['--data='], ['--data', '--readonly', 'true']]) {
+    assert.throws(() => parseArgs(argv, path.join(cwd, 'data')), /--data is empty/)
+    assert.throws(() => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(32) }), /--data is empty/)
+  }
+  // 整个不写 --data，照旧用默认位置
+  assert.equal(json(wm(['read'], cwd)).items.length, 1)
+  assert.equal(parseArgs([], path.join(cwd, 'data')).data, path.join(cwd, 'data'))
+})

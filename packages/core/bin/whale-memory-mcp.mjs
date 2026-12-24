@@ -45,6 +45,7 @@ import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
+import { BLANK_DATA } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -73,6 +74,7 @@ export function parseArgs(argv, defaultData) {
     if (raw === 'false') return false
     throw new Error('--' + k + ' only accepts true or false, got: ' + raw + '（--' + k + ' 只接受 true 或 false）')
   }
+  if (given('data') && !get('data').trim()) throw new Error(BLANK_DATA)
   const legacy = path.resolve('data')
   const data = path.resolve(get('data') || process.env.WHALE_DATA_DIR || defaultData ||
     (fs.statSync(path.join(legacy, 'plugin-data'), { throwIfNoEntry: false })?.isDirectory() ? legacy : path.join(os.homedir(), '.whale-memory', 'data')))
