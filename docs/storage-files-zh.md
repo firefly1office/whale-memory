@@ -92,6 +92,8 @@ npx -y -p whale-memory-core whale-memory backup --data <数据根> --out <备份
 npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> --data <数据根>
 ```
 
+`backup`、`restore-check` 的 `--json` 和 `migrate-later-events`、`migrate-recall-events` 的 `--dry-run` 都只写开关名。用空格或等号加值都会停下，前两条命令退出 1，后两条退出 2。
+
 `backup` 会把整个记忆目录打成一个带校验和的备份包，打完立刻自检：
 
 - 拷之前和拷之后各看一遍每个文件的大小和修改时间。拷的过程中有文件变了、或者不见了，就整个重来；试了三次还在变，就报错退出。这是尽力检测，不是锁：写的进程恰好在两次查看之间停住，它看不出来。所以还是要先停掉写入。

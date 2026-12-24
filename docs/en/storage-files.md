@@ -92,6 +92,8 @@ npx -y -p whale-memory-core whale-memory backup --data <data-root> --out <backup
 npx -y -p whale-memory-core whale-memory restore-check --from <backup-package> --data <data-root>
 ```
 
+Use `--json` alone with `backup` and `restore-check`, and `--dry-run` alone with `migrate-later-events` and `migrate-recall-events`. A value after a space or `=` stops the command before it runs. The backup tools exit with code 1 and the migration tools with code 2.
+
 `backup` packs the whole memory directory into a package with checksums and verifies it right away:
 
 - It records every file's size and modification time before and after copying. If anything changed or disappeared during the copy, it starts over; if it is still changing after three attempts, it stops with an error. This is a best-effort check, not a lock: a writer that happens to pause between the two looks goes unnoticed. So stop the writers first anyway.
