@@ -18,6 +18,7 @@
 环境变量也没有就抛。``token_file`` 读出来去掉首尾空白。
 
 服务只接受回环地址，带 ``Origin`` 的请求一律拒绝；这里也**不设置 Origin 头**。
+请求总是直接连 ``base_url``：不走系统或环境变量里的代理，也不跟重定向（收到 3xx 就抛错）。
 
 用法::
 
@@ -43,6 +44,18 @@ import uuid
 from typing import Any, Dict, Optional
 
 __all__ = ["WhaleMemoryHTTP", "WhaleMemoryHTTPError"]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """服务从不重定向，所以一律不跟：urllib 会把 Authorization 头原样带给下一个地址，还会把 POST 改成没有正文的 GET。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+#: urlopen 默认照 http_proxy 等环境变量和系统设置走代理，对 127.0.0.1 也一样：令牌和记忆正文会先交给代理。
+#: 空的 ProxyHandler 就是不用任何代理。
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
 
 
 def _parse_retry_after(value: Any) -> Optional[int]:
@@ -124,7 +137,7 @@ class WhaleMemoryHTTP:
 
         req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            with _OPENER.open(req, timeout=self.timeout) as resp:
                 raw = resp.read()
                 status = getattr(resp, "status", None)
         except urllib.error.HTTPError as exc:

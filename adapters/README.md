@@ -75,6 +75,7 @@ mem.seal(made['id'], note='先不提这件事')
 
 走 HTTP 的版本在 `adapters/python/whale_memory_http.py`（同样零依赖，用 `urllib`）：不起子进程，对着本机服务说话；
 自查：先不用起服务，`python adapters/python/smoke_http.py` 会自己起一个临时的。
+它总是直接连你给的地址：不走系统或环境变量里的代理，也不跟重定向，令牌和正文不会交给别人。
 
 ```python
 from whale_memory_http import WhaleMemoryHTTP

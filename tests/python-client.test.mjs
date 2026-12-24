@@ -1,0 +1,91 @@
+// Python 的两个封装（adapters/python/）：从 node:test 里起一个 Python，照使用者的写法调。
+// 本机没有 Python 3.8 以上就跳过；要指定解释器，设环境变量 PYTHON。只用临时目录里的虚构数据，HTTP 只听 127.0.0.1。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import path from 'node:path'
+import { spawn, spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { safeRemove, tmpDir } from './_safety.mjs'
+import { listen } from '../packages/core/bin/whale-memory-serve.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const ADAPTER = path.join(root, 'adapters', 'python')
+const TOKEN = 'test-token-' + 'x'.repeat(32)
+
+const PYTHON = [process.env.PYTHON, ...(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'])]
+  .filter(Boolean)
+  .find((exe) => spawnSync(exe, ['-c', 'import sys; sys.exit(sys.version_info < (3, 8))'], { windowsHide: true }).status === 0)
+const pyTest = (name, fn) => test(name, { skip: PYTHON ? false : '本机没有 Python 3.8 以上' }, fn)
+
+function tmp(t) {
+  const dir = tmpDir('whale-python-test-')
+  t.after(() => safeRemove(dir))
+  return dir
+}
+
+// 跑一小段 Python。本机自己的代理、WHALE_* 设置不带进去，要什么由用例给。
+function py(code, { args = [], env = {} } = {}) {
+  const clean = { ...process.env }
+  for (const key of Object.keys(clean)) if (/_proxy$|^WHALE_/i.test(key)) delete clean[key]
+  const child = spawn(PYTHON, ['-X', 'utf8', '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1])\n' + code, ADAPTER, ...args],
+    { env: { ...clean, WHALE_LANG: 'zh', ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const out = [], err = []
+  child.stdout.on('data', (d) => out.push(d))
+  child.stderr.on('data', (d) => err.push(d))
+  return new Promise((resolve, reject) => {
+    child.on('error', reject)
+    child.on('close', (status) => resolve({ status, out: Buffer.concat(out).toString('utf8').trim(), err: Buffer.concat(err).toString('utf8') }))
+  })
+}
+
+async function serve(t, data) {
+  const running = await listen({ data, host: '127.0.0.1', port: 0, token: TOKEN, lang: 'zh', owner: false, readonly: false })
+  t.after(() => running.close())
+  return running.url
+}
+
+// 起一个随手写的 HTTP 端，收下的请求都记进 seen
+async function fake(t, reply) {
+  const seen = []
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const got = { method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') }
+      seen.push(got)
+      reply(got, res, req)
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }))
+  return { seen, url: 'http://127.0.0.1:' + server.address().port }
+}
+
+// ── HTTP 客户端：令牌和正文只到本机服务 ─────────────────────────────────
+pyTest('HTTP：电脑设了代理，发给本机服务的令牌和正文也不经过它', async (t) => {
+  const url = await serve(t, tmp(t))
+  const proxy = await fake(t, (got, res) => { res.writeHead(502); res.end() })
+  const r = await py(`
+from whale_memory_http import WhaleMemoryHTTP
+mem = WhaleMemoryHTTP(sys.argv[2], token=sys.argv[3])
+print(mem.write('只该留在本机的一句话')['ok'], mem.info()['ok'])
+`, { args: [url, TOKEN], env: { http_proxy: proxy.url, https_proxy: proxy.url, all_proxy: proxy.url } })
+  assert.deepEqual(proxy.seen, [])
+  assert.equal(r.out, 'True True', r.err)
+})
+
+pyTest('HTTP：对面回重定向就报错，不把令牌带去别的地址', async (t) => {
+  const other = await fake(t, (got, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true,"result":{}}') })
+  const front = await fake(t, (got, res) => { res.writeHead(Number(got.headers['idempotency-key'] || 302), { location: other.url + '/else' }); res.end() })
+  const r = await py(`
+from whale_memory_http import WhaleMemoryHTTP, WhaleMemoryHTTPError
+mem = WhaleMemoryHTTP(sys.argv[2], token=sys.argv[3])
+def status(fn):
+    try: return ('没报错', fn())
+    except WhaleMemoryHTTPError as e: return e.status
+print(status(mem.info), *[status(lambda: mem.write('只该留在本机的一句话', idempotency_key=code)) for code in ('301', '302', '303', '307', '308')])
+`, { args: [front.url, TOKEN] })
+  assert.deepEqual(other.seen, [])
+  assert.equal(r.out, '302 301 302 303 307 308', r.err)
+})
