@@ -48,7 +48,7 @@ const r = scoreTurn({
 
 r.selfEvidence   // ['闷']：她的表达证据
 r.otherEvidence  // ['难过']：对方的表达证据
-r.write         // { dim: 'v', value: -0.15, source: 'self_felt' } 或 null
+r.write         // { dim: 'v', value: -0.15, source: 'self_felt', a: 1 }
 r.moment        // 是否够"值得记住的一刻"
 r.sources       // ['other_evidence', 'self_felt']
 ```
@@ -63,8 +63,8 @@ r.sources       // ['other_evidence', 'self_felt']
 | 评价/偏好（好听/好看/冲/快） | 只进证据 |
 
 - 权重：他直接喜欢/不喜欢 0.10；他一般情绪词 0；她第一人称 0.15
-- 每回合最多写一次，Δ≤0.15；跨来源冷却 2 回合（任何来源写入后都要等 2 回合）、3 回合≤2、每天≤6
-- moment：≥2 个独立源，且至少一个是强源（`self_felt` / `other_direct` / `other_evidence`）；`self_weak` + `contagion` 这组弱源组合也算够（与 `scoreTurn` 的判定一致）
+- 每回合最多写一次，Δ≤0.15；跨来源同样要求回合号至少相差 2（第 1 回合写入后最早第 3 回合再写），前 3 回合已写 2 次则跳过，按上海时间每天最多 6 次
+- moment：≥2 个独立源，且至少一个是强源（`self_felt` / `other_direct` / `other_evidence`）；`self_weak` + `contagion` 这组弱源组合也算够（与 `scoreTurn` 的判定一致）。`momentDue` 配合 `recordMoment` 可让同一组来源当天只触发一次。`MOMENT_DAY_CAP` 为 3，每天的总次数由宿主限制。
 
 ## 边界
 

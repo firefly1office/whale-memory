@@ -1,12 +1,60 @@
 // 文档样例可执行性：README 用法与接入指南的核心调用必须真的成立。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
+import { spawnSync } from 'node:child_process'
+import { safeRemove, tmpDir } from './_safety.mjs'
+import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import test from 'node:test'
 
 import { selfExperience } from '../packages/core/index.js'
 import { scoreTurn } from '../packages/emotion-intake/index.js'
+
+test('适配层 README：新目录里从写入到导出，教程两种语言都能按 id 看封存记录', (t) => {
+  const cwd = tmpDir('cli-guide-')
+  t.after(() => safeRemove(cwd))
+  const cli = fileURLToPath(new URL('../adapters/cli/memory-cli.mjs', import.meta.url))
+  const run = (args) => {
+    const res = spawnSync(process.execPath, [cli, ...args], {
+      cwd, encoding: 'utf8', env: { ...process.env, WHALE_DATA_DIR: path.join(cwd, 'demo') }
+    })
+    assert.equal(res.status, 0, res.stdout + res.stderr)
+    return JSON.parse(res.stdout)
+  }
+  const doc = fs.readFileSync(new URL('../adapters/README.md', import.meta.url), 'utf8')
+  let first
+  for (const [, line] of doc.matchAll(/^node adapters\/cli\/memory-cli\.mjs (.+)$/gm)) {
+    const args = line.match(/"[^"]*"|\S+/g).map(s => s.replaceAll('"', ''))
+      .map(s => s === 'exp_xxx' ? first.id : s === '<at>' ? first.at : s)
+    const out = run(args)
+    assert.ok(out.ok, line)
+    if (args[0] === 'write') first ??= out
+    if (args[0] === 'recall') assert.equal(out.items[0].id, first.id)
+    if (args[0] === 'read') assert.deepEqual(out.items[0].later, [])
+  }
+  run(['seal', '--id', first.id])
+  for (const file of ['tutorial.md', 'en/tutorial.md']) {
+    const guide = fs.readFileSync(new URL('../docs/' + file, import.meta.url), 'utf8')
+    const step = guide.split('## 5.')[1].split('## 6.')[0]
+    const line = step.match(/^node adapters\/cli\/memory-cli\.mjs (read [^#\r\n]+)/m)[1]
+    const out = run(line.replace(/<[^>]+>/, first.id).trim().split(/\s+/))
+    assert.ok(out.items[0]?.sealed, file)
+  }
+})
+
+test('稿本 README：在空目录运行，过期保存不增加版本', (t) => {
+  const cwd = tmpDir('draft-guide-')
+  t.after(() => safeRemove(cwd))
+  const pkg = new URL('../packages/drafts/', import.meta.url)
+  const doc = fs.readFileSync(new URL('README.md', pkg), 'utf8')
+  const code = doc.match(/```js\r?\n([\s\S]*?)```/)[1]
+    .replace("'whale-drafts'", JSON.stringify(new URL('index.js', pkg).href))
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', code + `
+    console.log(JSON.stringify(listHistory(dir, { scopeKey: 'private:owner', itemId: 'story-1' })))
+  `], { cwd, encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout).versions.map(v => v.revision), [1])
+})
 
 test('README 用法：双方证据与来源值', () => {
   const r = scoreTurn({
@@ -16,12 +64,15 @@ test('README 用法：双方证据与来源值', () => {
   })
   assert.deepEqual(r.selfEvidence, ['闷'])
   assert.deepEqual(r.otherEvidence, ['难过'])
+  assert.equal(r.write.a, 1)
+  assert.deepEqual(r.sources, ['other_evidence', 'self_felt'])
   assert.equal(r.write.source, 'self_felt')
   assert.equal(r.write.value, -0.15)
 })
 
-test('接入指南：写入、修订、按写入时刻回看', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'core-guide-'))
+test('接入指南：写入、修订、按写入时刻回看', async (t) => {
+  const dir = tmpDir('core-guide-')
+  t.after(() => safeRemove(dir))
   const { id, at } = selfExperience.addExperience(dir, {
     text: '读到守灯人怕黑',
     thought: '我以为他怕黑'

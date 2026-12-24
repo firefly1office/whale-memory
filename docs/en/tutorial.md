@@ -4,7 +4,7 @@
 
 **What this means for the character**: 30 minutes from now, your character will have a memory that belongs to her. What she writes today is still there when she wakes up tomorrow; when she changes her mind she can go on writing, but what she wrote at the time is not edited; when she cannot recall something, she says she cannot recall it.
 
-You only need Node 20+. No API key, and no network. Below we walk through it with the command line; if you use an MCP client (Claude Desktop, Claude Code, Cursor and so on), replace step 6 with the MCP setup.
+You only need Node 20+. Once you have the source or npm package, memory operations work offline without an API key. Below we walk through it with the command line; if you use an MCP client (Claude Desktop, Claude Code, Cursor and so on), replace step 6 with the MCP setup.
 
 ## 0. Setup
 
@@ -21,7 +21,7 @@ export WHALE_DATA_DIR=./xiaozhou        # Windows PowerShell：$env:WHALE_DATA_D
 node adapters/cli/memory-cli.mjs doctor # capability check; continue only when "ok": true
 ```
 
-> If you would rather not clone the repository, install just the package: `npx -y -p whale-memory-core whale-memory <command>` is equivalent to `node adapters/cli/memory-cli.mjs <command>` below.
+> If you would rather not clone the repository, install just the package: `npx -y -p whale-memory-core whale-memory cli <command>` is equivalent to `node adapters/cli/memory-cli.mjs <command>` below.
 >
 > The package name is **`whale-memory-core`**. The `whale-memory` package on npm without `-core` belongs to someone else and has nothing to do with this project.
 
@@ -56,7 +56,7 @@ node adapters/cli/memory-cli.mjs revise --id <id from step 1> --thought "The end
 node adapters/cli/memory-cli.mjs read --id <id>
 ```
 
-The returned `view` field has two parts: 【当时】 (then) exactly as it was, and the later thought and feeling appended under 【现在】 (now). Not one character of that line in `self-experience.jsonl` has changed; you can open it and look. The later notes are stored separately in `later-events.jsonl`.
+The returned `items[0].view` field has two parts: 【当时】 (then) exactly as it was, and the later thought and feeling appended under 【现在】 (now). Not one character of that line in `self-experience.jsonl` has changed; you can open it and look. The later notes are stored separately in `later-events.jsonl`.
 
 ## 4. Waking up the next day
 
@@ -81,7 +81,7 @@ After that, the waking block will not nag her about it again.
 ```sh
 node adapters/cli/memory-cli.mjs seal --id <some id> --note "I do not want this brought up again"
 node adapters/cli/memory-cli.mjs recall --query "<a word from that entry>"  # she no longer recalls it
-node adapters/cli/memory-cli.mjs read --id <that id>                       # still there when named, marked sealed
+node adapters/cli/memory-cli.mjs read --id <that id> --sealed true # marked sealed. Without --sealed true even a lookup by id returns no entry.
 node adapters/cli/memory-cli.mjs chapter open --name "Reading the lighthouse"
 node adapters/cli/memory-cli.mjs book --out her-book.md
 ```
@@ -99,7 +99,7 @@ claude mcp add xiaozhou -- npx -y whale-memory-mcp --data ./xiaozhou
 
 For the tools and the configuration format, see [adapters/mcp/README.md](../../adapters/mcp/README.md); for how to fill in each client, see [connect](connect.md).
 
-**Your own agent**: either call the CLI from your tool layer (it outputs JSON), or `import` directly:
+**Your own agent**: either call the CLI from your tool layer (it outputs JSON), or run `npm install whale-memory-core` in your host project and `import` directly:
 
 ```js
 import { selfExperience as exp, waking } from 'whale-memory-core'
@@ -119,6 +119,8 @@ const block = waking.buildWakingBlock(root, 'local:owner') // empty string for a
 Injection timing is covered in [injection.md](../archive/injection.md), the security boundary in [threat-model.md](../archive/threat-model.md), and a fuller integration walk-through in the [integration guide](../integrate-zh.md) (Chinese).
 
 ## 7. Confirming that it really works
+
+Run both commands from the repository root. With just the package, skip the repository evaluation and run `npx -y -p whale-memory-core whale-memory backup --data ./xiaozhou --out ./backups` for the backup.
 
 ```sh
 npm run eval        # is recall accurate, does it invent, does sealing leak, is the original text rewritten

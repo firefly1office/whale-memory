@@ -4,7 +4,7 @@
 
 **这对角色意味着什么**：30 分钟后，你的角色会有一份属于她自己的记忆。今天写下的，明天醒来还在；想法变了，可以接着写，但当时写的不会被改；想不起来的时候，她会说想不起来。
 
-只需要 Node 20+，不需要 API key，也不联网。下面用命令行走一遍；用 MCP 客户端（Claude Desktop、Claude Code、Cursor 等）的，第 6 步换成 MCP 接法。
+只需要 Node 20+，不需要 API key。准备好源码或 npm 包后，记忆操作可离线运行。下面用命令行走一遍；用 MCP 客户端（Claude Desktop、Claude Code、Cursor 等）的，第 6 步换成 MCP 接法。
 
 ## 0. 准备
 
@@ -21,7 +21,7 @@ export WHALE_DATA_DIR=./xiaozhou        # Windows PowerShell：$env:WHALE_DATA_D
 node adapters/cli/memory-cli.mjs doctor # 能力层体检，"ok": true 才继续
 ```
 
-> 不想克隆仓库，也可以只装包：`npx -y -p whale-memory-core whale-memory <命令>`，和下面的 `node adapters/cli/memory-cli.mjs <命令>` 等价。
+> 不想克隆仓库，也可以只装包：`npx -y -p whale-memory-core whale-memory cli <命令>`，和下面的 `node adapters/cli/memory-cli.mjs <命令>` 等价。
 >
 > 包名是 **`whale-memory-core`**。npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关。
 
@@ -56,7 +56,7 @@ node adapters/cli/memory-cli.mjs revise --id <第 1 步的 id> --thought "读到
 node adapters/cli/memory-cli.mjs read --id <id>
 ```
 
-返回的 `view` 分两段：【当时】是原样，后来的想法和感觉接在【现在】里。数据目录里 `self-experience.jsonl` 那一行一个字都没变，你可以打开看；后记另存在 `later-events.jsonl`。
+返回的 `items[0].view` 分两段：【当时】是原样，后来的想法和感觉接在【现在】里。数据目录里 `self-experience.jsonl` 那一行一个字都没变，你可以打开看；后记另存在 `later-events.jsonl`。
 
 ## 4. 第二天醒来
 
@@ -98,7 +98,7 @@ claude mcp add xiaozhou -- npx -y whale-memory-mcp --data ./xiaozhou
 
 工具和配置写法见 [adapters/mcp/README.md](../adapters/mcp/README.md)，客户端怎么填见 [接到你的客户端](connect-zh.md)。
 
-**自己写的 agent**：在工具层调命令行（输出 JSON），或者直接 `import`：
+**自己写的 agent**：在工具层调命令行（输出 JSON），或者先在宿主项目中运行 `npm install whale-memory-core`，再直接 `import`：
 
 ```js
 import { selfExperience as exp, waking } from 'whale-memory-core'
@@ -119,6 +119,8 @@ const block = waking.buildWakingBlock(root, 'local:owner') // 醒来块；非一
 注入时机见 [injection.md](archive/injection.md)，安全边界见 [threat-model.md](archive/threat-model.md)，完整的接入示例见 [接入指南](integrate-zh.md)。
 
 ## 7. 确认它真的在工作
+
+以下两条在仓库根目录运行。只装了包时可跳过仓库评测，用 `npx -y -p whale-memory-core whale-memory backup --data ./xiaozhou --out ./backups` 备份。
 
 ```sh
 npm run eval        # 想得起来准不准、会不会编、封存会不会漏、原文会不会被改
