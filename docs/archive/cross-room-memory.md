@@ -55,8 +55,9 @@ redactSensitive('昨天吃了黄焖鸡')          // 原样返回
 事件只追加，事实会被覆盖。所以事实单独存一个 JSONL：
 
 ```js
-import { saveFacts, relevantFacts, renderFactsLine } from 'whale-memory-core/fact-store'
+import { loadFacts, saveFacts, relevantFacts, renderFactsLine } from 'whale-memory-core/fact-store'
 
+const dir = './facts'
 saveFacts(dir, [{ kind: 'like', value: '黄焖鸡' }])
 const top = relevantFacts(loadFacts(dir), '晚上吃黄焖鸡吗', { limit: 2 })
 renderFactsLine(top)   // '（你还记得：你喜欢黄焖鸡。）'

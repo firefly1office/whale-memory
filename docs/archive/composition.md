@@ -30,7 +30,7 @@ const text = renderTwoPart(row)               // 「当时 / 现在」两段
 
 ## 一个可跑的玩具例子
 
-`examples/with-vector/` 里有一个 60 行的假向量库（字符 bigram 哈希成 64 维，余弦相似度），不依赖任何服务：
+`examples/with-vector/` 里有一个 本地向量库（字符 bigram 哈希成 64 维，余弦相似度），不依赖任何服务：
 
 ```sh
 node examples/with-vector/host.mjs

@@ -76,14 +76,14 @@ const e = addExperience(dir, {
 })
 
 // 第二天她想起
-const hits = recall(dir, '那本书里那个人', { limit: 1 })
-console.log(renderTwoPart(hits[0]))
+const hits = recall(dir, '烤肉', { limit: 1 })
+console.log(hits.length ? renderTwoPart(hits[0]) : '没有记录')
 
 // 她改主意（不改"当时"）
 reviseExperience(dir, { id: e.id, thought: '现在觉得他是在护着朋友' })
 ```
 
-完整的可运行示例见 `packages/core/demo.mjs`（不依赖任何宿主，`node demo.mjs` 即可）。
+完整的可运行示例见 `packages/core/demo.mjs`（不依赖任何宿主，`node packages/core/demo.mjs` 即可）。
 
 ## 4. 隐私规则（别省这一步）
 

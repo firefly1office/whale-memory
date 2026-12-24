@@ -54,8 +54,9 @@ She remembers "what we talked about that day" (an event), but may not remember "
 events are only appended, facts get overwritten. So facts get a JSONL of their own:
 
 ```js
-import { saveFacts, relevantFacts, renderFactsLine } from 'whale-memory-core/fact-store'
+import { loadFacts, saveFacts, relevantFacts, renderFactsLine } from 'whale-memory-core/fact-store'
 
+const dir = './facts'
 saveFacts(dir, [{ kind: 'like', value: '黄焖鸡' }])
 const top = relevantFacts(loadFacts(dir), '晚上吃黄焖鸡吗', { limit: 2 })
 renderFactsLine(top)   // '（你还记得：你喜欢黄焖鸡。）'
