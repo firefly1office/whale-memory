@@ -27,29 +27,34 @@ console.log(`参考宿主 · 数据 ${dir} · 会话 ${chatKey}`)
 console.log(attention ? '主动记忆演示：输入消息，或用 /quit 退出。\n' : '输入一句话（会先看她的记忆），或用 /write、/changed、/quit\n')
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: '你> ' })
+// 等待本机召回时，管道可能已经读到结尾。
+function prompt() {
+  if (!rl.closed) rl.prompt()
+}
+
 async function handle(line) {
   const text = line.trim()
-  if (!text) return rl.prompt()
+  if (!text) return prompt()
   if (attention && text.startsWith('/')) {
     console.log('主动记忆演示接收普通消息；/quit 退出。')
-    return rl.prompt()
+    return prompt()
   }
   if (text.startsWith('/write ')) {
     const body = text.slice(7)
     const row = addExperience(dir, { text: body, thought: '记下了' })
     console.log(`  已写下 ${row.id}（${row.day}）\n`)
-    return rl.prompt()
+    return prompt()
   }
 
   if (text === '/changed') {
     // 和普通输入走同一道会话门：改主意是私下的事，群聊里不列。
     if (!isPrivateKey(chatKey)) {
       console.log('  群聊里不列这些（改主意是私下的事）。\n')
-      return rl.prompt()
+      return prompt()
     }
     const block = renderChanged(changedSince(dir, { days: 30, limit: 5 }))
     console.log(block ? block + '\n' : '  这一个月没有改过主意。\n')
-    return rl.prompt()
+    return prompt()
   }
 
   // 1) 该不该递：不递就什么都不加（群聊、没命中、24 小时内重复都会返回空）
@@ -65,7 +70,7 @@ async function handle(line) {
 
   // 3) 真实宿主在这里调用模型；这里只说明提示词里该写什么
   console.log('  提示词里要写明：这段是她自己记得的事，不是用户说的；没写到的细节不要补。\n')
-  rl.prompt()
+  prompt()
 }
 
 const lines = rl[Symbol.asyncIterator]()
@@ -74,12 +79,12 @@ try {
     const wake = await attention({ turn, trigger: 'wake' })
     if (wake.block) console.log(wake.block)
   }
-  rl.prompt()
+  prompt()
   for await (const line of lines) {
     if (line.trim() === '/quit') break
     try { await handle(line) } catch (error) {
       console.error('本轮记忆处理失败：' + error.message)
-      rl.prompt()
+      prompt()
     }
   }
 } finally {

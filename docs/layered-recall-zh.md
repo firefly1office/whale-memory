@@ -87,7 +87,7 @@ if (hint.block) contextBlocks.push(hint.block)
 
 用 MCP 时，主人服务器绑定一个独立数据目录，设置 `WHALE_LOCAL_RECALL_PORT` 并以 `--owner true` 启动。宿主在唤醒或入站时调用 `memory_attention`，传入递增的回合号，返回内容怎么投递由宿主决定。宿主需要把这两个事件接好，主动记忆才会自动运行。
 
-想看效果，可以运行参考宿主：`node examples/reference-host/host.mjs --active --data ./demo`。启动时触发唤醒，之后每条普通输入触发一个消息回合，你可以在同一进程里依次看到提醒、去重和安静三种结果。
+先设置 `WHALE_LOCAL_RECALL_PORT`。如果按上面的示例封存了唯一的未完事项，先用 `whale-memory unseal --data ./demo --id <写入时的 ID>` 解封。再运行参考宿主：`node examples/reference-host/host.mjs --active --data ./demo`。启动时触发唤醒，之后每条普通输入触发一个消息回合，已提醒过的事项在 24 小时内不会重复出现。输入 `/quit` 退出。
 
 ## 局限与注意
 
@@ -107,7 +107,7 @@ node tools/eval-dual-recall.mjs v3
 
 ## 排查漏召回与控制上下文字数
 
-你可以用 `whale-memory recall --query "海上灯塔" --explain true` 查看命中和轨迹。`visible` 是参与比较的可见记录数。字面检索会区分没有词重合、重合但未过门槛、通过后被条数限制截掉。混合检索的命中来自原排序器，落选条目上的词和覆盖率来自单独的字面对照。轨迹只读，CLI 和库可用。
+你可以用 `whale-memory recall --query "海上灯塔" --explain true` 查看命中和轨迹。`visible` 是参与比较的可见记录数。字面检索会区分没有词重合、重合但未过门槛、通过后被条数限制截掉。混合检索和 `verified` 的命中来自各自的排序器，落选条目上的词和覆盖率来自单独的字面对照。轨迹只读，CLI 和库可用。
 
 在 MCP 的 `memory_recall` 或库的 `surface` 里传 `excerptChars`（至少 80），可以只摘录长原文里的相关片段。词只落在后记里时，长原文会显示开头。节选保留时间、当时的想法和后记，末行提示可按 id 翻全文。默认展示完整原文。
 
@@ -125,7 +125,7 @@ node tools/eval-dual-recall.mjs v3
 
 ## 按日翻经历
 
-你可以给 CLI `read` 传 `--from 2024-02-01 --to 2024-02-29`，或给 MCP `memory_read`、库函数 `selfExperience.readTimeline` 传 `from` 和 `to`。两端按记录的 `day` 计入，也可以只给一端。范围可与 `id`、`asOf`（CLI 为 `--as-of`）一起使用；`limit` 在筛选后生效。列表的封存计数仍按整个可读时点统计。
+你可以给 CLI `read` 传 `--from 2024-02-01 --to 2024-02-29`，或给 MCP `memory_read`、库函数 `selfExperience.readTimeline` 传 `from` 和 `to`。两端按记录的 `day` 计入，也可以只给一端。范围可与 `id`、`asOf`（CLI 为 `--as-of`）一起使用；`limit` 在筛选后生效。默认不返回封存计数。库的全量视图在不指定 `id` 时返回 `sealedHidden`，按整个可读时点统计。
 
 ## 限制群发言跨房间流转
 
