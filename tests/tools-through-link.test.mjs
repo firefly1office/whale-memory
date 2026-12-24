@@ -80,3 +80,12 @@ test('tools/ 里判断「是不是直接运行」只有一处写法', () => {
   const own = fs.readdirSync(dir).filter((n) => n.endsWith('.mjs') && fs.readFileSync(path.join(dir, n), 'utf8').includes('process.argv[1]'))
   assert.deepEqual(own, [], '这些工具自己比 process.argv[1]，换成 lib/is-main.mjs 的 isMainModule(import.meta.url)')
 })
+
+for (const script of ['examples/conversation-rhythm/score.mjs', 'examples/emotion-bridge/next-day/score.mjs', 'packages/desk/install-candidate.mjs']) {
+  test('经过链接运行也会检查必填参数：' + script, t => {
+    const { link } = lab(t)
+    const r = spawnSync(process.execPath, [path.join(link, script)], { encoding: 'utf8' })
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /usage: node|用法：node/i)
+  })
+}

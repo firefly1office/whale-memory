@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { isMainModule } from '../../../tools/lib/is-main.mjs'
 
 const kinds = ['none', 'unclear', 'forced_choice']
 const goals = ['thought', 'unfinished']
@@ -113,7 +113,7 @@ export function score(cases, report) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   if (process.argv.length !== 3) throw Error('用法：node score.mjs 结果.json')
   const casesFile = fs.readFileSync(new URL('cases.json', import.meta.url))
   const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'))
