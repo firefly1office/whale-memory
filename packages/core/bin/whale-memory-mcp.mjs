@@ -40,11 +40,11 @@ import * as unsaid from '../lib/unsaid.js'
 import * as imagined from '../lib/imagined.js'
 import { carriesImagined, NOT_AN_EXPERIENCE } from '../lib/imagined-mark.js'
 import { parseAsOf } from '../lib/as-of.js'
-import { writeFailure } from '../lib/write-receipt.js'
+import { inputError, writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
-import { BLANK_DATA, decodeUtf8, eachLine, NOT_UTF8 } from '../lib/entry-input.js'
+import { BLANK_DATA, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -360,7 +360,11 @@ export function buildTools(cfg) {
       name: 'memory_seal', title: '封存 / 解封', annotations: SET_STATE,
       description: 'Stop being reminded of something: sealed=true seals it, so it is not recalled, not mentioned on waking and left out of the book; it still exists, and sealed=false unseals it any time.（不想再被某件事主动提醒：sealed=true 封存，之后不会被想起、醒来不提、书里不收；它还在，sealed=false 随时解封。）',
       inputSchema: S({ id: str('那条经历的 id'), sealed: { type: 'boolean' }, dryRun: { type: 'boolean', description: 'Preview without writing（预览本次封存或解封）' }, note: str('可选') }, ['id', 'sealed']),
-      run: (a) => exp.setSealed(M, { id: need(a.id, 'id'), sealed: a.sealed !== false, dryRun: a.dryRun, note: a.note || '' })
+      run: (a) => {
+        const id = need(a.id, 'id')
+        if (typeof a.sealed !== 'boolean') throw new Error('Missing sealed: true seals it, false unseals it（缺少 sealed：true 是封存，false 是解封）')
+        return exp.setSealed(M, { id, sealed: a.sealed, dryRun: a.dryRun, note: a.note || '' })
+      }
     },
     {
       name: 'memory_link', title: '这两件事有关', annotations: SET_STATE,
@@ -482,6 +486,25 @@ export function createLoopGuard(threshold = LOOP_HINT_AFTER) {
 const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v
 const stableJson = (v) => JSON.stringify(sortKeys(v))
 
+// ── 参数核对 ────────────────────────────────────────────────────────────
+// 按工具表核一遍再跑，和本机服务同一份核对。不核的话，类型给错、字段名拼错都会做成别的事还回成功：
+// sealed: "false" 封存了，peek: "true" 用掉了今天的醒来，as_of 查的是今天。
+// 没填的可选参数给成 null 当没传。工具自己一直收得对、说得清的照旧交给它：feeling、refs 写成一串字，
+// 几选一的参数给空串，缺必填（need 那几句）。
+function checkedArgs(tool, given) {
+  const { properties } = tool.inputSchema
+  const isObject = given && typeof given === 'object' && !Array.isArray(given)
+  // 这两个自己管：memory_search 有自己的错误码；关着的想象抽屉不收参数，给什么都只回打开方法
+  if (tool.name === 'memory_search' || !Object.keys(properties).length) return isObject ? given : {}
+  // 想象抽屉里的一条：这两个工具会说清楚为什么不收，别让「不认识的字段」抢在前面
+  if (carriesImagined(given) && ['memory_write', 'memory_unsaid'].includes(tool.name)) return given
+  const args = withoutNulls(tool.inputSchema, given ?? {})
+  const toolChecks = ([k, v]) => Object.hasOwn(properties, k) && typeof v === 'string' && (properties[k].type === 'array' || (properties[k].enum && v === ''))
+  const problem = validateArgs({ ...tool.inputSchema, required: [] }, given && !isObject ? given : Object.fromEntries(Object.entries(args).filter((entry) => !toolChecks(entry))))
+  if (problem) throw inputError(problem, 'INVALID_ARGUMENTS')
+  return args
+}
+
 // ── 协议 ────────────────────────────────────────────────────────────────
 const INSTRUCTIONS = [
   'This is the autobiographical memory of an AI character, kept by herself. Four rules:（这是一个 AI 角色自己的自传体记忆。四条规矩：）',
@@ -525,7 +548,7 @@ export function createServer(cfg) {
     if (method === 'tools/call') {
       const tool = byName.get(params?.name)
       if (!tool) return err(id, -32602, 'No such tool: ' + params?.name + '（没有这个工具：' + params?.name + '）')
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) ? params.arguments : {}
+      const args = params.arguments ?? {}
       const pack = (res) => ok(id, { content: [{ type: 'text', text: jsonText(res, 1) }], structuredContent: res, isError: res && res.ok === false })
       const key = () => tool.name + '\n' + stableJson(args)
       const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'
@@ -545,7 +568,7 @@ export function createServer(cfg) {
         return pack(clean)
       }
       try {
-        const res = tool.run(args)
+        const res = tool.run(checkedArgs(tool, args))
         return res instanceof Promise ? res.then(success, failure) : success(res)
       } catch (e) { return failure(e) }
     }

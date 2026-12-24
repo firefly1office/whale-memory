@@ -25,6 +25,8 @@ Add an MCP server named `whale-memory`. Choose **Stdio**, enter `npx` as the com
 
 If your Windows client cannot launch `npx`, use `cmd` with the arguments `/c`, `npx`, `-y`, `whale-memory-mcp`. To use an extracted source archive, use `node` as the command. Supply one argument, the full path to `packages/core/bin/whale-memory-mcp.mjs` inside the extracted folder. Once connected, look for `memory_read` in the tool list.
 
+Tool arguments are checked against the types in the tool list. A wrong type or a misspelled field name returns an error that names the accepted fields, instead of being read as something else. Passing `null` for an optional argument is the same as leaving it out.
+
 When the same tool fails repeatedly with the same arguments, the third and subsequent error responses include the count in `repeatFailures`. Use the error message to adjust the arguments or stop retrying.
 
 ## Data location

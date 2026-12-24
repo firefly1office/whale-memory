@@ -45,10 +45,12 @@ import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
 import { writeFailure } from '../lib/write-receipt.js'
-import { decodeUtf8, NOT_UTF8 } from '../lib/entry-input.js'
+import { decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
+
+export { validateArgs }
 
 export const API_VERSION = 'v1'
 export const CONTRACT_VERSION = '1.0'
@@ -183,59 +185,12 @@ export function loadToken({ tokenFile = '', env = process.env, platform = proces
 
 // ── 小工具 ──────────────────────────────────────────────────────────────
 const digest = (s) => crypto.createHash('sha256').update(String(s), 'utf8').digest()
-const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v)
-const charCount = (s) => { let n = 0; for (const _ of s) n += 1; return n }   // 按字（码点）数，不按 UTF-16 单元
 
 // 键排序后的 JSON：同一组参数换个键顺序，幂等键仍算同一次请求
 function stableStringify(value) {
   if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']'
   if (value && typeof value === 'object') return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + stableStringify(value[k])).join(',') + '}'
   return JSON.stringify(value)
-}
-
-/**
- * 按工具表里用到的那一小块 JSON Schema 校验：object（properties / required / additionalProperties:false）、
- * string（maxLength，按字数）/ number / boolean / array（items）/ enum。返回第一处不符的说明，全对返回 ''。
- * 只为挡住「字段名拼错被悄悄忽略」「类型给错」「长得离谱」，不是通用校验器。
- */
-export function validateArgs(schema, value, where = 'arguments') {
-  if (!schema || typeof schema !== 'object') return ''
-  if (schema.enum && !schema.enum.includes(value)) return where + ' must be one of ' + schema.enum.join(' / ') + '（只能是 ' + schema.enum.join(' / ') + '）'
-  const want = schema.type
-  if (want === 'object') {
-    if (typeOf(value) !== 'object') return where + ' must be an object（要是对象）'
-    const props = schema.properties || {}
-    for (const key of Object.keys(value)) {
-      if (!Object.prototype.hasOwnProperty.call(props, key)) {
-        if (schema.additionalProperties === false) return 'Unknown field ' + where + '.' + key + '（不认识的字段 ' + key + '；可用：' + Object.keys(props).join(' / ') + '）'
-        continue
-      }
-      const problem = validateArgs(props[key], value[key], where + '.' + key)
-      if (problem) return problem
-    }
-    for (const key of schema.required || []) {
-      if (!Object.prototype.hasOwnProperty.call(value, key)) return 'Missing ' + where + '.' + key + '（缺少 ' + key + '）'
-    }
-    return ''
-  }
-  if (want === 'array') {
-    if (!Array.isArray(value)) return where + ' must be an array（要是数组）'
-    for (let i = 0; i < value.length; i += 1) {
-      const problem = validateArgs(schema.items, value[i], where + '[' + i + ']')
-      if (problem) return problem
-    }
-    return ''
-  }
-  if (want === 'number') return typeof value === 'number' && Number.isFinite(value) ? '' : where + ' must be a number（要是数字）'
-  if (want === 'string') {
-    if (typeof value !== 'string') return where + ' must be a string（类型要是 string）'
-    const max = schema.maxLength
-    // 先比 UTF-16 长度（码点数不会比它多），超了才真去数字
-    if (typeof max === 'number' && value.length > max && charCount(value) > max) return where + ' is too long: at most ' + max + ' characters（太长了：最多 ' + max + ' 个字）'
-    return ''
-  }
-  if (want === 'boolean') return typeof value === 'boolean' ? '' : where + ' must be a boolean（类型要是 boolean）'
-  return ''
 }
 
 // HTTP 这一层用的 schema：在 MCP 原表上给每个字符串补上长度上限（schema 自己写了就用它的，

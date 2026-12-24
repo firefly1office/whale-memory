@@ -443,7 +443,7 @@ function toolArgs(name, args, degenerate) {
   if (name === 'memory_detail') out.query = degenerate ? '呢' : MARK.body + ' 是什么'
   if (['memory_recall', 'memory_recall_local', 'memory_recall_dual'].includes(name)) {
     out.query = degenerate ? '' : MARK.body
-    out.limit = degenerate ? 0 : 10
+    if (name !== 'memory_recall_dual') out.limit = degenerate ? 0 : 10   // 它没有 limit 这个参数，多给会被拒
   }
   // 审23-阻断5：退化探针保留被测的模式参数（candidates、ranker 等），不删也不改成 literal；
   // 否则「candidates: true + 坏日志 + 空查询」这条路径根本没被测到。
@@ -494,7 +494,7 @@ for (const key of new Set([...entries.values()].map((entry) => entry.probe).filt
         try {
           const token = 'read-gate-token-' + 'x'.repeat(32)
           const app = createApp({ data: w.data, mem: w.dir, owner: true, readonly: false, lang: 'zh', token }, { logError: () => {} })
-          const reply = app.handle({ method: 'POST', url: '/v1/tools/' + name, headers: { host: '127.0.0.1', authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(toolArgs(name, args, degenerate)) })
+          const reply = await app.handle({ method: 'POST', url: '/v1/tools/' + name, headers: { host: '127.0.0.1', authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify(toolArgs(name, args, degenerate)) })
           if (reply.status >= 400) throw Object.assign(new Error(reply.body.error?.message), { code: reply.body.error?.detail || reply.body.error?.code })
           const result = reply.body.result
           if (result?.ok === false) throw Object.assign(new Error(result.error), { code: result.code })
