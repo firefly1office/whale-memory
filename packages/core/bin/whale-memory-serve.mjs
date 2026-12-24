@@ -45,6 +45,7 @@ import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
 import { writeFailure } from '../lib/write-receipt.js'
+import { decodeUtf8, NOT_UTF8 } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -471,11 +472,12 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
   }
 
   function callTool(tool, label, body, contentType, idemKey) {
-    let raw = Buffer.isBuffer(body) ? body.toString('utf8') : String(body || '')
-    if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1)   // 有的客户端（PowerShell、记事本）会在前面带 BOM
+    let raw = Buffer.isBuffer(body) ? decodeUtf8(body) : String(body || '')
+    if (raw?.charCodeAt(0) === 0xFEFF) raw = raw.slice(1)   // 有的客户端（PowerShell、记事本）会在前面带 BOM
     let args = {}
-    if (raw.trim()) {
+    if (raw === null || raw.trim()) {
       if (!contentType.startsWith('application/json')) return fail(415, 'unsupported_media_type', 'Send Content-Type: application/json（请求体要用 application/json）')
+      if (raw === null) return fail(400, 'invalid_json', NOT_UTF8)
       try { args = JSON.parse(raw) } catch { return fail(400, 'invalid_json', 'The request body is not valid JSON（请求体不是合法的 JSON）') }
     }
     const problem = validateArgs(schemas.get(tool.name), args)

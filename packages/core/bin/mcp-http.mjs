@@ -4,6 +4,7 @@ import http from 'node:http'
 import { isIPv4 } from 'node:net'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
+import { decodeUtf8, NOT_UTF8 } from '../lib/entry-input.js'
 
 const MAX_BODY = 1024 * 1024
 const digest = token => createHash('sha256').update(token).digest()
@@ -69,10 +70,11 @@ async function receive(req, res, handle, expected, protocols) {
     if (size > MAX_BODY) return end(413, { Connection: 'close' })
     chunks.push(chunk)
   }
+  const unreadable = message => json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message } })
+  const text = decodeUtf8(Buffer.concat(chunks))
+  if (text === null) return unreadable(NOT_UTF8)
   let message
-  try { message = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch {
-    return json(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Invalid JSON' } })
-  }
+  try { message = JSON.parse(text) } catch { return unreadable('Invalid JSON') }
   const reply = await handle(message)
   if (reply === null) return end(202)
   return json(reply.error?.code === -32600 ? 400 : 200, reply)

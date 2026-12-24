@@ -1020,3 +1020,22 @@ test('文档里的例子真能跑通：中英两份的每一条 curl 都发给�
   }
   assert.throws(() => createApp({ token: TOKEN }), /cfg\.data .* or cfg\.mem/)
 })
+
+// 「今天去看海」的 GBK 字节：Windows 命令行里发中文，请求体常常就是这样
+const GBK = Buffer.from([0xBD, 0xF1, 0xCC, 0xEC, 0xC8, 0xA5, 0xBF, 0xB4, 0xBA, 0xA3])
+
+test('请求体不是 UTF-8：400，什么都不写；截断的字也算；合法的 UTF-8（带 BOM、带 U+FFFD 本身）照常', (t) => {
+  const app = createApp(cfgFor(tmp(t)))
+  const post = (body, type = 'application/json') => app.handle({ method: 'POST', url: '/v1/tools/memory_write', headers: { host: 'localhost', authorization: 'Bearer ' + TOKEN, 'content-type': type }, body })
+  const items = () => client(app).call('memory_read', {}).body.result.items.map((x) => x.text)
+  for (const bytes of [GBK, Buffer.from('海').subarray(0, 2)]) {
+    const r = post(Buffer.concat([Buffer.from('{"text":"'), bytes, Buffer.from('"}')]))
+    assert.equal(r.status, 400, JSON.stringify(r))
+    assert.equal(r.body.error.code, 'invalid_json')
+    assert.match(r.body.error.message, /UTF-8.*（.*UTF-8/)
+  }
+  assert.equal(post(GBK, 'text/plain').status, 415, '类型不对的照旧先说类型')
+  assert.deepEqual(items(), [], '乱码不能写进记忆')
+  assert.equal(post(Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from('{"text":"今天去看海\uFFFD"}')])).status, 200)
+  assert.deepEqual(items(), ['今天去看海\uFFFD'])
+})

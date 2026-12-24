@@ -142,7 +142,7 @@ Other successful routes also carry `ok:true`; their fields follow the route tabl
 
 | Status | Code | When you will see it / what to do |
 | --- | --- | --- |
-| 400 | `invalid_json` | The request body is not valid JSON. Send valid JSON. |
+| 400 | `invalid_json` | The request body is not valid JSON, or is not encoded as UTF-8. Send valid JSON in UTF-8; non-ASCII text typed into a Windows command line is often not UTF-8. |
 | 400 | `invalid_arguments` | Arguments failed the tool `inputSchema`: misspelled field, missing required field, wrong type, extra field; or a string is too long, or `asOf` has the wrong format (see “Argument validation”). Fix them against `GET /v1/tools`. |
 | 400 | `rejected` | The library rejected the arguments, such as empty text, too long, or a missing reference. Change the content according to `message`; do not retry unchanged. |
 | 400 | `invalid_idempotency_key` | A write tool got an `Idempotency-Key` that is not 1–128 characters of `A-Z a-z 0-9 _ . : -`. Use a valid key or omit it. |

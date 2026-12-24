@@ -78,3 +78,21 @@ test('stateless Streamable HTTP on a random loopback port', async t => {
     assert.deepEqual((await (await post(rpc('ping'))).json()).result, {}, '拒收超大请求体之后服务器还要能应答')
   }
 })
+
+test('MCP HTTP：请求体不是 UTF-8 时 400，什么都不写', async t => {
+  const data = tmpDir('whale-mcp-http-utf8-')
+  t.after(() => safeRemove(data))
+  const server = await startHttp(parseArgs(['--http', '0', '--data', data]), 'client-token')
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const post = body => fetch('http://127.0.0.1:' + server.address().port + '/mcp', { method: 'POST', headers: { authorization: 'Bearer client-token', 'content-type': 'application/json' }, body })
+  const call = (name, args) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })
+  // 「今天去看海」的 GBK 字节
+  const gbk = Buffer.from([0xBD, 0xF1, 0xCC, 0xEC, 0xC8, 0xA5, 0xBF, 0xB4, 0xBA, 0xA3])
+  const [head, tail] = call('memory_write', { text: '|' }).split('|')
+  const bad = await post(Buffer.concat([Buffer.from(head), gbk, Buffer.from(tail)]))
+  assert.equal(bad.status, 400)
+  const { id, error } = await bad.json()
+  assert.deepEqual([id, error.code], [null, -32700])
+  assert.match(error.message, /UTF-8/)
+  assert.deepEqual((await (await post(call('memory_read', {}))).json()).result.structuredContent.items, [])
+})

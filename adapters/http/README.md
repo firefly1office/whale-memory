@@ -142,7 +142,7 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
 
 | 状态码 | 错误码 | 什么时候会遇到、该怎么办 |
 | --- | --- | --- |
-| 400 | `invalid_json` | 请求体不是合法 JSON。改成合法 JSON。 |
+| 400 | `invalid_json` | 请求体不是合法 JSON，或者不是 UTF-8 编码。改成 UTF-8 的合法 JSON；Windows 命令行里直接发中文，常常不是 UTF-8。 |
 | 400 | `invalid_arguments` | 参数没过工具的 `inputSchema`：字段名拼错、缺必填、类型不对、多出字段；或者字符串超长、`asOf` 写法不对（见「参数校验」）。按 `GET /v1/tools` 改参数。 |
 | 400 | `rejected` | 库拒绝这组参数，比如空正文、超长、找不到引用。按 `message` 改内容，别原样重试。 |
 | 400 | `invalid_idempotency_key` | 写工具带了 `Idempotency-Key`，但不是 1–128 个 `A-Z a-z 0-9 _ . : -`。换合法键，或去掉。 |
