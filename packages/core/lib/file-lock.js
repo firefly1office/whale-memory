@@ -102,7 +102,8 @@ export function withWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs 
       if (interrupted) return interrupted(message)
       throw Object.assign(new Error(message), { code: 'WRITE_IMPORT_INTERRUPTED' })
     }
-    if (!exists && create) fs.mkdirSync(base, { recursive: true })
+    // 目录在也照建一次：这个位置要是被一个普通文件占着，这里当场报错，不去等一把永远拿不到的锁
+    if (create) fs.mkdirSync(base, { recursive: true })
     // 外锁拿在手里：导入换不了目录。目录不存在时有 missing 就给确定的缺失结果，没有就在锁里跑 fn（它只会读到空）
     else if (!exists) return typeof missing === 'function' ? missing() : held(fn)
     return withFileLock(path.join(base, WRITE_LOCK), () => held(fn), opts)

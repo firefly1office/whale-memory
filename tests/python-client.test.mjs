@@ -111,14 +111,14 @@ from whale_memory import WhaleMemory, WhaleMemoryError
 import os, traceback
 for opts in [dict(timeout=0.001), dict(node=os.path.join(sys.argv[2], 'missing-node'))]:
     try:
-        WhaleMemory(sys.argv[2], **opts).write('只写给自己')
+        WhaleMemory(sys.argv[2], **opts).write(sys.argv[3])
     except WhaleMemoryError as e:
         assert not e.command and not e.stdout and not e.stderr
-        assert '只写给自己' not in traceback.format_exc() and sys.argv[2] not in str(e)
+        assert sys.argv[3] not in traceback.format_exc() and sys.argv[2] not in str(e)
         print(e)
     else:
         raise AssertionError()
-`, { args: [tmp(t)] })
+`, { args: [tmp(t), '只写给自己'] })   // 正文从参数进：Python 3.13 起，回溯会把 -c 里的源码行也印出来
   assert.equal(r.status, 0, r.err)
   for (const line of r.out.split(/\r?\n/)) assert.match(line, /[a-zA-Z].*[一-龥]/)
 })
