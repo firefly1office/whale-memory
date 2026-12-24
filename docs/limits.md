@@ -101,9 +101,12 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
   返回空（0 条 / `null` / 空书），**不会**把目录建出来，也不会顺手建库。
 - **目标错了就不碰**：`reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences`
   指向不存在的记录时，在写任何东西**之前**就返回 `{ok: false}`——不会留下空目录、也不会留下半条事件。
-- **一个“给不存在的目标也留了东西”的例外**（故意的）：
-  `markRecalled(dir, id)` 不做存在性检查（孤儿想起事件在读的时候被忽略），会建目录并追加一条
-  `recall-events.jsonl`。`eraseExperience` 对不存在的目录返回 `{ok: true, alreadyGone: true}`，不建目录。
+- `markRecalled(dir, id)` 遇到不存在或已封存的经历会抛 `EXPERIENCE_NOT_FOUND`，不建目录，也不写想起事件。返回 `false` 表示没记上。`eraseExperience` 对不存在的目录返回 `{ok: true, alreadyGone: true}`，不建目录。
+
+## 写入参数和回执
+
+- `addExperience` 和 `addExperienceChecked` 要求正文、场景、想法、未完事项、类型和来源为字符串。`quote` 可以省略、传 `null` 或传 `{ text, source? }`，其中两个字段都是字符串。`weight` 只接受 `important`、`normal`、`minor`。写错时抛 `INVALID_INPUT`。
+- `factKey.setFact` 首次写入返回 `ok`、`noop`、`id`、`at`、`key`、`value` 和传入的可选字段。能确认上一条可见时才附上它的 id（`supersededBy`）。重复写入只返回 `{ ok: true, noop: true, key, value }`。
 
 ## 作品稿本
 

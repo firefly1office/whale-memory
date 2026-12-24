@@ -109,7 +109,7 @@ recall(dir, '码头', { backend: 'sqlite', mark: true })                        
 - **库内写入是一个事务。** 记录、事件和 `sources` 刷新一起提交；这不回滚已经写成的 JSONL。
 - **先对账再写。** 库没迁移、表不全、JSONL 迁移后又变过，都直接拒绝（`STORAGE_NOT_MIGRATED`、`STORAGE_INCOMPLETE`、`STORAGE_STALE`），JSONL 也不写。
 - **封存的重复动作**（已封存又封存、没封存却解封）仍返回 `noop: true`，不写第二条。
-- **`markRecalled` 返回 `false` 就是没记上。** 它吞掉所有错误，库过期（`STORAGE_STALE`）、锁住（`STORE_BUSY`）都返回 `false`，不会让召回中断。
+- `markRecalled` 遇到不存在或已封存的经历会抛 `EXPERIENCE_NOT_FOUND`。召回和记想起之间可能发生封存，宿主要处理这个错误。返回 `false` 表示没记上。
 - **库被别的写者锁住时**，会等 5 秒（`busy_timeout`），再重试 3 次，仍然锁不上就报 `STORE_BUSY`。
 
 ### 封存历史核对与修复工具

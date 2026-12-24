@@ -22,10 +22,10 @@ import { factKey } from 'whale-memory-core'
 const dir = './memory'   // 你的记忆目录（需要已存在）
 
 factKey.setFact(dir, { key: '她.咖啡', value: '喜欢拿铁', about: '阿秋' })
-// → { event, noop: false, supersededBy: '' }        第一次写这个键，没有上一代
+// → { ok: true, noop: false, id, at, key, value, about }        第一次写这个键，没有上一代
 
 const r = factKey.setFact(dir, { key: '她.咖啡', value: '戒了，改喝无糖茶', about: '阿秋', note: '她自己说的' })
-// → r.supersededBy 是被取代的那条的 id
+// → 能确认上一条可见时，r.supersededBy 才带上它的 id
 
 factKey.currentFacts(dir)                // 每个键只剩最新一条：[{ key: '她.咖啡', value: '戒了，改喝无糖茶', ... }]
 factKey.historyOf(dir, '她.咖啡')         // 完整家谱（旧到新），旧的那条带 supersededBy
@@ -40,7 +40,7 @@ factKey.factsForExp(dir, expId, { includeSealed: true, reason: 'erase-check' }) 
 factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 ```
 
-- **noop**：同键、同值、同 `about`、同 `expId` 再写一次，不产生新事件，返回那一条（`noop: true`）。`note` 不参与这个判断。
+- **noop**：同键、同值、同 `about`、同 `expId` 再写一次，不产生新事件，只返回 `{ ok: true, noop: true, key, value }`。`note` 不参与这个判断。
 - **按某一刻回看**：`readFacts` / `currentFacts` / `historyOf` 收 `{ until }`，可以传毫秒时间戳或 `'2026-11-15'` 这样的日期，按那一刻重放，之后写的事件看不见。看不懂的 `until` 抛 `FACT_BAD_UNTIL`。
 - **撤销**：想退回旧说法，再 `setFact` 一次旧值就行，家谱不会丢。
 

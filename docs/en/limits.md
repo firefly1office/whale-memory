@@ -94,7 +94,12 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 - **Reading does not create**: `loadAll` / `recall` / `currentView` / `book` / `exportMemory` / `badLines` return empty for a missing directory (0 rows / `null` / an empty book) and **do not** create it, nor do they create a database.
 - **A wrong target touches nothing**: `reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences` pointing at an entry that does not exist return `{ok: false}` **before** writing anything: no empty directory, no half event.
-- **One deliberate exception** where a target that does not exist still leaves something behind: `markRecalled(dir, id)` does not check existence (orphan recall events are ignored on read), so it creates the directory and appends one line to `recall-events.jsonl`. `eraseExperience` on a directory that does not exist returns `{ok: true, alreadyGone: true}` and does not create it.
+- `markRecalled(dir, id)` throws `EXPERIENCE_NOT_FOUND` for a missing or sealed experience. It creates no directory and appends no recall event in that case. A `false` return means the mark was not recorded. `eraseExperience` on a directory that does not exist returns `{ok: true, alreadyGone: true}` and does not create it.
+
+## Write inputs and receipts
+
+- `addExperience` and `addExperienceChecked` require strings for text, scene, thought, unfinished, kind and source. Omit `quote`, pass `null` or use `{ text, source? }` with string fields. Valid weights are `important`, `normal` and `minor`. Invalid inputs throw `INVALID_INPUT`.
+- On the first write, `factKey.setFact` returns `ok`, `noop`, `id`, `at`, `key`, `value` and the supplied optional fields. A later write includes the previous id in `supersededBy` only when the previous fact is known to be visible. A duplicate returns only `{ ok: true, noop: true, key, value }`.
 
 ## Draft manuscripts
 
