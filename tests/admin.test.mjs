@@ -8,7 +8,7 @@ import test from 'node:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
-import { loadAll } from '../packages/core/lib/self-experience.js'
+import { addExperience, loadAll } from '../packages/core/lib/self-experience.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import * as audit from '../packages/core/lib/audit.js'
@@ -266,12 +266,16 @@ test('--serve：页面能打开；没带 confirm 或令牌的删除被拒；带 
   assert.ok(loadAll(dir).some((row) => row.id === 'exp_a'), '令牌不对的请求不许删东西')
 
   // 正确请求：走 eraseExperience
+  const copy = '.memory.sqlite.resign-backup-2026-12-20T08-30-00-123Z-4321'
+  fs.writeFileSync(path.join(dir, copy), '副本正文')
   const auditsBefore = audit.read(dir, { action: 'erase' }).length
   const ok = await postErase(base, { id: 'exp_a', reason: '这条也不要了', actor: 'leo', confirm: 'true', token })
   assert.equal(ok.status, 200, await ok.clone().text())
   const body = await ok.json()
   assert.equal(body.ok, true)
   assert.equal(body.id, 'exp_a')
+  assert.deepEqual(body.leftoverCopies, [copy])
+  assert.doesNotMatch(JSON.stringify(body), /副本正文/)
 
   assert.ok(!loadAll(dir).some((row) => row.id === 'exp_a'), '记录真的删掉了')
   const marks = tombstones.readAll(dir).rows
@@ -313,4 +317,24 @@ test('零依赖、不联网：只 import node 内置与本仓库模块；没有�
   }
   assert.ok(!/\bfetch\s*\(/.test(source), '工具本身不对外发请求')
   assert.ok(!/node:https|node:net(?!['"])|XMLHttpRequest|http\.request|crypto\.createCipheriv/.test(source), '不联网、不加密')
+})
+test('--serve：SQLite 有读连接占用时，回执带上未清干净的提醒', async (t) => {
+  if (!process.getBuiltinModule?.('node:sqlite')) return t.skip('这个 Node 没有 node:sqlite')
+  const { DatabaseSync } = await import('node:sqlite')
+  const dir = outDir(t)
+  const { id } = addExperience(dir, { text: '测试撤回时有人在读' })
+  const migration = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), dir, '--write'], { encoding: 'utf8' })
+  assert.equal(migration.status, 0, migration.stderr)
+  const base = await waitForUrl(startServer(t, dir))
+  const token = /name="token" value="([0-9a-f]+)"/.exec(await (await fetch(base)).text())[1]
+  const reader = new DatabaseSync(path.join(dir, 'memory.sqlite'))
+  try {
+    reader.exec('PRAGMA journal_mode = WAL; BEGIN')
+    reader.prepare('SELECT count(*) FROM records').get()
+    const response = await postErase(base, { id, reason: '测试', actor: 'leo', confirm: 'true', token })
+    assert.equal(response.status, 200)
+    const body = await response.json()
+    assert.equal(body.ok, true)
+    assert.equal(body.storeResidue, true)
+  } finally { reader.close() }
 })
