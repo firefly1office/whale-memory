@@ -26,7 +26,7 @@ export function importArchive(fromDir: string, memDir: string, opts?: { force?: 
 /** 导入日志的路径：和目标目录同级，名字带 .import-journal.json */
 export function importJournalPath(memDir: string): string
 
-/** 记忆目录不在，是不是因为导入断在两次改名之间（日志还在，或备份和暂存都还在）。只看，不恢复 */
+/** 导入是否中断，含旧目录挪走后目标又被另建的冲突。只看，不恢复 */
 export function importInterrupted(memDir: string): boolean
 
 export interface ImportRecovery {
@@ -37,7 +37,7 @@ export interface ImportRecovery {
   target: string
   journal: string
   backup: string
-  /** restore-failed 时说明卡在哪 */
+  /** 恢复失败或目标冲突时说明卡在哪 */
   error?: string
   stage?: string
 }

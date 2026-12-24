@@ -54,13 +54,13 @@ eraseExperience('/path/to/memory-dir', {
 | 库里事件的索引和内容指向的经历对不上，又牵涉到这条经历 | `ERASE_STORE_INDEX_CONFLICT` |
 | 库里记录的主键和内容 id 对不上，或者这条经历的旧 id 被库里另一条记录当主键用着 | `ERASE_STORE_RECORD_CONFLICT` |
 | 目录里有 `memory.sqlite` 但打不开、缺表、被锁着或查不了 | `ERASE_STORE_UNREADABLE` 等 |
-| 记忆目录不在，是因为恢复备份（导入）断在半路，旧目录还挪在旁边 | `ERASE_IMPORT_INTERRUPTED` |
+| 恢复备份（导入）断在半路，旧目录还挪在旁边，记忆目录不在或被另建 | `ERASE_IMPORT_INTERRUPTED` |
 
 报错里只回显你给的 id，不交出别的经历的 id。
 
 遇到 `ERASE_NEEDS_CURRENT_ID`，先用 `read` 查到当前 id 再撤回。遇到 `ERASE_SHARED_ALIAS`，说明这条经历的旧 id 上的事件说不清归谁，库不替她判断，需要人工处理（比如先核对、迁移成带当前 id 的数据再撤回）。
 
-遇到 `ERASE_IMPORT_INTERRUPTED`，把那次导入重跑一遍（它会先接上断掉的那次），或者调 `archive.recoverImport(dir)` 只接回来，然后再撤。旁边的 `.pre-import-*`、`.import-stage-*` 和 `.import-journal.json` 在那之前都别删。
+遇到 `ERASE_IMPORT_INTERRUPTED` 或写入时报 `WRITE_IMPORT_INTERRUPTED`，先停写。如果提示目标目录和日志对不上，核实是宿主另建的目录后，将它另存并移开。然后把那次导入重跑一遍（它会先接上断掉的那次），或者调 `archive.recoverImport(dir)` 只接回来，然后再撤。旁边的 `.pre-import-*`、`.import-stage-*` 和 `.import-journal.json` 在那之前都别删。
 
 ### 动手之前先停掉谁
 

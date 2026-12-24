@@ -11,6 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { interruption, conflictMessage } from './import-state.js'
 
 const BUSY = new Set(['EEXIST', 'EPERM', 'ENOENT', 'EBUSY', 'EACCES'])
 const OWNER_FILE = 'owner.json'
@@ -77,7 +78,7 @@ function dirMissing(missing, base) {
   throw Object.assign(new Error('记忆目录和它的上一级都不存在：' + path.basename(base) + '。（MEMORY_DIR_MISSING）'), { code: 'MEMORY_DIR_MISSING' })
 }
 
-export function withWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs = 5, create = false, missing = null, ...rest } = {}) {
+export function withWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs = 5, create = false, missing = null, interrupted = null, ...rest } = {}) {
   const base = path.resolve(String(dir))
   if (heldWrite.has(base)) {
     if (create) fs.mkdirSync(base, { recursive: true })
@@ -94,9 +95,16 @@ export function withWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs 
     try { return run() } finally { heldWrite.delete(base) }
   }
   return withOuterWriteLock(base, () => {
-    if (create) fs.mkdirSync(base, { recursive: true })
+    const exists = fs.existsSync(base)
+    const state = interruption(base, exists)
+    if (state) {
+      const message = state === 'conflict' ? conflictMessage : '导入中断，先重跑导入或调用 recoverImport 接回旧目录，再写入。（Import interrupted. Rerun the import or call recoverImport before writing.）'
+      if (interrupted) return interrupted(message)
+      throw Object.assign(new Error(message), { code: 'WRITE_IMPORT_INTERRUPTED' })
+    }
+    if (!exists && create) fs.mkdirSync(base, { recursive: true })
     // 外锁拿在手里：导入换不了目录。目录不存在时有 missing 就给确定的缺失结果，没有就在锁里跑 fn（它只会读到空）
-    else if (!fs.existsSync(base)) return typeof missing === 'function' ? missing() : held(fn)
+    else if (!exists) return typeof missing === 'function' ? missing() : held(fn)
     return withFileLock(path.join(base, WRITE_LOCK), () => held(fn), opts)
   }, opts)
 }

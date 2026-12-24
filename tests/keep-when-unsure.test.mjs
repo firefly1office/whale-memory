@@ -15,7 +15,7 @@ import { tmpDir, safeRemove } from './_safety.mjs'
 import * as exp from '../packages/core/lib/self-experience.js'
 import * as factKey from '../packages/core/lib/fact-key.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
-import { recoverImport, importJournalPath } from '../packages/core/lib/archive.js'
+import { importArchive, recoverImport, importJournalPath } from '../packages/core/lib/archive.js'
 import { backup } from '../packages/core/lib/ops/backup.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { replaceIf, putBefore } from '../tools/lib/replace-file.mjs'
@@ -323,13 +323,29 @@ importArchive(process.argv[1], process.argv[2], { force: true })`, pack.dir, mem
   assert.notEqual(r.status, 0)
   assert.equal(fs.existsSync(mem), false, '前提：断在旧目录挪开以后')
   assert.throws(() => erase(mem, a.id), (e) => e.code === 'ERASE_IMPORT_INTERRUPTED' && /没有撤回/.test(e.message) && /nothing was erased/.test(e.message))
+  assert.throws(() => exp.addExperience(mem, { text: '重启后写入' }), { code: 'WRITE_IMPORT_INTERRUPTED' })
+  assert.equal(fs.existsSync(mem), false)
   // 日志丢了，备份和暂存还在旁边，也一样
   const journal = importJournalPath(mem)
   const kept = fs.readFileSync(journal)
   fs.rmSync(journal)
   assert.throws(() => erase(mem, a.id), { code: 'ERASE_IMPORT_INTERRUPTED' })
   assert.equal(fs.existsSync(mem), false, '只拒绝，不动手恢复')
+  assert.throws(() => exp.addExperience(mem, { text: '日志丢了' }), { code: 'WRITE_IMPORT_INTERRUPTED' })
   fs.writeFileSync(journal, kept)
+  // 旧宿主已经建了同名目录，不能把它当成安装完的库。
+  fs.mkdirSync(mem)
+  const extra = path.join(mem, 'host.txt')
+  fs.writeFileSync(extra, '另存')
+  const { backup: moved, stage } = JSON.parse(kept)
+  assert.throws(() => exp.addExperience(mem, { text: '又写入' }), { code: 'WRITE_IMPORT_INTERRUPTED' })
+  assert.throws(() => erase(mem, a.id), { code: 'ERASE_IMPORT_INTERRUPTED' })
+  assert.equal(recoverImport(mem).action, 'target-conflict')
+  assert.throws(() => importArchive(pack.dir, mem, { force: true }), { code: 'IMPORT_TARGET_CONFLICT' })
+  assert.deepEqual(fs.readFileSync(journal), kept)
+  assert.ok(fs.existsSync(moved) && fs.existsSync(stage))
+  assert.equal(fs.readFileSync(extra, 'utf8'), '另存')
+  fs.renameSync(mem, mem + '-host')
   assert.equal(recoverImport(mem).recovered, true)
   const res = erase(mem, a.id)
   assert.equal(res.alreadyGone, false)

@@ -8,6 +8,8 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import { loadAll } from './self-experience.js'
 import { writeFileAtomic, withOuterWriteLock } from './file-lock.js'
+import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings } from './import-state.js'
+export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
 import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
 import * as tombstones from './tombstones.js'
@@ -56,20 +58,7 @@ export const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(
 // 导入日志：rename(旧目录→备份) 与 rename(暂存→新目录) 之间没有事务，进程被强杀/断电时
 // target 会短暂不存在。动手改目录之前先把「target / backup / stage 各在哪」写到 target 旁边的
 // <memDir>.import-journal.json（原子写 + fsync），下次 import/export 进来先按它恢复。
-const IMPORT_JOURNAL_FORMAT = 'whale-memory-import-journal'
 const IMPORT_JOURNAL_VERSION = 1
-
-export function importJournalPath(memDir) {
-  return path.resolve(String(memDir || '')) + '.import-journal.json'
-}
-
-function readImportJournal(target) {
-  let row
-  try { row = JSON.parse(fs.readFileSync(importJournalPath(target), 'utf8')) } catch { return null }
-  if (!row || row.format !== IMPORT_JOURNAL_FORMAT) return null
-  if (row.target && path.resolve(String(row.target)) !== target) return null
-  return row
-}
 
 function writeImportJournal(target, details) {
   const journal = {
@@ -115,39 +104,6 @@ function fsyncDir(dir) {
   } catch { }
 }
 
-// 只认 target 旁边、名字符合导入产物的兄弟目录，避免被篡改的日志指向任意路径
-function siblingArtifact(target, candidate, prefix) {
-  if (typeof candidate !== 'string' || !candidate) return ''
-  const resolved = path.resolve(candidate)
-  if (path.dirname(resolved) !== path.dirname(target)) return ''
-  if (!path.basename(resolved).startsWith(path.basename(target) + prefix)) return ''
-  return resolved
-}
-
-function scanInterruptedSiblings(target) {
-  const parent = path.dirname(target)
-  const base = path.basename(target)
-  let entries
-  try { entries = fs.readdirSync(parent, { withFileTypes: true }) } catch { return { backups: [], stages: [] } }
-  const pick = (suffix) => entries
-    .filter((e) => e.isDirectory() && e.name.startsWith(base + suffix))
-    .map((e) => path.join(parent, e.name))
-    .sort()
-  return { backups: pick('.pre-import-'), stages: pick('.import-stage-') }
-}
-
-/**
- * 记忆目录不在，是不是因为导入（恢复备份）断在两次改名之间：日志还在，或者备份和暂存两个目录都还在（日志丢了的旧情形）。
- * 只看，不动手恢复。撤回靠它分清「真的没有这条」和「目录暂时被挪开了」。
- */
-export function importInterrupted(memDir) {
-  const target = path.resolve(String(memDir || ''))
-  if (fs.existsSync(target)) return false
-  if (fs.existsSync(importJournalPath(target))) return true
-  const { backups, stages } = scanInterruptedSiblings(target)
-  return backups.length > 0 && stages.length > 0
-}
-
 function recoverResult(target, action, extra = {}) {
   return {
     recovered: false,
@@ -176,7 +132,7 @@ export function recoverImport(memDir) {
 
   if (!journal) {
     if (targetExists) {
-      return recoverResult(target, journalExists ? 'journal-unreadable-target-intact' : 'no-journal')
+      return journalExists ? recoverResult(target, 'journal-unreadable-target-intact', { error: conflictMessage }) : recoverResult(target, 'no-journal')
     }
     // 日志丢了（老版本崩溃/被手工删掉）时按老命名兜底：备份与暂存同时存在才动手
     const siblings = scanInterruptedSiblings(target)
@@ -195,11 +151,8 @@ export function recoverImport(memDir) {
     return recoverResult(target, journalExists ? 'missing-target-and-artifacts' : 'no-journal')
   }
 
-  const backup = siblingArtifact(target, journal.backup, '.pre-import-')
-  const stage = siblingArtifact(target, journal.stage, '.import-stage-')
   if (journalOwnerAlive(journal)) return recoverResult(target, 'in-progress')
-  const backupExists = Boolean(backup) && fs.existsSync(backup)
-  const stageExists = Boolean(stage) && fs.existsSync(stage)
+  const { backup, stage, backupExists, stageExists } = journalArtifacts(target, journal)
 
   if (!targetExists) {
     if (backupExists) {
@@ -225,6 +178,8 @@ export function recoverImport(memDir) {
     return recoverResult(target, 'missing-target-and-artifacts', { backup })
   }
 
+  if (backupExists && stageExists) return recoverResult(target, 'target-conflict', { backup, stage, error: conflictMessage })
+
   // target 在：说明新目录已经装好（或还没开始搬），暂存目录只是没来得及清
   if (stageExists) {
     try { fs.rmSync(stage, { recursive: true, force: true }) } catch { }
@@ -238,7 +193,7 @@ export function recoverImport(memDir) {
 }
 
 function recoveryNeedsAttention(recovery) {
-  return recovery.action === 'restore-failed' || recovery.action === 'missing-target-and-artifacts'
+  return recovery.action === 'target-conflict' || recovery.action === 'journal-unreadable-target-intact' || recovery.action === 'restore-failed' || recovery.action === 'missing-target-and-artifacts'
 }
 
 function recoveryBusyError() {
@@ -246,6 +201,7 @@ function recoveryBusyError() {
 }
 
 function manualRecoveryError(recovery) {
+  if (recovery.action === 'target-conflict' || recovery.action === 'journal-unreadable-target-intact') return Object.assign(new Error(conflictMessage), { code: 'IMPORT_TARGET_CONFLICT' })
   return new Error(
     'An earlier import was interrupted and could not be recovered automatically. Keep the journal and inspect the backup/stage directories: '
     + recovery.journal + '（上一次导入被打断，没能自动恢复。请保留这个日志文件并检查旁边的备份/暂存目录：' + recovery.journal + '）'

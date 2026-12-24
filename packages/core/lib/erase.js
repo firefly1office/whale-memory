@@ -39,7 +39,6 @@ import { buildIdentityTable, tombstoneBasis, classifyRow, isExperienceKey } from
 import { inputError } from './write-receipt.js'
 import { DERIVED_OWNERS, withdrawnCurs } from './withdrawal-plan.js'
 import { classifyEntry, isLeftoverCopy } from './storage-files.js'
-import { importInterrupted, importJournalPath } from './archive.js'
 
 const RECORDS = 'self-experience.jsonl'
 // 挂在这条经历上的事件文件：撤回了就一起删。
@@ -272,11 +271,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
   const at = (now instanceof Date ? now : new Date(now)).toISOString()
 
   // 代码审3-应改2：目录不存在就是什么都没有，回「没有这条」，不替调用方建目录（被拒的撤回不能留下新目录）
-  // 目录不在，也可能是恢复备份断在两次改名之间，数据在旁边：这时不许说「没有这条」，接回来以后它又看得见了
-  const gone = () => {
-    if (importInterrupted(dir)) throw refuse('恢复备份（导入）断在半路，记忆目录还没接回来，这次没有撤回。先把那次导入重跑一遍，或者调 recoverImport 只接回来；旁边的 .pre-import-*、.import-stage-* 和 ' + path.basename(importJournalPath(dir)) + ' 都别删。接回来以后再撤。（an import was interrupted; nothing was erased. Run the import again, or call recoverImport, then erase）', 'ERASE_IMPORT_INTERRUPTED')
-    return nothingHere()
-  }
+  const interrupted = (message) => { throw refuse('这次没有撤回（nothing was erased）。' + message, 'ERASE_IMPORT_INTERRUPTED') }
   const nothingHere = () => ({ ok: true, id: key, alreadyGone: true, at: '', reason: '', actor: '', hash: undefined, tombstone: false, cleaned: 0, auditFailed: false, removed: emptyRemoved() })
   // 审23b-阻断1：先拿目录外的锁，再判断目录在不在，再拿目录内的写锁和 erase.lock。
   // 以前先在锁外判断目录：导入两次改名之间目录恰好不在，撤回就回 alreadyGone、不写墓碑，导入装完这条又看得见了。
@@ -413,7 +408,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       throw coded('记录与墓碑都在，但审计追加失败：' + String(error && error.message ? error.message : error) + '。（audit write failed after erase）', 'ERASE_AUDIT_FAILED', { cause: error, erased: true })
     }
     return completed
-  }), { missing: gone })
+  }), { missing: nothingHere, interrupted })
 }
 
 function emptyRemoved() {

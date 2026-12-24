@@ -12,6 +12,7 @@
     "index.js",
     "index.d.ts",
     "lib/file-lock.js",
+    "lib/import-state.js",
     "example.mjs",
     "README.md",
     "LICENSE"
