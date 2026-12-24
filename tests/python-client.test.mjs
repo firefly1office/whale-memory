@@ -2,6 +2,7 @@
 // 本机没有 Python 3.8 以上就跳过；要指定解释器，设环境变量 PYTHON。只用临时目录里的虚构数据，HTTP 只听 127.0.0.1。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -88,4 +89,56 @@ print(status(mem.info), *[status(lambda: mem.write('只该留在本机的一句�
 `, { args: [front.url, TOKEN] })
   assert.deepEqual(other.seen, [])
   assert.equal(r.out, '302 301 302 303 307 308', r.err)
+})
+
+pyTest('Python CLI：以减号开头的正文、备注照写，帮助页或错误形状不能冒充回执', async (t) => {
+  const r = await py(`
+from whale_memory import WhaleMemory, WhaleMemoryError
+from unittest.mock import patch
+from subprocess import CompletedProcess
+m = WhaleMemory(sys.argv[2])
+made = m.write('--help')
+assert made.get('id'), made
+assert m.read()['items'][0]['text'] == '--help'
+assert m.seal(made['id'], note='--help')['sealed']
+assert m.read(sealed=True)['items'][0]['sealed']['note'] == '--help'
+assert m.write('')['ok'] is False
+assert m.detail('灯塔')['status'] == 'unmatched'
+for raw in ['正文', 'null', '[]', '{}', '{"ok":"true"}', '{"ok":true}', '{"ok":true,"usage":[]}']:
+    with patch('subprocess.run', return_value=CompletedProcess([], 0, raw.encode(), b'')):
+        try: m.write('正文')
+        except WhaleMemoryError as e:
+            assert '正文' not in str(e) and '（' in str(e)
+        else: raise AssertionError('无效回执被接受')
+`, { args: [tmp(t)] })
+  assert.equal(r.status, 0, r.err)
+})
+
+pyTest('Python CLI：空目录当场报错，省略目录才用默认值', async (t) => {
+  const dir = tmp(t)
+  const r = await py(`
+from whale_memory import WhaleMemory
+from pathlib import Path
+for root in ['', '   ', chr(9)]:
+    try: WhaleMemory(root)
+    except ValueError as e: assert '（' in str(e)
+    else: raise AssertionError('空目录被接受')
+assert WhaleMemory().data_root == Path(sys.argv[2]).resolve()
+`, { args: [dir], env: { WHALE_DATA_DIR: dir } })
+  assert.equal(r.status, 0, r.err)
+})
+
+pyTest('Python HTTP：按示例复用同一字符串键，重试只写一次；True 每次产生新键', async (t) => {
+  const example = fs.readFileSync(path.join(root, 'adapters/README.md'), 'utf8')
+  const key = /made = mem.write\(.*idempotency_key='([\w.-]+)'/.exec(example)?.[1]
+  assert.ok(key, '示例要给出能在重试时复用的字符串键')
+  const r = await py(`
+from whale_memory_http import WhaleMemoryHTTP
+m = WhaleMemoryHTTP(sys.argv[2], token=sys.argv[3])
+for key in (sys.argv[4], True):
+    m.write('同一次请求', idempotency_key=key)
+    m.write('同一次请求', idempotency_key=key)
+    print(len(m.read()['items']))
+`, { args: [await serve(t, tmp(t)), TOKEN, key] })
+  assert.deepEqual(r.out.split(/\r?\n/), ['1', '3'], r.err)
 })
