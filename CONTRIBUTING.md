@@ -27,7 +27,7 @@
 
 ```sh
 node packages/core/demo.mjs
-node --test tests/
+npm test
 node tools/privacy-canary.mjs
 ```
 
@@ -76,7 +76,7 @@ node tools/privacy-canary.mjs
 
 ## 跑不过怎么办
 
-先看 `node --test tests/` 的具体失败项。数据相关的失败，**先备份 `WHALE_DATA_DIR` 再动手**——这个项目里，数据比代码重要。
+先看 `npm test` 的具体失败项。数据相关的失败，**先备份 `WHALE_DATA_DIR` 再动手**——这个项目里，数据比代码重要。
 
 ---
 
@@ -87,7 +87,7 @@ Short version:
 - First time here? Start with an issue labelled [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue). For bigger problems, see the open problems in the [roadmap](ROADMAP.en.md).
 - Contributions welcome: bug reports (especially lost records or cross-chat leaks), integration examples, tests, docs, translations.
 - Do **not** submit real chat logs, personal data, real session ids, local absolute paths, API keys, or cookies.
-- Node.js 20+ (CI runs 20 and 22); no dependencies. Run `node --test tests/` and `node tools/privacy-canary.mjs` before opening a PR.
+- Node.js 20+ (CI runs 20 and 22); no dependencies. Run `npm test` and `node tools/privacy-canary.mjs` before opening a PR.
 - Design rules: `then` is immutable, `later` is append-only; never fabricate when evidence is missing; keep diary content to one-to-one conversations; let the character decide what to remember.
 - One PR = one change, with tests and a short "what / why / how verified" note. Data-format changes must stay backward compatible and describe migration.
 - When tests fail on data, back up `WHALE_DATA_DIR` first. In this project, data matters more than code.

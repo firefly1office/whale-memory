@@ -42,7 +42,7 @@ test('whale-memory --help / 无参数：一页用法，写明两个 doctor 怎�
   const cwd = tmp(t)
   const help = wm(['--help'], cwd)
   assert.equal(help.status, 0, help.stderr)
-  for (const s of ['doctor <记忆目录>', 'selftest', 'backup', 'restore-check', 'mcp', 'serve', 'cli <参数…>', '两个 doctor', '--version']) {
+  for (const s of ['doctor <记忆目录>', '八项体检', 'selftest', 'backup', 'restore-check', 'mcp', 'serve', 'cli <参数…>', '两个 doctor', '--version']) {
     assert.ok(help.stdout.includes(s), '用法里要有：' + s)
   }
   for (const args of [[], ['-h'], ['help']]) {
