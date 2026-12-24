@@ -208,3 +208,16 @@ for (const script of CLIS) {
     assert.equal(bad.checks.find((c) => c.name === '出处完整').ok, false)
   })
 }
+
+test('午夜拨钟仍取本地日的最后一毫秒', (t) => {
+  const old = process.env.TZ
+  t.after(() => { if (old === undefined) delete process.env.TZ; else process.env.TZ = old })
+  for (const [zone, day] of [['America/Santiago', '2026-04-04'], ['Africa/Cairo', '2026-10-29'], ['America/Nuuk', '2026-03-28']]) {
+    process.env.TZ = zone
+    const end = parseAsOf(day)
+    assert.equal(new Date(end).toLocaleDateString('sv-SE'), day)
+    assert.notEqual(new Date(end + 1).toLocaleDateString('sv-SE'), day)
+  }
+  process.env.TZ = 'Pacific/Apia'
+  assert.throws(() => parseAsOf('2011-12-30'), /日期不存在/)
+})

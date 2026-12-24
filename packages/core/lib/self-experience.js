@@ -1650,7 +1650,7 @@ export function renderTwoPart(entry, { now = new Date(), lang = 'zh', excerpt, i
   let asOfDay = ''
   if (entry.viewAsOf) {
     const d = new Date(entry.viewAsOf)
-    const endOfDay = d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() === 59 && d.getMilliseconds() === 999
+    const endOfDay = d.getDate() !== new Date(d.getTime() + 1).getDate()
     asOfDay = dayOf(d.getTime()) + (endOfDay ? '' : ' ' + d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }))
   }
   if (asOfDay) {

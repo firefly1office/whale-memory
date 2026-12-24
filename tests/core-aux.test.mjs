@@ -289,3 +289,18 @@ test('提示词历史有半行时，新版本仍可回退', (t) => {
   assert.ok(prompt.revert(data, second.version).ok)
   assert.equal(prompt.load(data), '第二版')
 })
+
+test('夏令时切换时醒来仍取本地昨天的记录和留言', (t) => {
+  const old = process.env.TZ
+  t.after(() => { if (old === undefined) delete process.env.TZ; else process.env.TZ = old })
+  process.env.TZ = 'America/New_York'
+  for (const [now, day] of [[new Date(2026, 2, 9, 0, 30), '2026-03-08'], [new Date(2026, 10, 1, 23, 30), '2026-10-31']]) {
+    const data = tmp(t)
+    fs.mkdirSync(memDir(data), { recursive: true })
+    fs.writeFileSync(path.join(memDir(data), 'self-experience.jsonl'), JSON.stringify({ id: 'e1', day, then: { text: '灯塔' } }))
+    fs.writeFileSync(path.join(memDir(data), 'notes-to-tomorrow.jsonl'), JSON.stringify({ day, text: '浇花' }))
+    const block = waking.buildWakingBlock(data, 'private_test', { now })
+    assert.match(block, /灯塔/)
+    assert.match(block, /浇花/)
+  }
+})

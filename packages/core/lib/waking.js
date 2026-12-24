@@ -71,7 +71,7 @@ export function buildWakingBlock(dataDir, chatKey, { now = new Date(), allowGrou
         later: r.later || [],
         state: r.unfinishedState || null
       })).filter((r) => r.text)
-      const y = new Date(now.getTime() - 86400000).toLocaleDateString('sv-SE')
+      const y = dayStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
       const yRows = rows.filter((r) => r.day === y)
       const notes = readJsonl(path.join(dir, 'notes-to-tomorrow.jsonl'))
       const lastNote = [...notes].reverse().find((n) => n.day === y)

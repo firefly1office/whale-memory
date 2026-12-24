@@ -18,7 +18,7 @@
 const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 const NAME_BREAKERS = /[：:，,。.；;、｜|「」『』“”"'\t\n\r\v\f\u001c-\u001e\u0085\u2028\u2029]/g;
 
-import { humanTime } from './time-sense.js';
+import { dayDiff, humanTime } from './time-sense.js';
 import { baseChatKey, isGroupScope, isPrivateScope } from './scope-key.js';
 
 /** 名字里的控制字符、零宽字符一律清掉。 */
@@ -86,13 +86,6 @@ function fmtTime(ts) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function daysBetween(from, to) {
-  const a = toMs(from);
-  const b = toMs(to);
-  if (!a || !b) return null;
-  return Math.round((b - a) / 86400000);
-}
-
 /** 例句里不能出现会截断外层的引号；同时去掉换行。 */
 function cleanSample(value) {
   return String(value || '')
@@ -116,7 +109,7 @@ export function renderPersonCard(card, { now = Date.now(), minEvidence = 3 } = {
   if (!nameIsUsable(name)) return '';
   const parts = [];
 
-  const since = daysBetween(card.首次出现, now);
+  const since = dayDiff(card.首次出现, now);
   if (since != null && since >= 0) parts.push(since <= 0 ? '刚认识' : `认识 ${since} 天`);
   const count = Number(card.消息条数) || 0;
   if (count > 0) parts.push(familiarityWord(count));
