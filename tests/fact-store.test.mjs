@@ -44,6 +44,40 @@ test('坏行跳过，不影响好行', () => {
   assert.equal(rows[0].value, '火锅')
 })
 
+test('有坏行时再存别的事实：坏行一个字节不变地留着，回执报条数', () => {
+  const dir = newTmp()
+  const file = path.join(dir, 'fact-cards.jsonl')
+  const good = '{"kind":"place","value":"城西","subject":"阿甲","ts":2}'
+  // 手改时少打逗号、键名打错、写到一半断在半个汉字里
+  const broken = [
+    Buffer.from('  {"kind":"like","value":"黄焖鸡米饭" "subject":"阿甲"} ', 'utf8'),
+    Buffer.from('{"kind":"like","vlaue":"火锅"}', 'utf8'),
+    Buffer.concat([Buffer.from('{"kind":"like","value":"咸', 'utf8'), Buffer.from([0xe8, 0x9b])])
+  ]
+  const nl = Buffer.from('\r\n')
+  fs.writeFileSync(file, Buffer.concat([broken[0], nl, Buffer.from(good), nl, nl, broken[1], nl, broken[2]]))
+  assert.deepEqual(saveFacts(dir, [{ kind: 'like', value: '火锅', subject: '阿乙', ts: 3 }]), { added: 1, updated: 0, bad: 3 })
+  // 存第二次：坏行不丢、不翻倍
+  assert.deepEqual(saveFacts(dir, [{ kind: 'like', value: '火锅', subject: '阿乙', ts: 4 }]), { added: 0, updated: 1, bad: 3 })
+  const after = fs.readFileSync(file)
+  for (const line of broken) {
+    const at = after.indexOf(line)
+    assert.ok(at >= 0, '坏行没了：' + line.toString())
+    assert.equal(after.indexOf(line, at + 1), -1, '坏行多了一份')
+  }
+  assert.deepEqual(loadFacts(dir).map((f) => f.value), ['城西', '火锅'])
+})
+
+test('修好坏行以后，它不会压过后来存的同一条', () => {
+  const dir = newTmp()
+  const file = path.join(dir, 'fact-cards.jsonl')
+  fs.writeFileSync(file, '{"kind":"place","value":"城西" "ts":5}\n')
+  saveFacts(dir, [{ kind: 'place', value: '城东', ts: 5 }])
+  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"城西" "ts"', '"城西","ts"'))
+  assert.deepEqual(saveFacts(dir, []), { added: 0, updated: 0 })
+  assert.deepEqual(loadFacts(dir).filter((f) => !f.supersededBy).map((f) => f.value), ['城东'])
+})
+
 test('写出来的文件是逐行 JSON，方便手改', () => {
   const dir = newTmp()
   saveFacts(dir, [{ kind: 'project', value: '鲸舟' }, { kind: 'dislike', value: '香菜' }])
