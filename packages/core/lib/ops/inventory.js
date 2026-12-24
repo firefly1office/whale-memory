@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry } from '../storage-files.js'
-import { RECORDS_FILE, openDatabase } from '../sqlite-store.js'
+import { RECORDS_FILE, DB_FILE, openDatabase } from '../sqlite-store.js'
 import { readLines } from '../jsonl-stream.js'
 import { EVENT_OWNERS, ownersOf, tombKeys } from '../withdrawal-plan.js'
 import * as tombstones from '../tombstones.js'
@@ -60,12 +60,14 @@ function hasLines(file) {
 }
 
 function storeHasRecords(dir) {
+  // 没有库文件就不用猜：Node 20 没有 node:sqlite，不先看一眼，主文件丢了也会被当成「说不准」放过去
+  if (!fs.existsSync(path.join(dir, DB_FILE))) return false
   let db = null
   try {
     db = openDatabase(dir, { readOnly: true })
     return Boolean(db && db.prepare('SELECT 1 FROM records LIMIT 1').get())
   } catch (error) {
-    return error?.code === 'SQLITE_UNAVAILABLE' // 这台机器读不了库，说不准：不断言丢了
+    return error?.code === 'SQLITE_UNAVAILABLE' // 有库、这台机器读不了，说不准：不断言丢了
   } finally { try { db?.close() } catch { } }
 }
 
