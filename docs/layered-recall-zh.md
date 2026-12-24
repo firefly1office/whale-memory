@@ -5,7 +5,7 @@
 这些功能按需启用。入口是：
 
 - CLI：`memory-layers`、`recall-dual`
-- MCP（以主人身份启动）：`memory_recall_dual`、`memory_attention`
+- MCP（完整档，`--owner true`，设置 `WHALE_LOCAL_RECALL_PORT`）：`memory_recall_dual`、`memory_attention`
 - 库：`import { memoryLayers, dualRecall, activeMemory } from 'whale-memory-core'`
 
 `recall-dual` 需要一个本机模型服务来核对来源，怎么起见[用本机模型核对召回](local-recall-zh.md)。

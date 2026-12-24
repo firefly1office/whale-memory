@@ -65,7 +65,7 @@ npm install whale-memory-core
 
 ## 当 MCP 服务用
 
-包里带一个 MCP 服务（stdio、只在本机、零依赖），接到 Claude Desktop、Claude Code、Cursor 等客户端：
+包里带一个 MCP 服务（默认 stdio，可用 `--http 7777` 开启本机 Streamable HTTP，零依赖），接到 Claude Desktop、Claude Code、Cursor 等客户端：
 
 ```sh
 npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
@@ -83,7 +83,7 @@ npx -y -p whale-memory-core whale-memory backup --data /path/to/data --out /path
 npx -y -p whale-memory-core whale-memory restore-check --from /path/to/backups/<备份包>
 ```
 
-常驻进程（比如 Python）可以走本机 HTTP 服务：只听回环、必须带令牌，工具表与 MCP 同一张，不提供导入、导出、删除。令牌文件要放在数据根之外：
+常驻进程（比如 Python）可以走本机 HTTP 服务：只听回环、必须带令牌，工具基于 MCP 完整档，不提供导入、导出、删除。令牌文件要放在数据根之外：
 
 ```sh
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/outside/data/serve.token
@@ -93,8 +93,10 @@ npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file
 
 ## 运行示例
 
+在安装了包的项目根目录运行（在源码仓库里用 `node packages/core/demo.mjs`）：
+
 ```bash
-node demo.mjs
+node node_modules/whale-memory-core/demo.mjs
 ```
 
 不需要配置文件、不需要 API key、不联网。演示会在临时目录里建一份数据，结束时会输出目录位置，方便检查记录。

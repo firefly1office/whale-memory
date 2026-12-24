@@ -1,5 +1,7 @@
 # Inspecting recall and fitting evidence into context
 
+For [layered recall and active memory](../layered-recall-zh.md) (Chinese), use `memory-layers` to inspect records offline. `recall-dual` sends the query and candidate text to a local model. The MCP tools `memory_recall_dual` and `memory_attention` require the full profile, `--owner true` and `WHALE_LOCAL_RECALL_PORT`.
+
 Run `whale-memory recall --query "lighthouse" --explain true` to see visible record counts, rejection reasons and near misses. Hybrid and verified hits come from the original ranker. Their near misses describe literal overlap. The CLI and library expose the trace.
 
 With MCP `memory_recall` or library `surface`, set `excerptChars` (at least 80) to excerpt long originals and quotations. A match in a later note can leave the original without a matching window. In that case you see its opening. The default is the full text. Excerpts retain the time, original thought and later notes. Read the full record by id.

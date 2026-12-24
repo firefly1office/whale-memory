@@ -82,8 +82,8 @@ npx -y whale-memory-mcp --http 7777
 
 | 环境变量 | 你可以填什么 |
 | --- | --- |
-| `WHALE_LOCAL_RECALL_PORT` | 本机模型或路由监听的端口。设置后会出现 `memory_recall_local` |
+| `WHALE_LOCAL_RECALL_PORT` | 本机模型或路由监听的端口。设置后完整档会出现 `memory_recall_local` |
 | `WHALE_LOCAL_RECALL_MODEL` | 路由配置里的模型名称或别名。每次 chat 请求都会带上这个名称；单模型入口可以留空 |
 | `WHALE_LOCAL_RECALL_TOKEN` | 本机模型入口需要的 Bearer 令牌，只填令牌本身 |
 
-用 stdio 时，在客户端的环境变量表单里填写这些值并重启连接。用 HTTP 时，在启动记忆服务的终端里设置后再启动。模型令牌用来连接推理服务，`WHALE_MCP_TOKEN` 用来连接记忆服务。
+用 stdio 时，在客户端的环境变量表单里填写这些值并重启连接。用 HTTP 时，在启动记忆服务的终端里设置后再启动。模型令牌只发往指定的推理端口，`WHALE_MCP_TOKEN` 用来连接记忆服务。

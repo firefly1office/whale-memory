@@ -96,6 +96,7 @@ stdio 方式在客户端的环境变量表单里填这些变量；HTTP 方式在
 ```js
 import { recallLocal } from 'whale-memory-core'
 
+const memoryDir = './demo/plugin-data/biomimetic-memory'
 const result = await recallLocal(memoryDir, '阿秋把小玩意留在了哪里？', {
   port: 8081,
   context: '上轮在聊搬家',
