@@ -21,6 +21,8 @@ npx -y whale-memory-mcp
 | `--readonly true` | 只给读的工具；醒来块只看，不占用当天那一次 |
 | `--similar-check false` | 关掉 `memory_write` 的写前比相近（默认开着，见下面「一件事记一次」） |
 
+开关拼错（`--read-only`）、只写一个横线、少了横线、同一个写两次，都直接报错退出，不会悄悄忽略。`--help` 看全部开关。
+
 ## 接到 Claude Code
 
 ```sh

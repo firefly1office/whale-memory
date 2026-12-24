@@ -38,7 +38,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   chapter  book  unsaid  imagined  waking  memory  prompt  settings  export  import  purge
   例：whale-memory write --data ./data --text "读完灯塔那一章"
       whale-memory recall --data ./data --query 灯塔
-  不带参数跑 whale-memory cli 可以看每个命令的参数。
+  whale-memory cli --help 看每个命令的参数；不认识的开关会报错，不会悄悄忽略。
 
 体检与运维：
   doctor <记忆目录> [--json]       对一个记忆目录做七项体检（不改数据）；记忆目录 = <数据根>/plugin-data/biomimetic-memory
@@ -47,7 +47,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   restore-check --from <备份包目录> [--data <原数据根>]
 
 服务：
-  mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true] [--profile compact|full]   MCP 服务
+  mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true] [--profile compact|full]   MCP 服务（--help 看参数）
   serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 whale-memory-serve；--help 看参数）
 
 其它：

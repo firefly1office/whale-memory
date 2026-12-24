@@ -34,7 +34,7 @@ import { changedSince } from '../lib/changed.js'
 import { writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
-import { BLANK_DATA } from '../lib/entry-input.js'
+import { BLANK_DATA, checkCliArgs, CLI_FLAGS, missingValue } from '../lib/entry-input.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
@@ -45,7 +45,7 @@ function arg(name, fallback = null) {
   const i = process.argv.indexOf('--' + name)
   if (i < 0) return fallback
   const v = process.argv[i + 1]
-  if (v === undefined || v.startsWith('--')) throw new Error('--' + name + ' is missing a value（--' + name + ' 缺少参数值）')
+  if (v === undefined || v.startsWith('--')) throw new Error(missingValue(name))
   return v
 }
 
@@ -210,6 +210,40 @@ function doDoctor() {
   return { ok: checks.every((c) => c.ok), checks }
 }
 
+// 帮助：每个命令一行。这一行里写到的开关要和 lib/entry-input.js 的 CLI_FLAGS 对得上
+function usage() {
+  return [
+    `memory-layers [--layer all|${layers.join('|')}] [--limit 8] [--as-of YYYY-MM-DD]`,
+    `recall-dual --port PORT [--model NAME] --query "..." [--embed-port PORT --embed-model NAME] [--layer all|${layers.join('|')}] [--context "..."] [--as-of YYYY-MM-DD]`,
+    'recall-local --port PORT [--model NAME] --query "..." [--review grounded|contrast|premise|event] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
+    'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
+    'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data; --lang zh|en; --help prints this page（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data）；--lang 选中文或英文；--help 打印这一页）',
+    'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
+    'recall --query "..." [--limit 3] [--mark true] [--explain true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
+    'read [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
+    'changed [--days 30] [--limit 5]   what she changed her mind about lately: then and now side by side（最近改过主意的几件事：当时和后来放在一起）',
+    'revise --id ... --thought "..." [--reason .. --feeling a,b]   --feeling: how it feels to recall it now; the original feeling is never changed（--feeling：现在再想起的感觉；当时的感觉不会被改）',
+    'unfinished --id ... --state done|shelved|reopen [--note ..]   figured it out / set it aside / pick it up again（这件事想通/先放下/再接着想）',
+    'seal --id ... [--note ..] / unseal --id ... [--dry-run true for either command]   she no longer wants to be reminded of it: not recalled, not in the waking block; nothing is deleted, unseal any time（她不想再被这件事主动提醒：不会被召回、不进醒来块；不删除，随时可以解封）',
+    'recap [--days 7] [--as-of ..]   what was written, revised, felt differently, figured out / set aside, or is still unfinished in the last few days (facts only, for her look-back)（这几天写下的、改过的、感觉变的、想通/放下的、还没弄完的（只列事实，给她写回想用））',
+    'link --from .. --to .. --reason "..."   link two experiences she later sees as related (a reason is required; each pair is linked once)（事后联想：她发现两件事有关，亲手连起来（必须说为什么；同一对只连一次））',
+    'chapter open --name ".." [--from 2026-11-01 --to .. --note ..] | rename --id .. --name .. | close --id .. [--to ..] | list [--as-of ..]   life chapters: give a stretch of days a name（人生章节：给一段日子起名字）',
+    'book [--out her-book.md] [--as-of ..] [--sealed true] [--title ..]   export a human-readable autobiography (by chapter; sealed ones are left out by default)（导出人能读的自传（按章节；封存的默认不收））',
+    'imagined leave --text ".." | list [--all true] [--limit N] [--before id] | letgo --id ..   the imagined drawer (0.40): one-to-one chats only, never brought up automatically, JSON output only (all require --chat); list gives the latest ' + imagined.LIMITS.listDefault + ' by default (at most ' + imagined.LIMITS.listMax + '); pass next as --before for earlier ones（想象的抽屉：只在一对一里开，不会被自动提起，只出 JSON；均须提供 --chat；list 默认给最近 ' + imagined.LIMITS.listDefault + ' 条、最多 ' + imagined.LIMITS.listMax + ' 条，把 next 当 --before 传回去看更早的）',
+    'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat required)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（必须传 --chat））',
+    'export --out <dir>   pack the whole memory (with manifest and checksums)（把整份记忆打包（含 manifest 与校验和））',
+    'import --from <export-dir> [--force true]   restore; --force backs up the existing directory first（恢复；--force 会先备份现有目录）',
+    'purge [--yes true]   list / delete the memory directory, pre-import backups and migration backups (list only by default)（列出/删除记忆目录、导入前备份、迁移备份（默认只列不删））',
+    'doctor   capability check: write → read back (incl. feelings, refs, as-of, sealing), export → import, event parsing, ref integrity, waking allowlist (in a temp directory)（能力层体检：写入→读回（含感觉、出处、翻回那天、封存）、导出→导入、事件解析、出处完整、醒来白名单（临时目录））',
+    'waking [--chat private:100000000] [--peek true]   printing it counts as shown by default（默认打印即记为已展示）',
+    'memory --query "..." [--diary true --limit 4]',
+    'prompt get | set --text ... [--reason ..] | history [--limit 10] | revert --version ...',
+    'settings get | set --json {...} [--reason ..]',
+    '',
+    '--limit is a non-negative integer; 0 = return nothing（--limit 是非负整数；0 = 一条都不要）'
+  ]
+}
+
 // 位置无关：跳过 --flag / --flag=value / --flag value，第一个裸词是命令，第二个是子命令。
 // 这样 `--data ./x read` 和 `read --data ./x` 等价（P2-11）。
 function positionalArgs(argv) {
@@ -233,7 +267,11 @@ const SUB = POSITIONAL[1]
 let DATA = ''
 let MEM_DIR = ''
 let LANG = 'zh'
-try {
+if (process.argv.includes('--help') || ['-h', 'help'].includes(cmd)) out({ ok: true, usage: usage() })
+else try {
+  // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
+  if (cmd === 'write' && process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
+  if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) checkCliArgs(process.argv.slice(2), cmd)
   // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
   const given = arg('data')
   if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
@@ -247,8 +285,6 @@ try {
   LANG = (arg('lang', '') || process.env.WHALE_LANG || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
   MEM_DIR = path.join(DATA, 'plugin-data', 'biomimetic-memory')
   if (cmd === 'write') {
-    // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
-    if (process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
     const text = arg('text')
     if (typeof text !== 'string' || !text.trim()) throw new Error('Missing --text (it cannot be blank)（缺少 --text（不能是空白））')
     const row = exp.addExperience(MEM_DIR, {
@@ -493,38 +529,7 @@ try {
       out({ ok: true, settings: settings.save(DATA, patch, arg('reason', '') || '') })
     } else throw new Error('settings subcommands: get/set（settings 子命令：get/set）')
   } else {
-    out({
-      ok: false,
-      usage: [
-        `memory-layers [--layer all|${layers.join('|')}] [--limit 8] [--as-of YYYY-MM-DD]`,
-        `recall-dual --port PORT [--model NAME] --query "..." [--embed-port PORT --embed-model NAME] [--layer all|${layers.join('|')}] [--context "..."] [--as-of YYYY-MM-DD]`,
-        'recall-local --port PORT [--model NAME] --query "..." [--review grounded|contrast|premise|event] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
-        'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
-        'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data））',
-        'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
-        'recall --query "..." [--limit 3] [--mark true] [--explain true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
-        'read [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
-        'revise --id ... --thought "..." [--reason .. --feeling a,b]   --feeling: how it feels to recall it now; the original feeling is never changed（--feeling：现在再想起的感觉；当时的感觉不会被改）',
-        'unfinished --id ... --state done|shelved|reopen [--note ..]   figured it out / set it aside / pick it up again（这件事想通/先放下/再接着想）',
-        'seal --id ... [--note ..] / unseal --id ... [--dry-run true for either command]   she no longer wants to be reminded of it: not recalled, not in the waking block; nothing is deleted, unseal any time（她不想再被这件事主动提醒：不会被召回、不进醒来块；不删除，随时可以解封）',
-        'recap [--days 7] [--as-of ..]   what was written, revised, felt differently, figured out / set aside, or is still unfinished in the last few days (facts only, for her look-back)（这几天写下的、改过的、感觉变的、想通/放下的、还没弄完的（只列事实，给她写回想用））',
-        'link --from .. --to .. --reason "..."   link two experiences she later sees as related (a reason is required; each pair is linked once)（事后联想：她发现两件事有关，亲手连起来（必须说为什么；同一对只连一次））',
-        'chapter open --name ".." [--from 2026-11-01 --to ..] | rename --id .. --name .. | close --id .. [--to ..] | list [--as-of ..]   life chapters: give a stretch of days a name（人生章节：给一段日子起名字）',
-        'book [--out her-book.md] [--as-of ..] [--sealed true] [--title ..]   export a human-readable autobiography (by chapter; sealed ones are left out by default)（导出人能读的自传（按章节；封存的默认不收））',
-        'imagined leave --text ".." | list [--all true] [--limit N] [--before id] | letgo --id ..   the imagined drawer (0.40): one-to-one chats only, never brought up automatically, JSON output only (all require --chat); list gives the latest ' + imagined.LIMITS.listDefault + ' by default (at most ' + imagined.LIMITS.listMax + '); pass next as --before for earlier ones（想象的抽屉：只在一对一里开，不会被自动提起，只出 JSON；均须提供 --chat；list 默认给最近 ' + imagined.LIMITS.listDefault + ' 条、最多 ' + imagined.LIMITS.listMax + ' 条，把 next 当 --before 传回去看更早的）',
-        'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat required)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（必须传 --chat））',
-        'export --out <dir>   pack the whole memory (with manifest and checksums)（把整份记忆打包（含 manifest 与校验和））',
-        'import --from <export-dir> [--force true]   restore; --force backs up the existing directory first（恢复；--force 会先备份现有目录）',
-        'purge [--yes true]   list / delete the memory directory, pre-import backups and migration backups (list only by default)（列出/删除记忆目录、导入前备份、迁移备份（默认只列不删））',
-        'doctor   capability check: write → read back (incl. feelings, refs, as-of, sealing), export → import, event parsing, ref integrity, waking allowlist (in a temp directory)（能力层体检：写入→读回（含感觉、出处、翻回那天、封存）、导出→导入、事件解析、出处完整、醒来白名单（临时目录））',
-        'waking [--chat private:100000000] [--peek true]   printing it counts as shown by default（默认打印即记为已展示）',
-        'memory --query "..." [--diary true --limit 4]',
-        'prompt get|set --text ...|history|revert --version ...',
-        'settings get|set --json {...}',
-        '',
-        '--limit is a non-negative integer; 0 = return nothing（--limit 是非负整数；0 = 一条都不要）'
-      ]
-    })
+    out({ ok: false, usage: usage() })
   }
 } catch (e) {
   out(writeFailure(e))

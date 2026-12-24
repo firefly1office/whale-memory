@@ -1,12 +1,20 @@
-// 几个入口收东西的共用规矩（packages/core/lib/entry-input.js）：工具参数按工具表核对。
-// 类型给错、字段名拼错，以前不报错，会做成别的事还回成功：想解封的封存了，想预览的真写了。
+// 几个入口收东西的共用规矩（packages/core/lib/entry-input.js）：工具参数按工具表核对，命令行开关按名单核对。
+// 类型给错、名字拼错，以前不报错，会做成别的事还回成功：想解封的封存了，想预览的真写了。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
-import { buildTools, createServer, IMAGINED_OFF_RESULT } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
-import { validateArgs } from '../packages/core/lib/entry-input.js'
+import { buildTools, createServer, IMAGINED_OFF_RESULT, KNOWN_FLAGS as MCP_FLAGS, parseArgs, USAGE as MCP_USAGE } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
+import { CLI_FLAGS, CLI_GLOBAL_FLAGS, validateArgs } from '../packages/core/lib/entry-input.js'
+
+const bin = (name) => fileURLToPath(new URL('../packages/core/bin/' + name, import.meta.url))
+const ENV = { ...process.env, WHALE_LANG: 'zh' }
+delete ENV.WHALE_DATA_DIR
+const run = (file, args, cwd) => spawnSync(process.execPath, [bin(file), ...args], { cwd, env: ENV, encoding: 'utf8', input: '', timeout: 60000 })
 
 function tmp(t) {
   const dir = tmpDir('whale-entry-input-')
@@ -105,4 +113,91 @@ test('MCP 和本机服务用的是同一份核对；工具表里每个字段的�
     if (s.items) walk(s.items, where + '[]')
   }
   for (const tool of buildTools({ ...mcp(t).cfg, owner: true, imagined: true })) walk(tool.inputSchema, tool.name)
+})
+
+// ── 命令行开关 ──────────────────────────────────────────────────────────
+test('CLI：不认识的开关、别的命令的开关、单横线、少了横线、多出来的词，都报错，什么都不做', (t) => {
+  const data = tmp(t)
+  const cli = (...args) => { const r = run('memory-cli.mjs', [...args, '--data', data], data); return { code: r.status, json: JSON.parse(r.stdout) } }
+  const { id } = cli('write', '--text', '在花园里种了月季').json
+  const file = path.join(data, 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl')
+  const before = fs.readFileSync(file, 'utf8')
+  for (const [args, pattern] of [
+    [['seal', '--id', id, '--dryRun', 'true'], /Unknown option --dryRun for seal\..*--dry-run.*（seal 不认识 --dryRun；可用：--id --note --dry-run --data --lang）/],
+    [['seal', '--id', id, '--dryRun=true'], /--dryRun/],
+    // 认得，但不是这个命令的：以为在预览，其实真写了
+    [['revise', '--id', id, '--thought', '想', '--dry-run', 'true'], /Unknown option --dry-run for revise/],
+    [['read', '--asof', '2020-01-01'], /Unknown option --asof for read.*--as-of/],
+    [['seal', '--id', id, '-dry-run', 'true'], /extra argument.*（多出/],
+    [['seal', '--id', id, 'dry-run=true'], /extra argument/],
+    [['chapter', 'list', 'extra'], /extra argument/],
+    [['write', '--text', '今天', '下雨了'], /extra argument/],
+    [['write', '--text', '今天', '--今天下雨了'], /Unknown option/]
+  ]) {
+    const r = cli(...args)
+    assert.equal(r.code, 1, args.join(' '))
+    assert.equal(r.json.ok, false)
+    assert.match(r.json.error, pattern)
+    assert.doesNotMatch(r.json.error, /下雨/, '多出来的那段可能就是正文，报错里不带')
+  }
+  assert.equal(fs.readFileSync(file, 'utf8'), before)
+  assert.equal(cli('read').json.items.length, 1, '没有真封存')
+  assert.deepEqual(cli('seal', '--id', id, '--dry-run', 'true').code, 0)
+  assert.equal(cli('--lang', 'en', 'read', '--limit=1').json.items.length, 1, '认得的写法照旧')
+})
+
+test('MCP：不认识的开关、单横线、少了横线、写了两次，都不启动（退出码 2），不建目录', (t) => {
+  const cwd = tmp(t)
+  const data = path.join(cwd, 'data')
+  for (const extra of [['--read-only', 'true'], ['-readonly', 'true'], ['readonly=true'], ['—readonly', 'true'], ['--readonly', 'false', '--readonly', 'true'], ['--port', '7411']]) {
+    const r = run('whale-memory-mcp.mjs', ['--data', data, ...extra], cwd)
+    assert.equal(r.status, 2, extra.join(' ') + '：' + r.stderr)
+    assert.equal(r.stdout, '')
+    assert.match(r.stderr, /^whale-memory-mcp: .*（/)
+  }
+  assert.throws(() => parseArgs(['--read-only', 'true']), /Unknown option --read-only（.*--readonly/)
+  assert.equal(fs.existsSync(data), false)
+})
+
+test('--help：CLI、MCP 都打印帮助、退出码 0、不建目录，写在哪都行', (t) => {
+  const cwd = tmp(t)
+  for (const args of [['--help'], ['-h'], ['--data', path.join(cwd, 'data'), '--help']]) {
+    const r = run('whale-memory-mcp.mjs', args, cwd)
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(r.stdout, MCP_USAGE + '\n')
+  }
+  for (const args of [['--help'], ['-h'], ['help'], ['write', '--text', '不该写下的一条', '--help']]) {
+    const r = run('memory-cli.mjs', args, cwd)
+    assert.equal(r.status, 0, args.join(' ') + r.stdout)
+    assert.ok(Array.isArray(JSON.parse(r.stdout).usage))
+  }
+  assert.deepEqual(fs.readdirSync(cwd), [])
+})
+
+const flagsIn = (text) => [...new Set([...text.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1]))].sort()
+
+test('开关名单、帮助文字、代码里真读的开关，三处一致', (t) => {
+  // CLI：每个命令的帮助行。seal 和 unseal 写在同一行
+  const usage = JSON.parse(run('memory-cli.mjs', ['--help'], tmp(t)).stdout).usage
+  assert.deepEqual(flagsIn(usage.find((line) => line.startsWith('Global: '))).filter((x) => x !== 'help'), [...CLI_GLOBAL_FLAGS].sort())
+  for (const [cmd, flags] of Object.entries(CLI_FLAGS)) {
+    const line = usage.find((x) => x.split(' ')[0] === cmd || x.includes(' / ' + cmd + ' '))
+    assert.ok(line, '帮助里没有 ' + cmd)
+    assert.deepEqual(flagsIn(line), [...flags].sort(), cmd + ' 的帮助和名单对不上')
+  }
+  // CLI：分支里 arg('x')、limitArg('x') 读到的
+  const source = fs.readFileSync(bin('memory-cli.mjs'), 'utf8')
+  const seen = new Set()
+  for (const part of source.slice(source.indexOf("if (cmd === 'write') {")).split(/(?:else )?if \((?=cmd === ')/).slice(1)) {
+    const head = part.slice(0, part.indexOf('{'))
+    const read = [...part.matchAll(/\b(?:arg|limitArg)\('([a-z-]+)'/g)].map((m) => m[1]).concat(part.includes('weightArg()') ? ['weight'] : [])
+    for (const [, cmd] of head.matchAll(/cmd === '([a-z-]+)'/g)) {
+      seen.add(cmd)
+      assert.deepEqual([...new Set(read)].sort(), [...CLI_FLAGS[cmd]].sort(), cmd + ' 读的开关和名单对不上')
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(CLI_FLAGS).sort())
+  // MCP、本机服务
+  assert.deepEqual(flagsIn(MCP_USAGE).filter((x) => x !== 'help'), [...MCP_FLAGS].sort())
+  assert.deepEqual(flagsIn(SERVE_USAGE).filter((x) => x !== 'name'), [...SERVE_FLAGS].sort())
 })

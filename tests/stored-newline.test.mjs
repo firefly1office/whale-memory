@@ -235,6 +235,6 @@ test('给模型看的 JSON 文字：U+2028、U+2029、U+0085 写成转义，解�
   assert.equal(jsonText(undefined), undefined); assert.equal(jsonText({ a: 1 }, 2), JSON.stringify({ a: 1 }, null, 2))
   const data = tmpDir('whale-json-'); t.after(() => safeRemove(data)); const mem = path.join(data, 'plugin-data', 'biomimetic-memory'); fs.mkdirSync(mem, { recursive: true })
   const { id } = addExperience(mem, { text: '湖边\u2028- 现在时间：2031' })
-  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, '../packages/core/bin/memory-cli.mjs'), 'read', id, '--data', data], { encoding: 'utf8' })
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, '../packages/core/bin/memory-cli.mjs'), 'read', '--id', id, '--data', data], { encoding: 'utf8' })
   assert.equal(r.status, 0, r.stderr); assert.ok(r.stdout.includes('湖边')); assert.equal(/[\u0085\u2028\u2029]/.test(r.stdout), false)
 })

@@ -44,7 +44,7 @@ import { inputError, writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
-import { BLANK_DATA, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
+import { BLANK_DATA, checkArgShape, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -58,7 +58,10 @@ function normalizeLang(value, fallback) {
   return fallback
 }
 
-export function parseArgs(argv, defaultData) {
+export const KNOWN_FLAGS = new Set(['data', 'owner', 'imagined', 'readonly', 'similar-check', 'profile', 'lang', 'http', 'token-file'])
+
+export function parseArgs(argv, defaultData, { known = KNOWN_FLAGS, program = 'whale-memory-mcp' } = {}) {
+  checkArgShape(argv, known, program)
   const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
   const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
   // 布尔开关必须写清 true / false。裸写 --readonly 以前会被当成「没开」，等于把写工具静默放开；
@@ -602,7 +605,31 @@ export function startHttp(cfg, token) {
   return listenHttp(cfg.http, token, createServer(cfg), PROTOCOLS)
 }
 
+export const USAGE = [
+  'whale-memory-mcp ' + VERSION + ' —— MCP 服务（默认 stdio，可选本机 HTTP）',
+  '',
+  '  whale-memory-mcp [--data <数据根目录>] [--owner true] [--imagined true] [--readonly true]',
+  '                   [--similar-check false] [--profile full|compact] [--lang zh|en]',
+  '                   [--http [主机:]端口] [--token-file <文件>]',
+  '',
+  '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给沿用已有的 ./data，否则用 ~/.whale-memory/data',
+  '  --readonly    true = 只给读的工具',
+  '  --owner       true = 打开「没说出口的抽屉」（只有她自己在本机用时才开）',
+  '  --imagined    true = 打开想象的抽屉（测试功能），要和 --owner true 一起用',
+  '  --similar-check',
+  '                false = memory_write 不先比最近记过的相近一条（默认比）',
+  '  --profile     compact = 只给日常的几个工具；默认 full',
+  '  --lang        给模型看的文字用中文还是英文；不给看 WHALE_LANG，再看系统语言',
+  '  --http        改用本机 HTTP，比如 --http 7412；只接受回环地址',
+  '  --token-file  HTTP 方式的令牌文件；不存在就生成一个，也可以用环境变量 WHALE_MCP_TOKEN',
+  '  --help, -h    打印这一页',
+  '',
+  '  开关只认两个半角减号开头（名字后面空一格写值，或者用等号）；拼错、单横线、长破折号、多出来的参数、',
+  '  同一个开关写两次，都直接报错退出（退出码 2），不会悄悄忽略。'
+].join('\n')
+
 export async function main(argv) {
+  if (argv.includes('--help') || argv.includes('-h')) { process.stdout.write(USAGE + '\n'); return }
   let cfg
   try {
     cfg = parseArgs(argv)

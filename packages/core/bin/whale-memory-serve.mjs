@@ -81,44 +81,14 @@ const EXPERIENCE_ID_TOOLS = new Set(['memory_write', 'memory_revise', 'memory_un
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost'])
 // Host 头整串匹配：回环名字，可带 :端口。'127.0.0.1:x@evil.com'、'[::1]evil.com'、'localhost:' 都不算
 const LOOPBACK_HOST_HEADER = /^(?:\[::1\]|127\.0\.0\.1|localhost)(?::\d{1,5})?$/i
-const KNOWN_FLAGS = new Set(['data', 'owner', 'readonly', 'lang', 'host', 'port', 'token-file', 'quiet', 'exit-on-stdin-close', 'similar-check'])
-// 各种横线：半角减号、连字符、长短破折号、减号、全角减号……只有两个半角减号开头才是开关
-const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]/
+export const KNOWN_FLAGS = new Set(['data', 'owner', 'readonly', 'lang', 'host', 'port', 'token-file', 'quiet', 'exit-on-stdin-close', 'similar-check'])
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
 // 已经有结论（没令牌、Host 不对……）而对方还在发请求体时：回完这句再等一小会儿就断开，剩下的不收
 const EARLY_CLOSE_GRACE_MS = 20
 const RETRY_AFTER_SECONDS = 1
 
 // ── 参数与令牌 ──────────────────────────────────────────────────────────
-// serve 没有位置参数：每个参数要么是认得的 --开关，要么是紧跟在开关后面的值。
-// 拼错（--read-only）、单横线（-readonly）、长破折号（—readonly）、全角（－－readonly）、
-// 少了横线（readonly=true）、同一个开关写两次——都直接报错。悄悄忽略任何一个，都可能等于把写工具放开。
-function checkArgShape(argv) {
-  const dashed = (a) => new Error('Options start with two ASCII hyphens (--), got: ' + a + '（开关要用两个半角减号 -- 开头，这里是「' + a + '」：单横线、长破折号、全角减号都不认）')
-  const seen = new Set()
-  for (let i = 0; i < argv.length; i += 1) {
-    const a = String(argv[i])
-    if (a.startsWith('--')) {
-      const name = a.slice(2).split('=')[0]
-      if (!KNOWN_FLAGS.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...KNOWN_FLAGS].map((k) => '--' + k).join(' ') + '）')
-      if (seen.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
-      seen.add(name)
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !String(next).startsWith('--')) {
-          if (DASH_LIKE.test(String(next))) throw dashed(String(next))
-          i += 1   // 这是 --name 的值
-        }
-      }
-      continue
-    }
-    if (DASH_LIKE.test(a)) throw dashed(a)
-    throw new Error('Unexpected argument: ' + a + ' (whale-memory-serve takes no positional arguments; options look like --name value)（多出来的参数：' + a + '。serve 不收位置参数，开关要写成 --名字 值）')
-  }
-}
-
 export function parseServeArgs(argv, env = process.env) {
-  checkArgShape(argv)
   const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
   const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
   const flag = (k) => {
@@ -127,7 +97,8 @@ export function parseServeArgs(argv, env = process.env) {
     if (raw !== 'true' && raw !== 'false') throw new Error('--' + k + ' needs an explicit value: --' + k + ' true or --' + k + ' false（--' + k + ' 要写清楚 true 或 false）')
     return raw === 'true'
   }
-  const base = parseDataArgs(argv, path.resolve('data'))   // data / mem / owner / readonly / lang，口径与 MCP 相同（布尔开关必须写清 true / false）
+  // 开关形状在这里面一起核（用本服务的名单）；data / mem / owner / readonly / lang 的口径与 MCP 相同（布尔开关必须写清 true / false）
+  const base = parseDataArgs(argv, path.resolve('data'), { known: KNOWN_FLAGS, program: 'whale-memory-serve' })
 
   const host = get('host') || DEFAULT_HOST
   if (!LOOPBACK_HOSTS.has(host)) {
@@ -644,6 +615,7 @@ export const USAGE = [
   '',
   '  whale-memory-serve --data <数据根目录> --token-file <文件> [--port ' + DEFAULT_PORT + '] [--host 127.0.0.1]',
   '                     [--owner true] [--readonly true] [--quiet true] [--exit-on-stdin-close true]',
+  '                     [--similar-check true] [--lang zh|en]',
   '',
   '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给用 ./data',
   '  --token-file  令牌文件；不存在就生成一个。必须在数据根之外（备份会带走数据根里的文件）。',
@@ -656,6 +628,9 @@ export const USAGE = [
   '  --exit-on-stdin-close',
   '                true = stdin 读到结尾就优雅停止（不再接新连接，等在途请求回完）。给 Windows 上的宿主用：',
   '                那里 SIGINT / SIGTERM 都是硬杀。要求父进程用管道接 stdin；stdin 不是管道就不启动',
+  '  --similar-check',
+  '                true = memory_write 发现最近记过相近的一条时先不写、请对方确认（这里默认关，见 http/README）',
+  '  --lang        给模型看的文字用中文还是英文；不给看 WHALE_LANG，再看系统语言',
   '',
   '  开关只认两个半角减号开头（--name value 或 --name=value）；拼错、单横线、长破折号、全角减号、',
   '  多出来的参数、同一个开关写两次，都直接报错退出（退出码 2），不会悄悄忽略。',
