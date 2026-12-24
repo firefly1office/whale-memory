@@ -112,7 +112,7 @@ Check the verdict when `ok` is `false`. An unrestorable backup gives exit code 1
 
 - **Not restorable**: the package itself is damaged, the restored data cannot be read, the package has no experiences at all while events point to experiences that were never withdrawn (they were already gone when it was made), there are bad lines the original does not have, or the database is broken (any record or event row that cannot be parsed counts, unless the original's database cannot be read either and the package holds an exact byte-for-byte copy of it).
 - **Restorable, with something to note** (exit code 2): `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; bad lines were preserved but normal reads by the host refuse them; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
-- When the database does not match its JSONL, **do not simply migrate again**: migration rebuilds from JSONL, and experiences and events written only to the database would be lost. First save `memory.sqlite` and its side files, export what is in the database with the `sqlite` backend and check it, then decide how to migrate.
+- When the database does not match its JSONL, **do not simply migrate again**: migration rebuilds from JSONL, and experiences and events written only to the database would be lost. Try re-signing as described in step 3 under Moving. If it fails, [compare copies](#if-re-signing-fails).
 - **Expected differences**: withdrawn experiences removed according to tombstones during the import are listed separately under `expected` and do not count as the backup differing. This only applies when the package's copy before removal is identical to the original; any other difference in the same file is still reported.
 
 It does not change the original data's contents; when there is a database, SQLite opens the original to read it (see [Does the health check change files?](#does-the-health-check-change-files)). More options (in Chinese): [backup, restore drill and health check](../scale-zh.md#备份与恢复演练).
@@ -135,7 +135,7 @@ Then:
 
 1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
 2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
-3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. The script is not in the npm package: run it from a checkout of the same version of the repository and give the absolute path of the memory directory. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, keep the database and export its contents for comparison before rebuilding. Older installations using `dualWrite: false` may have experiences or events stored only in SQLite. Compare both before rebuilding from JSONL, which would discard those rows.
+3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. The script is not in the npm package: run it from a checkout of the same version of the repository and give the absolute path of the memory directory. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, [compare copies](#if-re-signing-fails) before rebuilding anything.
 
 To check seal history, run `node tools/check-seal-storage.mjs <memory-dir>`. It checks the seal log even without SQLite. A missing or invalid directory gives exit code 2. Bad rows, divergent histories, extra database events or a failed check give code 1.
 
@@ -145,6 +145,10 @@ Token files:
 - The local HTTP service (`whale-memory serve`) uses the file given with `--token-file` (which must be outside the data root) or `WHALE_SERVE_TOKEN`; it has no default file.
 
 Move the token according to your actual setup; if you create a new token in the new place, update it in your client too.
+
+### If re-signing fails
+
+Stop writers, close connections and keep the original database. Copy the whole memory directory, including `memory.sqlite` and its side files, to an isolated location. `exportMemory` still rejects a stale database with `STORAGE_STALE`. On the copy, use the low-level `SqliteBackend` and `FileBackend` APIs. Compare `await backend.all()` for experiences and `await backend.events(kind)` for each of `later`, `seal`, `recall`, `unfinished`, `link` and `chapter`. Check counts, order and each row's contents. Call `await backend.close()` on both. If a read fails or anything differs, stop and preserve any database-only records and events. Rebuilding from JSONL would lose them.
 
 ## What you can delete
 

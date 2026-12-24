@@ -222,7 +222,7 @@
 
 - `tools/check-seal-storage.mjs`：没有 SQLite 也核对封存日志；目录不对退出码 2，有坏行退出码 1。
 - `tools/preflight.mjs` 认得带 BOM 的 UTF-16；解不出来、里面有空字符就退出码 1，以前当成没问题。没有 BOM 的先转成 UTF-8。
-- 恢复到别处以后读库报 `STORAGE_STALE`，先从同版本的仓库根目录跑 `node tools/resign-storage.mjs <记忆目录的绝对路径> --write`（脚本不在 npm 包里，报错和文档现在写明了），逐行一样才会重签；拒签就留着库、导出来核对，别直接重新迁移，只写进库的内容会丢。
+- 恢复到别处以后读库报 `STORAGE_STALE`，先从同版本的仓库根目录跑 `node tools/resign-storage.mjs <记忆目录的绝对路径> --write`（脚本不在 npm 包里，报错和文档现在写明了），逐行一样才会重签；拒签就停写保留原库，在[隔离副本上核对记录和六类事件](docs/storage-files-zh.md#重签被拒绝时)。`exportMemory` 读过期库仍会被拦，直接重迁又会丢掉只写进库的内容。
 
 ### Fixed — `whale-memory-core` 的 npm 包里补上 LICENSE
 
