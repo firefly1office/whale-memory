@@ -175,7 +175,7 @@ function clearTemps(dir, current, gone) {
   const stuck = []
   const inodes = []
   let entries = []
-  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return { stuck, inodes } }
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return { stuck, inodes, unchecked: true } }
   for (const e of entries) {
     const spec = e.isFile() && [{ name: RECORDS }, ...EVENT_FILES].find((f) => e.name.startsWith(f.name + '.tmp-'))
     if (!spec || classifyEntry(e.name, 'file')?.category !== 'runtime') continue
@@ -198,11 +198,16 @@ function hardLinked(journal, inodes) {
 }
 
 // 目录里撤回管不到、又有完整正文的旧副本，加上没清掉的临时文件：只报名字、不删（是不是还用得着，要人看过才知道）。没有就不带这个字段。
-function leftoverCopies(dir, stuck = []) {
+function leftoverCopies(dir, { stuck = [], unchecked = false } = {}) {
   let names = []
-  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => isLeftoverCopy(e.name, e.isFile() ? 'file' : 'other')).map((e) => e.name) } catch { /* 列不出目录不影响已经做完的撤回 */ }
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => isLeftoverCopy(e.name, e.isFile() ? 'file' : 'other')).map((e) => e.name) } catch { unchecked = true }
   names = [...names, ...stuck].sort()
-  return names.length ? { leftoverCopies: names } : {}
+  const result = names.length ? { leftoverCopies: names } : {}
+  if (unchecked) {
+    result.uncheckedDirectory = path.resolve(dir)
+    result.warning = '目录列不出来，副本没核清。目录可读后用同一个 id 再撤一次。（Could not list the directory to check for copies. Retry the withdrawal with the same id once it is readable.）'
+  }
+  return result
 }
 
 // 改写一个文件（真正的删除动作）。写之前把原来的字节记进 journal：任何一步失败都能原样放回去。
@@ -257,7 +262,7 @@ function rewriteDerived(dir, file, ids, journal) {
  *   id：要撤回的经历的**当前 id**（旧 id 一律拒绝，回 ERASE_NEEDS_CURRENT_ID）
  *   reason：为什么撤回（人写的短句，写进墓碑；不写正文）
  *   actor：谁要求的（self / owner / host……，写进墓碑与审计）
- * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[], hardLinked?: string[] }}
+ * @returns {{ ok: true, id: string, alreadyGone: boolean, at: string, hash?: string, removed: object, leftoverCopies?: string[], uncheckedDirectory?: string, warning?: string, hardLinked?: string[] }}
  *   leftoverCopies：目录里这次撤回管不到、里面有完整正文的旧副本的文件名；没有就不带
  *   hardLinked：这几个文件的旧内容还有别的名字指着（硬链接），那一份没动；没有就不带
  */
@@ -382,7 +387,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       removed.sqlite = Boolean(sq.present && (!done || sq.records || sq.events))
       const current = Object.fromEntries([[RECORDS, records.lines], ...events.map((file) => [file.name, file.lines])])
       const temps = clearTemps(dir, current, withdrawnIds(marks.rows, infos, key, eventIds))
-      const tail = { ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir, temps.stuck), ...hardLinked(journal, temps.inodes) }
+      const tail = { ...residue(!sq.present || sq.rewritten), ...leftoverCopies(dir, temps), ...hardLinked(journal, temps.inodes) }
       completed = done
         ? { ok: true, id: key, alreadyGone: true, at: done.at, reason: done.reason, actor: done.actor, hash: done.hash, tombstone: true, cleaned: countRemoved(removed), auditFailed: false, removed, ...tail }
         : { ok: true, id: key, alreadyGone: false, at, hash, tombstone: true, resurrected: retired, actor: actorText, reason: String(reason).trim(), removed, ...tail }

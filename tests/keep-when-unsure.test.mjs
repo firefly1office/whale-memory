@@ -286,6 +286,29 @@ test('换文件：建不了硬链接时改用复制，要在 stderr 说一声', 
 
 const tempOf = (mem, name = MAIN) => path.join(mem, name + '.tmp-4321-' + crypto.randomUUID())
 
+test('撤回：哪次列目录失败都说明没核清，撤回成功，同一个 id 再撤能补清', (t) => {
+  for (const failAt of [1, 2]) {
+    const { mem, main } = layout(t)
+    const { id } = exp.addExperience(mem, { text: '只撤这一句' })
+    const temp = main + '.tmp-1234-abcdef'
+    fs.copyFileSync(main, temp)
+    let calls = 0
+    const res = patched('readdirSync', (real) => (dir, ...args) => (
+      dir === mem && ++calls === failAt ? fail('EBUSY') : real(dir, ...args)
+    ), () => erase(mem, id))
+    assert.ok(res.ok && res.tombstone)
+    assert.equal(res.removed.records, 1)
+    assert.equal(res.uncheckedDirectory, mem)
+    assert.match(res.warning, /再撤一次.*Retry/)
+    assert.equal('leftoverCopies' in res, false)
+    assert.equal(fs.existsSync(temp), failAt === 1)
+    const retry = erase(mem, id)
+    assert.ok(retry.ok && retry.alreadyGone && retry.tombstone)
+    assert.equal('uncheckedDirectory' in retry || 'warning' in retry, false)
+    assert.equal(fs.existsSync(temp), false)
+  }
+})
+
 test('撤回：临时文件里有现用文件没有的行，不删，点名；补回去以后再撤一次就清', (t) => {
   const { mem, main } = layout(t)
   const a = exp.addExperience(mem, { text: '要撤的' })
