@@ -149,13 +149,12 @@ test('未完事项的 noop 不替换备注，重开后保留上次决定和完�
   assert.match(exp.renderTwoPart(view), /放下过，后来又决定接着想/)
 })
 
-test('写入前拒绝类型错误和未知权重，错误不回显正文或路径', t => {
+test('写入前拒绝会写成 [object Object] 的字段，错误不回显正文或路径', t => {
   const dir = memory(t)
   const secret = '不应出现在报错里的正文'
   for (const input of [
-    { source: 42 }, { source: null }, { quote: secret }, { quote: { text: 1 } },
-    { quote: { text: secret, source: 1 } }, { text: { zh: secret } }, { weight: 'Important' },
-    { thought: {} }, { scene: [] }, { kind: 1 }, { unfinished: false }
+    { text: { zh: secret } }, { text: [{ zh: secret }] }, { thought: {} }, { scene: {} }, { unfinished: { a: secret } }, { kind: {} }, { source: {} },
+    { quote: { text: { zh: secret } } }, { quote: { text: secret, source: {} } }
   ]) {
     for (const write of [exp.addExperience, exp.addExperienceChecked]) {
       assert.throws(() => write(dir, { text: secret, ...input }), error => {
@@ -167,4 +166,22 @@ test('写入前拒绝类型错误和未知权重，错误不回显正文或路�
     }
   }
   assert.deepEqual(exp.loadAll(dir), [])
+})
+
+test('多传 null、空串、认不得的权重，经历照样写进去；引文给成一段字也收', t => {
+  const dir = memory(t)
+  const plain = exp.addExperience(dir, { text: '去看了海' })
+  for (const input of [
+    { scene: null, thought: null, unfinished: null, kind: null, feeling: null, refs: null, quote: null, weight: null },
+    { weight: '' }, { weight: 'high' }, { weight: 3 }, { quote: '' }, { quote: {} }, { quote: false }, { quote: { text: null } }
+  ]) {
+    for (const write of [exp.addExperience, (d, x) => exp.addExperienceChecked(d, x, { similar: false }).row]) {
+      const row = write(dir, { text: '去看了海', ...input })
+      assert.deepEqual([row.kind, row.weight, { ...row.then, state: 0 }], [plain.kind, plain.weight, { ...plain.then, state: 0 }], JSON.stringify(input))
+    }
+  }
+  assert.deepEqual(exp.addExperience(dir, { text: 'x', quote: '一句话' }).then.quote, { text: '一句话', source: '' })
+  assert.deepEqual(exp.addExperience(dir, { text: 'x', quote: { text: 'q', source: null } }).then.quote, { text: 'q', source: '' })
+  assert.equal(exp.addExperience(dir, { text: 123 }).then.text, '123')
+  assert.equal(exp.addExperience(dir, { text: 'x', thought: ['甲', '乙'] }).then.thought, '甲,乙')
 })

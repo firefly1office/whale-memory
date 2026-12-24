@@ -157,7 +157,8 @@ export function addExperience(dir: string, opts: {
   feeling?: string[] | string
   thought?: string
   unfinished?: string
-  quote?: Quote | null
+  /** 直接给一段字等于 { text } */
+  quote?: Quote | string | null
   weight?: Weight
   kind?: string
   state?: Record<string, unknown> | null

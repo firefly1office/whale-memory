@@ -1219,15 +1219,13 @@ function addExperienceToStore(dir, input) {
 }
 
 function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '', unfinished = '', quote = null, weight = 'normal', kind = '其它', state = null, source = 'own-time', refs = [] }, backend = 'file') {
-  for (const [name, value] of Object.entries({ text, scene, thought, unfinished, kind, source })) {
-    if (typeof value !== 'string') throw inputError(`${name} must be a string.（${name} 必须是字符串。）`)
+  // 只拒绝会写成 [object Object] 的。null 当没给、数字转成字、认不得的权重当普通，都和以前一样：
+  // 宿主多传一个 null，不能换来整条经历写不进去。
+  if (typeof quote === 'string') quote = { text: quote }
+  for (const [name, value] of Object.entries({ text, scene, thought, unfinished, kind, source, 'quote.text': quote?.text, 'quote.source': quote?.source })) {
+    if (typeof value === 'object' && String(value).includes('[object ')) throw inputError(`${name} must be text, not an object.（${name} 要是一段文字，不能是对象。）`)
   }
-  if (!text.trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
-  if (!WEIGHTS.has(weight)) throw inputError('weight must be important, normal or minor.（weight 只能是 important、normal 或 minor。）')
-  if (quote !== null && (typeof quote !== 'object' || Array.isArray(quote) || typeof quote.text !== 'string' ||
-      (quote.source !== undefined && typeof quote.source !== 'string'))) {
-    throw inputError('quote requires a text string and an optional source string.（quote 应是含字符串 text 的对象，可选的 source 也要是字符串。）')
-  }
+  if (!String(text || '').trim()) throw inputError('text cannot be empty.（text 不能是空的。）')
   const safeText = tooLong('text', text, LIMITS.text)
   const safeScene = tooLong('scene', scene, LIMITS.scene)
   const safeThought = tooLong('thought', thought, LIMITS.thought)
@@ -1253,7 +1251,7 @@ function buildExperienceRow(dir, { text, scene = '', feeling = [], thought = '',
     author: 'self',
     source,
     kind: safeKind,
-    weight,
+    weight: WEIGHTS.has(weight) ? weight : 'normal',
     then: {
       text: safeText,
       scene: safeScene,

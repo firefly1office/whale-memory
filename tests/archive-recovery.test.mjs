@@ -32,6 +32,13 @@ test('forced import preserves the original directory when copying fails midway',
   assert.equal(fs.readFileSync(path.join(target, 'original.txt'), 'utf8'), 'old-memory')
 })
 
+test('系统答不了真实路径的盘上（内存盘一类），导出照样能用，套在自己里面的照样拦', (t) => {
+  const { source, root } = fixture(t)
+  t.mock.method(fs.realpathSync, 'native', () => { throw Object.assign(new Error('illegal operation'), { code: 'EISDIR' }) })
+  assert.equal(exportArchive(source, path.join(root, 'out')).ok, true)
+  assert.throws(() => exportArchive(source, source, { name: 'nested' }), /inside/)
+})
+
 test('import rejects a backup nested inside its target before moving any data', (t) => {
   const { target, archive } = fixture(t)
   const nested = path.join(target, 'backup')

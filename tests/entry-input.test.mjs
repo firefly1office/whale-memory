@@ -289,7 +289,8 @@ test('MCP：想象标记不能绕过抽屉校验，额外字段即使为 null �
 test('MCP：空值、假值和数组都不是参数对象，不消耗醒来次数', (t) => {
   const { call, seed } = mcp(t)
   seed()
-  for (const value of [false, 0, '', null, []]) refused(call('memory_waking', value), /must be an object/)
+  for (const value of [false, 0, '', []]) refused(call('memory_waking', value), /must be an object/)
+  assert.deepEqual(call('memory_chapters', null).structuredContent, call('memory_chapters', {}).structuredContent)   // 有的客户端没有参数时发 null
   assert.match(call('memory_waking', { peek: true }).structuredContent.block, /灯是谁点的/)
 })
 

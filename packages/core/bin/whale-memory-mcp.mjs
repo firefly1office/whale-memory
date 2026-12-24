@@ -591,7 +591,7 @@ export function createServer(cfg) {
     if (method === 'tools/call') {
       const tool = byName.get(params?.name)
       if (!tool) return err(id, -32602, 'No such tool: ' + params?.name + '（没有这个工具：' + params?.name + '）')
-      const args = params.arguments === undefined ? {} : params.arguments
+      const args = params.arguments ?? {}   // 有的客户端没有参数时发 null
       const pack = (res) => ok(id, { content: [{ type: 'text', text: jsonText(res, 1) }], structuredContent: res, isError: res && res.ok === false })
       const key = () => tool.name + '\n' + stableJson(args)
       const withHint = (message, count) => message + (message ? ' ' : '') + '（同样的调用已经连续失败 ' + count + ' 次：换个参数，或者停下来别原样重试。This exact call has failed ' + count + ' times in a row: change the arguments or stop retrying.）'

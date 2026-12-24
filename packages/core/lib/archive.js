@@ -395,7 +395,8 @@ export function inside(a, b) {
 function physicalPath(file) {
   const abs = path.resolve(file)
   try { return fs.realpathSync.native(abs) } catch (error) {
-    if (error.code !== 'ENOENT') throw error
+    // 有的虚拟盘（内存盘一类）答不了系统的真实路径，退回逐段解析
+    if (error.code !== 'ENOENT') return fs.realpathSync(abs)
     const parent = path.dirname(abs)
     if (parent === abs) throw error
     return path.join(physicalPath(parent), path.basename(abs))

@@ -105,7 +105,7 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 
 ## 写入参数和回执
 
-- `addExperience` 和 `addExperienceChecked` 要求正文、场景、想法、未完事项、类型和来源为字符串。`quote` 可以省略、传 `null` 或传 `{ text, source? }`，其中两个字段都是字符串。`weight` 只接受 `important`、`normal`、`minor`。写错时抛 `INVALID_INPUT`。
+- `addExperience` 和 `addExperienceChecked` 的正文、场景、想法、未完事项、类型和来源要给文字；给成对象会抛 `INVALID_INPUT`。`quote` 可以省略、传 `null`、`{ text, source? }`，或直接给一段字。`weight` 是 `important`、`normal`、`minor` 之一，认不得的当 `normal`。
 - `factKey.setFact` 首次写入返回 `ok`、`noop`、`id`、`at`、`key`、`value` 和传入的可选字段。能确认上一条可见时才附上它的 id（`supersededBy`）。重复写入只返回 `{ ok: true, noop: true, key, value }`。
 
 ## 作品稿本

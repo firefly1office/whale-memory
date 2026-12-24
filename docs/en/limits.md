@@ -98,7 +98,7 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 ## Write inputs and receipts
 
-- `addExperience` and `addExperienceChecked` require strings for text, scene, thought, unfinished, kind and source. Omit `quote`, pass `null` or use `{ text, source? }` with string fields. Valid weights are `important`, `normal` and `minor`. Invalid inputs throw `INVALID_INPUT`.
+- `addExperience` and `addExperienceChecked` take text for text, scene, thought, unfinished, kind and source. An object there throws `INVALID_INPUT`. Omit `quote`, or pass `null`, `{ text, source? }` or a plain string. Weights are `important`, `normal` and `minor`; anything else is stored as `normal`.
 - On the first write, `factKey.setFact` returns `ok`, `noop`, `id`, `at`, `key`, `value` and the supplied optional fields. A later write includes the previous id in `supersededBy` only when the previous fact is known to be visible. A duplicate returns only `{ ok: true, noop: true, key, value }`.
 
 ## Draft manuscripts
