@@ -240,3 +240,22 @@ test('还没写过经历的目录：备份、演练照旧通过，不误报', (t
   assert.equal(archive.importArchive(before.dir, mem, { force: true }).ok, true)
   assert.equal('warning' in backup({ data, out }), false, '导入时把唯一一条剔掉了，主文件也还在')
 })
+
+test('每日备份按启动目录定位，拒绝放进原数据目录', t => {
+  const { data, out } = layout(t)
+  // 用 node 模拟 7z，按子进程的工作目录解释输出路径。
+  fs.writeFileSync(path.join(data, 'a'), "const fs = require('node:fs'); fs.mkdirSync(require('node:path').dirname(process.argv[2]), { recursive: true }); fs.writeFileSync(process.argv[2], '7z')")
+  const script = path.join(out, 'daily.mjs')
+  fs.writeFileSync(script, fs.readFileSync(path.join(root, 'tools/daily-backup.mjs'), 'utf8')
+    .replace("'C:/Users/USER/QQAgentData'", JSON.stringify(data))
+    .replace("'C:/Program Files/7-Zip/7z.exe'", JSON.stringify(process.execPath))
+    .replace("'../packages/core/lib/archive.js'", JSON.stringify(new URL('../packages/core/lib/archive.js', import.meta.url).href)))
+  const run = cwd => spawnSync(process.execPath, [script], { cwd, encoding: 'utf8' })
+  const made = run(out)
+  assert.equal(made.status, 0, made.stderr)
+  assert.equal(fs.readdirSync(path.join(out, 'backups/daily')).filter(f => f.endsWith('.7z')).length, 1)
+  const refused = run(data)
+  assert.equal(refused.status, 1)
+  assert.ok(!refused.stderr.includes(data))
+  assert.equal(fs.existsSync(path.join(data, 'backups')), false)
+})
