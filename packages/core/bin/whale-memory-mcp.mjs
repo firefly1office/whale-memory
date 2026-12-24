@@ -330,7 +330,7 @@ export function buildTools(cfg) {
         if (a.weight !== undefined && !['important', 'normal', 'minor'].includes(a.weight)) throw new Error('weight must be important / normal / minor（weight 只能是 important / normal / minor）')
         if (a.confirm !== undefined && typeof a.confirm !== 'boolean') throw new Error('confirm must be true or false（confirm 只能是 true 或 false）')
         const input = {
-          text: need(a.text, 'text'), scene: a.scene || '', thought: a.thought || '', feeling: list(a.feeling), unfinished: a.unfinished || '',
+          text: need(a.text, 'text'), scene: a.scene || '', thought: a.thought || '', feeling: a.feeling, unfinished: a.unfinished || '',
           quote: a.quote && a.quote.text ? { text: String(a.quote.text), source: String(a.quote.source || '') } : null,
           weight: a.weight || 'normal', kind: a.kind || '其它', refs: Array.isArray(a.refs) ? a.refs.slice() : list(a.refs)
         }
@@ -356,7 +356,7 @@ export function buildTools(cfg) {
       inputSchema: S({ id: str('那条经历的 id'), thought: str('现在的想法'), reason: str('为什么改，可不填'), feeling: strs('现在再想起的感觉，可不填') }, ['id', 'thought']),
       run: (a) => {
         const id = need(a.id, 'id')
-        return exp.reviseExperience(M, { id, thought: need(a.thought, 'thought'), reason: a.reason || '', feeling: list(a.feeling).join(',') })
+        return exp.reviseExperience(M, { id, thought: need(a.thought, 'thought'), reason: a.reason || '', feeling: a.feeling })
       }
     },
     {

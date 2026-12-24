@@ -201,3 +201,34 @@ test('开关名单、帮助文字、代码里真读的开关，三处一致', (t
   assert.deepEqual(flagsIn(MCP_USAGE).filter((x) => x !== 'help'), [...MCP_FLAGS].sort())
   assert.deepEqual(flagsIn(SERVE_USAGE).filter((x) => x !== 'name'), [...SERVE_FLAGS].sort())
 })
+
+test('CLI：写入和改主意按同样的标点拆分感觉', t => {
+  const data = tmp(t)
+  const cli = (...args) => JSON.parse(run('memory-cli.mjs', [...args, '--data', data], data).stdout)
+  const feeling = '闷，有点酸、期待'
+  const { id } = cli('write', '--text', '读到门口那一段', '--feeling', feeling)
+  cli('revise', '--id', id, '--thought', '再看一遍', '--feeling', feeling)
+  const item = cli('read').items[0]
+  assert.deepEqual(item.feeling, ['闷', '有点酸', '期待'])
+  assert.deepEqual(item.feelingNow, item.feeling)
+})
+
+test('MCP：感觉数组中的逗号属于词本身，字符串中的标点才分隔词', t => {
+  for (const [feeling, expected] of [[['又甜,又苦'], ['又甜,又苦']], ['闷，酸、甜', ['闷', '酸', '甜']]]) {
+    const { call, items } = mcp(t)
+    const { id } = call('memory_write', { text: '回味', feeling }).structuredContent
+    assert.equal(call('memory_revise', { id, thought: '再尝一次', feeling }).isError, false)
+    const [item] = items()
+    assert.deepEqual(item.feeling, expected)
+    assert.deepEqual(item.feelingNow, expected)
+  }
+})
+
+test('CLI：没给命令、拼错命令和提示词操作失败都以非零退出', t => {
+  const data = tmp(t)
+  for (const args of [[], ['wrte'], ['prompt', 'revert', '--version', '99'], ['prompt', 'set', '--text', ' ']]) {
+    const r = run('memory-cli.mjs', [...args, '--data', data], data)
+    assert.equal(JSON.parse(r.stdout).ok, false)
+    assert.equal(r.status, 1, args.join(' '))
+  }
+})
