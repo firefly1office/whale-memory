@@ -39,13 +39,13 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseArgs as parseDataArgs, buildTools, imaginedOffTool } from './whale-memory-mcp.mjs'
+import { parseDataOptions, buildTools, imaginedOffTool } from './whale-memory-mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
 import { writeFailure } from '../lib/write-receipt.js'
-import { decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
+import { checkArgShape, decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -89,16 +89,16 @@ const RETRY_AFTER_SECONDS = 1
 
 // ── 参数与令牌 ──────────────────────────────────────────────────────────
 export function parseServeArgs(argv, env = process.env) {
-  const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
-  const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
+  const options = checkArgShape(argv, KNOWN_FLAGS, 'whale-memory-serve')
+  const get = (k) => options.get(k) ?? ''
+  const given = (k) => options.has(k)
   const flag = (k) => {
     if (!given(k)) return false
     const raw = get(k)
     if (raw !== 'true' && raw !== 'false') throw new Error('--' + k + ' needs an explicit value: --' + k + ' true or --' + k + ' false（--' + k + ' 要写清楚 true 或 false）')
     return raw === 'true'
   }
-  // 开关形状在这里面一起核（用本服务的名单）；data / mem / owner / readonly / lang 的口径与 MCP 相同（布尔开关必须写清 true / false）
-  const base = parseDataArgs(argv, path.resolve('data'), { known: KNOWN_FLAGS, program: 'whale-memory-serve' })
+  const base = parseDataOptions(options, path.resolve('data'))
 
   const host = get('host') || DEFAULT_HOST
   if (!LOOPBACK_HOSTS.has(host)) {

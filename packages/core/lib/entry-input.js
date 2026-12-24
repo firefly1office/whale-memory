@@ -94,36 +94,38 @@ export function withoutNulls(schema, value) {
 
 // ── 命令行开关 ──────────────────────────────────────────────────────────
 // 各种横线：半角减号、连字符、长短破折号、减号、全角减号……只有两个半角减号开头才是开关
-const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]/
+const DASH_LIKE = /^[-\u2010-\u2015\u2212\u2043\uFE58\uFE63\uFF0D]+/
 
 // MCP 和本机服务没有位置参数：每个参数要么是认得的 --开关，要么是紧跟在开关后面的值。
 // 拼错（--read-only）、单横线（-readonly）、长破折号（—readonly）、全角（－－readonly）、
 // 少了横线（readonly=true）、同一个开关写两次——都直接报错。悄悄忽略任何一个，都可能等于把写工具放开。
 export function checkArgShape(argv, known, program) {
-  const dashed = (a) => new Error('Options start with two ASCII hyphens (--), got: ' + a + '（开关要用两个半角减号 -- 开头，这里是「' + a + '」：单横线、长破折号、全角减号都不认）')
-  const seen = new Set()
+  const dashed = () => new Error('Options start with two ASCII hyphens (--). Use --name=value for ambiguous values（开关要用两个半角减号 -- 开头，容易混淆的值请用 --名字=值）')
+  const options = new Map()
   for (let i = 0; i < argv.length; i += 1) {
     const a = String(argv[i])
-    if (a.startsWith('--')) {
-      const name = a.slice(2).split('=')[0]
-      if (!known.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...known].map((k) => '--' + k).join(' ') + '）')
-      if (seen.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
-      seen.add(name)
-      if (!a.includes('=')) {
-        const next = argv[i + 1]
-        if (next !== undefined && !String(next).startsWith('--')) {
-          if (DASH_LIKE.test(String(next))) throw dashed(String(next))
-          i += 1   // 这是 --name 的值
-        }
-      }
-      continue
+    if (!a.startsWith('--')) {
+      if (DASH_LIKE.test(a)) throw dashed()
+      throw new Error('Unexpected argument (' + program + ' takes no positional arguments)（多出来的参数，开关要写成 --名字 值）')
     }
-    if (DASH_LIKE.test(a)) throw dashed(a)
-    throw new Error('Unexpected argument: ' + a + ' (' + program + ' takes no positional arguments; options look like --name value)（多出来的参数：' + a + '。' + program.replace('whale-memory-', '') + ' 不收位置参数，开关要写成 --名字 值）')
+    const name = a.slice(2).split('=')[0]
+    if (!known.has(name)) throw new Error('Unknown option --' + name + '（不认识的参数 --' + name + '；可用：' + [...known].map((k) => '--' + k).join(' ') + '）')
+    if (options.has(name)) throw new Error('--' + name + ' is given more than once（--' + name + ' 写了不止一次；只写一次）')
+    let value = ''
+    if (a.includes('=')) value = a.slice(name.length + 3)
+    else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) {
+      value = argv[++i]
+      // -notes 是路径；-readonly 和 readonly=true 可能是写错的安全开关。
+      const key = value.replace(DASH_LIKE, '').split('=')[0]
+      if ((DASH_LIKE.test(value) || value.includes('=')) && known.has(key)) throw dashed()
+      if (DASH_LIKE.test(value) && !['data', 'token-file', 'lang'].includes(name)) throw dashed()
+    } else if (name === 'lang' || name === 'host') throw new Error(missingValue(name))
+    options.set(name, value)
   }
+  return options
 }
 
-/** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
+/** 记忆 CLI/** 记忆 CLI 每个命令认得的开关。加开关要同时改这里和帮助文字，tests/entry-input.test.mjs 会核。 */
 export const CLI_FLAGS = Object.freeze({
   write: ['text', 'scene', 'feeling', 'thought', 'unfinished', 'quote', 'source', 'weight', 'kind', 'refs'],
   'memory-layers': ['layer', 'limit', 'as-of'],

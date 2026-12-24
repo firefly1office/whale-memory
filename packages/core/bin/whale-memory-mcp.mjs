@@ -61,9 +61,12 @@ function normalizeLang(value, fallback) {
 export const KNOWN_FLAGS = new Set(['data', 'owner', 'imagined', 'readonly', 'similar-check', 'profile', 'lang', 'http', 'token-file'])
 
 export function parseArgs(argv, defaultData, { known = KNOWN_FLAGS, program = 'whale-memory-mcp' } = {}) {
-  checkArgShape(argv, known, program)
-  const get = (k) => { const i = argv.indexOf('--' + k); if (i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--')) return argv[i + 1]; const eq = argv.find((a) => a.startsWith('--' + k + '=')); return eq ? eq.slice(k.length + 3) : '' }
-  const given = (k) => argv.includes('--' + k) || argv.some((a) => a.startsWith('--' + k + '='))
+  return parseDataOptions(checkArgShape(argv, known, program), defaultData)
+}
+
+export function parseDataOptions(options, defaultData) {
+  const get = (k) => options.get(k) ?? ''
+  const given = (k) => options.has(k)
   // 布尔开关必须写清 true / false。裸写 --readonly 以前会被当成「没开」，等于把写工具静默放开；
   // 现在直接报错，并把正确写法说出来。
   const bool = (k) => {
@@ -74,7 +77,7 @@ export function parseArgs(argv, defaultData, { known = KNOWN_FLAGS, program = 'w
     }
     if (raw === 'true') return true
     if (raw === 'false') return false
-    throw new Error('--' + k + ' only accepts true or false, got: ' + raw + '（--' + k + ' 只接受 true 或 false）')
+    throw new Error('--' + k + ' only accepts true or false（--' + k + ' 只接受 true 或 false）')
   }
   if (given('data') && !get('data').trim()) throw new Error(BLANK_DATA)
   const legacy = path.resolve('data')

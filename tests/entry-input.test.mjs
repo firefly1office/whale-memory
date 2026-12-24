@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import { buildTools, createServer, IMAGINED_OFF_RESULT, KNOWN_FLAGS as MCP_FLAGS, parseArgs, USAGE as MCP_USAGE } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
+import { parseServeArgs, KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
 import { CLI_FLAGS, CLI_GLOBAL_FLAGS, validateArgs } from '../packages/core/lib/entry-input.js'
 
 const bin = (name) => fileURLToPath(new URL('../packages/core/bin/' + name, import.meta.url))
@@ -222,3 +222,19 @@ test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同�
   assert.deepEqual(JSON.parse(cli('read').stdout).items.map((x) => x.id), [id])
   assert.equal(JSON.parse(cli('purge', '--yes').stdout).removed, 1)
 })
+
+for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(40) })]]) {
+  test(name + '：语言或路径不能吞掉写错的只读开关', (t) => {
+    const data = tmp(t)
+    for (const flag of ['readonly=true', '-readonly', '—readonly=true', '－－readonly', 'owner=true']) {
+      assert.throws(() => parse(['--data', data, '--lang', flag]), /（/)
+    }
+    assert.throws(() => parse(['--data', data, '--lang', '--readonly=true']), /--lang/)
+    assert.equal(parse(['--data', data, '--readonly=true']).readonly, true)
+  })
+
+  test(name + '：单横线起头的普通目录照旧当值', () => {
+    assert.equal(parse(['--data', '-notes']).data, path.resolve('-notes'))
+    assert.equal(parse(['--data=-readonly']).data, path.resolve('-readonly'))
+  })
+}
