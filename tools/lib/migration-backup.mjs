@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { withWriteLock } from '../../packages/core/lib/file-lock.js'
+import { swapFile, replaceIf } from './replace-file.mjs'
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 
@@ -13,24 +14,6 @@ export function writeManifest(backup, { eventsBackup = '' } = {}) {
 
 function readManifest(backup) {
   try { return JSON.parse(fs.readFileSync(backup + '.manifest.json', 'utf8')) } catch { return null }
-}
-
-const sameBytes = (a, b) => fs.statSync(a).size === fs.statSync(b).size && fs.readFileSync(a).equals(fs.readFileSync(b))
-
-// 恢复之前，把现在的文件留一份在旁边：迁移之后写下的经历和后记只在这里面。
-// 和备份一模一样时（刚回滚过，又跑一次）没有东西会丢，不用再留。返回留在哪，没留就是空串。
-function setAside(file, backup, time) {
-  if (!fs.existsSync(file) || sameBytes(file, backup)) return ''
-  const aside = file + '.rolled-back-' + time
-  fs.copyFileSync(file, aside, fs.constants.COPYFILE_EXCL)
-  return aside
-}
-
-// 换上备份：先写临时文件再改名，中途断了，正式文件还是原来那份
-function putBack(backup, file) {
-  const tmp = file + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8)
-  fs.copyFileSync(backup, tmp)
-  fs.renameSync(tmp, file)
 }
 
 export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '' }) {
@@ -45,18 +28,31 @@ export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '
   // 拿整库写锁：从留一份到换上备份之间，不能再有新写的落进要被换掉的那份里
   return withWriteLock(path.dirname(experiencesFile), () => {
     const time = stamp()
-    // 两份都留好了才开始换：哪一步留不下来（比如磁盘满），就一个字节都不改
-    const movedExperiencesTo = setAside(experiencesFile, backup, time)
-    let movedTo = hadEvents ? setAside(eventsFile, pre, time) : ''
-    putBack(backup, experiencesFile)
-    if (hadEvents) {
-      // 迁移前就有事件：原样恢复。备份留着，再回滚一次结果一样
-      putBack(pre, eventsFile)
-    } else if (fs.existsSync(eventsFile)) {
-      // 迁移前没有事件文件：把现在的挪到旁边，不删
-      movedTo = eventsFile + '.rolled-back-' + time
-      fs.renameSync(eventsFile, movedTo)
+    const undo = []
+    // 换上 source（空 = 迁移前没有这个文件，只挪开）。现在的那份挪到旁边：迁移之后写下的只在它里面。
+    // 和备份一模一样时（刚回滚过，又跑一次）没有东西会丢，不用换也不用留。返回挪到了哪，没挪就是空串。
+    const change = (file, source) => {
+      const body = source ? fs.readFileSync(source) : null
+      if (!fs.existsSync(file)) {
+        if (body && replaceIf(file, '', body).ok) undo.push(() => fs.rmSync(file, { force: true }))
+        return ''
+      }
+      if (body && fs.readFileSync(file).equals(body)) return ''
+      const aside = file + '.rolled-back-' + time
+      if (body) swapFile(file, aside, body)
+      else fs.renameSync(file, aside)
+      undo.push(() => fs.renameSync(aside, file))
+      return aside
     }
-    return { ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo }
+    try {
+      const movedExperiencesTo = change(experiencesFile, backup)
+      const movedTo = change(eventsFile, hadEvents ? pre : '')
+      return { ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo }
+    } catch (error) {
+      // 两份要么都换，要么都不换：经历换了、事件没换，同一条后记会出现两次
+      const stuck = undo.reverse().filter((back) => { try { back(); return false } catch { return true } })
+      if (stuck.length) throw new Error('回滚做到一半失败，也没能放回去：现在的文件在旁边的 *.rolled-back-' + time + '，请人工改回原名。（rollback stopped halfway; the current files are next to the originals）', { cause: error })
+      throw error
+    }
   })
 }

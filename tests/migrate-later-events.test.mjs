@@ -94,12 +94,10 @@ test('第二次改名抛 EIO：两份文件都回滚，重试后不重复', () =
   const evFile = eventsFile(dir)
   const beforeEv = fs.existsSync(evFile) ? fs.readFileSync(evFile) : null
 
-  // 第一次 rename 是事件文件，第二次是经历文件——让第二次抛 EIO
+  // 事件文件写好了，换经历文件的那次改名抛 EIO
   const original = fs.renameSync
-  let calls = 0
   fs.renameSync = (...args) => {
-    calls += 1
-    if (calls === 2) { const e = new Error('EIO'); e.code = 'EIO'; throw e }
+    if (args[1] === expFile) { const e = new Error('EIO'); e.code = 'EIO'; throw e }
     return original(...args)
   }
   let failed

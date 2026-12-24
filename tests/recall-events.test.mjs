@@ -186,3 +186,46 @@ test('并发：4 个进程各追加 25 条，一条不丢', async (t) => {
   assert.equal(rows.length, 100)
   assert.equal(events.countByExp(dir).get('exp_shared').count, 100)
 })
+
+for (const [name, run] of [['想起', migrate], ['后记', migrateLater]]) {
+  test(name + '迁移：核完快照、换上去之前，不拿锁的进程追加了一条，接到新文件后面，不丢', (t) => {
+    const { dir, mem, file } = legacyDir(t)
+    const real = fs.renameSync
+    let late = 0
+    fs.renameSync = (from, to) => {
+      if (to === file && !late++) fs.appendFileSync(file, JSON.stringify({ id: 'exp_late', at: '2026-12-10T08:00:00.000Z', then: { text: LATE } }) + '\n')
+      return real(from, to)
+    }
+    let got
+    try { got = run({ dataDir: dir, apply: true }) } finally { fs.renameSync = real }
+    assert.equal(late, 1)
+    assert.equal(got.ok, true, JSON.stringify(got))
+    assert.deepEqual(exp.loadAll(mem).map((r) => r.then.text), ['去看了海', LATE])
+    assert.deepEqual(fs.readdirSync(mem).filter((n) => n.includes('.tmp-')), [])
+  })
+
+  test(name + '迁移：核完快照以后，不拿锁的进程整份换过文件，停下，留着它的', (t) => {
+    const { dir, mem, file } = legacyDir(t)
+    const real = fs.linkSync
+    let done = 0
+    fs.linkSync = (from, to) => {
+      if (from === file && !done++) { fs.writeFileSync(file + '.x', JSON.stringify({ ...INLINE, then: { text: LATE } }) + '\n'); fs.renameSync(file + '.x', file) }
+      return real(from, to)
+    }
+    let got
+    try { got = run({ dataDir: dir, apply: true }) } finally { fs.linkSync = real }
+    assert.equal(got.ok, false, JSON.stringify(got))
+    assert.deepEqual(exp.loadAll(mem).map((r) => r.then.text), [LATE])
+  })
+
+  test(name + '迁移：文件里有坏字节就停下，不把它换成 U+FFFD', (t) => {
+    const { dir, file } = legacyDir(t)
+    const raw = Buffer.concat([fs.readFileSync(file), Buffer.from('{"id":"exp_bad","at":"2026-12-10T08:00:00.000Z","then":{"text":"'), Buffer.from([0xe8, 0x9b]), Buffer.from('"}}\n')])
+    fs.writeFileSync(file, raw)
+    let got
+    try { got = run({ dataDir: dir, apply: true }) } catch (error) { got = { ok: false, error: error.message } }
+    assert.equal(got.ok, false)
+    assert.match(got.error, /UTF-8/)
+    assert.deepEqual(fs.readFileSync(file), raw)
+  })
+}

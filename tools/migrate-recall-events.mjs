@@ -9,7 +9,10 @@ import { classifyRow, buildIdentityTable } from '../packages/core/lib/identity.j
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import { withWriteLock } from '../packages/core/lib/file-lock.js'
+import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
 import { isMainModule } from './lib/is-main.mjs'
+import { parseFlags } from '../packages/core/lib/ops/flags.js'
+import { replaceIf, putBefore } from './lib/replace-file.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -20,11 +23,12 @@ function memDir(dataDir) {
 function readRows(dataDir) {
   const file = path.join(memDir(dataDir), EXPERIENCES)
   let raw = ''
-  try { raw = fs.readFileSync(file, 'utf8') } catch (error) {
+  try { raw = decodeUtf8(fs.readFileSync(file)) } catch (error) {
     // 只有「还没有经历文件」能当成空库；权限、磁盘错误必须停下来，不能报「成功、0 条」
     if (error?.code === 'ENOENT') return { rows: [], raw: '', file }
     throw new Error('经历文件读不出来：' + String(error?.code || 'ERROR') + '。（the experiences file cannot be read）', { cause: error })
   }
+  if (raw === null) throw new Error(NOT_TEXT)
   const rows = []
   for (const line of raw.split('\n')) {
     if (!line.trim()) continue
@@ -37,14 +41,11 @@ function readRows(dataDir) {
   return { rows, raw, file }
 }
 
+// 按 UTF-8 硬读再写回去，坏掉的字节会变成 U+FFFD，原来是什么就看不出来了
+const NOT_TEXT = '经历文件或事件文件里有不是 UTF-8 的字节，先修好再迁移。（the data is not valid UTF-8）'
+
 function stamp() {
   return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
-}
-
-function atomicWrite(file, body) {
-  const tmp = file + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8)
-  fs.writeFileSync(tmp, body, 'utf8')
-  fs.renameSync(tmp, file)
 }
 
 export function plan({ dataDir }) {
@@ -84,7 +85,11 @@ function readerCounts(dir) {
   return out
 }
 
-const textOf = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')
+function textOf(file) {
+  const text = fs.existsSync(file) ? decodeUtf8(fs.readFileSync(file)) : ''
+  if (text === null) throw new Error(NOT_TEXT)
+  return text
+}
 
 // 写盘时从读到写回都拿着整库写锁：库的写者都等这一把，插不进来
 export function migrate({ dataDir, apply = false, force = false, backupDir = '' }) {
@@ -120,12 +125,11 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   writeManifest(backup, { eventsBackup })
   const prefix = existingRaw && !existingRaw.endsWith('\n') ? '\n' : ''
   const nextEvents = existingRaw + prefix + events.map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '')
-  // 不拿锁的写者（旧版本、宿主自己追加）锁挡不住：写前复核快照，变了就停，不能用旧快照覆盖
+  // 不拿锁的写者（旧版本、宿主自己追加）锁挡不住：换之前核快照，变了就停；核完到换上去之间追加的，接到新文件后面（见 lib/replace-file.mjs）
   const stopped = (what) => ({ ok: false, error: what + '在迁移期间被改动（可能有别的进程在写），已停止，没有盖掉新写的内容；停掉写入再跑一次。（the data changed during the migration; nothing was overwritten）', code: 'CONCURRENT_WRITE', backup, eventsBackup })
   if (textOf(file) !== raw) return stopped('经历文件')
-  if (textOf(ev) !== existingRaw) return stopped('事件文件')
   const evExisted = fs.existsSync(ev)
-  atomicWrite(ev, nextEvents)
+  if (!replaceIf(ev, existingRaw, nextEvents).ok) return stopped('事件文件')
 
   // 2) 重写经历行：只去掉 recalls / lastRecalledAt，其他字段原样
   const nextRows = rows.map((r) => {
@@ -134,15 +138,15 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
     void lastRecalledAt
     return rest
   })
-  if (textOf(file) !== raw) {
-    // 经历没换，刚写的事件要撤下来，不然下次再跑会当成已经迁过；事件文件又被别人动过就不碰
-    if (textOf(ev) === nextEvents) {
-      if (evExisted) atomicWrite(ev, existingRaw)
-      else fs.rmSync(ev, { force: true })
-    }
+  const nextRecords = nextRows.map((r) => JSON.stringify(r)).join('\n') + '\n'
+  // 经历没换成，刚写的事件要撤下来，不然下次再跑会当成已经迁过
+  const undoEvents = () => putBefore(ev, nextEvents, evExisted ? existingRaw : null)
+  let swapped
+  try { swapped = replaceIf(file, raw, nextRecords) } catch (error) { undoEvents(); throw error }
+  if (!swapped.ok) {
+    undoEvents()
     return stopped('经历文件')
   }
-  atomicWrite(file, nextRows.map((r) => JSON.stringify(r)).join('\n') + '\n')
 
   // 3) 等价校验：读取端按身份看到的次数，迁移前后逐个相同（不能用已经被迁移掉的原始 r.id 逐行猜）。
   const readerAfter = readerCounts(dir)
@@ -152,8 +156,8 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
     if (got !== before) problems.push({ id: cur, before, after: got, inline: inlineByCur.get(cur)?.count || 0 })
   }
   if (problems.length) {
-    fs.copyFileSync(backup, file)
-    return { ok: false, error: '校验不一致，已回滚经历文件；事件文件保留，请人工检查。', problems, backup }
+    const back = putBefore(file, nextRecords, raw)
+    return { ok: false, error: '校验不一致，' + (back ? '已回滚经历文件' : '经历文件又被别的进程改过，没有回滚') + '；事件文件保留，请人工检查。', problems, backup }
   }
 
   return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup }
@@ -165,18 +169,19 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
   return rollbackFromBackup({ experiencesFile: path.join(dir, EXPERIENCES), eventsFile: eventsFile(dir), backup, eventsBackup })
 }
 
-const isMain = isMainModule(import.meta.url)
-if (isMain) {
-  const arg = (name, fallback = '') => {
-    const hit = process.argv.find((a) => a.startsWith('--' + name + '='))
-    return hit ? hit.slice(name.length + 3) : fallback
+if (isMainModule(import.meta.url)) {
+  let args = null
+  try { args = parseFlags(process.argv.slice(2), { values: ['data', 'backup-dir'], switches: ['apply', 'force'] }) } catch (e) {
+    console.error(e.message)
+    process.exit(2)
   }
-  const dataDir = path.resolve(arg('data', process.env.WHALE_DATA_DIR || process.cwd()))
-  const apply = process.argv.includes('--apply')
-  const force = process.argv.includes('--force')
-  const backupDir = arg('backup-dir', '')
+  if (args.help) {
+    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写，--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
+    process.exit(0)
+  }
+  const dataDir = path.resolve(args.data || process.env.WHALE_DATA_DIR || process.cwd())
   try {
-    const out = migrate({ dataDir, apply, force, backupDir })
+    const out = migrate({ dataDir, apply: Boolean(args.apply), force: Boolean(args.force), backupDir: args['backup-dir'] || '' })
     console.log(JSON.stringify(out, null, 2))
     process.exitCode = out.ok ? 0 : 1
   } catch (e) {

@@ -115,7 +115,7 @@ test('旧版本留下的库副本：不自动删；撤回的回执和体检都�
   const res = eraseExperience(mem, { id: gone.id, reason: '她要求撤回', actor: 'self' })
   assert.deepEqual(res.leftoverCopies, [OLD_COPY])
   assert.deepEqual(eraseExperience(mem, { id: gone.id, reason: '再说一次', actor: 'self' }).leftoverCopies, [OLD_COPY], '已经撤回过的，再问一次也照样说')
-  assert.equal('leftoverCopies' in eraseExperience(mem, { id: 'exp_nobody', reason: 'id 抄错了', actor: 'self' }), false, '什么都没撤回，就不提')
+  assert.deepEqual(eraseExperience(mem, { id: 'exp_nobody', reason: '库里没有这条', actor: 'self' }).leftoverCopies, [OLD_COPY], '库里找不到的，也许只剩在旧副本里，更要说')
   assert.equal(fs.existsSync(path.join(mem, OLD_COPY)), true, '撤回不替人删')
 
   const report = runDoctor(mem)
@@ -165,6 +165,12 @@ function legacy(t) {
   const original = TWO.map((r) => JSON.stringify(r)).join('\n') + '\n'
   fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), original, 'utf8')
   return { data, mem, original }
+}
+// 让几个文件操作在碰到某个目标时报错，返回还原用的函数
+function failing(methods, when, code) {
+  const real = Object.fromEntries(methods.map((m) => [m, fs[m]]))
+  for (const m of methods) fs[m] = (...a) => { if (when(...a)) throw Object.assign(new Error(code), { code }); return real[m](...a) }
+  return () => Object.assign(fs, real)
 }
 const rolledBack = (mem) => fs.readdirSync(mem).filter((n) => n.includes('.rolled-back-')).sort()
 
@@ -224,11 +230,53 @@ test('回滚时挪不开现在的文件：停下，一个字节不改', (t) => {
   const res = migrateLater({ dataDir: data, apply: true })
   exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
   const before = fs.readFileSync(path.join(mem, 'self-experience.jsonl'))
-  const real = fs.copyFileSync
-  fs.copyFileSync = (from, to, ...rest) => {
-    if (String(to).includes('.rolled-back-')) throw Object.assign(new Error('磁盘满了'), { code: 'ENOSPC' })
-    return real(from, to, ...rest)
-  }
-  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), /磁盘满了/) } finally { fs.copyFileSync = real }
+  const stop = failing(['copyFileSync', 'linkSync'], (from, to) => String(to).includes('.rolled-back-'), 'ENOSPC')
+  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), { code: 'ENOSPC' }) } finally { stop() }
   assert.deepEqual(fs.readFileSync(path.join(mem, 'self-experience.jsonl')), before)
+})
+
+test('回滚时经历换好了、事件挪不开：经历也放回去，不留一半', (t) => {
+  const { data, mem } = legacy(t)
+  const res = migrateLater({ dataDir: data, apply: true })
+  exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
+  const files = ['self-experience.jsonl', 'later-events.jsonl'].map((n) => path.join(mem, n))
+  const before = files.map((f) => fs.readFileSync(f))
+  const stop = failing(['renameSync'], (from) => from === files[1], 'EBUSY')
+  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), { code: 'EBUSY' }) } finally { stop() }
+  assert.deepEqual(files.map((f) => fs.readFileSync(f)), before)
+  assert.deepEqual(rolledBack(mem), [])
+  assert.equal(rollbackLater({ dataDir: data, backup: res.backup }).ok, true)
+})
+
+for (const link of [true, false]) test('回滚换文件的那一刻拿着整库写锁；' + (link ? '不拿锁的进程这时追加的，在挪开的那份里' : '盘不支持硬链接时改用复制，照样能回滚'), (t) => {
+  const { data, mem } = legacy(t)
+  const res = migrateLater({ dataDir: data, apply: true })
+  const main = path.join(mem, 'self-experience.jsonl')
+  const real = fs.renameSync
+  const stop = link ? () => {} : failing(['linkSync'], () => true, 'ENOTSUP')
+  let held = null
+  fs.renameSync = (from, to) => {
+    if (to === main && held === null) { held = fs.existsSync(path.join(mem, '.write.lock')); if (link) fs.appendFileSync(main, '{"late":"刚追加的"}\n') }
+    return real(from, to)
+  }
+  let back
+  try { back = rollbackLater({ dataDir: data, backup: res.backup }) } finally { fs.renameSync = real; stop() }
+  assert.equal(held, true)
+  assert.equal(back.ok, true)
+  if (link) assert.ok(fs.readFileSync(back.movedExperiencesTo, 'utf8').includes('刚追加的'))
+  assert.deepEqual(fs.readdirSync(mem).filter((n) => n.includes('.tmp-')), [])
+})
+
+sq('重签提交以后，新开的连接读不通：不删副本，报错点名', async (t) => {
+  const { mem } = migrated(t)
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+  const { exec, prepare } = DatabaseSync.prototype
+  let committed = false
+  DatabaseSync.prototype.exec = function (text) { const out = exec.call(this, text); if (text === 'COMMIT') committed = true; return out }
+  DatabaseSync.prototype.prepare = function (text) { if (committed) throw new Error('读不通'); return prepare.call(this, text) }
+  let caught
+  try { await resignStorage(mem, { write: true }) } catch (error) { caught = error } finally { Object.assign(DatabaseSync.prototype, { exec, prepare }) }
+  assert.ok(committed)
+  assert.equal(copiesIn(mem).length, 1)
+  assert.ok(caught?.message.includes(copiesIn(mem)[0]), String(caught?.message))
 })

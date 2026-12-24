@@ -80,3 +80,27 @@ test('tools/ 里判断「是不是直接运行」只有一处写法', () => {
   const own = fs.readdirSync(dir).filter((n) => n.endsWith('.mjs') && fs.readFileSync(path.join(dir, n), 'utf8').includes('process.argv[1]'))
   assert.deepEqual(own, [], '这些工具自己比 process.argv[1]，换成 lib/is-main.mjs 的 isMainModule(import.meta.url)')
 })
+
+test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停下，不去动当前目录的库', (t) => {
+  const { base } = lab(t)
+  const at = '2026-11-01T03:00:00.000Z'
+  const seed = (name) => {
+    const data = path.join(base, name), mem = path.join(data, 'plugin-data', 'biomimetic-memory')
+    fs.mkdirSync(mem, { recursive: true })
+    fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), JSON.stringify({ id: 'exp_a', at, then: { text: '原话' }, recalls: 2, later: [{ at, thought: '后记' }] }) + '\n')
+    return { data, read: () => fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8') }
+  }
+  for (const script of ['migrate-later-events.mjs', 'migrate-recall-events.mjs']) {
+    const here = seed(script + '-here'), there = seed(script + '-there')
+    const before = here.read()
+    const go = (...args) => spawnSync(process.execPath, [path.join(root, 'tools', script), ...args], { encoding: 'utf8', cwd: here.data, env: { ...process.env, WHALE_DATA_DIR: '' } })
+    for (const args of [['--dta', there.data, '--apply'], ['--data', '--apply'], ['--data=', '--apply'], ['--apply', there.data], ['--data', there.data, '--data=' + here.data, '--apply'], ['--apply=true']]) {
+      assert.equal(go(...args).status, 2, script + ' ' + args.join(' '))
+    }
+    assert.equal(there.read(), before)
+    const r = go('--data', there.data, '--apply')
+    assert.equal(r.status, 0, r.stderr)
+    assert.notEqual(there.read(), before)
+    assert.equal(here.read(), before)
+  }
+})
