@@ -64,3 +64,48 @@ test('没有消息：直接返回空，不调用模型', async () => {
   assert.deepEqual(facts, [])
   assert.equal(called, false)
 })
+
+const one = (fact, rows = messages) => judgeFacts({ messages: rows, chatCompletion: reply([fact]) })
+
+test('编号对不上、引文原文里也没有：不采信', async () => {
+  for (const ref of ['M9', 'm1', '', undefined]) {
+    assert.deepEqual(await one({ kind: 'project', value: '鲸舟', subject: '阿甲', quote: '我的项目叫鲸舟', ref }), [], String(ref))
+    assert.deepEqual(await one({ kind: 'project', value: '鲸舟', subject: '阿甲', ref }), [], '没有引文，编号又对不上：' + ref)
+  }
+})
+
+test('编号写错、引文是真的：认引文所在的那条消息', async () => {
+  for (const ref of ['M9', 'm2', '']) {
+    const [fact] = await one({ kind: 'place', value: '城西', quote: '我住在城西', ref })
+    assert.deepEqual(fact, { kind: 'place', value: '城西', subject: '阿乙', quote: '我住在城西', ts: 2000, ref: 'M2' })
+  }
+})
+
+test('编号写错、同一句话两个人都说过：认 subject 那位；没写 subject 就不猜', async () => {
+  const both = [{ ref: 'M1', sender: '阿甲', text: '我住在城西', ts: 1 }, { ref: 'M2', sender: '阿乙', text: '我住在城西', ts: 2 }]
+  const said = { kind: 'place', value: '城西', quote: '我住在城西', ref: 'M9' }
+  assert.equal((await one({ ...said, subject: '阿乙' }, both))[0].ref, 'M2')
+  assert.deepEqual(await one(said, both), [])
+})
+
+test('引文整句核：前半句是真的、后半句是编的，不采信', async () => {
+  const rows = [{ ref: 'M1', sender: '阿甲', text: '我最近在看房子，想找离公司近一点的地方', ts: 1 }]
+  const place = { kind: 'place', value: '城东', subject: '阿甲', ref: 'M1' }
+  assert.deepEqual(await one({ ...place, quote: '我最近在看房子，想找离公司，已经定了城东' }, rows), [])
+  // 存进去的引文只留 80 字，但核对不能只核这 80 字
+  const long = [{ ref: 'M1', sender: '阿甲', text: '我最近在看房子' + '啊'.repeat(100), ts: 1 }]
+  assert.deepEqual(await one({ ...place, quote: long[0].text + '，已经定了城东' }, long), [])
+})
+
+test('引文只差省略号、收尾标点、空白、全半角、引号、大小写：照样采信', async () => {
+  const rows = [{ ref: 'M1', sender: '阿甲', text: '我最近在看房子，想找 Kindle“旗舰店”\n旁边、离公司近一点的地方', ts: 1 }]
+  for (const quote of [
+    '我最近在看房子，想找 Kindle“旗舰店” 旁边、离公司近……',
+    '我最近在看房子，想找 Kindle“旗舰店” 旁边、离公司近...',
+    '我最近在看房子，想找 Kindle“旗舰店” 旁边、离公司近一点的地方。',
+    '我最近在看房子,想找kindle"旗舰店"\n旁边、离公司近一点的地方'
+  ]) assert.equal((await one({ kind: 'goal', value: '看房子', subject: '阿甲', quote, ref: 'M1' }, rows)).length, 1, quote)
+  // 标点在数字中间就不是写法差别
+  assert.deepEqual(await one({ kind: 'budget', value: '35万', quote: '我这次的预算一共是35万', ref: 'M1' }, [{ ref: 'M1', sender: '阿甲', text: '我这次的预算一共是3.5万', ts: 1 }]), [])
+  assert.deepEqual(await one({ kind: 'goal', value: '看房子', quote: '……', ref: 'M1' }, rows), [])
+})
