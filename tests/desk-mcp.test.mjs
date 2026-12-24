@@ -102,3 +102,26 @@ deskTest('刚打开书架就断开，进程三秒内正常退出', async (t) => 
   assert.ok((await client.call('desk_workspace_list')).ok)
   assert.equal(await Promise.race([client.close(), sleep(3000, '超时', { ref: false })]), 0)
 })
+
+deskTest('清空正文后，空稿和旧稿都可读，核验匹配', async (t) => {
+  const { call } = await offered(t)
+  const { itemId } = await call('desk_workspace_create', {
+    title: '虚构', text: '旧稿', operationId: 'create-001',
+  })
+  const { revision, version } = await call('desk_workspace_read', { itemId })
+  const saved = await call('desk_workspace_save', {
+    itemId, baseRevision: revision, baseVersion: version, text: '', operationId: 'save-001',
+  })
+  assert.equal(saved.revision, 2)
+  assert.equal((await call('desk_workspace_read', { itemId })).text, '')
+  assert.equal((await call('desk_workspace_read', { itemId, revision })).text, '旧稿')
+  const status = await call('desk_status')
+  assert.ok((await call('desk_time_cancel', { baseVersion: status.version, operationId: 'cancel-001' })).ok)
+  let result
+  for (let i = 0; i < 40; i++) {
+    await sleep(100)
+    result = await call('desk_verify')
+    if (!result.reasons.includes('writer_locked')) break
+  }
+  assert.deepEqual([result.verdict, result.reasons], ['match', []])
+})
