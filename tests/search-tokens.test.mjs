@@ -65,3 +65,12 @@ test('分词边界：停用词、旧中文滑窗、全角和重音等价键', ()
   assert.deepEqual(indexTokensOf('cat 生日').tokens, ['cat', '生日'])
   assert.deepEqual(legacyTokensOf('2026年'), ['20', '02', '26', '6年', '202', '026', '26年'])
 })
+
+test('组合表情只作分隔，分词和原文位置一致', () => {
+  const raw = '海边❤️栈桥1️⃣👨‍👩‍👧日落'
+  const tokens = legacyTokensOf('海边 栈桥1 日落')
+  assert.deepEqual(legacyTokensOf(raw), tokens)
+  const spans = legacyTokenSpans(raw)
+  assert.deepEqual(spans.map(s => s.token), tokens)
+  for (const { start, end, token } of spans) assert.equal(raw.slice(start, end), token)
+})
