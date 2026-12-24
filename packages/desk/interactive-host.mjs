@@ -476,6 +476,14 @@ export function createInteractiveFixture({ env, options = {} }) {
     return invalid()
   }
 
+  // 收尾要把整份密文重写进主库和备用库，稿子越多越久，给少了会把正常合上杀成未决。
+  // 按主库大小给，封顶是为了写者真卡住时仍会停下来。
+  function closeGraceMs() {
+    let bytes = 0
+    try { bytes = fs.statSync(path.join(env.cfg.root, 'desk.sqlite')).size } catch {}
+    return Math.min(60_000, 5000 + Math.ceil(bytes / 1_048_576) * 500)
+  }
+
   // 交互式私有子进程：沿用已签收的执行守卫、回合认领、截止与 IPC 边界，
   // 只增加一次机会内逐条动作的交互协议。
   function startWriter(slot, runId, before, opts = {}) {
@@ -493,6 +501,7 @@ export function createInteractiveFixture({ env, options = {} }) {
       child, state,
       slotRef: slot.id, runId, grantRef: slot.grant_ref, generation: slot.generation,
       ready: false,
+      asked: false,
       ended: false,
       alive: true,
       settled: false,
@@ -521,7 +530,7 @@ export function createInteractiveFixture({ env, options = {} }) {
     let deadlineKill = null
     const deadlineTimer = setTimeout(() => {
       api.stop()
-      deadlineKill = setTimeout(() => { api.kill() }, 250)
+      deadlineKill = setTimeout(() => { api.kill() }, closeGraceMs())
     }, Math.max(0, slot.deadline - env.now()))
 
     function noteEffect(decisionId, effect) {
@@ -577,7 +586,10 @@ export function createInteractiveFixture({ env, options = {} }) {
         api.settled = true
         const end = state.end
         let outcome, reason
-        if (!end || state.killed) { outcome = 'unresolved'; reason = 'process_lost' }
+        // end 是写者关好库以后才发的，收到了就按它算，不管后面有没有补一刀。
+        // 从没派过动作的写者没打开过作品库，丢了也不留疑问。
+        if (!end && !api.asked) { outcome = 'closed'; reason = 'not_opened' }
+        else if (!end) { outcome = 'unresolved'; reason = 'process_lost' }
         else if (['unresolved', 'unresolved_blocked', 'error'].includes(end.finish)) {
           outcome = 'unresolved'; reason = end.finish
         } else { outcome = 'closed'; reason = end.finish }
@@ -628,6 +640,7 @@ export function createInteractiveFixture({ env, options = {} }) {
         resolve({ kind: 'timeout' })
       }, timeout)
       writer.pending.set(id, (msg) => { clearTimeout(timer); resolve(msg) })
+      writer.asked = true
       try { writer.child.send({ type: 'act', id, ...cmd }) }
       catch (error) {
         clearTimeout(timer)

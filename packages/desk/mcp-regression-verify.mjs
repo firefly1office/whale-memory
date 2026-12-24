@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { makeTempRoot, removeRoot, sleep, waitFor } from './test-harness.mjs'
 import { createMcpSession } from './mcp.mjs'
 import { acquire } from './backend/lease.mjs'
+import { vault } from './backend/core/vault.mjs'
 
 const entry = fileURLToPath(new URL('./mcp.mjs', import.meta.url))
 
@@ -192,3 +193,49 @@ test('作品库打开以后写者没了、关库失败：仍然是未决', async
     })
   }
 })
+
+// 直接铺成攒了很多稿之后的样子。每件作品最多 1000 版，日常用得到这个量。
+function seedWorks(cfg, count) {
+  const store = vault(cfg)
+  const epoch = store.switchAccess(true)
+  store.access(epoch, 'stage', ({ state }) => {
+    for (let i = 0; i < count; i++) {
+      state.items['it_' + i.toString(16).padStart(16, '0')] = {
+        title: '稿 ' + i, status: 'active', version: 1, seq: state.nextSeq++,
+        versions: [{ revision: 1, text: '字'.repeat(5461), operationId: 'seed-' + String(i).padStart(8, '0') }],
+      }
+    }
+    return { result: { ok: true }, dirty: true }
+  })
+  store.switchAccess(false)
+}
+
+test('稿子攒多了，约的时间自然走完：正常合上，下次还能约', () => withSession(async ({ session, plan, reserve }) => {
+  seedWorks(session.fixture.env.cfg, 900) // 约 14 MB
+  await reserve(4000)
+  assert.equal((await session.invoke('workspace_list', {})).items?.length, 900)
+  await waitFor(() => !['active', 'closing'].includes(plan().state), { timeoutMs: 30_000 })
+  assert.deepEqual([plan().state, plan().reason, plan().canSchedule], ['closed', 'closed', true])
+}))
+
+test('写者已经报了正常结束，后面补的一刀不改判', () => withSession(async ({ session, plan, reserve }) => {
+  await reserve()
+  assert.equal((await session.invoke('workspace_list', {})).ok, true)
+  const [writer] = session.fixture.env.activeChildren.values()
+  session.fixture.admin.stopSlot(writer.slotRef)
+  while (!writer.state.end) await new Promise(setImmediate)
+  writer.kill()
+  await waitFor(() => plan().state !== 'closing')
+  assert.deepEqual([plan().state, plan().canSchedule], ['closed', true])
+}))
+
+test('写者还没收到任何动作就没了：作品库没打开过，记 closed', () => withSession(async ({ session, plan, reserve }) => {
+  await reserve()
+  const listing = session.invoke('workspace_list', {})
+  const { activeChildren } = session.fixture.env
+  while (!activeChildren.size) await new Promise(setImmediate)
+  for (const writer of activeChildren.values()) writer.kill()
+  assert.equal((await listing).code, 'storage_error')
+  await waitFor(() => plan().state !== 'active')
+  assert.deepEqual([plan().state, plan().reason, plan().canSchedule], ['closed', 'not_opened', true])
+}))
