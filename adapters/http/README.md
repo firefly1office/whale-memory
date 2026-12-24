@@ -177,6 +177,8 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
 
 ## 幂等键
 
+写入新经历时，`memory_write` 返回 `id` 和 UTC 时间 `at`。Python 客户端重试同一笔写入时，请在服务的幂等缓存有效期内复用原来的字符串键和参数。`idempotency_key=True` 每次调用都会生成新键。
+
 写工具可带 `Idempotency-Key`。认键的工具：
 
 `memory_write`、`memory_revise`、`memory_unfinished`、`memory_seal`、`memory_link`、`memory_chapter`、`memory_unsaid`。

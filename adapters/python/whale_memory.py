@@ -6,7 +6,7 @@ CLI 把结果以 JSON 打到 stdout，这里解析成 dict。
 
 契约以 `docs/contract-v1-zh.md`（1.0）为准。这个封装只做"传话"，不自己发明语义：
 
-* CLI 非 0 退出且 stdout 不是 JSON（进程崩了 / 超时前的异常）、或 stdout 不是 JSON -> 抛 ``WhaleMemoryError``；
+* CLI 无法启动、超时、异常退出且没有业务错误回执，或 stdout 不是 JSON -> 抛 ``WhaleMemoryError``；
 * CLI 打出 ``{"ok": false, "error": "..."}`` 时**原样返回**、不抛——CLI 的顶层 catch 对参数错误也用这个形状
   （空正文、负数 ``--limit`` 都是 ``ok: false``），业务错误（目标不存在等）同样如此。
   调用方一律先看 ``ok``；
@@ -121,8 +121,8 @@ class WhaleMemory:
     def run(self, command: str, *positional: str, sub: Optional[str] = None, **flags: Any) -> Dict[str, Any]:
         """跑一条 CLI 命令，把 stdout 的 JSON 解析成 dict。
 
-        ``sub`` 是 chapter / unsaid / prompt / settings 这类子命令。``flags`` 的键会变成 ``--key value``
-        （下划线换连字符；``False``/``None`` 不传，``True`` 传 ``"true"``）。
+        ``sub`` 是 chapter / unsaid / prompt / settings 这类子命令。``flags`` 的键会变成 ``--key=value``
+        （下划线换连字符；``None`` 不传，布尔值传 ``"true"`` 或 ``"false"``）。
         """
         argv: List[str] = [str(self.node), str(self.cli), command]
         if sub is not None:
@@ -132,20 +132,25 @@ class WhaleMemory:
             rendered = _flag_value(value)
             if rendered is None:
                 continue
-            argv.extend([_flag_name(key), rendered])
-        argv.extend(["--data", str(self.data_root)])
+            argv.append(_flag_name(key) + "=" + rendered)
+        argv.append("--data=" + str(self.data_root))
         if self.lang:
-            argv.extend(["--lang", self.lang])
+            argv.append("--lang=" + self.lang)
 
-        result = subprocess.run(
-            argv,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=self.timeout,
-            env=self._env,
-        )
+        try:
+            result = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=self.timeout,
+                env=self._env,
+            )
+        except subprocess.TimeoutExpired:
+            raise WhaleMemoryError("memory-cli timed out.（memory-cli 执行超时。）") from None
+        except (OSError, ValueError):
+            raise WhaleMemoryError("Could not start memory-cli.（无法启动 memory-cli。）") from None
         text = (result.stdout or "").strip()
         parsed: Any = None
         if text:
@@ -160,19 +165,11 @@ class WhaleMemory:
             if isinstance(parsed, dict) and parsed.get("ok") is False:
                 return parsed
             raise WhaleMemoryError(
-                "memory-cli 执行失败（%s）：%s" % (command, (result.stderr or text or "").strip()[:800]),
-                command=argv,
-                returncode=result.returncode,
-                stderr=result.stderr or "",
-                stdout=result.stdout or "",
+                "memory-cli failed.（memory-cli 执行失败。）", returncode=result.returncode
             )
         if parsed is None:
             raise WhaleMemoryError(
-                "memory-cli 的输出不是 JSON（%s）：%s" % (command, text[:400]),
-                command=argv,
-                returncode=result.returncode,
-                stderr=result.stderr or "",
-                stdout=result.stdout or "",
+                "Invalid JSON from memory-cli.（memory-cli 的输出不是合法 JSON。）", returncode=result.returncode
             )
         if not isinstance(parsed, dict):
             return {"ok": True, "value": parsed}
@@ -181,7 +178,7 @@ class WhaleMemory:
     # ---------------------------------------------------------------- 常用动作（与契约的六个动作一一对应）
 
     def write(self, text: str, **fields: Any) -> Dict[str, Any]:
-        """写一条经历（§3.1）。返回 ``{ok, id, day, refs?}``；参数非法（空正文等）返回 ``{ok: false, error}``。"""
+        """写一条经历（§3.1）。返回 ``{ok, id, at, refs?}``；参数非法（空正文等）返回 ``{ok: false, error}``。"""
         return self.run("write", text=text, **fields)
 
     def recall(self, query: str = "", *, limit: int = 3, **opts: Any) -> Dict[str, Any]:

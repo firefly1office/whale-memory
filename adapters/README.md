@@ -78,9 +78,11 @@ mem.seal(made['id'], note='先不提这件事')
 它总是直接连你给的地址：不走系统或环境变量里的代理，也不跟重定向，令牌和正文不会交给别人。
 
 ```python
+from uuid import uuid4
 from whale_memory_http import WhaleMemoryHTTP
 mem = WhaleMemoryHTTP('http://127.0.0.1:7411', token_file='/path/to/serve.token')
-made = mem.write('今天把柜子修好了', idempotency_key=True)   # 超时重试不会多写一条
+key = uuid4().hex  # 每笔写入生成一次，超时重试时只重跑下一行，参数不变
+made = mem.write('今天把柜子修好了', idempotency_key=key)
 hits = mem.recall('柜子', limit=3)
 ```
 

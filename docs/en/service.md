@@ -177,6 +177,8 @@ A UTF-8 BOM at the start of the body is removed before parsing.
 
 ## Idempotency keys
 
+When `memory_write` creates an entry, it returns the `id` and UTC timestamp `at`. To retry a write with the Python client while the service still caches the result, reuse the same string key and arguments. Passing `idempotency_key=True` generates a new key on every call.
+
 Write tools may send `Idempotency-Key`. Tools that accept it:
 
 `memory_write`, `memory_revise`, `memory_unfinished`, `memory_seal`, `memory_link`, `memory_chapter`, `memory_unsaid`.

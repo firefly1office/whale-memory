@@ -171,8 +171,8 @@ def main():
 
         original = "自查：在西湖边坐到天黑"
         made = client.write(original, feeling=["平静"], weight="important") or {}
-        check("write 返回 id 与 day",
-              bool(made.get("id")) and bool(made.get("day")),
+        check("write 返回 id 与 at",
+              bool(made.get("id")) and bool(made.get("at")),
               json.dumps(made, ensure_ascii=False))
         exp_id = made.get("id")
         if not exp_id:

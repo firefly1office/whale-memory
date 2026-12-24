@@ -51,7 +51,7 @@ def main():
               mem.memory_dir == root / "plugin-data" / "biomimetic-memory", str(mem.memory_dir))
 
         made = mem.write("自查：在西湖边坐到天黑", feeling=["平静"], weight="important")
-        check("write 返回 id 与 day", bool(made.get("id")) and bool(made.get("day")), json.dumps(made, ensure_ascii=False))
+        check("write 返回 id 与 at", bool(made.get("id")) and bool(made.get("at")), json.dumps(made, ensure_ascii=False))
         exp_id = made["id"]
 
         hits = mem.recall("西湖", limit=3)

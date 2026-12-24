@@ -61,7 +61,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 
 模型有时会在一轮里把同一件事换着说法连记很多次：每次措辞不同、每次都成功。0.42 起 `memory_write` 写之前先看最近 10 分钟里有没有记过相近的一条：
 
-- 没有：照常写，回执和以前一样（`{ ok, id, day }`）。
+- 没有：照常写，回执是 `{ ok, id, at }`，有出处时还带 `refs`。
 - 有：这次**不写**，回执是 `{ ok: true, written: false, similar: { id, day, secondsAgo, text }, note }`，`text` 是那条的开头 80 字。
 - 看过以后确实是另一件事，或者就想再记一次：同样的参数加上 `confirm: true` 再调，就写进去。不问理由。
 

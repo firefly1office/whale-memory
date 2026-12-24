@@ -99,13 +99,11 @@ class WhaleMemoryHTTP:
             self.token = str(token)
         elif token_file is not None:
             try:
-                with open(str(token_file), "r", encoding="utf-8") as fh:
+                with open(str(token_file), "r", encoding="utf-8-sig") as fh:
                     self.token = fh.read().strip()
-            except OSError as exc:
+            except (OSError, UnicodeError):
                 raise WhaleMemoryHTTPError(
-                    "读不了令牌文件 %s：%s" % (token_file, exc),
-                    status=None,
-                    detail=str(exc),
+                    "Cannot read the UTF-8 token file.（无法读取 UTF-8 令牌文件。）"
                 ) from None
         else:
             env_token = os.environ.get("WHALE_SERVE_TOKEN")
@@ -226,7 +224,7 @@ class WhaleMemoryHTTP:
              idempotency_key: Any = None) -> Dict[str, Any]:
         """调一个工具，返回服务的信封 ``{"ok": bool, "result": {...}}`` 原样。
 
-        ``idempotency_key=True`` 时自动生成一个 uuid4().hex；传字符串就用它；None 不带。
+        ``idempotency_key=True`` 每次调用都生成新的 uuid4().hex；重试同一笔写入请复用同一个字符串；None 不带。
         「跑了但库说不行」是 200 + ok False，不抛。
         """
         body = dict(args) if args else {}
