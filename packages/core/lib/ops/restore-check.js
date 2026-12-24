@@ -32,6 +32,7 @@ import { DB_FILE, RECORDS_FILE, sqliteAvailable, openDatabase, readSnapshot } fr
 import { withdrawnIds } from '../withdrawal-plan.js'
 import { classifyRow } from '../identity.js'
 import { eventsWithoutRecords } from './inventory.js'
+import { parseFlags } from './flags.js'
 
 // 库文件和它的旁文件：备份一般用 VACUUM INTO 重新打成一份，字节和原目录里的不同，所以按内容比；
 // 只有两边都有主库、而且按内容比过了，才把它们从逐字节比对里拿掉（只剩一个孤零零的 -wal 之类照样逐字节比）
@@ -229,9 +230,9 @@ export function restoreCheck({ from, data = '' }) {
     const rows = loadAll(restored, { allowSealCorrupt: true, ...FULL })
     const bad = badLines(restored)
     // 和体检同一条判断：主文件没了、事件还在，读出 0 条不是「全新目录」，是经历丢了
-    const orphaned = eventsWithoutRecords((name) => fs.existsSync(path.join(restored, name)))
+    const orphaned = eventsWithoutRecords(restored)
     check('恢复后能读', !orphaned.length, orphaned.length
-      ? '经历主文件 ' + RECORDS_FILE + ' 不见了，但事件文件还在（' + orphaned.join('、') + '）——打这份备份的时候经历就已经丢了，换更早的一份'
+      ? '经历主文件 ' + RECORDS_FILE + (fs.existsSync(path.join(restored, RECORDS_FILE)) ? ' 是空的' : ' 不见了') + '，但事件文件还指着经历（' + orphaned.join('、') + '）——打这份备份的时候经历就已经丢了，换更早的一份'
       : rows.length + ' 条经历')
     const sealBad = sealEvents.readAll(restored).bad
     if (sealBad > 0) {
@@ -455,14 +456,13 @@ export function restoreCheck({ from, data = '' }) {
  * argv 是去掉 node 与脚本路径之后的参数（process.argv.slice(2)）。
  */
 export function main(argv) {
-  const arg = (k, d = '') => {
-    const eq = argv.find((a) => a.startsWith('--' + k + '='))
-    if (eq) return eq.slice(k.length + 3)
-    const i = argv.indexOf('--' + k)
-    return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d
-  }
   try {
-    const r = restoreCheck({ from: arg('from'), data: arg('data') })
+    const args = parseFlags(argv, { values: ['from', 'data'] })
+    if (args.help) {
+      console.log('用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]')
+      return 0
+    }
+    const r = restoreCheck({ from: args.from, data: args.data })
     console.log(JSON.stringify(r, null, 2))
     // 退出码：0 可恢复且一致；1 不可恢复；2 可恢复但与原数据有差异，或有要注意的项
     process.exitCode = r.verdict === '不可恢复' ? 1 : r.ok ? 0 : 2

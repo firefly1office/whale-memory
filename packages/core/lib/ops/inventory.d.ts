@@ -26,8 +26,8 @@ export interface Inventory {
   totals: Record<FileCategory | 'unknown', { count: number; bytes: number; unmeasured: number }>
 }
 
-/** 经历主文件不见了、事件文件还在（真丢了，不是全新目录）时，返回还在的事件文件名；否则空数组 */
-export function eventsWithoutRecords(has: (name: string) => boolean): string[]
+/** 一条经历都没有、却有事件指着没撤回过的经历（真丢了，不是全新目录）时，返回这些事件文件的名字；否则空数组 */
+export function eventsWithoutRecords(dir: string, opts?: { storeDir?: string }): string[]
 /** 盘点一个记忆目录。只读：只 readdir / lstat，不读文件内容 */
 export function inventory(dir: string): Inventory
 /** 字节数写成人读的样子；不是数字时返回 '?' */

@@ -13,6 +13,8 @@ import * as factKey from '../packages/core/lib/fact-key.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { backup } from '../packages/core/lib/ops/backup.js'
+import { runDoctor } from '../packages/core/lib/ops/doctor.js'
+import { open as openChapter } from '../packages/core/lib/chapter-events.js'
 import { legacyOnlyRecord, insertLegacyRecord } from './_legacy-store.mjs'
 import { resignStorage } from '../tools/lib/resign-storage.mjs'
 
@@ -239,4 +241,71 @@ test('还没写过经历的目录：备份、演练照旧通过，不误报', (t
   assert.equal(restoreCheck({ from: after.dir, data }).ok, true)
   assert.equal(archive.importArchive(before.dir, mem, { force: true }).ok, true)
   assert.equal('warning' in backup({ data, out }), false, '导入时把唯一一条剔掉了，主文件也还在')
+})
+
+test('只剩一条带 expId 的事实、经历主文件丢了：也算丢，不删旧备份', (t) => {
+  for (const blank of [false, true]) {
+    const { data, mem, out } = layout(t)
+    const row = exp.addExperience(mem, { text: '去看了海' })
+    factKey.setFact(mem, { key: '行程.车站', value: '南站', expId: row.id })
+    const good = backup({ data, out })
+    if (blank) fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), '')
+    else fs.rmSync(path.join(mem, 'self-experience.jsonl'))
+    const bad = backup({ data, out, keep: 1 })
+    assert.match(bad.warning, /fact-events[.]jsonl/)
+    assert.match(bad.warning, blank ? /是空的/ : /不见了/)
+    assert.ok(fs.existsSync(good.dir))
+    assert.equal(restoreCheck({ from: bad.dir }).verdict, '不可恢复')
+    assert.equal(runDoctor(mem).ok, false)
+  }
+})
+
+test('只建过章节、只记过不带经历的事实：是新库，不误报', (t) => {
+  const { data, mem, out } = layout(t)
+  openChapter(mem, { name: '秋天', from: '2026-11-01' })
+  factKey.setFact(mem, { key: '行程.车站', value: '南站' })
+  const res = backup({ data, out })
+  assert.equal('warning' in res, false)
+  assert.equal(restoreCheck({ from: res.dir }).ok, true)
+  assert.equal(runDoctor(mem).ok, true, JSON.stringify(runDoctor(mem).checks.filter((c) => !c.ok)))
+})
+
+test('备份、恢复演练的命令：看帮助、开关写错都不动手，旧备份一份不少', (t) => {
+  const { data, mem, out } = layout(t)
+  exp.addExperience(mem, { text: '去看了海' })
+  backup({ data, out })
+  const before = fs.readdirSync(out)
+  const go = (tool, ...args) => spawnSync(process.execPath, [path.join(root, 'tools', tool), ...args], { encoding: 'utf8' })
+  const base = ['--data', data, '--out', out, '--keep', '1']
+  for (const extra of [['--help'], ['-h']]) {
+    const r = go('backup.mjs', ...base, ...extra)
+    assert.equal(r.status, 0)
+    assert.match(r.stdout, /--keep/)
+  }
+  for (const extra of [['--dry-run'], ['--keeep=3'], ['多出来的'], ['--keep=2'], ['--out=']]) {
+    const r = go('backup.mjs', ...base, ...extra)
+    assert.equal(r.status, 1, extra.join(' '))
+    assert.equal(JSON.parse(r.stdout).ok, false)
+  }
+  assert.deepEqual(fs.readdirSync(out), before)
+  assert.equal(go('restore-check.mjs', '--help').status, 0)
+  assert.equal(go('restore-check.mjs', '--from', path.join(out, before[0]), '--dta', data).status, 1)
+  assert.equal(go('backup.mjs', '--data=' + data, '--out=' + out, '--keep=1').status, 0)
+  assert.equal(fs.readdirSync(out).length, 1)
+})
+
+sq('导入时剔掉了撤回过的行、库却重写不了：不装上去，说清原话可能还在', (t) => {
+  const { mem, out } = layout(t)
+  exp.addExperience(mem, { text: '码头的风很大' })
+  const gone = exp.addExperience(mem, { text: '后来要求忘掉的' })
+  migrate(mem)
+  const pkg = archive.exportArchive(mem, out, { name: 'before-erase' })
+  eraseExperience(mem, { id: gone.id, reason: '测试：撤回', actor: 'self' })
+  const before = fs.readdirSync(mem).sort()
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+  const { exec } = DatabaseSync.prototype
+  DatabaseSync.prototype.exec = function (text) { if (text === 'VACUUM') throw new Error('磁盘满了'); return exec.call(this, text) }
+  try { assert.throws(() => archive.importArchive(pkg.dir, mem, { force: true }), /可能还留在文件的空闲处/) } finally { DatabaseSync.prototype.exec = exec }
+  assert.deepEqual(fs.readdirSync(mem).sort(), before)
+  assert.deepEqual(ids(exp.loadAll(mem)).includes(gone.id), false)
 })

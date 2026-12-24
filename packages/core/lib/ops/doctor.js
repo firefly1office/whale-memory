@@ -117,11 +117,10 @@ function checkDir(dir) {
   }
 }
 
-function checkFiles(files, dirOk = true) {
+function checkFiles(files, dirOk = true, orphaned = []) {
   const unreadable = files.filter((f) => f.exists && f.error)
   const records = files.find((f) => f.name === RECORDS_FILE)
   const events = files.filter((f) => f.name !== RECORDS_FILE)
-  const orphaned = eventsWithoutRecords((name) => files.some((f) => f.name === name && f.exists))
   const missingEvents = events.filter((f) => !f.exists).map((f) => shortName(f.name))
   if (!dirOk) return check('文件存在', false, '数据目录读不出来，没法判断文件在不在')
   const parts = []
@@ -130,19 +129,17 @@ function checkFiles(files, dirOk = true) {
     ok = false
     parts.push(unreadable.length + ' 个读不出来：' + unreadable.map((f) => f.name + '（' + f.error + '）').join('、'))
   }
-  if (!records.exists) {
-    if (orphaned.length) {
-      ok = false
-      parts.push('经历主文件 ' + RECORDS_FILE + ' 不见了，但事件文件还在（' + orphaned.join('、') + '）——这不是全新目录')
-    } else {
-      parts.push('还没有 ' + RECORDS_FILE + '（全新目录，还没有任何记忆）')
-    }
+  if (orphaned.length) {
+    ok = false
+    parts.push('经历主文件 ' + RECORDS_FILE + (records.exists ? ' 是空的' : ' 不见了') + '，但事件文件还指着经历（' + orphaned.join('、') + '）——这不是全新目录')
+  } else if (!records.exists) {
+    parts.push('还没有 ' + RECORDS_FILE + '（全新目录，还没有任何记忆）')
   }
   if (missingEvents.length) parts.push('还没出现：' + missingEvents.join('、') + '（这类事件一次都没发生过，不是丢了）')
   return check('文件存在', ok, parts.join('；') || FILES.length + ' 个文件都在（经历 + 六类事件）')
 }
 
-function checkLines(files, dirOk = true) {
+function checkLines(files, dirOk = true, orphaned = []) {
   if (!dirOk) return check('行数', false, '数据目录读不出来，数不了行')
   const broken = files.filter((f) => f.error)
   if (broken.length) {
@@ -151,9 +148,9 @@ function checkLines(files, dirOk = true) {
   const records = files.find((f) => f.name === RECORDS_FILE)
   const events = files.filter((f) => f.name !== RECORDS_FILE)
   if (!records.exists) {
-    // 主文件不在：事件还在就是丢了（报失败）；一个都没有就是全新目录
-    return events.some((f) => f.exists)
-      ? check('行数', false, '经历主文件不在（事件文件还在），行数没法算')
+    // 主文件不在：事件还指着经历就是丢了（报失败）；没有就是全新目录
+    return orphaned.length
+      ? check('行数', false, '经历主文件不在（事件文件还指着经历），行数没法算')
       : check('行数', true, '还没有经历（全新目录）')
   }
   const eventTotal = events.reduce((n, f) => n + f.lines, 0)
@@ -429,11 +426,12 @@ export function runDoctor(dir) {
   const files = scan(target)
   const dirCheck = checkDir(target)
   const inv = inventory(target)
+  const orphaned = eventsWithoutRecords(target)
   const checks = [
     dirCheck,
     // 目录本身读不出来（路径写错、盘没挂上）时，"文件都不在"不是全新目录，是没法判断
-    checkFiles(files, dirCheck.ok),
-    checkLines(files, dirCheck.ok),
+    checkFiles(files, dirCheck.ok, orphaned),
+    checkLines(files, dirCheck.ok, orphaned),
     checkBad(files, target),
     checkSeal(target, files),
     checkIdentityUpgrade(target),

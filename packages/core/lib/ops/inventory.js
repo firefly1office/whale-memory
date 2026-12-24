@@ -10,23 +10,53 @@
 // 拿不准的一律归「认不出」：宁可让人多看一眼，也不能把用户自己放的东西说成可以删。
 // 单独的索引文件只有想象抽屉旁边那一份（0.41 起，归运行中的临时文件，照旧进备份，见 storage-files.js）；SQLite 的索引在 memory.sqlite 里面。
 //
-// 只读：只 readdir / lstat，不打开任何文件读内容，不建目录、不删不改。认不出的文件单独列出来，不碰。
+// 盘点只读：只 readdir / lstat，不打开任何文件读内容，不建目录、不删不改。认不出的文件单独列出来，不碰。
 // 结果里只有相对文件名、类别和字节数，不带正文。
 import fs from 'node:fs'
 import path from 'node:path'
 
 import { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry } from '../storage-files.js'
-import { SOURCE_FILES, RECORDS_FILE } from '../sqlite-store.js'
+import { RECORDS_FILE, openDatabase } from '../sqlite-store.js'
+import { EVENT_OWNERS, ownersOf, tombKeys } from '../withdrawal-plan.js'
+import * as tombstones from '../tombstones.js'
 
 // 分类表本身在 ../storage-files.js（备份也用它）；这里接着给出去，原来从这里引的照常能用
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry }
 
+// 指着某条经历的事件。章节只按日子命名一段时间，没写过经历也能建，不算；事实键写了 expId 的才算。
+const POINTING = [...EVENT_OWNERS, { name: 'seal-events.jsonl', keys: ['id'] }]
+
 /**
- * 经历主文件不见了、事件文件却还在：不是全新目录，是丢了。体检、备份、恢复演练用这同一条判断。
- * has(name)：目录里有没有这个文件。返回还在的事件文件名；没丢（或者一个文件都没有）返回空数组。
+ * 一条经历都没有，却有事件指着经历，那条也没有被撤回过：不是全新目录，是丢了。体检、备份、恢复演练用这同一条判断。
+ * 返回这些事件文件的名字；没丢返回空数组。主文件不见了和主文件是空的都算没有；只写进库的（dualWrite: false）不算丢。
+ * storeDir：去哪里看库（备份包里的库不打开，免得留下旁文件）。
  */
-export function eventsWithoutRecords(has) {
-  return has(RECORDS_FILE) ? [] : SOURCE_FILES.filter((name) => name !== RECORDS_FILE && has(name))
+export function eventsWithoutRecords(dir, { storeDir = dir } = {}) {
+  try { if (fs.statSync(path.join(dir, RECORDS_FILE)).size) return [] } catch (error) {
+    if (error?.code !== 'ENOENT') return [] // 读不出来是另一回事，各处自己会报
+  }
+  let withdrawn = new Set()
+  try { withdrawn = tombKeys(tombstones.readAll(dir).rows) } catch { /* 墓碑读不出来：当没有撤回过，宁可多提醒 */ }
+  const pointing = POINTING.filter(({ name, keys }) => {
+    let text = ''
+    try { text = fs.readFileSync(path.join(dir, name), 'utf8') } catch { return false }
+    return text.split('\n').some((line) => {
+      let row = null
+      try { row = JSON.parse(line) } catch { return false }
+      return ownersOf(row, keys).some((id) => !withdrawn.has(id))
+    })
+  }).map(({ name }) => name)
+  return pointing.length && !storeHasRecords(storeDir) ? pointing : []
+}
+
+function storeHasRecords(dir) {
+  let db = null
+  try {
+    db = openDatabase(dir, { readOnly: true })
+    return Boolean(db && db.prepare('SELECT 1 FROM records LIMIT 1').get())
+  } catch (error) {
+    return error?.code === 'SQLITE_UNAVAILABLE' // 这台机器读不了库，说不准：不断言丢了
+  } finally { try { db?.close() } catch { } }
 }
 
 // 已知目录（prompt-overlay、锁目录）里的字节数：不跟符号链接。

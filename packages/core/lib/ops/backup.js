@@ -6,12 +6,13 @@
 //   - 备份目录不能放在数据根里面（否则备份会被当成她的数据一起导出、一起 purge）
 //   - --keep N：只保留最近 N 份；只会清理本工具自己建的 memory-backup-* 目录，别的东西一律不碰
 //   - --keep 0：一份都不删，全部留着（"万一她哪天想翻翻"）。磁盘会一直涨，自己留意空间
-//   - 经历主文件不见了、事件文件还在时：备份照打，回执带 warning，这一轮不轮换（旧的里面可能有最后一份好的）
+//   - 经历主文件不见了（或者是空的）、事件文件还指着经历时：备份照打，回执带 warning，这一轮不轮换（旧的里面可能有最后一份好的）
 // 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
 import path from 'node:path'
 import * as archive from '../archive.js'
 import { eventsWithoutRecords } from './inventory.js'
+import { parseFlags } from './flags.js'
 import { RECORDS_FILE } from '../sqlite-store.js'
 
 const PREFIX = 'memory-backup-'
@@ -47,7 +48,7 @@ export function backup({ data, out, keep = 7 }) {
     .sort()
     .reverse()
   // 看刚打好的这一份，不看原目录：判断的就是要留下来的东西
-  const orphaned = eventsWithoutRecords((name) => fs.existsSync(path.join(made.dir, name)))
+  const orphaned = eventsWithoutRecords(made.dir, { storeDir: memDir })
   const keepAll = keep === 0 || orphaned.length > 0
   const others = keepAll ? ours : ours.slice(0, Math.max(0, keep - 1))
   const removed = []
@@ -56,24 +57,23 @@ export function backup({ data, out, keep = 7 }) {
     removed.push(n)
   }
   const warning = orphaned.length
-    ? '这一份里没有经历主文件 ' + RECORDS_FILE + '，事件文件却还在（' + orphaned.join('、') + '）：主文件多半丢了（要是它是个链接，链接指向的内容本来就不打包）。这一轮没有删任何旧备份；先停掉写入，再从更早的备份里把它找回来。（' + RECORDS_FILE + ' is missing while event files remain; this backup holds no experiences and no older backup was removed）'
+    ? '这一份里经历主文件 ' + RECORDS_FILE + (fs.existsSync(path.join(made.dir, RECORDS_FILE)) ? ' 是空的' : ' 不见了') + '，事件文件却还指着经历（' + orphaned.join('、') + '）：主文件多半丢了（要是它是个链接，链接指向的内容本来就不打包）。这一轮没有删任何旧备份；先停掉写入，再从更早的备份里把它找回来。（' + RECORDS_FILE + ' is missing or empty while event files still point to experiences; this backup holds no experiences and no older backup was removed）'
     : ''
   return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning } : {}) }
 }
 
 /**
  * 命令行入口：解析参数、打印 JSON；失败时 process.exitCode = 1（成功不动它）。返回退出码。
- * argv 是去掉 node 与脚本路径之后的参数（process.argv.slice(2)）。
+ * argv 是去掉 node 与脚本路径之后的参数（process.argv.slice(2)）。--help 只打印用法，不备份、不轮换。
  */
 export function main(argv) {
-  const arg = (k, d = '') => {
-    const eq = argv.find((a) => a.startsWith('--' + k + '='))
-    if (eq) return eq.slice(k.length + 3)
-    const i = argv.indexOf('--' + k)
-    return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : d
-  }
   try {
-    console.log(JSON.stringify(backup({ data: arg('data', process.env.WHALE_DATA_DIR || ''), out: arg('out'), keep: Number(arg('keep', '7')) }), null, 2))
+    const args = parseFlags(argv, { values: ['data', 'out', 'keep'] })
+    if (args.help) {
+      console.log('用法：whale-memory backup --data <数据根目录> --out <备份目录> [--keep 7]\n每次都会真打一份；超过 --keep 份的旧备份会删掉，--keep 0 一份都不删。')
+      return 0
+    }
+    console.log(JSON.stringify(backup({ data: args.data || process.env.WHALE_DATA_DIR || '', out: args.out, keep: Number(args.keep ?? 7) }), null, 2))
     return 0
   } catch (e) {
     console.log(JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }, null, 2))
