@@ -76,6 +76,7 @@ export interface Experience {
   lastRecalledAt?: string
   matchedIn?: Array<'then' | 'quote' | 'later'>
   /** 支持这次检索命中的可见原文。具体属性由 detail 单独核对。 */
+  hybridMatch?: 'passage' | 'verified' | 'semantic'
   hybridEvidence?: { field: 'then' | 'quote' | 'later'; source: string; text: string }
   /** 没弄完的事后来怎么样了：done=想通，shelved=先放下，reopen=又接着想 */
   unfinishedState?: {
@@ -91,12 +92,13 @@ export interface Experience {
   matchedLater?: LaterEntry[]
   /** recall({ graphExpand: true }) 补进来的条目才有：因为哪几条种子、什么关系想到它（基础命中不带） */
   via?: {
-    /** 指到它的基础命中 id，最多 5 条 */
+    /** 指到它的基础命中 id，按基础命中排名列全 */
     seeds: string[]
     /** 一共几条种子指到它 */
     seedCount: number
     /** 最强的那个关系（refs > link > chapter） */
     kind: 'refs' | 'link' | 'chapter'
+    view?: 'full'
   }
   /** 0.10.0 之前的旧 id（只在唯一对应时出现）；用它也能 revise / currentView */
   formerId?: string

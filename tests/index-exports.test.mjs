@@ -46,3 +46,22 @@ test('包入口：曾经漏掉的 7 个模块现在都从入口导出', async ()
     assert.equal(typeof mod[name], 'object', name + ' 应该从包入口导出')
   }
 })
+
+test('图扩展声明不再提供运行时没有的种子上限', async () => {
+  const { graphExpand } = await import('../packages/core/index.js')
+  assert.ok(!('MAX_VIA_SEEDS' in graphExpand.internals))
+  assert.ok(!read('packages/core/lib/graph-expand.d.ts').includes('MAX_VIA_SEEDS'))
+})
+
+for (const [file, field, values] of [
+  ['injection', 'cuePrefilter', ['false', "'short'", "'any'"]],
+  ['fact-timeline-contract', 'orderBy', ["'ambiguous'"]],
+  ['fact-timeline-contract', 'code', ["'I6'"]],
+  ['hybrid-recall', 'hybridMatch', ["'semantic'"]],
+  ['self-experience', 'hybridMatch', ["'semantic'"]]
+]) {
+  test(file + ' 声明包含 ' + field + ' 的运行时取值', () => {
+    const line = read('packages/core/lib/' + file + '.d.ts').split('\n').find(s => s.includes(field + ':') || s.includes(field + '?:'))
+    for (const value of values) assert.ok(line?.includes(value), value)
+  })
+}

@@ -122,6 +122,10 @@ Import first prepares a complete copy in an `.import-stage-*` directory next to 
 
 Therefore: **stop the host before export, import or purge**, or accept that the snapshot may be off by a few seconds. Do not let two host processes write to the same directory at the same time.
 
+## Recall results
+
+Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The array length equals `seedCount`. Hybrid retrieval can return `passage`, `verified` or `semantic` in `hybridMatch`. For automatic recall, `cuePrefilter` defaults to `false` and also accepts `short` or `any`.
+
 ## Recall language
 
 - Tokenization and stop words are tuned for Chinese: Chinese is split into adjacent two-character pairs, and common function words do not take part in matching.

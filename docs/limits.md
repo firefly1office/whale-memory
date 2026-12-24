@@ -137,6 +137,10 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 
 因此：**导出、导入、purge 之前先停掉宿主**，或者接受快照可能偏几秒。不要让两个宿主进程同时写同一个目录。
 
+## 召回结果
+
+图扩展的 `via.seeds` 按排名列出全部指向该条的基础命中 id，`seedCount` 等于数组长度。混合检索的 `hybridMatch` 可能是 `passage`、`verified` 或 `semantic`。自动递回的 `cuePrefilter` 默认为 `false`，可选 `short` 或 `any`。
+
 ## 召回语言
 
 - 分词和停用词是按中文调的：中文按相邻两字切，常见虚词不参与匹配。
