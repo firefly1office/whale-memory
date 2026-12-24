@@ -22,7 +22,7 @@ Default retrieval matches the literal text and uses no model:
 - **Something came back, which does not mean the detail in the question is right.** If a question carries a wrong detail ("came first in the 800 metres"), strict may return the real event so that the character can correct it. That does not confirm what the question says. The host and the model must check the recall result against the question and say so plainly when they do not match.
 - **Ask for a detail that was not recorded in a real event, and strict does not even return the event.** For "what colour was the scarf", the record has no colour, so on literal coverage the whole sentence scores low. The host can try strict first, fall back to loose, and label the loose result "possibly not the same event".
 - **Hybrid retrieval (`ranker: 'hybrid'`) finds more, but is also more likely to take a similar event for the right one.** It is good for finding related material, not for confirming every detail of the question.
-- **Tens of thousands of entries and above is untested.** See [limits.md](limits.md).
+- **Retrieval evaluations use small corpora.** For large-store timing and memory measurements see [scale](../scale-zh.md) (Chinese).
 
 ## When to add a local model
 
@@ -41,7 +41,7 @@ node tools/whale-eval.mjs --check     # judge against eval/thresholds.json; exit
 npm run eval:v2                       # literal and hybrid retrieval on the 200-record corpus
 node tools/eval-v2.mjs --check        # safety boundaries and metric regression lines
 npm run eval:small                    # small regression set
-npm run eval:acceptance               # acceptance of verified retrieval
+npm run eval:acceptance               # experimental verified retrieval currently misses its targets (exit 1). See failures.
 node tools/eval-local-recall.mjs --port=8081 --split=v3 --review=grounded --check   # local model
 node tools/eval-dual-recall.mjs v3    # dual-channel recall (set WHALE_LOCAL_RECALL_PORT first)
 ```

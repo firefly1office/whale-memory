@@ -22,7 +22,7 @@
 - **返回了东西，不等于问题里的细节是对的。** 问句带一个错的细节（「八百米跑了第一名」），strict 可能把那件真事给出来，好让角色去纠正。这不是在确认问句里说的。宿主和模型要把召回结果和问题对一下，对不上就照实说。
 - **问「真事里没记下的细节」，strict 连那件事本身都不给。** 比如「围巾是什么颜色」，记录里没写颜色，按字面算覆盖率，整句就被拉低了。宿主可以先 strict，查不到再 loose，并把 loose 的结果标成「可能不是同一件事」。
 - **混合检索（`ranker: 'hybrid'`）找到的更多，但也更容易把相似的另一件事当成这一件。** 它适合找相关材料，不适合直接当成对问句所有细节的确认。
-- **几万条以上的规模没测。** 见 [limits.md](limits.md)。
+- **检索评测用的是小语料。** 大库的读写耗时和内存另见[规模与观测](scale-zh.md)。
 
 ## 什么时候该接本机模型
 
@@ -41,7 +41,7 @@ node tools/whale-eval.mjs --check     # 按 eval/thresholds.json 判定，不达
 npm run eval:v2                       # 200 条语料上的字面检索与混合检索
 node tools/eval-v2.mjs --check        # 检安全边界与指标回归线
 npm run eval:small                    # 小回归集
-npm run eval:acceptance               # 原文核对检索的验收
+npm run eval:acceptance               # 实验检索 verified 当前未达标，退出 1，差距见 failures
 node tools/eval-local-recall.mjs --port=8081 --split=v3 --review=grounded --check   # 本机模型
 node tools/eval-dual-recall.mjs v3    # 双通道回想（先设置 WHALE_LOCAL_RECALL_PORT）
 ```

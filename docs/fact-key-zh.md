@@ -19,13 +19,13 @@
 ```js
 import { factKey } from 'whale-memory-core'
 
-const dir = './memory'   // 你的记忆目录（需要已存在）
+const dir = './memory'   // 你的记忆目录（首次写入时创建）
 
 factKey.setFact(dir, { key: '她.咖啡', value: '喜欢拿铁', about: '阿秋' })
-// → { event, noop: false, supersededBy: '' }        第一次写这个键，没有上一代
+// → { ok: true, noop: false, id, at, key, value, about }，首次写入没有 supersededBy
 
 const r = factKey.setFact(dir, { key: '她.咖啡', value: '戒了，改喝无糖茶', about: '阿秋', note: '她自己说的' })
-// → r.supersededBy 是被取代的那条的 id
+// → r.supersededBy 是被取代的那条的 id。无法确认旧记录可见时省略这个字段。
 
 factKey.currentFacts(dir)                // 每个键只剩最新一条：[{ key: '她.咖啡', value: '戒了，改喝无糖茶', ... }]
 factKey.historyOf(dir, '她.咖啡')         // 完整家谱（旧到新），旧的那条带 supersededBy
@@ -34,13 +34,16 @@ factKey.historyOf(dir, '她.咖啡')         // 完整家谱（旧到新），�
 其他读取方法：
 
 ```js
+const { rows } = factKey.readAll(dir)
+const until = Date.now()
+const expId = 'exp_example'               // 换成你要查的经历 id
 factKey.readFacts(dir)                    // { all, current, byKey, bad }；all 里旧的一代带 supersededBy
 factKey.factsForExp(dir, expId)           // 某条经历带出来的事实，每条带 isCurrent（0.43 起默认视图：经历封存着就是空清单）
 factKey.factsForExp(dir, expId, { includeSealed: true, reason: 'erase-check' }) // 撤回前核对用全量视图
 factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 ```
 
-- **noop**：同键、同值、同 `about`、同 `expId` 再写一次，不产生新事件，返回那一条（`noop: true`）。`note` 不参与这个判断。
+- **noop**：同键、同值、同 `about`、同 `expId` 再写一次，不产生新事件，只返回 `{ ok: true, noop: true, key, value }`。`note` 不参与这个判断。
 - **按某一刻回看**：`readFacts` / `currentFacts` / `historyOf` 收 `{ until }`，可以传毫秒时间戳或 `'2026-11-15'` 这样的日期，按那一刻重放，之后写的事件看不见。看不懂的 `until` 抛 `FACT_BAD_UNTIL`。
 - **撤销**：想退回旧说法，再 `setFact` 一次旧值就行，家谱不会丢。
 
@@ -49,8 +52,7 @@ factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 在记忆目录下，一行一条，只追加，不回写：
 
 ```json
-{"v":1,"type":"fact_set","id":"fact_mhx7k2a9","key":"她.咖啡","value":"戒了，改喝无糖茶",
- "about":"阿秋","expId":"exp_mhx7k2a9","note":"她自己说的","at":"2026-11-27T00:41:02.113Z","day":"2026-11-27"}
+{"v":1,"type":"fact_set","id":"fact_mhx7k2a9","key":"她.咖啡","value":"戒了，改喝无糖茶","about":"阿秋","expId":"exp_mhx7k2a9","note":"她自己说的","at":"2026-11-27T00:41:02.113Z","day":"2026-11-27"}
 ```
 
 | 字段 | 口径 |
@@ -59,8 +61,8 @@ factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 | `id` | `fact_` 前缀，不透明，永不复用，不要解析 |
 | `key` | `对象.方面`：中间至少一个点，两边都不为空；最多 120 字。`她.喜欢.咖啡` 这种更细的方面也行 |
 | `value` | 这一面现在是什么；必填，最多 500 字，原样保存（不 trim） |
-| `about` | 可选：这件事是关于谁的（人或物），只用于展示和排查，不参与键的同一性判断 |
-| `expId` | 可选：写这条事实时依据的那条经历。`erase` 撤回那条经历时，这条事实一起清 |
+| `about` | 可选，最多 120 字：这件事是关于谁的（人或物），只用于展示和排查，不参与键的同一性判断 |
+| `expId` | 可选，最多 120 字：写这条事实时依据的经历 id，须指向可见经历。`erase` 撤回那条经历时，这条事实一起清 |
 | `note` | 可选：一句说明，最多 200 字 |
 | `at` / `day` | 写入时刻（ISO 8601）与本地日 |
 
@@ -82,8 +84,8 @@ factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 - **没有 undo API。** 撤销就是再写一次旧值。
 - **`value` 里抄的原话不会跟着清。** 如果你把记录原句写进 `value`，又让 `expId` 指另一条，撤回后按字节扫目录仍能搜到那句话。撤回前先用 `factsForExp(dir, id, { includeSealed: true, reason: 'erase-check' })` 看有哪些事实指向它（经历封存着时默认视图给的是空清单）。
 - **判坏的口径一样。** `erase` 和 `fact-key` 都按 `isValid` 判：事实文件里有一行不合格，`currentFacts` 会抛 `FACT_EVENTS_CORRUPT`，撤回也整次拒绝（`ERASE_EVENTS_CORRUPT`）。导入要剔行时事实文件有坏行，也拒绝导入（`IMPORT_FACTS_CORRUPT`）。
-- **`doctor` 不检查这个文件。** 它的坏行体检不包含 `fact-events.jsonl`，要自己留意。
-- **并发。** `erase` 不拿 `fact-events.jsonl.lock`（与其他事件文件一样）；和 `setFact` 同时跑，最后一次 rename 胜出。
+- **坏行检查。** `whale-memory doctor <记忆目录>` 不检查 `fact-events.jsonl` 的坏行。用 `whale-memory selftest --data <数据根>` 检查。
+- **并发。** `setFact` 和 `erase` 共用记忆目录的写锁，同一目录的写入会串行执行。
 - `value` 不做 trim：`'拿铁'` 和 `'  拿铁  '` 算两代。
 
 ## 致谢
