@@ -1039,3 +1039,59 @@ test('请求体不是 UTF-8：400，什么都不写；截断的字也算；合�
   assert.equal(post(Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), Buffer.from('{"text":"今天去看海\uFFFD"}')])).status, 200)
   assert.deepEqual(items(), ['今天去看海\uFFFD'])
 })
+
+// ── 接了本机模型的几个工具：run 返回 Promise ─────────────────────────────
+function withModelPort(t, port) {
+  const before = process.env.WHALE_LOCAL_RECALL_PORT
+  process.env.WHALE_LOCAL_RECALL_PORT = String(port)
+  t.after(() => { if (before === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT; else process.env.WHALE_LOCAL_RECALL_PORT = before })
+}
+
+test('返回 Promise 的工具要等它做完：结果照实给、出错走正常的错误出口、耗时和计数照记；同步的工具照旧同步返回', async (t) => {
+  withModelPort(t, 9)
+  const app = createApp(cfgFor(tmp(t), { owner: true }))
+  const c = client(app)
+  assert.equal(c.call('memory_write', { text: '去码头看了灯塔的灯', unfinished: '灯是谁点的' }).status, 200)
+  // 醒来只读未完的事，不问模型
+  const woke = await c.call('memory_attention', { turn: 1, trigger: 'wake' })
+  assert.equal(woke.status, 200)
+  assert.equal(woke.route, '/v1/tools/memory_attention')
+  assert.match(woke.body.result.block, /灯是谁点的/, '以前这里是空对象')
+  const bad = await c.call('memory_recall_local', { query: '灯塔', limit: 99 })
+  assert.equal(bad.body.ok, false)
+  assert.ok(bad.status >= 400, JSON.stringify(bad))
+  assert.equal(app.metrics().tools.memory_recall_local.errors, 1)
+  assert.equal(app.metrics().requests, 3)
+
+  const errors = []
+  const fake = createApp(cfgFor(tmp(t)), { logError: (x) => errors.push(x), tools: [
+    fakeTool('memory_recall_local', async () => ({ status: 'related', items: [] })),
+    fakeTool('memory_recall_dual', async () => { throw Object.assign(new Error('C:/somewhere/private'), { code: 'EIO' }) }),
+    fakeTool('memory_attention', async () => ({ ok: false, code: 'LOCK_TIMEOUT', error: LOCKED_MESSAGE }))
+  ] })
+  const f = client(fake)
+  assert.deepEqual((await f.call('memory_recall_local', {})).body, { ok: true, result: { status: 'related', items: [] } })
+  const broken = await f.call('memory_recall_dual', {})
+  assert.equal(broken.status, 500)
+  assert.equal(broken.body.error.code, 'storage_error')
+  assert.equal(JSON.stringify(broken).includes('somewhere'), false, '原话只进日志')
+  assert.equal(errors.length, 1)
+  assert.equal((await f.call('memory_attention', {})).status, 503)
+})
+
+test('真起一个监听：本机模型没开时回错误，服务还在', async (t) => {
+  // 占一个端口再放开，得到没有模型在听的端口
+  const idle = net.createServer()
+  await new Promise((r) => idle.listen(0, '127.0.0.1', r))
+  const port = idle.address().port
+  await new Promise((r) => idle.close(r))
+  withModelPort(t, port)
+  const running = await listen({ ...cfgFor(tmp(t)), port: 0 }, { logError: () => {} })
+  t.after(() => running.close())
+  const headers = { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }
+  const call = (name, args) => request(running.url + '/v1/tools/' + name, { method: 'POST', headers, body: JSON.stringify(args) })
+  await call('memory_write', { text: '去码头看了灯塔的灯' })
+  const failed = await call('memory_recall_local', { query: '灯塔' })
+  assert.ok(failed.status >= 500, '没查成不能回成功：' + failed.status)
+  assert.equal((await call('memory_read', {})).status, 200, '一次失败不能带走整个服务')
+})

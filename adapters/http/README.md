@@ -243,6 +243,8 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
+`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（设了 `WHALE_LOCAL_RECALL_PORT` 才有），它们返回 Promise；统一写成 `await app.handle(…)` 也可以。
+
 ```js
 import { listen } from 'whale-memory-core/serve'
 

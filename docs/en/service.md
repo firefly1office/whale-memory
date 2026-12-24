@@ -243,6 +243,8 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
+`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention`, which wait for a local model and return a Promise (they exist only when `WHALE_LOCAL_RECALL_PORT` is set). Writing `await app.handle(…)` everywhere also works.
+
 ```js
 import { listen } from 'whale-memory-core/serve'
 

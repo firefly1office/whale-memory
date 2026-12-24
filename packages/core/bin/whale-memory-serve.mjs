@@ -347,7 +347,8 @@ function scrubReport(report) {
  *   deps.doctor(dir) → 体检报告（不给就没有 /v1/doctor）；deps.tools 只给测试换工具表用；
  *   deps.now() → 单调时钟（毫秒，默认 performance.now()），幂等键有效期与耗时用它，测试可注入；
  *   deps.logError(line) → 500 类错误的原始消息写到哪（默认 stderr）。
- * handle({ method, url, headers, body }) → { status, headers?, body, route }，同步返回。
+ * handle({ method, url, headers, body }) → { status, headers?, body, route }，同步返回；
+ * 只有要等本机模型的几个工具（memory_recall_local / memory_recall_dual / memory_attention）返回 Promise，等到的是同样的东西。
  */
 export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now = () => performance.now(), logError = defaultLogError } = {}) {
   if (!cfg || typeof cfg.token !== 'string' || cfg.token.length < MIN_TOKEN_LENGTH) throw new Error('createApp needs cfg.token (at least ' + MIN_TOKEN_LENGTH + ' characters)（createApp 需要 cfg.token）')
@@ -515,34 +516,42 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
 
     const stat = toolStat(tool.name)
     const started = now()
-    let out
-    try {
-      let result = tool.run(args)
+    const success = (result) => {
       const ok = !(result && result.ok === false)
       if (!ok && (isLockTimeout(result) || isLockTimeout(result.error))) {
         // 有几个库函数把等锁超时吞成了 { ok:false, error }（契约如此，不改库）：在这里认出来，按「稍后重试」回
         stat.errors += 1
-        out = busy('LOCK_TIMEOUT')
-      } else {
-        if (!ok && result && typeof result === 'object') result = writeFailure({ code: result.code, message: result.error })
-        // 「跑了，但库说不行」（目标不存在等，契约 §4-2）：仍是 200，ok 为 false——调用方一律先看 ok。
-        // 只有 ok 不为 false 的回执才占幂等键：失败的那次不该在之后的重试里被重放
-        out = { status: 200, body: { ok, result } }
-        if (tool.name === 'memory_write' && result?.ok === true && result?.written !== false) stats.lastMemoryWriteAt = new Date().toISOString()
-        // 「相近、这次没写」不占键：宿主按轮次给键时，同一轮里带 confirm 的那次不能撞 409
-        if (cacheKey && ok && result?.written !== false) rememberIdem(cacheKey, { hash, at: now(), body: out.body })
+        return busy('LOCK_TIMEOUT')
       }
-    } catch (e) {
+      if (!ok && result && typeof result === 'object') result = writeFailure({ code: result.code, message: result.error })
+      // 「跑了，但库说不行」（目标不存在等，契约 §4-2）：仍是 200，ok 为 false——调用方一律先看 ok。
+      // 只有 ok 不为 false 的回执才占幂等键：失败的那次不该在之后的重试里被重放
+      const out = { status: 200, body: { ok, result } }
+      if (tool.name === 'memory_write' && result?.ok === true && result?.written !== false) stats.lastMemoryWriteAt = new Date().toISOString()
+      // 「相近、这次没写」不占键：宿主按轮次给键时，同一轮里带 confirm 的那次不能撞 409
+      if (cacheKey && ok && result?.written !== false) rememberIdem(cacheKey, { hash, at: now(), body: out.body })
+      return out
+    }
+    const failure = (e) => {
       const c = classify(e)
       stat.errors += 1
       if (c.status >= 500 && c.status !== 503) logFailure(label, c)
-      out = fail(c.status, c.code, c.message, { detail: c.detail, headers: c.retryAfter ? { 'Retry-After': String(c.retryAfter) } : undefined })
+      return fail(c.status, c.code, c.message, { detail: c.detail, headers: c.retryAfter ? { 'Retry-After': String(c.retryAfter) } : undefined })
     }
-    const ms = Math.max(0, now() - started)
-    stat.count += 1
-    stat.msTotal += ms
-    if (ms > stat.msMax) stat.msMax = ms
-    return out
+    const settle = (out) => {
+      const ms = Math.max(0, now() - started)
+      stat.count += 1
+      stat.msTotal += ms
+      if (ms > stat.msMax) stat.msMax = ms
+      return out
+    }
+    // 要等本机模型的工具返回 Promise：必须在这里等到、也在这里接住错，否则对方先收到成功的空结果，
+    // 没人接的错误还会让整个进程退出。写工具都是同步的，一次写和它的幂等键之间不会插进别的请求。
+    try {
+      const result = tool.run(args)
+      if (result instanceof Promise) return result.then(success).catch(failure).then(settle)
+      return settle(success(result))
+    } catch (e) { return settle(failure(e)) }
   }
 
   /** 给日志和 /v1/metrics 记一笔。只有数字和固定的工具名，没有正文、查询、id。 */
@@ -565,14 +574,12 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
   /** 一步到位版本（测试、嵌入用）：头和体一起给。请求体同样受 MAX_BODY_BYTES 限制。 */
   function handle(req) {
     const step = route(req)
-    let response = step.response
-    if (!response) {
-      const body = req.body
-      const size = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(String(body || ''), 'utf8')
-      response = size > MAX_BODY_BYTES ? tooLarge() : step.finish(body)
-    }
-    record(response.status)
-    return { ...response, route: step.route }
+    const done = (response) => { record(response.status); return { ...response, route: step.route } }
+    if (step.response) return done(step.response)
+    const body = req.body
+    const size = Buffer.isBuffer(body) ? body.length : Buffer.byteLength(String(body || ''), 'utf8')
+    const response = size > MAX_BODY_BYTES ? tooLarge() : step.finish(body)
+    return response instanceof Promise ? response.then(done) : done(response)
   }
 
   return { handle, route, record, metrics, tools: publicTools }
@@ -645,10 +652,10 @@ export function listen(cfg, deps = {}) {
       if (size > MAX_BODY_BYTES) { chunks.length = 0; closeAfterReply(req, res); return send(tooLarge(), step.route, { close: true }) }
       chunks.push(chunk)
     })
-    req.on('end', () => {
+    req.on('end', async () => {
       if (done) return
       let out
-      try { out = step.finish(Buffer.concat(chunks)) } catch (e) { out = internal(e, step.route) }
+      try { out = await step.finish(Buffer.concat(chunks)) } catch (e) { out = internal(e, step.route) }
       send(out, step.route)
     })
     req.on('error', () => { if (!done) { done = true; res.destroy() } })
