@@ -33,3 +33,10 @@ test('我的空档在整分时隐藏秒，有秒时保留', () => {
   assert.equal(display(start), '2026-12-25 15:00')
   assert.equal(display(start + 32000), '2026-12-25 15:00:32')
 })
+
+deskTest('书桌包入口每个运行时导出都有对应类型声明', async () => {
+  const api = await import('../packages/desk/api.mjs')
+  const types = fs.readFileSync(path.join(desk, 'index.d.ts'), 'utf8')
+  const declared = [...types.matchAll(/export declare (?:function|const) (\w+)/g)].map((m) => m[1])
+  assert.deepEqual(declared.sort(), Object.keys(api).sort())
+})
