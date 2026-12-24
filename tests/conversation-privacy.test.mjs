@@ -149,3 +149,9 @@ test('紧贴字母或下划线的连续六位数字也脱敏，整串脱敏优�
     'QQ（数字略） _（数字略）_ （数字略）X wx12345')
   assert.equal(redactSensitive('a123456@example.com abcdef123456ghijklmnopqr'), '（邮箱略） （长串略）')
 })
+
+test('紧贴门牌标记时不能先截走长号码的一部分', () => {
+  for (const text of ['QQ12345678号', '路12345678_']) {
+    assert.doesNotMatch(redactSensitive(text), /\d/)
+  }
+})
