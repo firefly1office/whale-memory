@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { loadFacts, relevantFacts, renderFactsLine, saveFacts, confidenceOf } from '../packages/core/lib/fact-store.js'
+import { extractFacts } from '../packages/core/lib/fact-card.js'
 import { tmpDir } from './_safety.mjs'
 
 const newTmp = () => tmpDir('facts-')
@@ -242,6 +243,42 @@ test('不同主体的单值事实互不干扰', () => {
   const rows = loadFacts(dir)
   assert.equal(rows.length, 2)
   assert.ok(rows.every((f) => f.supersededBy === undefined), '换个人不该顶掉：' + JSON.stringify(rows))
+})
+
+test('没写 subject、只有 personId：两个人的事实互不顶掉，同一个人的照样更正', () => {
+  const dir = tmpDir('facts-')
+  const say = (personId, text, ts) => saveFacts(dir, extractFacts(text, { personId, ts }))
+  say('A', '我住在成都', 1000)
+  say('B', '我住在上海', 2000)
+  const current = () => loadFacts(dir).filter((f) => !f.supersededBy).map((f) => [f.personId, f.value])
+  assert.deepEqual(current(), [['A', '成都'], ['B', '上海']])
+  say('A', '我住在杭州', 3000)
+  assert.deepEqual(current(), [['B', '上海'], ['A', '杭州']])
+  // 两个人说了同一件事：各记各的，说话时不念两遍
+  say('A', '我最爱吃火锅', 4000)
+  say('B', '我最爱吃火锅', 5000)
+  const likes = loadFacts(dir).filter((f) => f.kind === 'like')
+  assert.deepEqual(likes.map((f) => [f.personId, f.count]), [['A', 1], ['B', 1]])
+  assert.equal(renderFactsLine(relevantFacts(likes, '吃火锅吗')), '（你还记得：你喜欢火锅。）')
+})
+
+test('没有 personId 的旧事实：照旧被更新的同类事实顶掉，不会和新的并排当现在', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'place', value: '成都', ts: 1000 }])
+  assert.equal(Object.hasOwn(loadFacts(dir)[0], 'personId'), false)
+  saveFacts(dir, [{ kind: 'place', value: '上海', personId: 'A', ts: 2000 }])
+  const current = () => loadFacts(dir).filter((f) => !f.supersededBy).map((f) => f.value)
+  assert.deepEqual(current(), ['上海'])
+  // 反过来，不知道是谁说的，不拿去顶掉 A 的
+  saveFacts(dir, [{ kind: 'place', value: '北京', ts: 3000 }])
+  assert.deepEqual(current(), ['上海', '北京'])
+})
+
+test('写了 subject 的：personId 不参与判断，也不落盘', () => {
+  const dir = tmpDir('facts-')
+  saveFacts(dir, [{ kind: 'place', value: '成都', subject: '阿甲', personId: 'A', ts: 1000 }])
+  assert.deepEqual(saveFacts(dir, [{ kind: 'place', value: '成都', subject: '阿甲', personId: 'A2', ts: 2000 }]), { added: 0, updated: 1 })
+  assert.equal(fs.readFileSync(path.join(dir, 'fact-cards.jsonl'), 'utf8').includes('personId'), false)
 })
 
 test('预算不是单值：两个值都留，不算更正', () => {

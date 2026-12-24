@@ -68,6 +68,9 @@ renderFactsLine(top)   // '（你还记得：你喜欢黄焖鸡。）'
 
 - `fact-card`：规则兜底，抓"项目叫 X / 我住在 Y / 我不吃 Z"。快、免费，但抓不到隐性说法。
 - `fact-judge`：把一批消息交给模型，要求它给出可以在原文中找到的引文；对不上就丢弃。
+
+事实关于谁写在 `subject` 里，由调用方填：`fact-card` 只认得出「我的朋友叫 X」这类关系里的 `subject`，别的都留空。
+`subject` 空着时，`saveFacts` 按 `personId` 分人，两个人各自的「我住在 X」不会互相顶掉；但 `renderFactsLine` 会把空的写成「你」。库里有几个人的事实，就要自己填 `subject`。
 ### 脱敏覆盖到哪、漏掉什么
 
 | 内容 | 处理 |

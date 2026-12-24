@@ -68,6 +68,9 @@ Where do facts come from? Two paths:
 - `fact-card`: a rule-based fallback that catches "the project is called X / I live in Y / I do not eat Z". Fast and free, but it cannot catch implicit phrasing.
 - `fact-judge`: hands a batch of messages to the model and requires a quotation that can be found in the original text; anything that does not match is discarded.
 
+Who a fact is about goes in `subject`, and the caller fills it in: `fact-card` only recognizes a `subject` in relations such as "my friend is called X" and leaves it empty otherwise.
+When `subject` is empty, `saveFacts` tells people apart by `personId`, so two people's "I live in X" do not replace each other; but `renderFactsLine` renders an empty `subject` as "you". If you store facts about more than one person, fill in `subject` yourself.
+
 ## 4. The cost of this path
 
 Cross-window sharing solves "change the conversation and it is like amnesia"; the cost is that **other people's privacy may be exposed by accident**.
