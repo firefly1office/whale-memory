@@ -200,9 +200,34 @@ export function createInteractiveFixture({ env, options = {} }) {
       .run(grantRef, now)
     plan = getPlan()
   }
-  const grantRef = plan.grant_ref
-  if (!env.registry.get(grantRef)) throw Error('front desk plan grant unavailable')
-  if (!env.grants.get(grantRef)) env.grants.set(grantRef, env.registry.get(grantRef))
+  if (!env.registry.get(plan.grant_ref)) throw Error('front desk plan grant unavailable')
+  if (!env.grants.get(plan.grant_ref)) env.grants.set(plan.grant_ref, env.registry.get(plan.grant_ref))
+
+  // 撤回、环境或工具对不上：和调度器用同一份判断，报 error。
+  // lapsed 只有两种：不在有效期内，或开放次数用完。
+  function grantStatus(grantRef) {
+    const { grant, error } = env.scheduler._grantUsable(grantRef)
+    if (error) return { error }
+    const now = env.now()
+    const offered = env.scheduler.list(env.cfg.scope)
+      .filter((slot) => slot.grant_ref === grantRef && slot.offered_at !== null).length
+    return { grant, lapsed: now < grant.window.from || now >= grant.window.until ||
+      offered >= (grant.maxOpportunities ?? 1) }
+  }
+  // 宿主开了 renewGrant 才续。只续到期（含要约的时间落在到期之后）和次数用完，条件照原样；
+  // 被撤回的在 grantStatus 就是 error，走不到签新的那一步。
+  function renewLapsedGrant(neededUntil = 0) {
+    if (options.renewGrant !== true) return
+    const { grant, error, lapsed } = grantStatus(getPlan().grant_ref)
+    if (error) return
+    const now = env.now()
+    const until = now + (grant.window.until - grant.window.from)
+    if (!lapsed && !(neededUntil > grant.window.until && neededUntil <= until)) return
+    const renewed = env.issueGrant({
+      window: { from: now, until }, maxOpportunities: grant.maxOpportunities, budget: { ...grant.budget },
+    })
+    db.prepare('UPDATE plan SET grant_ref=?, updated_at=? WHERE id=1').run(renewed, now)
+  }
 
   // 崩溃后恢复：中止上次未完成的排期留下的孤儿 slot，防止它们在无人知情时打开。
   // 只清理由本适配层专用 plan grant 产生的、未记入 plan 的 scheduled/offered 空档。
@@ -216,6 +241,8 @@ export function createInteractiveFixture({ env, options = {} }) {
     throw error
   }
   abandonPendingTimeTokens()
+  // 孤儿空档按计划里的授权认，所以清理完才能换授权。
+  renewLapsedGrant()
 
   const pages = new Map()
   let currentWriter = null
@@ -251,7 +278,11 @@ export function createInteractiveFixture({ env, options = {} }) {
     const writerExited = !slotId || !env.activeChildren.has(slotId)
     const canEdit = state === 'scheduled' && window && now < window.startMs && !scopeUnresolved
     const canCancel = ['scheduled', 'offered', 'active'].includes(state)
-    const canSchedule = !scopeUnresolved && (state === 'none' || TERMINAL.has(state))
+    let canSchedule = !scopeUnresolved && (state === 'none' || TERMINAL.has(state))
+    if (canSchedule) {
+      const { error, lapsed } = grantStatus(row.grant_ref)
+      canSchedule = !error && (!lapsed || options.renewGrant === true)
+    }
     return {
       ok: true, version: row.version, slot: window, slotId, state, reason,
       scopeUnresolved, writerExited, canEdit, canCancel, canSchedule, now,
@@ -400,7 +431,8 @@ export function createInteractiveFixture({ env, options = {} }) {
           window: { from: args.startMs, until: args.endMs }, versionBefore: planNow.version,
           oldSlotRef: slot.id }
       } else if (!slot || TERMINAL.has(slot.state)) {
-        intent = { op: 'schedule', grantRef, window: { from: args.startMs, until: args.endMs },
+        renewLapsedGrant(args.endMs)
+        intent = { op: 'schedule', grantRef: getPlan().grant_ref, window: { from: args.startMs, until: args.endMs },
           versionBefore: planNow.version, oldSlotRef: slot?.id ?? null }
       } else {
         return { ok: false, code: 'too_late' }

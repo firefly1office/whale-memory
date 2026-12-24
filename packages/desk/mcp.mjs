@@ -272,7 +272,7 @@ export async function createMcpSession(dataRoot) {
       const saved = JSON.parse(fs.readFileSync(pointer, 'utf8'))
       if (saved?.version === 1 && typeof saved.base === 'string') restoreBase = saved.base
     }
-    fixture = openFrontFixture({ context, restoreBase, options: {} })
+    fixture = openFrontFixture({ context, restoreBase, options: { renewGrant: true } })
     if (!restoreBase) writePointer(pointer, { version: 1, base: fixture.base })
     otherDesks = fs.readdirSync(root, { withFileTypes: true })
       .filter((item) => item.isDirectory() && FIXTURE_DIR.test(item.name) && item.name !== path.basename(fixture.base))

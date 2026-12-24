@@ -11,6 +11,8 @@ import { makeTempRoot, removeRoot, sleep, waitFor } from './test-harness.mjs'
 import { createMcpSession } from './mcp.mjs'
 import { acquire } from './backend/lease.mjs'
 import { vault } from './backend/core/vault.mjs'
+import { createHostEnvironment } from './backend/host-environment.mjs'
+import { createInteractiveFixture } from './interactive-host.mjs'
 
 const entry = fileURLToPath(new URL('./mcp.mjs', import.meta.url))
 
@@ -239,3 +241,121 @@ test('写者还没收到任何动作就没了：作品库没打开过，记 clos
   await waitFor(() => plan().state !== 'active')
   assert.deepEqual([plan().state, plan().reason, plan().canSchedule], ['closed', 'not_opened', true])
 }))
+
+// 授权：一次 7 天、开放 200 次。到期和用完由 MCP 续，撤回的不续。
+const realNow = Date.now
+const DAY = 86_400_000
+const bookAt = (session, id, fromNow = 3600_000) => session.invoke('time_set', {
+  startMs: Date.now() + fromNow, endMs: Date.now() + fromNow + 1800_000,
+  baseVersion: session.fixture.admin.plan().version, operationId: id,
+})
+const grantRefOf = (session) => session.fixture.admin.state().planRow.grant_ref
+
+test('装好第 8 天：重启后还能约，以前的作品还在', async () => {
+  const root = makeTempRoot('whale-desk-regression-')
+  let session
+  try {
+    session = await createMcpSession(root)
+    seedWorks(session.fixture.env.cfg, 1)
+    const firstGrant = grantRefOf(session)
+    await session.close()
+    Date.now = () => realNow() + 8 * DAY
+    session = await createMcpSession(root)
+    assert.equal(session.fixture.admin.plan().canSchedule, true)
+    assert.notEqual(grantRefOf(session), firstGrant)
+    const booked = await bookAt(session, 'day-eight-1', 200)
+    assert.equal(booked.ok, true, JSON.stringify(booked))
+    await waitFor(() => session.fixture.admin.plan().state === 'offered')
+    assert.deepEqual((await session.invoke('workspace_list', {})).items.map((item) => item.title), ['稿 0'])
+    // 没到期就不换。
+    const secondGrant = grantRefOf(session)
+    await session.close()
+    session = await createMcpSession(root)
+    assert.equal(grantRefOf(session), secondGrant)
+    // 电脑时间曾经走快、后来校准回来：新授权的起点在将来，也算不在有效期内。
+    await session.close()
+    Date.now = realNow
+    session = await createMcpSession(root)
+    assert.equal((await bookAt(session, 'clock-back-1')).ok, true)
+  } finally {
+    Date.now = realNow
+    await session?.close()
+    removeRoot(root)
+  }
+})
+
+test('撤回的授权不续：没到期、到期以后、重启以后都约不了，canSchedule 说 false', async () => {
+  const root = makeTempRoot('whale-desk-regression-')
+  let session
+  try {
+    session = await createMcpSession(root)
+    const grantRef = grantRefOf(session)
+    session.fixture.admin.stopGrant(grantRef)
+    assert.equal(session.fixture.admin.plan().canSchedule, false)
+    assert.equal((await bookAt(session, 'revoked-now-1')).code, 'forbidden')
+    await session.close()
+    for (const days of [0, 8]) {
+      Date.now = () => realNow() + days * DAY
+      session = await createMcpSession(root)
+      assert.equal(session.fixture.admin.plan().canSchedule, false)
+      assert.equal((await bookAt(session, 'revoked-day-' + days)).code, 'forbidden')
+      assert.equal(grantRefOf(session), grantRef)
+      assert.equal(session.fixture.env.registry.size(), 1)
+      await session.close()
+    }
+  } finally {
+    Date.now = realNow
+    await session?.close()
+    removeRoot(root)
+  }
+})
+
+// 授权短一点、次数少一点，才能在同一次运行里等到它到期、用完。
+async function withFixture(options, fn) {
+  const base = makeTempRoot('whale-desk-regression-')
+  const env = createHostEnvironment({ base })
+  const fixture = createInteractiveFixture({ env, options })
+  const timer = setInterval(() => env.scheduler.tick(), 20)
+  const { handle } = await fixture.adapter.attach()
+  const session = { fixture, invoke: (name, args) => fixture.adapter.invoke(handle, name, args) }
+  try { return await fn(session, () => fixture.admin.plan()) } finally {
+    clearInterval(timer)
+    await fixture.close()
+    removeRoot(base)
+  }
+}
+
+for (const renewGrant of [true, false]) {
+  test(`一直开着、授权半路到期：${renewGrant ? '开了续签就能接着约' : '没开续签照旧拒绝，canSchedule 说 false'}`, () =>
+    withFixture({ grantWindowMs: 1500, renewGrant }, async (session, plan) => {
+      const grantRef = grantRefOf(session)
+      await sleep(1600)
+      assert.equal(plan().canSchedule, renewGrant)
+      const booked = await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 200, endMs: Date.now() + 700, operationId: 'expired-01' })
+      assert.equal(booked.code, renewGrant ? undefined : 'outside_window')
+      assert.equal(grantRefOf(session) !== grantRef, renewGrant)
+    }))
+
+  test(`开放次数用完：${renewGrant ? '开了续签就能接着约' : '没开续签照旧拒绝，canSchedule 说 false'}`, () =>
+    withFixture({ maxOpportunities: 1, renewGrant }, async (session, plan) => {
+      assert.equal((await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 100, endMs: Date.now() + 60_000, operationId: 'quota-0001' })).ok, true)
+      await waitFor(() => plan().state === 'offered')
+      assert.equal((await session.invoke('time_cancel', { baseVersion: 1, operationId: 'quota-0002' })).ok, true)
+      assert.equal(plan().canSchedule, renewGrant)
+      const booked = await bookAt(session, 'quota-0003')
+      assert.equal(booked.code, renewGrant ? undefined : 'quota')
+    }))
+}
+
+test('要约的时间落在到期之后就先续；一次续签盖不住的（7 天以后）照旧拒绝，也不白换授权', () =>
+  withFixture({ grantWindowMs: 60_000, renewGrant: true }, async (session) => {
+    const grantRef = grantRefOf(session)
+    const at = (start, ms, id) => session.invoke('time_set', {
+      baseVersion: session.fixture.admin.plan().version, startMs: Date.now() + start, endMs: Date.now() + start + ms, operationId: id,
+    })
+    assert.equal((await at(3600_000, 1000, 'too-far-001')).code, 'outside_window')
+    assert.equal(grantRefOf(session), grantRef)
+    await sleep(1200)
+    assert.equal((await at(58_000, 1500, 'past-end-001')).ok, true)
+    assert.notEqual(grantRefOf(session), grantRef)
+  }))

@@ -85,6 +85,15 @@ Use an `operationId` only for an identical retry. Different content requires a n
 
 - A data directory may hold more than one desk: two clients starting for the first time at the same moment used to create one each, and only one of them stayed reachable. Only one is created now. Desks that are not in use are reported on stderr at startup and under `otherDesks` in `desk_status` (count and subdirectory names); nothing is merged or deleted.
 
+## Grant term and renewal
+
+Every reservation needs a valid grant. The MCP server issues its own: 7 days and 200 openings each (a slot counts once it opens, entered or not). The furthest you can book is therefore 7 days ahead.
+
+- **An expired or used-up grant is renewed automatically**, once at startup and again before a new reservation, including when the requested time falls after the expiry. The new grant has the same term and count; works are not affected. Revising a reservation does not renew: to move it past the expiry, withdraw it and book again.
+- **A revoked grant is never renewed.** Reservations then return `forbidden`, also after a restart. There is no MCP tool for revoking; the host that owns the data directory calls `admin.stopGrant`. `desk_time_cancel` withdraws one reservation, not the grant.
+- `canSchedule: true` means a reservation can be made now. It is `false` when the grant has been revoked.
+- The grant is issued by the local fixture identity. It only controls when the program may open time and does not stand for anyone's consent.
+
 ## Boundaries
 
 The MCP client receives requested titles and text and may log them. The desk's privacy boundary does not exclude the calling client itself.
