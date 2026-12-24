@@ -24,13 +24,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
 import crypto from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { writeFileAtomic } from '../packages/core/lib/file-lock.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import * as audit from '../packages/core/lib/audit.js'
 import * as recallEvents from '../packages/core/lib/recall-events.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 export const ADMIN_VERSION = '1'
 export const DEFAULT_LIMIT = 20
@@ -462,7 +462,7 @@ function run(argv) {
   }
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainModule(import.meta.url)
 if (isMain) {
   const code = run(process.argv.slice(2))
   if (code !== 0) process.exitCode = code

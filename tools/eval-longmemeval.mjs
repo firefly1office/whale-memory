@@ -7,7 +7,6 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import * as exp from '../packages/core/lib/self-experience.js'
 import { buildIndex, bm25Scores, tokensOf, variantsOf } from '../packages/core/lib/hybrid-recall.js'
 import { corpusEmbedder } from '../packages/core/lib/context-vectors.js'
@@ -16,6 +15,7 @@ import { beforeImaginedLabel } from '../packages/core/lib/event-evidence.js'
 import { LONGMEMEVAL_K, addMetrics, createMetricAccumulator, evaluateRetrieval, finalizeMetrics } from './lib/longmemeval-metrics.mjs'
 import { episodeNumber, longmemevalIsoDate } from './lib/eval-store-options.mjs'
 import { SEARCH_STORE_OPTIONS, episodeDocOf, searchDocRanking } from './lib/eval-search.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 const RANKERS = new Set(['bm25', 'fusion', 'literal', 'hybrid', 'search'])
 // 只返回正分结果、会空手而归的排序：另报空返回和首位错
@@ -530,7 +530,7 @@ async function main() {
   }
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) main().catch(error => {
   console.error(error.stack || error.message || String(error))
   process.exitCode = 1

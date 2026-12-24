@@ -4,12 +4,11 @@
 //   node tools/doctor.mjs <memory-dir> [--json]
 //   node tools/doctor.mjs --data=<memory-dir> [--json]
 //   WHALE_DATA_DIR=<memory-dir> node tools/doctor.mjs --json
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { main } from '../packages/core/lib/ops/doctor.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 export * from '../packages/core/lib/ops/doctor.js'
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main(process.argv.slice(2))
 }

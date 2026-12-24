@@ -26,7 +26,11 @@ export function readPackedContract() {
   return packContractText(fs.readFileSync(path.join(root, 'docs', 'contract-v1-zh.md'), 'utf8'))
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// 两边都解成真实路径再比：仓库经过链接进去时，argv[1] 里的链接没有解开
+const isMain = (() => {
+  try { return Boolean(process.argv[1]) && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(import.meta.url)) } catch { return false }
+})()
+if (isMain) {
   fs.mkdirSync(path.join(pkg, 'schemas'), { recursive: true })
   fs.copyFileSync(path.join(root, 'schemas', 'record.v1.json'), path.join(pkg, 'schemas', 'record.v1.json'))
   fs.writeFileSync(path.join(pkg, 'contract-v1-zh.md'), readPackedContract())

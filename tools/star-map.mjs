@@ -17,13 +17,13 @@
 // 想起 / 联想 / 章节这三本事件账在这里另外查一遍——星星大小和连线就靠它们。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { dropMarked } from '../packages/core/lib/visibility.js'
 import * as recallEvents from '../packages/core/lib/recall-events.js'
 import * as sealEvents from '../packages/core/lib/seal-events.js'
 import * as linkEvents from '../packages/core/lib/link-events.js'
 import * as chapterEvents from '../packages/core/lib/chapter-events.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 // 数据根目录 → 记忆目录。tools/ 下几个脚本都按这个约定找库（见 metrics.mjs）
 const MEM_SUBDIR = ['plugin-data', 'biomimetic-memory']
@@ -655,7 +655,7 @@ const HELP = [
   '只读：不写记忆目录、不追加事件；封存的经历与没说出口的抽屉都不会出现在图里。'
 ].join('\n')
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainModule(import.meta.url)
 
 if (isMain) {
   const argv = process.argv.slice(2)

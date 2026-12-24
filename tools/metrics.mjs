@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadAll } from '../packages/core/lib/self-experience.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 
@@ -90,7 +91,7 @@ export function computeMetrics(dataDir) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   const dataArg = process.argv.find((a) => a.startsWith('--data='))
   const dataDir = dataArg ? path.resolve(dataArg.slice('--data='.length)) : (process.env.WHALE_DATA_DIR || process.cwd())
   const asJson = process.argv.includes('--json')

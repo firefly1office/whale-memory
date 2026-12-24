@@ -12,7 +12,7 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { finished } from 'node:stream/promises'
 import { randomBytes } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { isMainModule } from './lib/is-main.mjs'
 
 // 这几个字符用码位造：源码里直接写转义，容易被编辑工具换成字面字符。
 const BACKSLASH = String.fromCharCode(0x5c)
@@ -157,7 +157,7 @@ export async function convertJsonArrayToJsonl(inputFile, outputFile, options = {
   }
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) {
   const [input, output, extra] = process.argv.slice(2)
   if (!input || !output || extra) {

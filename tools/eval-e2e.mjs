@@ -21,9 +21,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { SEARCH_DEFAULTS, loadQuestions, writeMaterials } from './lib/e2e-materials.mjs'
 import { DEFAULT_MAX_USD, jsonText, readMaterials, runQa, scoreArms, verifyRun } from './lib/e2e-qa.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 const USAGE = `用法：
   node tools/eval-e2e.mjs materials --dataset=longmemeval|locomo --data=<文件> --split=<集> --arm=search|bm25 --out=<材料.jsonl>
@@ -185,7 +185,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { fe
   throw usageError(USAGE)
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   main().then((code) => { process.exitCode = code }, (e) => {
     console.error(String(e.message).replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-***'))
     process.exitCode = e.exitCode ?? 1

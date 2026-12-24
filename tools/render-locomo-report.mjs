@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMainModule } from './lib/is-main.mjs'
 
 const K = [1, 3, 5, 10]
 const METRICS = ['recall_any', 'recall_all', 'ndcg_any']
@@ -252,7 +253,7 @@ export function renderLocomoReport(result, markdown) {
   return out
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) {
   const args = process.argv.slice(2)
   if (args.some(arg => arg !== '--check') || args.length > 1) {

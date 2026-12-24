@@ -3,7 +3,6 @@
 // 默认 dry-run；--apply 才写盘。写前备份，写后做等价校验，不一致就回滚。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
 import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
 import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
@@ -11,6 +10,7 @@ import { eventsFile } from '../packages/core/lib/later-events.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { buildIdentityTable, classifyRow } from '../packages/core/lib/identity.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -393,7 +393,7 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
   return out
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainModule(import.meta.url)
 if (isMain) {
   const arg = (name, fallback = '') => {
     const hit = process.argv.find((a) => a.startsWith('--' + name + '='))

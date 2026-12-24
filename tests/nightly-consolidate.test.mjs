@@ -451,7 +451,7 @@ test('零依赖、不联网：工具只 import 本仓库模块与 node 内置', 
   const imports = [...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1])
   assert.ok(imports.length > 0)
   for (const spec of imports) {
-    assert.ok(spec.startsWith('node:') || spec.startsWith('../packages/'), '不许引第三方：' + spec)
+    assert.ok(spec.startsWith('node:') || spec.startsWith('../packages/') || spec.startsWith('./lib/'), '不许引第三方：' + spec)
   }
   assert.ok(!/\bfetch\s*\(|node:https?|node:net|XMLHttpRequest/.test(source), '不许联网')
 })

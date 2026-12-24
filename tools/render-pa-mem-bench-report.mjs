@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { codeList, shellArg } from './lib/report-format.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 const K = [1, 3, 5, 10]
 const ROLE = { holdout: '冻结留出集', 'tuned-appendix': '调参看过附表', 'hard-appendix': '多方向难例附表', other: '其它' }
@@ -215,7 +216,7 @@ export function renderPaMemBenchReport(result, markdown) {
   return out
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const resultPath = path.join(root, 'docs/reports/pa-mem-bench-results.json')

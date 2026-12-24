@@ -6,13 +6,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import * as exp from '../packages/core/lib/self-experience.js'
 import { experienceTexts } from './lib/longmemeval-corpus.mjs'
 import { evaluateRetrieval } from './lib/longmemeval-metrics.mjs'
 import { bm25Ranking, fusionRanking } from './eval-longmemeval.mjs'
 import { episodeNumber, locomoIsoDate } from './lib/eval-store-options.mjs'
 import { SEARCH_STORE_OPTIONS, episodeDocOf, searchDocRanking } from './lib/eval-search.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 const RANKERS = new Set(['bm25', 'fusion', 'literal', 'hybrid', 'search'])
 const SEARCH_RULE = 'search 每段对话另建一份开了 isoDates、episode 的库；取行、筛行、投影照 searchMemory，用 rankAll 装填之前的组名次（只含正分组），组按 episode 序号（session_N 的 N）对回会话'
@@ -628,7 +628,7 @@ async function main() {
   }
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) main().catch(error => {
   console.error(error.stack || error.message || String(error))
   process.exitCode = 1

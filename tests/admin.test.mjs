@@ -309,7 +309,7 @@ test('零依赖、不联网：只 import node 内置与本仓库模块；没有�
   const imports = [...source.matchAll(/from ['"]([^'"]+)['"]/g)].map((m) => m[1])
   assert.ok(imports.length > 0)
   for (const spec of imports) {
-    assert.ok(spec.startsWith('node:') || spec.startsWith('../packages/'), '不许引第三方：' + spec)
+    assert.ok(spec.startsWith('node:') || spec.startsWith('../packages/') || spec.startsWith('./lib/'), '不许引第三方：' + spec)
   }
   assert.ok(!/\bfetch\s*\(/.test(source), '工具本身不对外发请求')
   assert.ok(!/node:https|node:net(?!['"])|XMLHttpRequest|http\.request|crypto\.createCipheriv/.test(source), '不联网、不加密')

@@ -28,7 +28,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { isMainModule } from './lib/is-main.mjs'
 
 export const DEFAULT_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434'
 export const DEFAULT_MODEL = process.env.OLLAMA_EMBED_MODEL || 'bge-m3'
@@ -278,7 +278,7 @@ export function makeCachedEmbedder({ file, model = DEFAULT_MODEL, dim = null } =
 }
 
 // ---------------------------------------------------------------- CLI
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+const isMain = isMainModule(import.meta.url)
 if (isMain) {
   const args = process.argv.slice(2)
   const cmd = args.find((a) => !a.startsWith('--')) || 'probe'

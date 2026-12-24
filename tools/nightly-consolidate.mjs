@@ -24,12 +24,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as laterEvents from '../packages/core/lib/later-events.js'
 import { normalizeText, queryTerms } from '../packages/core/lib/query-match.js'
 import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
 import { indentFollowing, oneLine } from '../packages/core/lib/stored-lines.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 export const EVENT_FILE = 'consolidate-events.jsonl'
 export const EVENT_VERSION = 1
@@ -790,5 +790,5 @@ function run(argv) {
   }
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainModule(import.meta.url)
 if (isMain) process.exitCode = run(process.argv.slice(2))

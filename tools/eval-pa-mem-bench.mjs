@@ -4,12 +4,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
 import * as exp from '../packages/core/lib/self-experience.js'
 import { buildIndex, bm25Scores, tokensOf, variantsOf } from '../packages/core/lib/hybrid-recall.js'
 import { evaluateRetrieval } from './lib/longmemeval-metrics.mjs'
 import { isStagingCase, nonRetrievalReason, readCases, readDatasetMetadata, readSeedFacts } from './lib/pa-mem-bench-data.mjs'
 import { searchDocRanking, singleRowDocOf } from './lib/eval-search.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 export const PA_MEM_BENCH_K = Object.freeze([1, 3, 5, 10])
 export const FIXED_WRITE_AT = '2026-01-01T00:00:00.000Z'
@@ -538,7 +538,7 @@ async function main() {
   }
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) main().catch(error => {
   console.error(error.stack || error.message || String(error))
   process.exitCode = 1

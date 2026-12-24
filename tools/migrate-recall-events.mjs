@@ -3,13 +3,13 @@
 // 默认 dry-run；--apply 才写盘。写之前先备份，写完做等价校验，不一致就中止。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
 import { eventsFile, countByExp } from '../packages/core/lib/recall-events.js'
 import { classifyRow, buildIdentityTable } from '../packages/core/lib/identity.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import { withWriteLock } from '../packages/core/lib/file-lock.js'
+import { isMainModule } from './lib/is-main.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
 
@@ -165,7 +165,7 @@ export function rollback({ dataDir, backup, eventsBackup = '' }) {
   return rollbackFromBackup({ experiencesFile: path.join(dir, EXPERIENCES), eventsFile: eventsFile(dir), backup, eventsBackup })
 }
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isMain = isMainModule(import.meta.url)
 if (isMain) {
   const arg = (name, fallback = '') => {
     const hit = process.argv.find((a) => a.startsWith('--' + name + '='))

@@ -14,6 +14,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { isMainModule } from './lib/is-main.mjs'
 
 const HOME = os.homedir()
 const USER = path.basename(HOME)
@@ -77,6 +78,6 @@ function main(argv) {
   return bad ? 1 : 0
 }
 
-if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('preflight.mjs')) {
+if (isMainModule(import.meta.url)) {
   process.exitCode = main(process.argv.slice(2))
 }

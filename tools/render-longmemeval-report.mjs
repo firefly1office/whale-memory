@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { codeList, shellArg } from './lib/report-format.mjs'
+import { isMainModule } from './lib/is-main.mjs'
 
 const MAIN = ['recall_all@5', 'ndcg_any@5', 'recall_all@10', 'ndcg_any@10']
 const fixed = (value, digits = 4) => value === null || value === undefined ? 'N/A' : value.toFixed(digits)
@@ -238,7 +239,7 @@ export function renderLongmemevalReport(result, markdown, oracleResult, splits) 
   return out
 }
 
-const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const invoked = isMainModule(import.meta.url)
 if (invoked) {
   const root = fileURLToPath(new URL('../', import.meta.url))
   const resultPath = path.join(root, 'docs/reports/longmemeval-s-results.json')
