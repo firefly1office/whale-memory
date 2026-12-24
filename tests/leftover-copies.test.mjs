@@ -17,6 +17,8 @@ import { openDatabase } from '../packages/core/lib/sqlite-store.js'
 import * as storageFiles from '../packages/core/lib/storage-files.js'
 import { runDoctor, renderReport } from '../packages/core/lib/ops/doctor.js'
 import { resignStorage } from '../tools/lib/resign-storage.mjs'
+import { migrate as migrateLater, rollback as rollbackLater } from '../tools/migrate-later-events.mjs'
+import { migrate as migrateRecall, rollback as rollbackRecall } from '../tools/migrate-recall-events.mjs'
 
 const { classifyName, classifyEntry, isLeftoverCopy, skipInBackup } = storageFiles
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -138,8 +140,95 @@ test('旧副本的名字：只认工具真会写的格式；照旧打进备份�
   }
   assert.equal(isLeftoverCopy('later-events.jsonl.rolled-back-2026-12-07T14-50-22-512', 'file'), true)
   assert.equal(isLeftoverCopy('self-experience.jsonl', 'file'), false)
+  // 迁移回滚挪开的经历文件
+  const oldRows = 'self-experience.jsonl.rolled-back-2026-12-07T14-50-22-512'
+  assert.equal(classifyName(oldRows).category, 'record')
+  assert.match(classifyName(oldRows).what, /完整正文/)
+  assert.equal(isLeftoverCopy(oldRows, 'file'), true)
+  assert.equal(skipInBackup(oldRows, 'file'), false)
   // 补写封存日志前的旧日志：和封存日志一样没有经历正文，只登记，不点名
   const sealBackup = 'seal-events.jsonl.backup-2026-12-20T08-30-00-123Z-4321'
   assert.equal(classifyName(sealBackup).category, 'record')
   assert.equal(isLeftoverCopy(sealBackup, 'file'), false)
+})
+
+// ---------------------------------------------------------------- 迁移回滚
+
+const TWO = [
+  { id: 'exp_a', day: '2026-11-10', at: '2026-11-10T08:00:00.000Z', then: { text: '看了一场雨' }, recalls: 2, later: [{ at: '2026-11-11T00:00:00.000Z', day: '2026-11-11', thought: '后来觉得雨很好' }] },
+  { id: 'exp_b', day: '2026-11-11', at: '2026-11-11T08:00:00.000Z', then: { text: '折了一只纸船' }, recalls: 0, later: [] }
+]
+function legacy(t) {
+  const data = tmp(t)
+  const mem = memOf(data)
+  fs.mkdirSync(mem, { recursive: true })
+  const original = TWO.map((r) => JSON.stringify(r)).join('\n') + '\n'
+  fs.writeFileSync(path.join(mem, 'self-experience.jsonl'), original, 'utf8')
+  return { data, mem, original }
+}
+const rolledBack = (mem) => fs.readdirSync(mem).filter((n) => n.includes('.rolled-back-')).sort()
+
+for (const [name, migrate, rollback] of [['后记', migrateLater, rollbackLater], ['想起', migrateRecall, rollbackRecall]]) {
+  test(name + '迁移：迁移后写下的经历，回滚后挪到旁边、不丢，返回值说在哪', (t) => {
+    const { data, mem, original } = legacy(t)
+    const res = migrate({ dataDir: data, apply: true })
+    assert.equal(res.ok, true, JSON.stringify(res))
+    const fresh = exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
+    const now = fs.readFileSync(path.join(mem, 'self-experience.jsonl'))
+    const back = rollback({ dataDir: data, backup: res.backup })
+    assert.equal(back.ok, true)
+    assert.equal(fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8'), original, '读到的还是迁移前那份')
+    assert.ok(back.movedExperiencesTo, JSON.stringify(back))
+    assert.equal(path.dirname(back.movedExperiencesTo), mem)
+    assert.deepEqual(fs.readFileSync(back.movedExperiencesTo), now, '挪开的那份一个字节不差')
+    assert.equal(exp.loadAll(mem).some((r) => r.id === fresh.id), false)
+
+    // 挪开的文件有正文：体检认得、会提醒；撤回的回执点名
+    const report = runDoctor(mem)
+    assert.deepEqual(report.inventory.unknown, [])
+    assert.ok(report.notices.some((n) => n.includes(path.basename(back.movedExperiencesTo))))
+    const gone = eraseExperience(mem, { id: 'exp_b', reason: '她要求撤回', actor: 'self' })
+    assert.deepEqual(gone.leftoverCopies, rolledBack(mem))
+    assert.ok(gone.leftoverCopies.includes(path.basename(back.movedExperiencesTo)))
+  })
+}
+
+test('后记迁移：迁移前就有事件文件时，迁移后写的后记，回滚后也挪到旁边', (t) => {
+  const { data, mem } = legacy(t)
+  exp.reviseExperience(mem, { id: 'exp_b', thought: '迁移前就有的后记' })
+  const res = migrateLater({ dataDir: data, apply: true })
+  assert.equal(res.ok, true, JSON.stringify(res))
+  assert.ok(exp.reviseExperience(mem, { id: 'exp_b', thought: '迁移之后新写的后记' }).ok)
+  const now = fs.readFileSync(path.join(mem, 'later-events.jsonl'))
+  const back = rollbackLater({ dataDir: data, backup: res.backup })
+  assert.equal(back.restoredEvents, true)
+  assert.deepEqual(exp.currentView(mem, 'exp_b').later.map((l) => l.thought), ['迁移前就有的后记'])
+  assert.ok(back.movedTo, JSON.stringify(back))
+  assert.deepEqual(fs.readFileSync(back.movedTo), now)
+})
+
+test('回滚重复跑：现在的文件和备份一样时没有东西会丢，不再多留一份', (t) => {
+  const { data, mem } = legacy(t)
+  exp.reviseExperience(mem, { id: 'exp_b', thought: '迁移前就有的后记' })
+  const res = migrateLater({ dataDir: data, apply: true })
+  rollbackLater({ dataDir: data, backup: res.backup })
+  const once = rolledBack(mem)
+  assert.equal(once.length, 2, '经历和事件各一份')
+  const again = rollbackLater({ dataDir: data, backup: res.backup })
+  assert.deepEqual(again, { ok: true, restoredEvents: true, movedTo: '', movedExperiencesTo: '' })
+  assert.deepEqual(rolledBack(mem), once)
+})
+
+test('回滚时挪不开现在的文件：停下，一个字节不改', (t) => {
+  const { data, mem } = legacy(t)
+  const res = migrateLater({ dataDir: data, apply: true })
+  exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
+  const before = fs.readFileSync(path.join(mem, 'self-experience.jsonl'))
+  const real = fs.copyFileSync
+  fs.copyFileSync = (from, to, ...rest) => {
+    if (String(to).includes('.rolled-back-')) throw Object.assign(new Error('磁盘满了'), { code: 'ENOSPC' })
+    return real(from, to, ...rest)
+  }
+  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), /磁盘满了/) } finally { fs.copyFileSync = real }
+  assert.deepEqual(fs.readFileSync(path.join(mem, 'self-experience.jsonl')), before)
 })

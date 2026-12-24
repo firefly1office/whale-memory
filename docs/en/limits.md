@@ -131,7 +131,7 @@ Therefore: **stop the host before export, import or purge**, or accept that the 
 
 ## Non-guarantees
 
-- No guarantee of automatic upgrade across versions. Format changes come with migration scripts, but back up before migrating; migrations can be rolled back, and rollback keeps the events.
+- No guarantee of automatic upgrade across versions. Format changes come with migration scripts, but back up before migrating; migrations can be rolled back: reads return to the pre-migration files, and experiences and events written after the migration are not merged back but kept alongside in `*.rolled-back-<time>`; whether to bring them back is up to you.
 - No guarantee that it is "always readable". Files damaged by hand-editing, deleted events, or two versions writing to the same directory at the same time may all make it unreadable.
 - No guarantee that the persona "feels human". It only guarantees: what was written then has not been overwritten, later thoughts can be appended, and it does not make things up when no record is found.
 

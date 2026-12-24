@@ -420,7 +420,7 @@ function drawerNotices(dir) {
 function leftoverNotices(inv) {
   const names = inv.files.filter((f) => isLeftoverCopy(f.name, f.type)).map((f) => f.name)
   if (!names.length) return []
-  return ['目录里有 ' + names.length + ' 个旧副本（' + names.join('、') + '）：库不再读，里面却有完整正文，撤回经历时碰不到它们。确认现在的数据没问题以后手动删掉']
+  return ['目录里有 ' + names.length + ' 个旧副本（' + names.join('、') + '）：库不再读，里面却有完整正文，撤回经历时碰不到它们。确认现在的数据没问题、里面也没有要补回来的，再手动删掉']
 }
 
 /** 跑一遍体检：返回 { version, dir, at, ok, checks, inventory }。不改数据（SQLite 自己的合并见文件开头）。 */

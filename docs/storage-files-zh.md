@@ -57,7 +57,8 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 | `self-actions.jsonl` | 自主行动日志：做过什么、谁发起的。只有你把日志目录设在这里时才会出现 | 这段历史没了 |
 | `consolidate-events.jsonl` | [夜间整理](nightly-consolidate-zh.md)的建议，里面抄着后记和原话。只有用 `--write` 跑过那个工具才会出现；召回不读它 | 建议没了，经历和后记不受影响；再跑一次能重新算出来，撤销过的会再提一次 |
 | `later-events-migration-receipt.json` | 后记迁移工具的回执，里面有迁移过的后记 | 再跑那个迁移时，可能把同一条后记多迁一遍 |
-| `later-events.jsonl.rolled-back-*`、`recall-events.jsonl.rolled-back-*` | 迁移回滚时挪到一边的事件文件。库不再读它，但里面是完整的事件行 | 那份旧事件没了。确认回滚没问题以后再删 |
+| `self-experience.jsonl.rolled-back-*` | 迁移回滚时挪到一边的经历文件。库不再读它，但**里面有完整正文，撤回管不到**；迁移以后、回滚以前新写的经历只在这里 | 那段时间新写的经历就真没了。先看一遍有没有要补回来的，再删 |
+| `later-events.jsonl.rolled-back-*`、`recall-events.jsonl.rolled-back-*` | 迁移回滚时挪到一边的事件文件。库不再读它，但里面是完整的事件行；迁移以后新写的后记、想起也只在这里 | 那份旧事件没了。确认回滚没问题、没有要补回来的以后再删 |
 | `.memory.sqlite.resign-backup-*` | 重签（`resign-storage --write`）之前的整份库副本。库不再读它，但**里面有完整正文，撤回管不到**。现在的版本重签成功会自己删掉，只有没做成时才留下；0.45.1 和更早的版本每重签一次留一份 | 那份旧副本没了，记忆不受影响。确认库读得通以后就删；撤回过经历的，更要删 |
 | `seal-events.jsonl.backup-*` | 补写封存日志（`repair-seal-events --write`）之前的旧日志：id、动作和封存理由，没有经历正文 | 补写之前的样子没了。确认补写没问题以后再删 |
 

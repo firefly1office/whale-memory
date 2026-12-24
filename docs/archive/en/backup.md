@@ -67,7 +67,7 @@ If anything does not line up, do not delete the old backup yet.
 
 Stores upgraded from 0.9 and earlier: the ids of old-format experiences were changed once, in 0.10.0. Since 0.10.1, later notes and recalls attached to an old id automatically find their way back to the original entry; if several old experiences in the same minute shared one old id, those events are not automatically assigned to any of them, and the output of `read` carries an extra `pending`, listing the ids to check and their candidates.
 
-The rollback of the migration tools (`tools/migrate-*-events.mjs`) can be run repeatedly and gives the same result; rollback does not delete backup files. For a store that had no event files before migrating, rollback renames the event files the migration produced to `*.rolled-back-<time>` and leaves them in place instead of deleting them.
+The rollback of the migration tools (`tools/migrate-*-events.mjs`) can be run repeatedly and gives the same result; rollback does not delete backup files. Rollback does not delete the current files: the experiences file and the event file are both renamed to `*.rolled-back-<time>` and left in place, holding whatever was written after the migration; `movedExperiencesTo` (experiences) and `movedTo` (events) in the return value say where. When a current file is identical to the backup there is nothing to move, and the value is an empty string. These files hold complete text that withdrawal does not reach; delete them by hand once nothing needs to be brought back.
 
 ## Moving to a new machine
 
