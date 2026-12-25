@@ -111,9 +111,10 @@ test('以前的环境变量，一个个都还认：只设旧的、只设新的�
   let probe = 0
   const port = { WHALE_LOCAL_RECALL_PORT: '7001' }
   const A = 'a'.repeat(32), B = 'b'.repeat(32)
+  const lang = () => parseArgs(['--data', 'x']).lang, usual = withEnv({}, lang) // 什么都不设时看系统，英文系统上就是 en
   const table = { // 名字: [甲, 乙, 读出来的是什么, 还要另外设的]
     DATA_DIR: [path.resolve('甲'), null, () => parseArgs([]).data],
-    LANG: ['en', 'zh', () => parseArgs(['--data', 'x']).lang],
+    LANG: usual === 'en' ? ['zh', 'en', lang] : ['en', 'zh', lang],
     MCP_TOKEN: ['token-a', 'token-b', () => resolveToken(path.join(dir, 'data'), '').token],
     SERVE_TOKEN: [A, B, () => (parseServeArgs(['--data', 'x']), loadToken().token)],
     LOCAL_RECALL_PORT: ['7001', '7002', () => String([7001, 7002].find((p) => modelHeaders(p).Authorization)), { WHALE_LOCAL_RECALL_TOKEN: A }],
