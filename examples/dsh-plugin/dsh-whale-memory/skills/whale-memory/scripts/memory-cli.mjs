@@ -92,7 +92,7 @@ function doPurge(yes) {
   const listed = targets.map((t) => ({ path: t.path, label: t.label }))
   // 搬过家的人：清了这一份，另一个默认位置里那份还在，下次启动会用回它
   const other = otherHomeWithMemories(DATA)
-  const more = other ? '另一个默认位置里还有一份记忆，没有动它，下次不写目录启动 MCP 服务就会用它。也不要了，就自己删掉：' + other : ''
+  const more = other ? '另一个默认位置里还有一份记忆，没有动它。清空以后，下次不写目录启动 MCP 服务就会用它。也不要了，就自己删掉：' + other : ''
   if (!yes) return { ok: true, dryRun: true, targets: listed, note: '导出目录在数据根之外，不在这里处理，请自行确认。' + more }
   try {
     const linked = removeTargets(targets)
