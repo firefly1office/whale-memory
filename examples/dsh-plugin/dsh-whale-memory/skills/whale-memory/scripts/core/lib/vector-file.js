@@ -24,11 +24,15 @@ export function unpackVector(text) {
   return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length)
 }
 
-/** 归一；全是 0 的、大得溢出的归不了，给 null */
+/** 归一；全是 0 的、大得溢出的归不了，给 null。查一问，库里每一段都要过一遍，所以写成循环 */
 export function unit(values) {
-  const out = Float32Array.from(values)
-  const length = Math.sqrt(out.reduce((sum, x) => sum + x * x, 0))
-  return length > 0 && length < Infinity ? out.map((x) => x / length) : null
+  const out = new Float32Array(values)
+  let sum = 0
+  for (let i = 0; i < out.length; i++) sum += out[i] * out[i]
+  const length = Math.sqrt(sum)
+  if (!(length > 0 && length < Infinity)) return null
+  for (let i = 0; i < out.length; i++) out[i] /= length
+  return out
 }
 
 /**
