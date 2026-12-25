@@ -10,7 +10,7 @@ import test from 'node:test'
 import { factKey, selfExperience } from '../packages/core/index.js'
 import { scoreTurn } from '../packages/emotion-intake/index.js'
 
-test('适配层 README：新目录里从写入到导出，教程两种语言都能按 id 看封存记录', (t) => {
+test('适配层 README：新目录里从写入到导出，照两种语言的教程都看得到封存的那条', (t) => {
   const cwd = tmpDir('cli-guide-')
   t.after(() => safeRemove(cwd))
   const cli = fileURLToPath(new URL('../adapters/cli/memory-cli.mjs', import.meta.url))
@@ -35,9 +35,8 @@ test('适配层 README：新目录里从写入到导出，教程两种语言都�
   run(['seal', '--id', first.id])
   for (const file of ['tutorial.md', 'en/tutorial.md']) {
     const guide = fs.readFileSync(new URL('../docs/' + file, import.meta.url), 'utf8')
-    const line = guide.match(/`node my-ai\.mjs (read --id [^`]+)`/)[1] // 小客户端把这几个字原样交给同一个命令行
-    const out = run(line.replace(/<[^>]+>/, first.id).trim().split(/\s+/))
-    assert.ok(out.items[0]?.sealed, file)
+    const line = guide.match(/`node my-ai\.mjs (read --sealed [^`]+)`/)[1] // 小客户端把这几个字原样交给同一个命令行
+    assert.ok(run(line.split(' ')).items.find((item) => item.id === first.id)?.sealed, file)
   }
 })
 
