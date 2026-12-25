@@ -28,6 +28,9 @@ const NOTES = {
     N1: 'These records were found by wording and are listed by time. They are the only evidence: if the question asks for a fact, name, number, or event that the records neither state nor let you work out from what they state, say the records do not contain it rather than assuming zero or guessing. You may summarize, compare, count, calculate, and combine what the records state.'
   }
 }
+// 向量也用上了，就说「按字面和意思」。render 和 createBudget 都从 noteOf 取，两边的字数账才对得上
+const BY_MEANING = { zh: ['按字面找到', '按字面和意思找到'], en: ['found by wording', 'found by wording and meaning'] }
+const noteOf = (rank, lang, variant) => rank.vectors?.used ? NOTES[lang][variant].replace(...BY_MEANING[lang]) : NOTES[lang][variant]
 // 原文复制自 packages/core/bin/whale-memory-mcp.mjs 的 EMPTY_RECALL_NOTE；MCP 文件不改。
 const EMPTY_RECALL_NOTE = {
   en: "This search found no matching experiences. You can say you're unsure or ask for more context. Don't invent details.",
@@ -308,7 +311,70 @@ function addCharScores(groups, query) {
   })
 }
 
-export function rankAll(rows, query) {
+// 一条记录拿去算向量的几段：当时写的合成一段，场景放最前；每条后记各一段。中间空一格。
+// assistant 说的不参加排名，也就不用算。field 是这一段里打头的那一栏，整条放不下、要截个开头时用它
+const PASSAGE_ORDER = ['scene', 'text', 'thought', 'feeling', 'quote', 'quoteSource']
+export function passagesOf({ fields, meta }) {
+  if (meta.speaker === 'assistant') return []
+  const parts = new Map()
+  for (const field of fields) {
+    const part = field.laterIndex ?? -1
+    if (!parts.has(part)) parts.set(part, [])
+    parts.get(part).push(field)
+  }
+  return [...parts.values()].map(part => ({
+    field: part[0],
+    text: [...part].sort((a, b) => PASSAGE_ORDER.indexOf(a.kind) - PASSAGE_ORDER.indexOf(b.kind)).map(field => field.text).join(' ')
+  }))
+}
+
+// 按意思找：每一组取跟问句最像的那一段，跟字面分各占一半，重新排先后。
+// meaning 是 { query, of }：query 是问句的向量，of(id, 字) 给那段字的向量，没有就给 undefined；向量都已经归一。
+// 每一段都有向量才用。差一段，这一次就照字面排，说出差几段；rows 里只有看得见的，所以数的也只有看得见的。
+// 问句的词一处都没对上时照旧是没找到，不拿意思去凑。
+function byMeaning(groups, ranking, { query, of }) {
+  if (!ranking.length) return { vectors: { used: false, reason: 'no-hit' } }
+  let missing = 0
+  let odd = 0
+  const nearest = groups.map(group => {
+    let best = null
+    for (const record of group.records) for (const { field, text } of passagesOf(record.projected)) {
+      const vector = of(record.projected.meta.id, text)
+      if (!vector) missing++
+      else if (vector.length !== query.length) odd++
+      else {
+        let similarity = 0
+        for (let i = 0; i < query.length; i++) similarity += query[i] * vector[i]
+        if (!best || similarity > best.similarity) best = { similarity, record, field }
+      }
+    }
+    return best
+  })
+  if (odd) return { vectors: { used: false, reason: 'model' } }
+  if (missing) return { vectors: { used: false, reason: 'missing', missing } }
+  let sum = 0
+  let most = -Infinity
+  for (const { similarity } of nearest) {
+    sum += similarity
+    if (similarity > most) most = similarity
+  }
+  // 两边都先归一：字面分除以最高分；像不像从各组的平均算起，平均是 0、最像的是 1，各组一样像就都算 1
+  const mean = sum / groups.length
+  const top = groups[ranking[0]].score
+  const total = groups.map((group, i) => (most > mean ? (nearest[i].similarity - mean) / (most - mean) : 1) + group.score / top)
+  groups.forEach((group, i) => {
+    Object.defineProperty(group, 'nearest', { value: nearest[i] })
+    // 最像的那一条也算命中，装填第一轮才放它
+    nearest[i].record.matched = true
+  })
+  return {
+    vectors: { used: true },
+    ranking: groups.map((_, i) => i).sort((a, b) => total[b] - total[a] || groups[b].score - groups[a].score ||
+      groups[a].scoreableIndex - groups[b].scoreableIndex)
+  }
+}
+
+export function rankAll(rows, query, meaning = null) {
   const { keys, legacyQuery } = queryKeys(query)
   const keySet = new Set(keys)
   const grouped = new Map()
@@ -365,7 +431,8 @@ export function rankAll(rows, query) {
     .filter(item => item.score > 0)
     .sort((a, b) => b.score - a.score || groups[a.i].scoreableIndex - groups[b.i].scoreableIndex)
     .map(item => item.i)
-  return { keys, legacyQuery, groups, df: index.df, legacyDf: index.legacyDf, n: index.n, avgdl: index.avgdl, ranking }
+  const rank = { keys, legacyQuery, groups, df: index.df, legacyDf: index.legacyDf, n: index.n, avgdl: index.avgdl, ranking }
+  return meaning ? { ...rank, ...byMeaning(groups, ranking, meaning) } : rank
 }
 
 function logicalTurnNumber(turn) {
@@ -519,6 +586,7 @@ function delivered(rank, candidates, selections, attachments = null) {
       rank: candidate.rank,
       score: group.score,
       cover: rank.coverOf(group),
+      ...(group.nearest ? { similarity: Math.round(group.nearest.similarity * 10000) / 10000 } : {}),
       from: group.fromWhen?.raw || null,
       to: group.toWhen?.raw || null,
       episode: group.episode,
@@ -598,7 +666,7 @@ function render(rank, candidates, selections, lang, noteVariant, attachments = n
     }
     if (result.moreGroups) blocks.push(moreGroupsLine(result.moreGroups, lang))
   }
-  blocks.push(NOTES[lang][noteVariant])
+  blocks.push(noteOf(rank, lang, noteVariant))
   return blocks.join('\n\n')
 }
 
@@ -607,7 +675,7 @@ function render(rank, candidates, selections, lang, noteVariant, attachments = n
 // 算出来的总长跟 codePoints(render(...)) 相等；tests/search-budget.test.mjs 用改之前的输出哈希钉住结果。
 // 装填期间选择只经 put / drop 改；组里一条都不剩就从 selections 里删掉。
 function createBudget(rank, candidates, selections, lang, noteVariant) {
-  const fixed = codePoints(OPENING[lang]) + 2 + codePoints(NOTES[lang][noteVariant])
+  const fixed = codePoints(OPENING[lang]) + 2 + codePoints(noteOf(rank, lang, noteVariant))
   const noneFit = 2 + codePoints(NONE_FIT[lang])
   const headers = new Map(candidates.map(candidate =>
     [candidate.index, codePoints(groupHeader(rank.groups[candidate.index], candidate.rank, lang))]))
@@ -715,6 +783,13 @@ function anchoredField(record, keys, legacyQuery) {
   return null
 }
 
+// 只靠意思找来的那一条，里面没有问句的词可以对着截，就从最像的那一段开头截
+function openingOf(group, record) {
+  if (group.nearest?.record !== record) return null
+  const { field } = group.nearest
+  return { field, anchor: { start: 0, end: [...field.text][0].length, key: null } }
+}
+
 function utf16ToCodePoint(text, index) {
   return [...text.slice(0, index)].length
 }
@@ -733,7 +808,7 @@ function makeWindow(keys, remaining, found = null) {
   const text = windowChars.join('')
   // 只复核原锚：键仍属于查询、区间完整落在窗口内，窗口中的原文字符没有改变。
   // 不对截断文本重新分词，避免 needn't 等词的命中依赖被裁掉的上下文。
-  if (!keys.has(anchor.key) || a0 < start || a1 > start + width) return null
+  if ((anchor.key !== null && !keys.has(anchor.key)) || a0 < start || a1 > start + width) return null
   const originalAnchor = field.text.slice(anchor.start, anchor.end)
   const windowAnchor = [...text].slice(a0 - start, a1 - start).join('')
   if (windowAnchor !== originalAnchor || windowAnchor !== chars.slice(a0, a1).join('')) return null
@@ -986,9 +1061,10 @@ function validateSearchArguments(rows, query, options) {
 
 export function searchRows(rows, query, options = {}) {
   const { limit, maxChars, lang, noteVariant, packing, later } = validateSearchArguments(rows, query, options)
-  const rank = rankAll(rows, query)
+  const rank = rankAll(rows, query, options.meaning)
+  const vectors = rank.vectors ? { vectors: rank.vectors } : {}
   rank.coverOf = coverFor(rank.groups, query, rank.legacyQuery)
-  if (!rank.ranking.length) return { status: 'none', text: EMPTY_RECALL_NOTE[lang], moreGroups: 0, items: [] }
+  if (!rank.ranking.length) return { status: 'none', text: EMPTY_RECALL_NOTE[lang], moreGroups: 0, items: [], ...vectors }
   const candidates = rank.ranking.slice(0, limit).map((index, position) => ({ index, rank: position + 1 }))
   const units = new Map(rank.groups.map((group, index) => [index, conversationUnits(group)]))
   const selections = new Map()
@@ -1037,7 +1113,7 @@ export function searchRows(rows, query, options = {}) {
       if (added || hasContent()) continue
       const record = group.records.find(value => value.matched)
       if (!record) continue
-      const found = anchoredField(record, new Set(rank.keys), rank.legacyQuery)
+      const found = anchoredField(record, new Set(rank.keys), rank.legacyQuery) || openingOf(group, record)
       if (!found) continue
       budget.put(candidate.index, record, { type: 'window', field: { ...found.field, text: '' } })
       const remaining = maxChars - budget.length()
@@ -1155,5 +1231,5 @@ export function searchRows(rows, query, options = {}) {
   const result = delivered(rank, candidates, selections, attachments)
   const status = result.complete && result.allFull ? 'ok' : 'partial'
   const text = render(rank, candidates, selections, lang, noteVariant, attachments)
-  return { status, text, moreGroups: result.moreGroups, items: result.items }
+  return { status, text, moreGroups: result.moreGroups, items: result.items, ...vectors }
 }
