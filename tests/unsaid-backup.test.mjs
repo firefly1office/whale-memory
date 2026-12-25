@@ -14,6 +14,7 @@ import * as unsaid from '../packages/core/lib/unsaid.js'
 import { recap, renderRecap } from '../packages/core/lib/recap.js'
 import { renderBook } from '../packages/core/lib/book.js'
 import { backup } from '../tools/backup.mjs'
+import { nextMs } from './_backup.mjs'
 import { restoreCheck } from '../tools/restore-check.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -182,6 +183,7 @@ test('恢复演练：改坏备份里一个字节 → 不可恢复，退出码 1�
   const cli = spawnSync(process.execPath, [path.join(root, 'tools/restore-check.mjs'), '--from', bk.dir], { encoding: 'utf8' })
   assert.equal(cli.status, 1)
 
+  nextMs()
   const bk2 = backup({ data, out })
   fs.rmSync(path.join(bk2.dir, 'unsaid-events.jsonl'))
   assert.match(restoreCheck({ from: bk2.dir }).checks[0].detail, /缺少文件：unsaid-events\.jsonl/)

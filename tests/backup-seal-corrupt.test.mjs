@@ -12,6 +12,7 @@ import test from 'node:test'
 import * as archive from '../packages/core/lib/archive.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { backup } from '../tools/backup.mjs'
+import { nextMs } from './_backup.mjs'
 import { restoreCheck } from '../tools/restore-check.mjs'
 import { tmpDir } from './_safety.mjs'
 
@@ -108,6 +109,7 @@ test('无 id 但有正文的旧记录不算坏；只有 id 没正文才算', () 
   assert.equal(okCase.ok, true, JSON.stringify(okCase.checks))
 
   fs.appendFileSync(path.join(mem, 'self-experience.jsonl'), JSON.stringify({ id: 'no_body' }) + '\n', 'utf8')
+  nextMs()
   const bk2 = backup({ data, out })
   const badCase = restoreCheck({ from: bk2.dir })
   assert.equal(badCase.ok, false, JSON.stringify(badCase.checks))
