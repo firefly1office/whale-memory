@@ -30,6 +30,13 @@ export interface SearchMemoryOptions {
   /** YYYY-MM-DD（本机时区当天结束），或带时区的完整时间；null 当没传 */
   asOf?: string | null
   lang?: 'zh' | 'en'
+  /**
+   * 问句的向量，跟 embedKind 一起给：先后就按字面、意思各一半排，结果多一个 vectors 说用没用上。
+   * 库里那一头要先用 refreshVectors 算好，差一段，这一次就照字面排。
+   */
+  vector?: ArrayLike<number>
+  /** 算 vector 的模型的名字，跟 refreshVectors 用同一个 */
+  embedKind?: string
 }
 
 export const SEARCH_ERROR_MESSAGES: Readonly<Record<SearchErrorCode, string>>

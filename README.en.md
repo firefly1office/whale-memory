@@ -160,6 +160,29 @@ For Chinese queries, once the usual results are packed and character budget is l
 
 </details>
 
+<details>
+<summary>Searching by meaning as well (optional, needs an embedding service you run)</summary>
+
+Everything above matches wording. With an embedding service running on this machine (Ollama, llama-server or anything else that speaks `/v1/embeddings`), wording and meaning can each count for half of the ranking. A record that shares no words with the question can then still come out near the top:
+
+```js
+import { dualRecall, refreshVectors, searchMemory } from 'whale-memory-core'
+
+const embed = dualRecall.localEmbedder(11434, 'bge-m3') // takes a batch of texts, returns a batch of vectors; or write your own
+await refreshVectors(dir, { embed, embedKind: 'bge-m3' }) // run it after writing: adds what is missing, removes what should not stay
+const [vector] = await embed([question])
+const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' })
+```
+
+- `embed` receives the full text of every record that is not sealed, from every conversation. **If it calls an outside service, you are sending all of that out.**
+- The memory directory gains a `vectors.jsonl`. It holds numbers, not text, but the numbers give away the gist, so guard it like the records themselves. With bge-m3 a passage takes about 1.5 KB (one for the original entry, one for each later note), or about 17 MB for 10,000 short records. Backups leave it out. If you delete it, it can be computed again.
+- Meaning is used only when every visible passage has a vector. If one is missing, that search ranks by wording alone, and `found.vectors` says why and how many are missing. If the service can never handle one passage (too long for it, say), meaning stays off; `refreshVectors` reports how many in `failed`.
+- If no word in the question matches anything, the answer is still "not found". Records that are merely similar are not used to fill in.
+- Withdrawing an entry deletes its vectors with it. Sealed entries are not sent; if one was sealed later, the next `refreshVectors` removes its vectors. Versions up to 0.47 do not know this file, so vectors of an entry they withdraw also stay until the next `refreshVectors`.
+- Measured with bge-m3 only. We do not know how well other models do.
+
+</details>
+
 ## Measurements and limits
 
 **Historical results** · We compared two ways of supplying past conversations to DeepSeek Flash on a held-out English subset of LongMemEval-S. The English prompt has since changed: the closing note at the end of the material is different. We have yet to run a comparable end-to-end test in Chinese.

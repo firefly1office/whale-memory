@@ -51,7 +51,7 @@ const DISPLAY = {
   './changed': new Set(['changedSince']),
   './injection': new Set(['surface'])
 }
-const ROOT_DISPLAY_FNS = new Set(['recallDetail', 'recallLocal', 'recallWithCandidates', 'explainRecall', 'searchMemory'])
+const ROOT_DISPLAY_FNS = new Set(['recallDetail', 'recallLocal', 'recallWithCandidates', 'explainRecall', 'searchMemory', 'refreshVectors'])
 const seenRegistry = new Set()
 function categoryOf(id) {
   const value = Object.hasOwn(REGISTRY, id) ? REGISTRY[id] : undefined
@@ -86,7 +86,7 @@ const ROOT_MODULE = {
   scopeKey: '', sealEvents: './seal-events', selfActions: '', selfExperience: './self-experience', selfMemory: './self-memory', selfPrompt: './self-prompt', selfSettings: './self-settings',
   sessionCard: '', timeSense: './time-sense', tombstones: './tombstones', unfinishedEvents: './unfinished-events', unsaid: './unsaid', waking: './waking'
 }
-const ROOT_DISPLAY = new Set(['recallDetail', 'recallLocal', 'recallWithCandidates', 'explainRecall', 'searchMemory'])
+const ROOT_DISPLAY = new Set(['recallDetail', 'recallLocal', 'recallWithCandidates', 'explainRecall', 'searchMemory', 'refreshVectors'])
 function rootMemberProbe(namespace, name) {
   if (namespace === 'factKey') return ['readAll', 'readFacts', 'currentFacts', 'historyOf', 'factsForExp'].includes(name) ? 'fact:' + name : ''
   if (namespace === 'memoryLayers') return ['readLayers', 'visibleEvents'].includes(name) ? 'layers:' + name : ''
@@ -407,6 +407,12 @@ probe('script:star-map-write', async (w) => {
 probe('root:recallWithCandidates', async (w, degenerate) => recallWithCandidates(w.dir, degenerate ? '' : MARK.body, { limit: degenerate ? 0 : 10, k: 5 }))
 probe('root:recallDetail', async (w, degenerate) => recallDetail(w.dir, degenerate ? '呢' : MARK.body + ' 是什么'))
 probe('root:searchMemory', async (w, degenerate) => searchMemory(w.dir, degenerate ? SEARCH_MISS : MARK.body, { allows: () => true }), SEARCH_GATE)
+// refreshVectors 自己只回几个数，原文是交给 embed 的，所以看 embed 收到了什么
+probe('root:refreshVectors', async (w) => {
+  const sent = []
+  await root.refreshVectors(w.dir, { embedKind: 'gate', embed: (texts) => { sent.push(...texts); return texts.map(() => [1]) } })
+  return sent
+}, SEARCH_GATE)
 probe('root:explainRecall', async (w, degenerate) => root.explainRecall(w.dir, degenerate ? '' : MARK.body, { limit: degenerate ? 0 : 10 }))
 probe('factory:active', async (w) => activeFactory(w.dir, { chatKey: 'local:owner', allows: () => true })({ turn: 1, trigger: 'wake' }))
 probe('factory:active-return', async (w) => activeFactory(w.dir, { chatKey: 'local:owner', allows: () => true })({ turn: 1, trigger: 'wake' }))

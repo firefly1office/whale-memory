@@ -162,6 +162,29 @@ console.log(entry.later[0].thought)
 
 </details>
 
+<details>
+<summary>也按意思找（可选，要自己开一个算向量的服务）</summary>
+
+上面说的都是按字面找。本机开着一个算向量的服务（Ollama、llama-server 这类，接口兼容 `/v1/embeddings` 的），就可以让字面、意思各占一半来排先后。一个字都没对上的记录，也能排到前面来：
+
+```js
+import { dualRecall, refreshVectors, searchMemory } from 'whale-memory-core'
+
+const embed = dualRecall.localEmbedder(11434, 'bge-m3') // 收一批字，还一批向量；也可以换成自己写的
+await refreshVectors(dir, { embed, embedKind: 'bge-m3' }) // 写过新的以后跑一次：补上缺的，清掉不该留的
+const [vector] = await embed([question])
+const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' })
+```
+
+- `embed` 会拿到库里全部没封存的原文，每个会话的都在内。**接外面的服务，就等于把它们发出去。**
+- 记忆目录里会多一个 `vectors.jsonl`。里面只有数、没有原文，但能反推出大概的意思，要跟正文一样放好。用 bge-m3 时一段约 1.5 KB（当时写的算一段，每条后记各一段），一万条短记录约 17 MB。备份不带它，删了能重算。
+- 看得见的记录每一段都有向量才用。差一段，这一次就整个照字面排，`found.vectors` 说明为什么、差几段。有一段服务老是算不出来（比如太长，收不下），就一直用不上；`refreshVectors` 会在 `failed` 里报有几段。
+- 问句里没有一个词对得上时，还是「没有找到」，不拿意思相近的来凑。
+- 撤回一条经历，它的向量一起删。封存的不送去算，算过以后才封存的，下次 `refreshVectors` 时清掉。0.47 和更早的版本不认识这个文件，用它们撤回的，也要等下次 `refreshVectors` 才清。
+- 只在 bge-m3 上量过，换别的模型效果怎样还不知道。
+
+</details>
+
 ## 实测与边界
 
 **历史实测** · 在 LongMemEval-S 英文留出集上，我们给 DeepSeek Flash 提供同一批历史对话，比较两种取材方式。该轮使用旧版英文提示（材料结尾的说明句不同）。中文同条件端到端对照未做。

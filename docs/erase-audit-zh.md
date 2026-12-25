@@ -83,6 +83,7 @@ eraseExperience('/path/to/memory-dir', {
 - `self-experience.jsonl` 里这条经历的全部物理行（同一 id 的重复行一起删，数量记在 `removed.duplicates`）；
 - 这条经历自己的键上的事件：当前 id，加上它**独占的强旧 id**（见[契约 §3.2 的旧 id 三类](contract-v1-zh.md)）。包括 `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl`（两头都看）里的行，和 `fact-events.jsonl` 里 `expId` 指向它的事实键；
 - [夜间整理](nightly-consolidate-zh.md)写下的、涉及这条经历的建议（`consolidate-events.jsonl` 里 `ids` 含它的行）：里面抄着它的原话。一条归并建议牵涉几条经历的，整条删，别的经历不受影响。删了几条记在 `removed.consolidate`。这个文件是算出来的，里面的坏行不拦撤回：说不清抄了谁，一起删，行数记在 `removed.consolidateBad`。没有就不带这两个字段；
+- `vectors.jsonl` 里它的那几行（0.48 起，[按意思找](../README.md#查过去的对话)要用的向量），删了几行记在 `removed.vectors`。这个文件也是算出来的，坏行一样一起删，记在 `removed.vectorsBad`。0.47 和更早的版本不认识它：用它们撤回的，这几行要等新版本下次补算，或者用同一个 id 再撤一次才清；
 - 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里对应的行（章节的索引存的是章节 id，不碰）。库里的记录只按当前 id 删，强旧 id 只用来删挂在上面的事件。
 
 不动：
@@ -96,7 +97,7 @@ eraseExperience('/path/to/memory-dir', {
 
 ### 重复调用与异常情形
 
-- **幂等。** 第二次调用返回 `{ ok: true, alreadyGone: true, tombstone: true }`，不写第二块墓碑。主文件里没有了不等于删完了：它按墓碑记的 id 把事件文件、夜间整理的建议和 `memory.sqlite` 再查一遍，剩下的删掉，一共几行记在 `cleaned`，各是哪些看 `removed`；补删了建议以外的东西，审计多一条 `erase-resumed`。库里那一行和墓碑对不上时不删，报 `ERASE_RETIRED_UNVERIFIED`。id 抄错（本来就没有这条）也是 `alreadyGone: true`，但 `tombstone: false`，宿主能分清「已撤回」和「根本没有」。目录不存在时同样回 `alreadyGone: true, tombstone: false`，不建目录。
+- **幂等。** 第二次调用返回 `{ ok: true, alreadyGone: true, tombstone: true }`，不写第二块墓碑。主文件里没有了不等于删完了：它按墓碑记的 id 把事件文件、夜间整理的建议、按意思找的向量和 `memory.sqlite` 再查一遍，剩下的删掉，一共几行记在 `cleaned`，各是哪些看 `removed`；补删了建议和向量以外的东西，审计多一条 `erase-resumed`。库里那一行和墓碑对不上时不删，报 `ERASE_RETIRED_UNVERIFIED`。id 抄错（本来就没有这条）也是 `alreadyGone: true`，但 `tombstone: false`，宿主能分清「已撤回」和「根本没有」。目录不存在时同样回 `alreadyGone: true, tombstone: false`，不建目录。
 - **重撤**：以前撤回过、记录又被带回来（比如手工恢复了备份，或者上次删行失败），这条经历是 retired，默认看不见。按当前 id 再撤一次，只有同时满足下面几条才真的删，返回 `resurrected: true`，不写第二块墓碑，审计记 `erase-resurrected`：
   - 每一条提到这个 id 的墓碑，说的都是这条经历自己（新墓碑的 `basis.cur` 就是它）；
   - 它现在在文件里第一行的哈希，等于墓碑记的 `hash`；

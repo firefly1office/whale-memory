@@ -2,6 +2,26 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] 0.48.0
+
+### Added — 查以前的对话，也可以按意思找（实验层，要自己开一个算向量的服务）
+
+- 以前 `searchMemory` 只按字面找，换了说法、一个字都没对上的，找不到或者排不上来。现在本机开着一个算向量的服务（Ollama、llama-server 这类），就可以让字面、意思各占一半来排先后。**不接的，输出跟以前逐字节一样。**
+- 先跑 `refreshVectors(dir, { embed, embedKind })`，把库里的算好；再把问句的向量一起交给 `searchMemory(dir, question, { allows, vector, embedKind })`。返回里多一个 `vectors`，说用没用上、为什么、差几段；用上了，每组多一个 `similarity`，是最像问句的那一段的余弦，结尾说明也改成「按字面和意思找到」。例子见 [README](README.md#查过去的对话)。
+- **会多写一个文件**：记忆目录里的 `vectors.jsonl`。用 bge-m3 时一段约 1.5 KB，一万条短记录约 17 MB。没有原文，但能反推出大概的意思。备份不带，删了能重算；撤回一条经历时，它的那几行一起删。
+- **`embed` 会拿到库里全部没封存的原文**，每个会话的都在内。接外面的服务，就等于把它们发出去。
+- 实测（bge-m3，不调大模型）：
+  - 一套新编的虚构题，中英各六个人、204 道有依据的，前 8 条找齐全部依据的从 60.8% 到 77.9%。这是轮流留一个人出来考的数，多 17.2 点，95% 区间 10.3～24.0。好处多在问句跟原话用字重得少的题上。
+  - [流年](https://github.com/zyssnhai/qi-liunian) 800 道，前五场找齐的从 599 到 627 题。按四个世界算，区间含 0，还说不准。
+  - 另外三批都没变坏：`eval:v2` 290 → 296 题（共 302），pa-mem-bench 的一半 154 → 164 题（共 212），LoCoMo 后五段（英文）614 → 617 题（共 773）。
+- **管不到的**：
+  - 该说「没有」的问题，接了也不会更常说「没有」。上面那套题里另有 84 道没有依据的，接之前、接之后都没有一道答得出「没有找到」。
+  - 看得见的记录差一段没算，这一次就整个照字面排。有一段服务老是算不出来（比如太长，收不下），就一直用不上。
+  - 问句里没有一个词对得上时，还是「没有找到」，不看意思。
+  - 0.47 和更早的版本不认识这个文件，用它们撤回的，那几行要等新版本下次 `refreshVectors`，或者用同一个 id 再撤一次才清。
+  - 只在 bge-m3 上量过，换别的模型效果怎样还不知道。
+- English: `searchMemory` can now rank by wording and meaning together, half each, if you run an embedding service. Fill the vectors with `refreshVectors(dir, { embed, embedKind })`, then pass the question's vector to `searchMemory` as `vector` with the same `embedKind`. Without them the output is byte-identical to before. This writes `vectors.jsonl` to the memory directory (about 17 MB for 10,000 short records with bge-m3); backups leave it out, and withdrawing an entry deletes its lines. `embed` receives the text of every record that is not sealed, so an outside service means sending it out. If any visible passage has no vector, that search falls back to wording, and `vectors` in the result says why. Measured with bge-m3 only: on a new fictional set (204 questions, half English) complete evidence in the top 8 went from 60.8% to 77.9%; it does not make "not found" more likely when the records hold no answer. See the [README](README.en.md#search-past-conversations).
+
 ## [0.47.0] - 2026-12-25
 
 ### 升级前先看：哪些会变

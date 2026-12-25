@@ -168,6 +168,7 @@
     "recallLocal": "experimental",
     "recallWithCandidates": "experimental",
     "recap": "experimental",
+    "refreshVectors": "experimental",
     "relativeWindow": "experimental",
     "renderHitsForContext": "experimental",
     "scopeKey": "experimental",

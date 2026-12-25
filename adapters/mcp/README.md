@@ -120,6 +120,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `SEARCH_STORE_BUSY` | 读的过程中库变了，稍后再查 | 503 `busy`，带 `Retry-After` |
 | `SEARCH_INTERNAL` | 查询内部出错 | 500 `storage_error` |
 | `SEARCH_ALLOWS_INVALID` | 只在库函数里出现：`allows` 没有同步返回 true / false | — |
+| `SEARCH_EMBED_FAILED` | 只在库函数 `refreshVectors` 里出现：算向量的服务连不上，或者没给出能用的向量 | — |
 
 500 的 `detail` 里给出代码。
 

@@ -9,6 +9,7 @@ import { sourcedVisibleRows } from './memory-layers.js'
 import { laterNoteHasContent, passagesOf, projectRecord, searchRows } from './search-core.js'
 import { DB_FILE } from './sqlite-store.js'
 import { notesSince } from './refs-updated.js'
+import { keyOf, readVectors, unit } from './vector-file.js'
 
 // 报错只用这几种。message 固定：不带路径、条数、原文，也不带 cause 和宿主的错误原文
 export const SEARCH_ERROR_MESSAGES = Object.freeze({
@@ -31,7 +32,7 @@ export function searchError(code) {
   return error
 }
 
-const OPTION_KEYS = new Set(['allows', 'limit', 'maxChars', 'asOf', 'lang'])
+const OPTION_KEYS = new Set(['allows', 'limit', 'maxChars', 'asOf', 'lang', 'vector', 'embedKind'])
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const codePoints = (text) => [...text].length
 const plainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -46,6 +47,12 @@ function checkAsOf(value) {
   // 再交给库里的 parseAsOf 试一次：0099-12-31 这类写法文法认、库里不认
   try { parseAsOf(value) } catch { return false }
   return true
+}
+
+// 问句的向量归一了再用；不是一串有限的数、全是 0 的，算参数不对
+function queryVector(value) {
+  const list = value !== null && typeof value === 'object' ? Array.from(value) : []
+  return list.every(Number.isFinite) ? unit(list) : null
 }
 
 function readOptions(dir, query, options) {
@@ -67,7 +74,12 @@ function readOptions(dir, query, options) {
   if (maxChars !== null && (!Number.isSafeInteger(maxChars) || maxChars < 2000)) return null
   if (lang !== 'zh' && lang !== 'en') return null
   if (asOf !== null && !checkAsOf(asOf)) return null
-  return { allows, limit, maxChars, asOf, lang }
+  if (!('vector' in given) && !('embedKind' in given)) return { allows, limit, maxChars, asOf, lang }
+  // 按意思找：向量和算它的模型的名字，要一起给
+  const vector = queryVector(given.vector)
+  const { embedKind } = given
+  if (!vector || typeof embedKind !== 'string' || !embedKind.trim()) return null
+  return { allows, limit, maxChars, asOf, lang, vector, embedKind }
 }
 
 function deepFreeze(value) {
@@ -163,10 +175,25 @@ export function searchablePassages(dir) {
   return rows.flatMap((row) => passagesOf(projectRecord(projectRow(row, 'zh', byId))).map(({ text }) => ({ id: row.id, text })))
 }
 
+// 交给 searchRows 的 meaning。文件读不出来，当作还没算：照字面排，不挡这次查询
+function meaningOf(dir, { vector, embedKind }) {
+  let lines = new Map()
+  try { lines = readVectors(dir, embedKind).lines } catch { }
+  return {
+    query: vector,
+    of: (id, text) => {
+      const found = lines.get(keyOf(id, text))
+      return found && unit(found.vector)
+    }
+  }
+}
+
 /**
  * searchMemory(dir, query, options) → searchRows 的完整结果 { status, text, moreGroups, items }。
  * options：allows（必填，宿主的可见性判断，同步返回 true / false）、limit（1–20，默认 10）、
- * maxChars（≥ 2000 或 null 不限，默认中文 16000、英文 32000）、asOf（YYYY-MM-DD 或带时区的完整时间）、lang（zh / en）。
+ * maxChars（≥ 2000 或 null 不限，默认中文 16000、英文 32000）、asOf（YYYY-MM-DD 或带时区的完整时间）、lang（zh / en）、
+ * vector 和 embedKind（一起给：问句的向量，和算它的模型的名字。先后就按字面、意思各一半排，结果多一个 vectors 说用没用上；
+ * 库里那一头要先用 refreshVectors 算好）。
  */
 export function searchMemory(dir, query, options = {}) {
   const args = readOptions(dir, query, options)
@@ -178,6 +205,7 @@ export function searchMemory(dir, query, options = {}) {
     const byId = idsOf(rows)
     return searchRows(rows.map((row) => projectRow(row, lang, byId)), query, {
       limit, maxChars, lang,
+      ...(args.vector ? { meaning: meaningOf(dir, args) } : {}),
       ...(lang === 'en' ? { noteVariant: 'N1', packing: 'top1whole' } : { noteVariant: 'A', later: true })
     })
   } catch {

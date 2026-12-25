@@ -106,6 +106,7 @@ node tools/ollama-embed.mjs warm --texts=texts.json --cache=embed-cache.jsonl  #
 - 适配器没有并发写保护：多个进程同时预热，可能互相覆盖，最后写入的赢。
 - 向量没有接进写路径：每次召回都要对所有候选的文本查一次缓存；记录正文变了要重新预热。
 - 没有向量存储或索引：几万条时，把所有向量放内存里不划算。
+- 上面说的都是 `recall`。`searchMemory` 另有一套自己存、自己清的向量，用法见 [README 的「查过去的对话」](../README.md#查过去的对话)，两边的文件不通用。
 - 适配器只用了 Ollama 的老接口 `/api/embeddings`，没有适配新的 `/api/embed`。
 - 如果你已有一个兼容 `/v1/embeddings` 的向量服务，分层召回走的是另一条路，见 [layered-recall-zh.md](layered-recall-zh.md) 与 [local-recall-zh.md](local-recall-zh.md)。
 - 评测用的开关（`node tools/eval-v2.mjs --ranker=embed --embed-cache=<file>` 或 `--embed-live`）和当时的结果记录见 [reports/embed-zh.md](reports/embed-zh.md)。

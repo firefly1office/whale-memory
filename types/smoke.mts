@@ -199,3 +199,12 @@ const trustLevel: number = trustStep.state.level
 const graphNeighbours: Array<{ id: string }> = neighboursOf(buildAdjacency(selfExperience.loadAll('/tmp/whale')), 'exp_a')
 const metricWrites: number = metricsSnapshot().writes.count
 console.log(manner.mode, mannerHint.length, ledgerSummary, trustLevel, graphNeighbours.length, metricWrites)
+
+// 0.48：按意思找。照 README 里的写法
+import { dualRecall, refreshVectors, searchMemory } from '../packages/core/index.js'
+const localEmbed = dualRecall.localEmbedder(11434, 'bge-m3')
+if (localEmbed) {
+  const left: Promise<number> = refreshVectors('/tmp/whale', { embed: localEmbed, embedKind: 'bge-m3' }).then((receipt) => receipt.missing)
+  const near = localEmbed(['灯塔']).then(([vector]) => searchMemory('/tmp/whale', '灯塔', { allows: () => true, vector, embedKind: 'bge-m3' }))
+  near.then(({ vectors, items }) => console.log(left, vectors?.used, vectors && !vectors.used ? vectors.reason : '', items[0]?.similarity))
+}
