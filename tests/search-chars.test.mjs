@@ -2,8 +2,11 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import test from 'node:test'
+import { searchMemory } from '../packages/core/lib/memory-search.js'
 import { rankAll, searchRows } from '../packages/core/lib/search-core.js'
-import { FUNCTION_CHARS, bm25Scores, buildIndex, legacyTokensOf, tokensOf, variantsOf } from '../packages/core/lib/search-tokens.js'
+import { FUNCTION_CHARS, GRAM_STOP, bm25Scores, buildIndex, legacyTokensOf, tokensOf, variantsOf } from '../packages/core/lib/search-tokens.js'
+import { addExperience } from '../packages/core/lib/self-experience.js'
+import { iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
 import { budgetCases } from './fixtures/search-budget-corpus.mjs'
 
 const T0 = Date.parse('2026-03-01T10:00:00.000Z')
@@ -14,6 +17,12 @@ const order = (rows, query) => { const rank = rankAll(rows, query); return rank.
 const shown = result => result.items.flatMap(item => item.records.map(record => record.id))
 const shares = (text, query) => { const own = new Set(tokensOf(text)); return tokensOf(variantsOf(query).join(' ')).some(token => own.has(token)) }
 
+// 从公开入口查，跟用的人一样
+const lookUp = (dir, query) => searchMemory(dir, query, { allows: () => true })
+const library = (t, texts) => { const dir = tmp(t); for (const text of texts) addExperience(dir, { text }); return dir }
+// 隔 min 分钟的一条，不标会话
+const single = (id, text, min, refs = []) => rec(id, text, { min, then: { refs, state: { at: iso(min) } } })
+
 // 问句里去掉虚字剩下：小 猫 生 病 回 去 哪 看。「窝」对得上「小猫」两个字，有它在才会看单字
 const ASK = '小猫生病那回去哪看的'
 const NEST = row('窝', '小猫的新窝到了')
@@ -23,6 +32,30 @@ test('换了说法、连着两个字一处都对不上的，靠单字找得到',
   assert.equal(shares(doctor.then.text, ASK), false, '阳性条件：原来的词一个都对不上')
   assert.deepEqual(order([NEST, doctor, row('花', '阳台的花开了', 20)], ASK), ['医生', '窝'])
   assert.deepEqual(shown(searchRows([NEST, doctor], ASK)), ['窝', '医生'])
+})
+
+test('README 的例子走公开入口：库里只有它时说没找到，另有一条连着两个字对得上的，它才交出来', (t) => {
+  const told = '猫不吃饭，抱去看了医生'
+  const alone = lookUp(library(t, [told]), ASK)
+  assert.deepEqual([alone.status, alone.items], ['none', []])
+  assert.match(alone.text, /^这次没有找到/)
+  const both = lookUp(library(t, [told, '小猫的新窝到了']), ASK)
+  assert.equal(both.status, 'ok')
+  const byRank = both.items.toSorted((a, b) => a.rank - b.rank)
+  assert.deepEqual(byRank.map(item => item.records[0].fields[0].text), [told, '小猫的新窝到了'])
+  assert.equal(byRank[0].cover, 0, '只靠单字对上的')
+  assert.ok(both.text.includes(told))
+})
+
+test('停用的词先从问句里拿掉再拆单字：只跟问句共用「觉得」「记得」「知道」的，不会排到真对得上的前面', (t) => {
+  const others = ['晚饭吃的面', '阳台的花开了', '把书架擦了一遍', '下雨，没出门']
+  for (const [query, right, wrong] of [
+    ['你还记得我为什么觉得膝盖不舒服吗', '膝盖又疼了，下楼都费劲', '记下来了，觉得不难'],
+    ['你知道我是什么时候觉得不想养鱼的吗', '养鱼太费水，缸送人了', '知道了，觉得还行']
+  ]) {
+    const first = lookUp(library(t, [right, wrong, ...others]), query).items.find(item => item.rank === 1)
+    assert.equal(first.records[0].fields[0].text, right, query)
+  }
 })
 
 test('原来没沾上的，对上三个不同的字才放进来；虚字和重复的字不算数', () => {
@@ -74,6 +107,31 @@ test('靠单字进来的 cover 是 0，只有对上的字最多的那条算命�
   const cover = Object.fromEntries(searchRows(rows, ASK).items.map(item => [item.episode, item.cover]))
   assert.equal(cover.夜里, 0)
   assert.ok(cover.到家 > 0 && cover.到家 < 1)
+})
+
+test('逐句存的对话里，靠单字进来的那句跟前后五分钟的邻句照样互相加分', (t) => {
+  const lines = [['窝', '阿远: 小猫的新窝到了'], ['医生', '小林: 猫不吃饭，抱去看了医生'], ['嗯', '阿远: 嗯'], ['好', '小林: 好']]
+  const scores = gap => {
+    const { items } = lookUp(writeStore(tmp(t), { exp: lines.map(([id, text], i) => single(id, text, i * gap)) }), ASK)
+    assert.deepEqual(items.map(item => [item.records[0].id, item.cover === 0]), [['窝', false], ['医生', true]])
+    return items.map(item => item.score)
+  }
+  const [nest, doctor] = scores(1440)
+  assert.deepEqual(scores(1), [nest + 0.5 * doctor, doctor + 0.5 * nest])
+})
+
+test('靠单字进来的组照样挂附块，字词相连的、引用相连的都挂', (t) => {
+  const dir = writeStore(tmp(t), { exp: [
+    single('窝', '小猫的新窝到了', 0),
+    single('医生', '猫不吃饭，抱去看了宠物医生', 1440),
+    single('账单', '账单贴在冰箱上', 2880, ['医生']),
+    single('电话', '宠物医生打来电话，说可以接它了', 4320)
+  ] })
+  const { items } = lookUp(dir, ASK)
+  assert.deepEqual(items.map(item => [item.records[0].id, item.cover === 0, (item.after || []).map(({ id, via, linkedFrom }) => [id, via, linkedFrom])]), [
+    ['窝', false, []],
+    ['医生', true, [['账单', 'refs', '医生'], ['电话', 'words', '医生']]]
+  ])
 })
 
 test('一组里对上的字一样多，算命中的是靠前的那条', () => {
@@ -148,6 +206,16 @@ test('靠单字进来的一条太长、整条放不下时，不截一段交出�
 
 // 照说明另写一遍，不看库里的写法：词的一份用公开的 BM25（一组的字段用换行接起来，词不会跨行），单字的一份从头数
 const real = text => [...text].filter(char => /^\p{Script=Han}$/u.test(char) && !FUNCTION_CHARS.has(char))
+// 停用的词都是两三个字：从左往右一处处看，先认三个字的，认出来就整个跳过
+const withoutStops = text => {
+  let out = ''
+  for (let at = 0; at < text.length;) {
+    const size = [3, 2].find(n => GRAM_STOP.has(text.slice(at, at + n)))
+    out += size ? ' ' : text[at]
+    at += size || 1
+  }
+  return out
+}
 const spoken = item => item.then.state.speaker === 'assistant' ? [] : [item.then.text, ...(item.later || []).map(note => note.thought)]
 
 function reference(rows, query) {
@@ -162,7 +230,7 @@ function reference(rows, query) {
   const asked = variantsOf(query).join(' ')
   const keys = new Set(tokensOf(asked))
   const words = bm25Scores(buildIndex(kept.map(group => group.rows.flatMap(spoken).join('\n'))), [...keys], { legacy: true })
-  const chars = [...new Set(real(asked))]
+  const chars = [...new Set(real(withoutStops(asked)))]
   const bags = kept.map(group => group.rows.flatMap(spoken).flatMap(real))
   const average = bags.flat().length / bags.length
   const extra = bags.map(bag => chars.reduce((sum, char) => {
@@ -189,12 +257,13 @@ test('随机的中文语料上，分数、先后、谁上榜、哪条算命中�
   let seed = 20260301
   const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
   const pick = list => list[Math.floor(random() * list.length)]
-  const pool = [...'小猫生病看医院书店灯塔下雨外婆姥狗饭钥匙门窗海风花茶', ...[...FUNCTION_CHARS].slice(0, 20), '㐂', '𠮷', '7', '🐱', '，', '。', ' ', 'a']
+  const pool = [...'小猫生病看医院书店灯塔下雨外婆姥狗饭钥匙门窗海风花茶', ...[...FUNCTION_CHARS].slice(0, 20), '㐂', '𠮷', '7', '🐱', '，', '。', ' ', 'a',
+    '觉得', '没有', '后来', '有没有', '觉', '没', '后', '来']
   const write = (min, max) => Array.from({ length: min + Math.floor(random() * (max - min)) }, () => pick(pool)).join('')
-  const seen = { 靠单字进来: 0, 靠词: 0, 没有: 0, 一场多条: 0 }
+  const seen = { 靠单字进来: 0, 靠词: 0, 没有: 0, 一场多条: 0, 停用的词起作用: 0 }
   for (let round = 0; round < 80; round++) {
     const rows = []
-    const sessions = 4 + Math.floor(random() * 10)
+    const sessions = 1 + Math.floor(random() * 13)
     for (let e = 0; e < sessions; e++) {
       const count = random() < 0.4 ? 1 : 2 + Math.floor(random() * 5)
       for (let t = 0; t < count; t++) {
@@ -219,6 +288,9 @@ test('随机的中文语料上，分数、先后、谁上榜、哪条算命中�
       assert.deepEqual(rank.ranking, want.map(({ score }, i) => ({ score, i })).filter(({ score }) => score > 0)
         .sort((a, b) => Math.abs(b.score - a.score) < 1e-9 ? a.i - b.i : b.score - a.score).map(({ i }) => i), query)
       if (!rank.ranking.length) seen.没有++
+      const asked = variantsOf(query).join(' '), left = real(withoutStops(asked))
+      const dropped = real(asked).filter(char => !left.includes(char))
+      if (rank.ranking.length && rows.some(item => spoken(item).flatMap(real).some(char => dropped.includes(char)))) seen.停用的词起作用++
     }
   }
   for (const [name, count] of Object.entries(seen)) assert.ok(count >= 20, `${name} 只有 ${count} 次，夹具没测到`)

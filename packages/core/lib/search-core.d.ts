@@ -85,7 +85,7 @@ export interface SearchItem {
   rank: number
   /** 只在同一次查询里比大小；换问句、换版本都不能比，别拿固定的数当门槛。 */
   score: number
-  /** 问句里的词对上了多少（0 到 1，少见的词占得多）。只靠单个的字对上的组是 0；问句里没有两个字以上的词时是 null。 */
+  /** 问句里的词对上了多少（0 到 1，少见的词占得多）。只靠单个的字对上的组是 0，靠同义词对上的也可能是 0；问句里没有两个字以上的词时是 null。 */
   cover: number | null
   from: string | null
   to: string | null

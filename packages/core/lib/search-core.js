@@ -2,7 +2,7 @@
 import { beforeImaginedLabel } from './event-evidence.js'
 import { hasLatinLetters, scanLatinTokens } from './latin-tokens.js'
 import {
-  FUNCTION_CHARS, bm25Scores, buildIndex, indexTokensOf, legacyTokenSpans, legacyTokensOf, skipEnglishRankingToken, tokensOf, variantsOf
+  FUNCTION_CHARS, GRAM_STOP, bm25Scores, buildIndex, indexTokensOf, legacyTokenSpans, legacyTokensOf, skipEnglishRankingToken, tokensOf, variantsOf
 } from './search-tokens.js'
 import { fitCount, indentFollowing } from './stored-lines.js'
 
@@ -262,13 +262,15 @@ function dialogueScores(groups, query) {
 // 只动分数、先后和谁能上榜；keys、df、cover 仍只看原来的词。
 const HAN = /\p{Script=Han}/gu
 const charsOf = text => (text.match(HAN) || []).filter(char => !FUNCTION_CHARS.has(char))
+// 停用的词（什么、时候、觉得……）先从问句里拿掉再拆：按词那份里它们不算，拆成单字也不算
+const STOP_WORDS = new RegExp([...GRAM_STOP].sort((a, b) => b.length - a.length).join('|'), 'g')
 // 原来的词一个都没沾上的组，至少对上三个不同的字才放进来。
 const NEW_BY_CHARS = 3
 
 function addCharScores(groups, query) {
   // 哪一组都没对上原来的词，就不看单字：该说「没有」的照旧说「没有」
   if (!groups.some(group => group.score > 0)) return
-  const chars = new Set(charsOf(variantsOf(query).join(' ')))
+  const chars = new Set(charsOf(variantsOf(query).join(' ').replace(STOP_WORDS, ' ')))
   if (!chars.size) return
   const df = new Map()
   let total = 0

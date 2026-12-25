@@ -70,7 +70,7 @@ export function skipEnglishRankingToken(word) {
 
 // 只起语法作用的单字：只由它们组成的 n-gram 不进索引（和 query-match 的口径一致，但这里只是省空间）
 export const FUNCTION_CHARS = new Set([...'的了吗呢吧啊呀么着过是在里那这个些次段事就也都还又很把被给跟和与及或是有我你他她它们嘛啦哦呃'])
-const GRAM_STOP = new Set([
+export const GRAM_STOP = new Set([
   '什么', '怎么', '这个', '那个', '我的', '你的', '我们', '他们', '她们', '自己',
   '今天', '昨天', '明天', '后天', '现在', '刚刚', '后来', '以前', '以后', '时候',
   '是不是', '有没有', '一点', '一些', '东西', '事情', '觉得', '知道', '记得',
