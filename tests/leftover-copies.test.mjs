@@ -181,7 +181,7 @@ for (const [name, migrate, rollback] of [['后记', migrateLater, rollbackLater]
     assert.equal(res.ok, true, JSON.stringify(res))
     const fresh = exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
     const now = fs.readFileSync(path.join(mem, 'self-experience.jsonl'))
-    const back = rollback({ dataDir: data, backup: res.backup })
+    const back = rollback({ dataDir: data, backup: res.backup, force: true })
     assert.equal(back.ok, true)
     assert.equal(fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8'), original, '读到的还是迁移前那份')
     assert.ok(back.movedExperiencesTo, JSON.stringify(back))
@@ -206,7 +206,7 @@ test('后记迁移：迁移前就有事件文件时，迁移后写的后记，�
   assert.equal(res.ok, true, JSON.stringify(res))
   assert.ok(exp.reviseExperience(mem, { id: 'exp_b', thought: '迁移之后新写的后记' }).ok)
   const now = fs.readFileSync(path.join(mem, 'later-events.jsonl'))
-  const back = rollbackLater({ dataDir: data, backup: res.backup })
+  const back = rollbackLater({ dataDir: data, backup: res.backup, force: true })
   assert.equal(back.restoredEvents, true)
   assert.deepEqual(exp.currentView(mem, 'exp_b').later.map((l) => l.thought), ['迁移前就有的后记'])
   assert.ok(back.movedTo, JSON.stringify(back))
@@ -221,7 +221,7 @@ test('回滚重复跑：现在的文件和备份一样时没有东西会丢，�
   const once = rolledBack(mem)
   assert.equal(once.length, 2, '经历和事件各一份')
   const again = rollbackLater({ dataDir: data, backup: res.backup })
-  assert.deepEqual(again, { ok: true, restoredEvents: true, movedTo: '', movedExperiencesTo: '', onlyInMoved: { experiences: 0, later: 0, recalls: 0 } })
+  assert.deepEqual(again, { ok: true, restoredEvents: true, movedTo: '', movedExperiencesTo: '' })
   assert.deepEqual(rolledBack(mem), once)
 })
 
@@ -231,7 +231,7 @@ test('回滚时挪不开现在的文件：停下，一个字节不改', (t) => {
   exp.addExperience(mem, { text: '迁移之后才写下的一整条经历' })
   const before = fs.readFileSync(path.join(mem, 'self-experience.jsonl'))
   const stop = failing(['copyFileSync', 'linkSync'], (from, to) => String(to).includes('.rolled-back-'), 'ENOSPC')
-  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), { code: 'ENOSPC' }) } finally { stop() }
+  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup, force: true }), { code: 'ENOSPC' }) } finally { stop() }
   assert.deepEqual(fs.readFileSync(path.join(mem, 'self-experience.jsonl')), before)
 })
 
@@ -242,10 +242,10 @@ test('回滚时经历换好了、事件挪不开：经历也放回去，不留�
   const files = ['self-experience.jsonl', 'later-events.jsonl'].map((n) => path.join(mem, n))
   const before = files.map((f) => fs.readFileSync(f))
   const stop = failing(['renameSync'], (from) => from === files[1], 'EBUSY')
-  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup }), { code: 'EBUSY' }) } finally { stop() }
+  try { assert.throws(() => rollbackLater({ dataDir: data, backup: res.backup, force: true }), { code: 'EBUSY' }) } finally { stop() }
   assert.deepEqual(files.map((f) => fs.readFileSync(f)), before)
   assert.deepEqual(rolledBack(mem), [])
-  assert.equal(rollbackLater({ dataDir: data, backup: res.backup }).ok, true)
+  assert.equal(rollbackLater({ dataDir: data, backup: res.backup, force: true }).ok, true)
 })
 
 for (const link of [true, false]) test('回滚换文件的那一刻拿着整库写锁；' + (link ? '不拿锁的进程这时追加的，在挪开的那份里' : '盘不支持硬链接时改用复制，照样能回滚'), (t) => {
@@ -264,6 +264,7 @@ for (const link of [true, false]) test('回滚换文件的那一刻拿着整库�
   assert.equal(held, true)
   assert.equal(back.ok, true)
   if (link) assert.ok(fs.readFileSync(back.movedExperiencesTo, 'utf8').includes('刚追加的'))
+  if (link) assert.match(back.warning, /^备份里没有的 1 行读不出来的（在 self-experience[.]jsonl[.]rolled-back-/, '看过以后才写进来的也要说')
   assert.deepEqual(fs.readdirSync(mem).filter((n) => n.includes('.tmp-')), [])
 })
 

@@ -1,11 +1,25 @@
 // 迁移的备份与回滚，两个迁移脚本共用
-// 回滚可以重复执行，每次结果相同：备份文件一个都不删；当前的经历文件和事件文件只会被挪开，不会被删除
+// 备份文件一个都不删；当前的经历文件和事件文件只会被挪开，不会被删除
 // 迁移前有没有事件文件，写在 <backup>.manifest.json 里，回滚不靠"备份文件还在不在"去猜
+// 回滚动手之前先看三样：备份全不全、后来撤回过没有、后来又写过没有。有一样不对就停下，一个字节都不动
 import fs from 'node:fs'
 import path from 'node:path'
 import { withWriteLock, fsyncDir } from '../../packages/core/lib/file-lock.js'
+import { classifyRow } from '../../packages/core/lib/identity.js'
+import { isValid as isNote } from '../../packages/core/lib/later-events.js'
+import { isValid as isRecall } from '../../packages/core/lib/recall-events.js'
+import * as tombstones from '../../packages/core/lib/tombstones.js'
+import { lineHash, tombKeys } from '../../packages/core/lib/withdrawal-plan.js'
+import { decodeUtf8 } from '../../packages/core/lib/entry-input.js'
 import { swapFile, replaceIf, patiently, fsyncFile } from './replace-file.mjs'
-import { onlyInMoved, describe } from './rolled-back.mjs'
+
+// moved：备份里的一行，现在可能少了哪几样。退后记的时候，想起也许已经搬走了，不碍事；
+// 反过来不行：行里的后记跟着备份回来，搬进事件文件的那份还在，每条就成了两份
+const COUNTS = ['recalls', 'lastRecalledAt']
+const KINDS = {
+  later: { ok: isNote, moved: [[], ['later'], COUNTS, ['later', ...COUNTS]] },
+  recalls: { ok: isRecall, moved: [[], COUNTS] }
+}
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 
@@ -26,32 +40,103 @@ function readManifest(backup) {
   try { return JSON.parse(fs.readFileSync(backup + '.manifest.json', 'utf8')) } catch { return null }
 }
 
-// 迁移开始以后写的，回滚完只在挪开的文件里，读不到了：数出来，有就明说，怎么接回来也说。数不成不能让回滚算失败。
-function newerIn(dir) {
-  try {
-    const { count, files, zh, en } = describe(onlyInMoved(dir))
-    if (!files.length) return { onlyInMoved: count }
-    return {
-      onlyInMoved: { ...count, files },
-      warning: '迁移开始以后写的 ' + zh + '，现在只在挪开的文件里，读不到：' + files.join('、') + '。接回来：在仓库根目录跑 node tools/recover-rolled-back.mjs --data <数据根目录> --apply。'
-        + '（' + en + ' written after the migration started are now only in the moved files and cannot be read. To bring them back, run node tools/recover-rolled-back.mjs --data <data-root> --apply in the repository.）'
-    }
-  } catch (error) {
-    return { onlyInMoved: null, warning: '回滚做成了，可没数清挪开的 *.rolled-back-* 里有没有现用文件缺的（' + String(error?.code || 'ERROR') + '）。删它们之前，自己核对一遍。（the rollback is done, but the moved files could not be checked for newer rows; check them before deleting）' }
+function stop(code, zh, en) {
+  throw Object.assign(new Error('没有回滚，一个文件都没动。' + zh + '（Not rolled back, nothing was changed: ' + en + '）'), { code })
+}
+const incomplete = (file, zh, en) => stop('ROLLBACK_BACKUP_INCOMPLETE',
+  '这份备份不全：' + path.basename(file) + ' ' + zh + '。多半断在打备份的时候，记忆目录没动过，直接再跑一次迁移就好。',
+  'the backup is incomplete, ' + path.basename(file) + ' ' + en + '. The migration was most likely interrupted while backing up, before the memory directory was touched. Just run it again.')
+
+// 一份文件里，认得出的行和认不出的行（坏行、断半行、不是 UTF-8 的字节）。没有这个文件，两样都是空的
+function linesOf(file, ok) {
+  const good = []
+  const odd = []
+  const raw = file && fs.existsSync(file) ? fs.readFileSync(file).toString('latin1') : ''
+  for (const line of raw.split('\n').map((s) => s.replace(/\r$/, ''))) {
+    if (/^[ \t]*$/.test(line)) continue
+    const text = decodeUtf8(Buffer.from(line, 'latin1'))
+    let row = null
+    try { row = JSON.parse(text) } catch { /* 算认不出的 */ }
+    if (row && ok(row)) good.push({ text, row })
+    else odd.push(line)
+  }
+  return { good, odd }
+}
+
+const isRow = (row) => classifyRow(row).ok
+const eventKey = (e) => JSON.stringify([[e.id, e.at, e.thought, e.reason, e.query, e.chatKey].map((v) => String(v || '')), Array.isArray(e.feeling) ? e.feeling.map(String) : []])
+
+// 备份里有什么：每条经历迁移前后各种样子的指纹、用过的 id、每条后记和想起。读不全就停下
+function contentsOf(kind, backup, pre, eventsFile) {
+  const { ok, moved } = KINDS[kind]
+  const rows = linesOf(backup, isRow)
+  const events = linesOf(pre, ok)
+  if (rows.odd.length) incomplete(backup, '有 ' + rows.odd.length + ' 行读不出来', 'has ' + rows.odd.length + ' unreadable line(s)')
+  if (!rows.good.length) incomplete(backup, '是空的', 'is empty')
+  // 事件文件里原来就有的坏行，迁移会原样留着：现用的里面也有的不算
+  const live = new Set(events.odd.length ? linesOf(eventsFile, ok).odd : [])
+  const torn = events.odd.filter((line) => !live.has(line)).length
+  if (torn) incomplete(pre, '有 ' + torn + ' 行读不出来', 'has ' + torn + ' unreadable line(s)')
+
+  const prints = new Set()
+  const ids = new Set(events.good.map(({ row }) => row.id))
+  const notes = new Set(events.good.map(({ row }) => eventKey(row)))
+  for (const { text, row } of rows.good) {
+    const { cur, raw } = classifyRow(row)
+    ids.add(cur).add(raw)
+    prints.add(lineHash(text))
+    for (const keys of moved) prints.add(lineHash(JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key))))))
+    for (const l of Array.isArray(row.later) ? row.later : []) if (l) notes.add(eventKey({ ...l, id: cur, at: l.at || row.at }))
+  }
+  return { ok, prints, ids, notes, odd: new Set(events.odd) }
+}
+
+// 撤回过的不能跟着备份回来。撤回记录自己读不全，说不清撤过谁，也算；这一条没有开关能绕过去
+function checkWithdrawn(dir, { prints, ids }) {
+  const marks = linesOf(tombstones.eventsFile(dir), tombstones.isValid)
+  const again = '直接再跑一次迁移就好。'
+  if (marks.odd.length) stop('ROLLBACK_WITHDRAWN', '撤回记录 tombstones.jsonl 有 ' + marks.odd.length + ' 行读不出来，分不清备份里有没有撤回过的原文，怕回滚把它带回来。' + again, marks.odd.length + ' line(s) of tombstones.jsonl cannot be read, so the backup may hold text that was withdrawn. Just run the migration again.')
+  const keys = tombKeys(marks.good.map(({ row }) => row))
+  if (marks.good.some(({ row }) => prints.has(row.hash)) || [...ids].some((id) => keys.has(id))) stop('ROLLBACK_WITHDRAWN', '备份里还有撤回过的原文，回滚会把它带回来。' + again, 'the backup still holds text that was withdrawn, and rolling back would bring it back. Just run the migration again.')
+}
+
+// 这一对文件里，备份没有的：各几条、在哪个文件、说给人看的话。一条没有就是 null
+function newerIn(kind, { ok, prints, notes, odd }, experiencesFile, eventsFile) {
+  const rows = linesOf(experiencesFile, isRow)
+  const events = linesOf(eventsFile, ok)
+  const count = { experiences: rows.good.filter(({ row }) => !prints.has(lineHash(JSON.stringify(row)))).length, later: 0, recalls: 0 }
+  count[kind] = events.good.filter(({ row }) => !(kind === 'recalls' && row.backfilled) && !notes.has(eventKey(row))).length
+  const torn = events.odd.filter((line) => !odd.has(line)).length
+  const files = [[experiencesFile, count.experiences + rows.odd.length], [eventsFile, count[kind] + torn]].filter(([, n]) => n).map(([file]) => path.basename(file))
+  if (!files.length) return null
+  const say = (names, join) => [count.experiences, count.later, count.recalls, rows.odd.length + torn].map((n, i) => n && n + names[i]).filter(Boolean).join(join)
+  return {
+    count, files,
+    zh: say([' 条经历', ' 条后记', ' 条想起', ' 行读不出来的'], '、') + '（在 ' + files.join('、') + '）',
+    en: say([' experience(s)', ' later note(s)', ' recall(s)', ' unreadable line(s)'], ', ') + ' in ' + files.join(', ')
   }
 }
 
-export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '' }) {
+export function rollback({ kind, experiencesFile, eventsFile, backup, eventsBackup = '', force = false }) {
   if (!backup || !fs.existsSync(backup)) throw new Error('找不到备份文件')
+  const dir = path.dirname(experiencesFile)
   const manifest = readManifest(backup)
   const pre = eventsBackup || (manifest && manifest.eventsBackup) || (backup + '.events')
   // 没有 manifest 的旧备份：只能看事件备份在不在
   const hadEvents = manifest ? Boolean(manifest.hadEvents) : fs.existsSync(pre)
-  // 先核对，再动文件：说好有事件备份却找不到，就一个文件都不改
-  if (hadEvents && !fs.existsSync(pre)) throw new Error('迁移前的事件备份不见了（' + pre + '），没有改动任何文件，请人工检查。')
+  if (hadEvents && !fs.existsSync(pre)) incomplete(pre, '不见了', 'is missing')
 
-  // 拿整库写锁：从留一份到换上备份之间，不能再有新写的落进要被换掉的那份里
-  return withWriteLock(path.dirname(experiencesFile), () => {
+  // 拿整库写锁：从看到换，中间不能再有新写的落进要被换掉的那份里
+  return withWriteLock(dir, () => {
+    const known = contentsOf(kind, backup, hadEvents ? pre : '', eventsFile)
+    checkWithdrawn(dir, known)
+    const newer = newerIn(kind, known, experiencesFile, eventsFile)
+    // 清单是备份的最后一步：没有清单、现用的又比备份多，分不清是没拷全还是后来写的
+    if (newer && !manifest) incomplete(backup, '旁边没有清单，现用的比它多出 ' + newer.zh, 'has no manifest next to it, and the current files hold more: ' + newer.en)
+    if (newer && !force) stop('ROLLBACK_NEWER_WRITES',
+      '现用的比备份多出 ' + newer.zh + '，多半是迁移开始以后写的；回滚会把它们挪出去，读不到。直接再跑一次迁移就好；真要退回去，加上 force: true。',
+      'the current files hold more than the backup: ' + newer.en + ', most likely written after the migration started. Rolling back would move them aside, where they cannot be read. Just run the migration again, or pass force: true to roll back anyway.')
+
     const time = stamp()
     const undo = []
     // 换上 source（空 = 迁移前没有这个文件，只挪开）。现在的那份挪到旁边：迁移之后写下的只在它里面。
@@ -72,7 +157,12 @@ export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '
     try {
       const movedExperiencesTo = change(experiencesFile, backup)
       const movedTo = change(eventsFile, hadEvents ? pre : '')
-      return { ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo, ...newerIn(path.dirname(experiencesFile)) }
+      // 照挪开的数：看过以后、换掉之前，不拿锁的进程还可能写了几条
+      const left = newerIn(kind, known, movedExperiencesTo, movedTo)
+      return {
+        ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo,
+        ...(left ? { onlyInMoved: { ...left.count, files: left.files }, warning: '备份里没有的 ' + left.zh + '，现在只在挪开的文件里，读不到。（' + left.en + ' are not in the backup. They are now only in the moved files and cannot be read.）' } : {})
+      }
     } catch (error) {
       // 两份要么都换，要么都不换：经历换了、事件没换，同一条后记会出现两次
       const stuck = undo.reverse().filter((back) => { try { back(); return false } catch { return true } })

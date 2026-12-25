@@ -178,10 +178,11 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, eventsMatched: matched, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
 }
 
-// 可以重复回滚：备份不删，当前事件文件只挪开不删（见 lib/migration-backup.mjs）
-export function rollback({ dataDir, backup, eventsBackup = '' }) {
+// 可以重复回滚：备份不删，现在的文件只挪开不删。备份不全、后来撤回过、后来又写过的会抛错，一个字节不动；
+// 只有「又写过」能用 force: true 照样回滚（见 lib/migration-backup.mjs）
+export function rollback({ dataDir, backup, eventsBackup = '', force = false }) {
   const dir = memDir(dataDir)
-  return rollbackFromBackup({ experiencesFile: path.join(dir, EXPERIENCES), eventsFile: eventsFile(dir), backup, eventsBackup })
+  return rollbackFromBackup({ kind: 'recalls', experiencesFile: path.join(dir, EXPERIENCES), eventsFile: eventsFile(dir), backup, eventsBackup, force })
 }
 
 if (isMainModule(import.meta.url)) {

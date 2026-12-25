@@ -67,10 +67,24 @@ refsInfo / citedBy = 由经历行里的 then.refs 派生（0.12 起）
 - 回执里有 `leftover`：新文件已经换上去了，迁移做成了，只是旧的那份被别的程序占着、没删掉。不用重跑；核对过里面没有现用文件缺的行，再删。
 - 断在半路（断电、进程被杀）：先停掉所有在写的程序，把整个记忆目录另存一份，连 `*.tmp-*` 一起，再重跑，然后拿另存的那份核对。换文件那一刻别的程序刚写的一行，可能只在 `*.tmp-*` 里。
 - 重跑认得出上次写进事件文件的那几条，后记、想起都不会多一份。**断了就用这个版本接着跑完，别换回旧版本去跑**：旧版本认不得新的回执，每条后记会变成两条。
-- 0.46.0 和更早的版本迁移后记断在半路的，没有留下说得清的回执，认不出来。先停掉写入，再选一条路走：
-  1. **先回滚再跑，每条正好一份。** 用脚本导出的 `rollback({ dataDir, backup })` 退回迁移前（`backup` 是 `backups/` 里那次的 `self-experience-pre-later-events-*.jsonl`）。**先看返回值的 `onlyInMoved`**：断了以后宿主又写过东西的，那几条经历、后记这时只在挪开的 `*.rolled-back-*` 里，读不到，它会数出各几条、在哪个文件里。有的话，跑 `node tools/recover-rolled-back.mjs --data <数据根目录> --apply` 接回来（不加 `--apply` 只数不写），再重跑迁移。
-  2. **不回滚，直接重跑。** 一条不少，可每条后记会留两份：输出的 `unsure` 点名是哪几条（id、时间、多了几份）。要自己到 `later-events.jsonl` 里，把一模一样的行删到该有的份数。
-- 回滚想起的迁移，也一样看 `onlyInMoved`。接的时候说还有几条想起要等一等（`recallsWaiting`），就先把 `migrate-recall-events.mjs` 加 `--apply` 再跑一遍，再接一次。
+- 0.46.0 和更早的版本迁移后记断在半路的：停掉写入，用这个版本直接再跑一次。那时没有留下说得清的回执，认不出上次写的是哪几条，那几条后记会各留两份，输出的 `unsure` 点名是哪几条（id、时间、多了几份）。看过确实是同一条的，自己到 `later-events.jsonl` 里，把一模一样的行删到该有的份数。
+
+### 想退回迁移前
+
+先停掉写入，再到仓库根目录跑这一句（Git Bash、PowerShell 都能照抄）：
+
+```sh
+node --input-type=module -e "import { rollback } from './tools/migrate-later-events.mjs'; console.log(rollback({ dataDir: process.argv[1], backup: process.argv[2] }))" <数据根目录> <那次的备份文件>
+```
+
+备份文件是 `<数据根目录>/backups/` 里那次的 `self-experience-pre-later-events-*.jsonl`。退想起的迁移，把 `migrate-later-events` 换成 `migrate-recall-events`，备份文件是 `self-experience-pre-recall-events-*.jsonl`。两个迁移都跑过的，后跑的先退。
+
+它动手前先看，碰到下面三样就停下报错，一个文件都不动。这时别退了，直接再跑一次迁移就好：
+
+- `ROLLBACK_BACKUP_INCOMPLETE`：备份不全。多半断在打备份的时候，记忆目录没动过。
+- `ROLLBACK_WITHDRAWN`：后来撤回过，备份里还有原文，回滚会把它带回来。撤回记录有读不出来的行、分不清的，也算。这一条没有开关能绕过去。
+- `ROLLBACK_NEWER_WRITES`：后来又写过，回滚会把那几条挪出去，读不到。真要退回去，在 `backup` 后面加一项 `force: true`：那几条只留在旁边的 `*.rolled-back-*` 里，返回值的 `onlyInMoved` 说各有几条。
+
 
 ## 为什么不做压缩
 

@@ -67,10 +67,24 @@ Both tools are dry-run by default. They back up first, validate, and can be roll
 - `leftover` in the result: the new file is in place and the migration is done; only the replaced file could not be removed because another program had it open. Do not run it again; check that it has no line the current files lack, then delete it.
 - Interrupted halfway (power loss, killed process): stop every writer first, save a copy of the whole memory directory including `*.tmp-*`, run it again, then compare against the copy. A line another program had just written when the file was being replaced may exist only in a `*.tmp-*` file.
 - Running it again recognizes the rows the interrupted run already put into the event file, so neither later notes nor recalls are doubled. **Finish an interrupted run with this version; do not go back to an older one for it**: older versions cannot read the new receipt and would double every later note.
-- A later-notes migration interrupted under 0.46.0 or earlier left no usable receipt, so its rows cannot be recognized. Stop every writer, then choose one of two ways:
-  1. **Roll back, then run it again: each note is there exactly once.** Go back with the script's exported `rollback({ dataDir, backup })` (`backup` is that run's `self-experience-pre-later-events-*.jsonl` in `backups/`). **Look at `onlyInMoved` in the result first**: experiences and later notes written after the interruption are now only in the `*.rolled-back-*` files and cannot be read; it says how many of each and in which files. If there are any, run `node tools/recover-rolled-back.mjs --data <data-root> --apply` to bring them back (without `--apply` it only counts), then run the migration again.
-  2. **Run it again without rolling back.** Nothing is lost, but each of those notes is kept twice. `unsure` in the output names them (id, time, how many extra). Remove the repeated lines from `later-events.jsonl` yourself.
-- After rolling back the recall migration, look at `onlyInMoved` as well. If the command says some recalls must wait (`recallsWaiting`), run `migrate-recall-events.mjs --apply` again first, then bring them back.
+- A later-notes migration interrupted under 0.46.0 or earlier: stop every writer and just run it again with this version. That run left no usable receipt, so the notes it had already written cannot be recognized and are kept twice. `unsure` in the output names them (id, time, how many extra). Once you have checked that they are the same note, remove the repeated lines from `later-events.jsonl` yourself.
+
+### Going back to before the migration
+
+Stop every writer, then run this in the root of the repository (it works as is in Git Bash and PowerShell):
+
+```sh
+node --input-type=module -e "import { rollback } from './tools/migrate-later-events.mjs'; console.log(rollback({ dataDir: process.argv[1], backup: process.argv[2] }))" <data-root> <backup-file>
+```
+
+The backup file is that run's `self-experience-pre-later-events-*.jsonl` in `<data-root>/backups/`. For the recall migration, replace `migrate-later-events` with `migrate-recall-events` and use `self-experience-pre-recall-events-*.jsonl`. If you ran both migrations, start with the one you ran last.
+
+It checks before it touches anything. In the three cases below it stops with an error and changes no file. Do not roll back then; just run the migration again:
+
+- `ROLLBACK_BACKUP_INCOMPLETE`: the backup is incomplete. The migration was most likely interrupted while backing up, before the memory directory was touched.
+- `ROLLBACK_WITHDRAWN`: something was withdrawn since, the backup still holds its text, and rolling back would bring it back. A withdrawal record with unreadable lines counts too, because nobody can tell. No switch overrides this one.
+- `ROLLBACK_NEWER_WRITES`: something was written since, and rolling back would move it aside, where it cannot be read. To roll back anyway, add `force: true` after `backup`: those rows stay only in the `*.rolled-back-*` files, and `onlyInMoved` in the result says how many of each.
+
 
 ## Why there is no compaction
 

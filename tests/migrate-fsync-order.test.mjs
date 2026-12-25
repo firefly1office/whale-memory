@@ -102,7 +102,7 @@ for (const [kind, tool] of Object.entries(TOOLS)) {
       const res = tool.migrate({ dataDir: data, apply: true })
       assert.equal(res.ok, true, JSON.stringify(res))
       fs.appendFileSync(path.join(mem, tool.events), tool.one('exp_b', '迁移以后写的'))
-      assert.deepEqual(unsafe({ mem, noLinks }, () => { tool.rollback({ dataDir: data, backup: res.backup }) }), [], JSON.stringify({ had, noLinks }))
+      assert.deepEqual(unsafe({ mem, noLinks }, () => { tool.rollback({ dataDir: data, backup: res.backup, force: true }) }), [], JSON.stringify({ had, noLinks }))
       assert.match(fs.readFileSync(path.join(mem, MAIN), 'utf8'), /"recalls":2.*行里的后记/)
     }
   })
