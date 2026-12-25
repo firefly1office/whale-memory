@@ -252,7 +252,7 @@ const SCRIPT_OPS = new Set([
   'eval-pa-mem-bench.mjs', 'eval-recall-acceptance.mjs', 'eval-recall.mjs', 'eval-v2.mjs', 'fabrication-watch.mjs',
   'fake-memory-probe.mjs', 'gen-eval-v2.mjs', 'her-own-time.mjs', 'her-self-facts.mjs', 'metrics.mjs',
   'migrate-drill.mjs', 'migrate-later-events.mjs', 'migrate-recall-events.mjs', 'migrate-storage.mjs',
-  'nightly-consolidate.mjs', 'ollama-embed.mjs', 'ops-drill.mjs', 'preflight.mjs', 'privacy-canary.mjs',
+  'nightly-consolidate.mjs', 'ollama-embed.mjs', 'ops-drill.mjs', 'preflight.mjs', 'privacy-canary.mjs', 'recover-rolled-back.mjs',
   'restore-check.mjs', 'self-profile-candidates.mjs', 'self-summary.mjs', 'threads-shadow.mjs',
   'virtual-harness.mjs', 'whale-eval.mjs',
   // 统一身份 ③ 3.1 新增的运维入口：核对 / 补写封存日志、无损重签 sources。只给件数和关系，属原始运维

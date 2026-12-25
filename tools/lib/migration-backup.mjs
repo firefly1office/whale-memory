@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { withWriteLock, fsyncDir } from '../../packages/core/lib/file-lock.js'
 import { swapFile, replaceIf, patiently, fsyncFile } from './replace-file.mjs'
+import { onlyInMoved, describe } from './rolled-back.mjs'
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 
@@ -23,6 +24,21 @@ export function writeManifest(backup, { eventsBackup = '' } = {}) {
 
 function readManifest(backup) {
   try { return JSON.parse(fs.readFileSync(backup + '.manifest.json', 'utf8')) } catch { return null }
+}
+
+// 迁移开始以后写的，回滚完只在挪开的文件里，读不到了：数出来，有就明说，怎么接回来也说。数不成不能让回滚算失败。
+function newerIn(dir) {
+  try {
+    const { count, files, zh, en } = describe(onlyInMoved(dir))
+    if (!files.length) return { onlyInMoved: count }
+    return {
+      onlyInMoved: { ...count, files },
+      warning: '迁移开始以后写的 ' + zh + '，现在只在挪开的文件里，读不到：' + files.join('、') + '。接回来：在仓库根目录跑 node tools/recover-rolled-back.mjs --data <数据根目录> --apply。'
+        + '（' + en + ' written after the migration started are now only in the moved files and cannot be read. To bring them back, run node tools/recover-rolled-back.mjs --data <data-root> --apply in the repository.）'
+    }
+  } catch (error) {
+    return { onlyInMoved: null, warning: '回滚做成了，可没数清挪开的 *.rolled-back-* 里有没有现用文件缺的（' + String(error?.code || 'ERROR') + '）。删它们之前，自己核对一遍。（the rollback is done, but the moved files could not be checked for newer rows; check them before deleting）' }
+  }
 }
 
 export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '' }) {
@@ -56,7 +72,7 @@ export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '
     try {
       const movedExperiencesTo = change(experiencesFile, backup)
       const movedTo = change(eventsFile, hadEvents ? pre : '')
-      return { ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo }
+      return { ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo, ...newerIn(path.dirname(experiencesFile)) }
     } catch (error) {
       // 两份要么都换，要么都不换：经历换了、事件没换，同一条后记会出现两次
       const stuck = undo.reverse().filter((back) => { try { back(); return false } catch { return true } })

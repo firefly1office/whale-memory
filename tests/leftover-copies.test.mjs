@@ -221,7 +221,7 @@ test('回滚重复跑：现在的文件和备份一样时没有东西会丢，�
   const once = rolledBack(mem)
   assert.equal(once.length, 2, '经历和事件各一份')
   const again = rollbackLater({ dataDir: data, backup: res.backup })
-  assert.deepEqual(again, { ok: true, restoredEvents: true, movedTo: '', movedExperiencesTo: '' })
+  assert.deepEqual(again, { ok: true, restoredEvents: true, movedTo: '', movedExperiencesTo: '', onlyInMoved: { experiences: 0, later: 0, recalls: 0 } })
   assert.deepEqual(rolledBack(mem), once)
 })
 

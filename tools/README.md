@@ -23,6 +23,7 @@
 | `star-map.mjs` | 记忆星图：经历当节点、refs/link 当连线、想起次数定大小，出一张自包含 HTML（只读，不联网）；`node tools/star-map.mjs --data=<dir> --out=<file.html>` |
 | `migrate-later-events.mjs` | 把旧格式的 `later` 数组迁移成 `later-events.jsonl`；默认 dry-run；断在半路再跑一次就行 |
 | `migrate-recall-events.mjs` | 把旧格式的 `recalls` 迁移成 `recall-events.jsonl`；默认 dry-run；断在半路再跑一次就行 |
+| `recover-rolled-back.mjs` | 迁移回滚以后，把挪开的 `*.rolled-back-*` 里、现用文件没有的经历、后记、想起接回来：`--data <数据根目录>` 只数不写，加 `--apply` 才写；可以重复跑 |
 | `migrate-drill.mjs` | 迁移演练：造 0.27.0 形态数据 → 迁移 → 对拍 → 回滚 → 再迁移（两次结果一致）；`--from <目录>` 只读真实数据、只在临时目录里演练 |
 | `ops-drill.mjs` | 运维演练（N4）：造数据 → 备份 → 新写 → 撤回 → 从备份恢复（已撤回的不复活）→ doctor → 再擦除 → 再 doctor → 按字节搜残留 → 故意截断备份必须报错；全在临时目录，`--json` 出可贴的报告 |
 | `doctor.mjs` / `backup.mjs` / `restore-check.mjs` / `resign-storage.mjs` | 体检 / 一键备份 / 恢复演练 / 无损重签复制、恢复过的 `memory.sqlite`。实现在 npm 包里（`packages/core/lib/ops/`，子路径 `whale-memory-core/ops/*`），这四个是薄包装，用法、输出、退出码不变 |

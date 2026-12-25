@@ -210,6 +210,8 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
     const n = Math.min(count, (inFile.get(k) || 0) - others)
     if (n > 0) ours.set(k, n)
   }
+  const firstOf = new Map()
+  for (const e of events) if (!firstOf.has(noteKey(e))) firstOf.set(noteKey(e), { id: e.id, at: e.at })
   const left = new Map(ours)
   const fresh = events.filter((e) => {
     const k = noteKey(e)
@@ -220,6 +222,18 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
   const matched = events.length - fresh.length
 
   const adding = tally(fresh.map(noteKey))
+  // 写完以后，比行内该有的还多：事件文件里本来就有一字不差的，又查不到是不是迁移写的。两份都留着，说出是哪几条，由人看
+  const unsure = []
+  for (const [k, n] of tally(events.map(noteKey))) {
+    const extra = (inFile.get(k) || 0) + (adding.get(k) || 0) - n
+    if (extra > 0) unsure.push({ ...firstOf.get(k), extra })
+  }
+  const doubled = unsure.reduce((sum, x) => sum + x.extra, 0)
+  const doubts = doubled ? {
+    unsure,
+    warning: '有 ' + doubled + ' 条后记认不出是不是同一条，多留了一份，没有删：行内的和事件文件里原来就有的一字不差，多半是上次迁移断在半路写进去的，可没有凭据。是哪几条见 unsure。看过确实是同一条的，停掉写入，到 later-events.jsonl 里把一模一样的行删掉 extra 那么多行。'
+      + '（' + doubled + ' later note(s) were kept twice: the inline note and one already in the event file are identical, and there is no record of whether an interrupted migration wrote it. See unsure. If they are the same note, stop all writers and delete that many of the identical lines (extra) from later-events.jsonl.）'
+  } : {}
   const nextReceipt = JSON.stringify({
     version: 3,
     updatedAt: new Date().toISOString(),
@@ -359,7 +373,7 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
         throw err
       }
 
-      return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: fresh.length, eventsMatched: matched, skipped, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
+      return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: fresh.length, eventsMatched: matched, ...doubts, skipped, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
       } catch (error) {
         // 持锁期间回滚已替换的文件：锁一旦放开，宿主可能立刻追加，旧备份会覆盖它。
         if (wroteEvents !== null || wroteExperiences !== null) {
