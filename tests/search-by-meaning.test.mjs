@@ -312,6 +312,39 @@ test('服务一次只收一段：分开问，照样用得上；往后都分开�
   assert.deepEqual(asked, [2, 1, 2, 1])
 })
 
+test('只有一回没收两段一起的，偏偏答得又慢：下一问照字面，再下一问又一起问，不会从此都用不上', async (t) => {
+  const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed(), asked = []
+  let refuse = false
+  const search = open(dir, async (texts) => {
+    asked.push(texts.length)
+    if (refuse && texts.length > 1) { refuse = false; throw Object.assign(Error('bad request'), { status: 400 }) }
+    await new Promise((resolve) => setTimeout(resolve, 300)) // 问一次 0.3 秒，等 0.5 秒：一起问赶得上，分开问赶不上
+    return base(texts)
+  }, { wait: 500, quiet: 0 })
+  // 回来的是：头一次送了几段，用没用上。等上一问还在路上的都到了再问下一句
+  const next = async () => { asked.length = 0; const { vectors } = await search('灯塔', all); await new Promise((resolve) => setTimeout(resolve, 700)); return [asked[0], vectors.used] }
+  await refreshVectors(dir, { embed: base, embedKind: KIND })
+  assert.deepEqual(await next(), [2, true])
+  refuse = true
+  assert.deepEqual(await next(), [2, false])
+  assert.deepEqual(await next(), [1, false], '记着要分开问，没赶上')
+  assert.deepEqual(await next(), [2, true])
+})
+
+test('分开问的时候连接断在半路：也当场再问一次', async (t) => {
+  const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed(), search = open(dir, async (texts) => {
+    if (texts.length > 1) throw Object.assign(Error('batch size must be 1'), { status: 400 })
+    if (drop && !isQuiz(texts[0])) { drop = false; throw Object.assign(Error('other side closed'), { code: 'ECONNRESET' }) }
+    return base(texts)
+  })
+  let drop = false
+  await refreshVectors(dir, { embed: base, embedKind: KIND })
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  drop = true
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  assert.equal(drop, false)
+})
+
 test('问句末尾的表情劈成了两半：送去之前换成认得的字，照样用得上', async (t) => {
   const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed()
   const strict = async (texts) => { if (texts.some((text) => !text.isWellFormed())) throw Object.assign(Error('invalid unicode'), { status: 400 }); return base(texts) }

@@ -5,6 +5,7 @@ import path from 'node:path'
 import { askTwice, maybeTooLong } from './embed-error.js'
 import { quiz } from './embed-quiz.js'
 import { isLockTimeout, withWriteLock, writeFileAtomic } from './file-lock.js'
+import { fileVersion, isAppendOnly } from './file-version.js'
 import { searchError, searchablePassages } from './memory-search.js'
 import { PROBE, VECTORS_FILE, keyOf, packVector, readVectors, sameModel, unit, unpackVector } from './vector-file.js'
 
@@ -20,10 +21,10 @@ export const stamp = (dir, names) => names.map((name) => {
   const stat = statOf(dir, name)
   return stat ? stat.size + '@' + stat.mtimeMs : '-'
 }).join(' ')
-// 封存、撤回都要写这两个文件。写新的、添后记不写它们，也只会让文件变大
+// 封存、撤回都要写这两个文件。写新的、添后记不写它们，只在别的文件末尾往后添
 const HIDES = ['seal-events.jsonl', 'tombstones.jsonl']
 const GROWS = SOURCES.filter((name) => !HIDES.includes(name))
-const sizes = (dir) => GROWS.map((name) => statOf(dir, name)?.size ?? 0)
+const versions = (dir) => GROWS.map((name) => fileVersion(path.join(dir, name)))
 
 const head = (text, count) => Array.from(text).slice(0, count).join('')
 
@@ -86,7 +87,7 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     const now = stamp(dir, SOURCES)
     if (now !== seen) {
       // 样子都在读之前记：读到一半又变了的，下回看得出来
-      const before = [now, stamp(dir, HIDES), sizes(dir)]
+      const before = [now, stamp(dir, HIDES), versions(dir)]
       current = new Map(searchablePassages(dir).map((passage) => [keyOf(passage.id, passage.text), passage]))
       ;[seen, hides, was] = before
     }
@@ -99,9 +100,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
       return locked(read)
     }
   }
-  // 往外送之前，原来看得见的现在还看不看得见：封存、撤回的记录没动，别的文件没变小，就还是上回读的那些，
+  // 往外送之前，原来看得见的现在还看不看得见：封存、撤回的记录没动，别的文件还是那一个、只在末尾添过（导入会换掉整个文件），就还是上回读的那些，
   // 不为别人刚写的一条把整个库再读一遍。封存、撤回的记录最后看，紧挨着送
-  const still = () => sizes(dir).every((size, n) => size >= was[n]) && stamp(dir, HIDES) === hides ? current : passages()
+  const still = () => versions(dir).every((now, n) => isAppendOnly(was[n], now)) && stamp(dir, HIDES) === hides ? current : passages()
   // 库读不出来就早说，不先去麻烦向量服务
   passages()
   let probe

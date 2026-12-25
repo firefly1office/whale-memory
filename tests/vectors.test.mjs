@@ -165,7 +165,24 @@ test('看完一眼、还没送出去的工夫里封存了、撤回了：不管�
   }
 })
 
-test('导入别的库、手工拿掉一行：封存记录没动，也认得出来，往后的批里不再送', async (t) => {
+test('补到一半导入一个更大的库，两边都没封存过：换走的那些不再送', async (t) => {
+  const dir = path.join(tmp(t), 'mem'), other = path.join(tmp(t), 'mem'), out = tmp(t), base = fakeEmbed()
+  days(dir, 60)
+  writeStore(other, { exp: Array.from({ length: 200 }, (_, i) => rec('new_' + i, '新库的第' + i + '件事', { min: i })) })
+  const pack = exportArchive(other, out).dir
+  let sent = null
+  await fillVectors(dir, { embedKind: KIND, embed: async (texts) => {
+    if (!sent && texts.length > 1 && !texts.some(isQuiz)) {
+      importArchive(pack, dir, { force: true })
+      sent = base.sent.length + texts.length
+    }
+    return base(texts)
+  } })
+  assert.ok(sent)
+  assert.deepEqual(base.sent.slice(sent).filter((text) => text.includes('下雨')), [])
+})
+
+test('手工拿掉一行：封存记录没动，也认得出来，往后的批里不再送', async (t) => {
   const dir = tmp(t), base = fakeEmbed()
   days(dir, 40)
   const file = path.join(dir, 'self-experience.jsonl')
@@ -203,6 +220,7 @@ test('正补着的时候别人不停地写新的：不为它把整个库一遍�
   assert.ok(batches >= 9, '分了好几批：' + batches)
   assert.ok(reads <= few + 2, `补了 ${batches} 批，读了 ${reads} 遍库；只补一段的那回读了 ${few} 遍`)
   assert.equal(result.added, 159)
+  assert.equal(result.missing, 2 * batches, '存的时候重新读过库：别人刚写的、刚添的后记，也数在还差几段里')
 })
 
 test('太长、截短再试之前封存了：不再送', async (t) => {

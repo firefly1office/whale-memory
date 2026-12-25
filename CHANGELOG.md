@@ -19,7 +19,7 @@
   - 另外三批都没变坏：`eval:v2` 290 → 296 题（共 302），pa-mem-bench 的一半 154 → 164 题（共 212），LoCoMo 后五段（英文）614 → 617 题（共 773）。
   - 换成 multilingual-e5-small，同样各占一半：上面那套题 60.8% → 71.6%，`eval:v2` 297 题，pa-mem-bench 166 题；一场对话逐句存的没好处，LoCoMo 614 → 594 题，流年 599 → 594 题。
   - 一万条短记录的库，连着问，查一问从 0.44 秒到 0.57 秒；写一条再问，从约 0.5 秒到约 1 秒。三万条的，连着问差不多，都在 2.7 秒上下；写一条再问，从约 2.7 秒到约 4.5 秒。算向量的时间另算。
-  - 头一回接上，照字面答，整个库在后台补：一万条的，头一问多等 2 秒左右；三万条的，多等 3 秒左右，补的时候别的请求偶尔也要等上一秒多。
+  - 头一回接上，照字面答，整个库在后台补：一万条的，头一问多等 2 秒左右；三万条的，多等 3 秒左右，补的时候别的请求偶尔也要等上一秒多；要是同时还有别的程序每秒都在写，量到过近五秒。
 - **管不到的**：
   - 该说「没有」的问题，接了也不会更常说「没有」。上面那套题里另有 84 道没有依据的，接之前、接之后都没有一道答得出「没有找到」。
   - 看得见的记录差一段没算，这一次就整个照字面排。
@@ -29,6 +29,11 @@
   - 0.47 和更早的版本不认识这个文件，用它们撤回的，那几行要等新版本下次 `refreshVectors`，或者用同一个 id 再撤一次才清。
   - 在 bge-m3 上考过，推荐用它。multilingual-e5-small：一条记一件事的，中英都找得更全；一场对话逐句存的，接了没好处。只懂英文的模型别接中文的记忆。别的没试过。
 - English: `searchMemory` can now rank by wording and meaning together, half each, if you run an embedding service. Fill the vectors with `refreshVectors(dir, { embed, embedKind })`, then pass the question's vector to `searchMemory` as `vector` with the same `embedKind`. Without them the output is byte-identical to before. With the MCP server or the local HTTP service, setting `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` is enough; `memory_search` does the rest. If you already set them for `memory_recall_dual`, `memory_search` starts using them after the upgrade. This writes `meaning-vectors.v1.jsonl` to the memory directory (about 17 MB for 10,000 short records with bge-m3); backups leave it out, and withdrawing an entry deletes its lines. `embed` receives the text of every record that is not sealed, so an outside service means sending it out. If any visible passage has no vector, that search falls back to wording, and `vectors` in the result says why. A passage too long for the service is cut in half and tried again, down to 200 characters, so its vector covers only the beginning; it is computed again once the service accepts more. The first time a model is used it is tested on short sentence pairs; questions in a language it does not know (Chinese or English) also go by wording. Measured with bge-m3: on a new fictional set (204 questions, half English) complete evidence in the top 8 went from 60.8% to 77.9%; it does not make "not found" more likely when the records hold no answer. With 10,000 short records a search took 0.57 s instead of 0.44 s, and about 1 s instead of 0.5 s right after a write; with 30,000, about 4.5 s instead of 2.7 s right after a write (time spent computing vectors not included). If several programs share one memory directory, spell the model name exactly the same in each. See the [README](README.en.md#search-past-conversations) and [Searching by meaning](docs/en/connect.md#searching-by-meaning).
+
+### Fixed — 教程里的 `my-ai.mjs`：话太长，当场就说没记下
+
+- 一句超过 2000 字的，以前先去问模型，等它答完才发现存不进去。现在打完就告诉你太长、没记下，不去问模型。命令照旧。
+- English: the tutorial's `my-ai.mjs` now tells you right away when a message is over 2,000 characters and was not saved, instead of asking the model first.
 
 ## [0.47.0] - 2026-12-25
 

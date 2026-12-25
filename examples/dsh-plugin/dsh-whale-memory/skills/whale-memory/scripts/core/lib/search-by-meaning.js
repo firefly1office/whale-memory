@@ -23,7 +23,8 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
 
   // 问句的向量、认模型那句的向量。两段一起送；一起送不收、分开送收的，往后都分开
   async function askBoth(query) {
-    if (!apart) {
+    const together = !apart
+    if (together) {
       try {
         const both = await askTwice(() => embed([query, PROBE], signal))
         if (both.length === 2) return both
@@ -31,7 +32,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     }
     const both = []
     for (const text of [query, PROBE]) both.push((await askTwice(() => embed([text], signal)))[0])
-    apart = true
+    if (together) apart = true
     return both
   }
 
@@ -71,6 +72,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     try {
       const got = await Promise.race([asked.catch(() => null), late])
       if (!got) {
+        apart = false // 分开问还赶不上的，下一问重新一起问：也许只是那一回没收
         askAgain = now() + quiet
         return byWording()
       }
