@@ -2,7 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [0.47.0] - 2026-12-25
+
+### 升级前先看：哪些会变
+
+旧的记忆库直接能读，不用迁移。下面这些是升级以后可能要动手的，细节在后面各节。
+
+- **定时跑恢复演练的**：以前一直退出 0，现在可能变成 1 或 2。那是早就坏了、以前没说。先别删旧备份，照报告点的文件和行号，到更早的备份里找。
+- **定时备份的**：有坏了的地方，备份照样打好、退出 0，但这一轮一份旧的都不删，`warning` 里说是哪里、怎么办。一直不弄，旧备份会越攒越多。
+- **拿 `memory_search` 的分数当门槛的**：问句里有汉字时，分数和先后都会变，要重新定；交出来的字也会多一些。
+- **拿 `memory_recall` 查空那句 `note` 整句比对的**：原来那句后面多了半句，改成只比开头。
+- **自己写脚本调两个迁移的 `rollback()` 的**：碰到备份不全、后来撤回过、后来又写过，现在抛错停下，一个文件都不动；以前照做，还回 `ok`。
+- **导入时一直带 `--force true` 的**：清单动过的包现在也会收，看一眼回执里有没有 `manifestMismatch`。
+- **后记、想起的迁移断在半路的**：用这个版本接着跑完，别换回旧版本去跑。0.46.0 和更早断的，先退回迁移前再跑，一条都不会多。
+- **用 `tools/resign-storage.mjs` 的**：不认识的开关、多给的目录，现在报错、退出 2；指到备份包也会停下。
+- English: existing stores open as they are, with no migration. Scheduled restore drills may start to exit with 1 or 2, because damage that used to pass is now reported: keep the older backups and look there first. When something is damaged, `backup` still exits with 0 but removes no older backup in that run and says so in `warning`. Re-tune fixed thresholds on `memory_search` scores for Chinese questions, and compare only the beginning of the `note` that `memory_recall` returns when it finds nothing. `rollback()` of the two migrations now throws and changes nothing when the backup is incomplete or something was withdrawn or written since. Finish an interrupted migration with this version, not with an older one. Scripts that always pass `--force true` to `import` now also accept a package whose manifest was edited: check `manifestMismatch` in the receipt. `tools/resign-storage.mjs` rejects unknown switches and extra directories with exit code 2.
 
 ### Changed — `memory_recall` 说清自己常常什么都不给，要回答以前的事请用 `memory_search`
 
