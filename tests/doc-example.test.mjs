@@ -35,8 +35,7 @@ test('适配层 README：新目录里从写入到导出，教程两种语言都�
   run(['seal', '--id', first.id])
   for (const file of ['tutorial.md', 'en/tutorial.md']) {
     const guide = fs.readFileSync(new URL('../docs/' + file, import.meta.url), 'utf8')
-    const step = guide.split('## 5.')[1].split('## 6.')[0]
-    const line = step.match(/^node adapters\/cli\/memory-cli\.mjs (read [^#\r\n]+)/m)[1]
+    const line = guide.match(/`node my-ai\.mjs (read --id [^`]+)`/)[1] // 小客户端把这几个字原样交给同一个命令行
     const out = run(line.replace(/<[^>]+>/, first.id).trim().split(/\s+/))
     assert.ok(out.items[0]?.sealed, file)
   }
