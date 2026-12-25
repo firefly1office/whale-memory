@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import * as exp from '../packages/core/lib/self-experience.js'
 import * as archive from '../packages/core/lib/archive.js'
+import { eraseExperience } from '../packages/core/lib/erase.js'
 import { backup } from './_backup.mjs'
 
 const bin = fileURLToPath(new URL('../packages/core/bin/whale-memory.mjs', import.meta.url))
@@ -142,6 +143,39 @@ test('包里有清单没列的文件：演练和导入都点名，不带进来�
   }
   assert.equal(fs.existsSync(path.join(dir, 'hollow')), false)
 })
+
+for (const [name, zh, en] of [['tombstones.jsonl', '撤回过的经历会重新看得见', 'withdrawn experiences would be readable again'], ['seal-events.jsonl', '封存的经历会重新看得见', 'sealed experiences would be readable again']]) {
+  test('清单没列 ' + name + '：判「不可恢复」，加了 --force 也不收，说得出是哪个文件、收了会怎样；照文档手工拷得回来', (t) => {
+    const { dir, mem } = seeded(t)
+    const [sealed, gone] = ['后来封存的', '后来撤回的'].map((text) => exp.addExperience(mem, { text }).id)
+    exp.setSealed(mem, { id: sealed, sealed: true })
+    const records = path.join(mem, 'self-experience.jsonl')
+    const line = fs.readFileSync(records, 'utf8').trim().split('\n').at(-1)
+    eraseExperience(mem, { id: gone, reason: '不想留', actor: 'self' })
+    fs.appendFileSync(records, line + '\n')   // 墓碑在，原文又被别的工具放了回来
+    const pkg = archive.exportArchive(mem, path.join(dir, 'packages'), { name: 'full' }).dir
+    const file = path.join(pkg, 'manifest.json')
+    const m = JSON.parse(fs.readFileSync(file, 'utf8'))
+    for (let i = 0; i < 6; i += 1) fs.writeFileSync(path.join(pkg, 'a' + i + '.txt'), '')   // 没列的一多，后面的就不点名了，这个得单独说
+    fs.writeFileSync(file, JSON.stringify({ ...m, files: m.files.filter((f) => f.name !== name) }, null, 2) + '\n')
+    const before = digest(pkg)
+    const drill = whale('restore-check', '--from', pkg)
+    assert.deepEqual([drill.status, drill.out.verdict], [1, '不可恢复'], shown(drill))
+    for (const force of [[], ['--force', 'true']]) {
+      const target = path.join(dir, 'new')
+      const r = whale('import', '--data', target, '--from', pkg, ...force)
+      assert.equal(r.status, 1, shown(r))
+      for (const said of [r.out.error, check(drill, '备份包完整').detail]) assert.ok(said.includes('没有 ' + name + '，' + zh) && said.includes('Without ' + name + ', ' + en) && !/--force/.test(said), said)
+      assert.equal(fs.existsSync(target), false)
+    }
+    assert.deepEqual(digest(pkg), before)
+    // 文档：没有别的备份可用时，把清单以外的文件拷进一个新的记忆目录
+    const by = path.join(dir, 'by-hand', MEM)
+    fs.cpSync(pkg, by, { recursive: true })
+    fs.rmSync(path.join(by, 'manifest.json'))
+    assert.deepEqual(exp.loadAll(by).map((r) => r.then.text), ['灯塔的潮汐表抄完了'])
+  })
+}
 
 test('清单动过、列着的文件又有一个对不上：还是「不可恢复」，加了 --force 也不导，说得出是哪个文件', (t) => {
   const { dir, pkg } = seeded(t)

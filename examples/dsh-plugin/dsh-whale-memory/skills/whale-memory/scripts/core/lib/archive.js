@@ -620,6 +620,13 @@ const DOUBT = {
   en: (n, extra) => 'The files it lists (' + n + ') are all intact; whether it should list more cannot be verified.' + (extra.length ? ' ' + extra.length + ' file(s) in the package are not in the manifest: ' + some(extra, ', ') + '.' : '')
 }
 
+// 清单动过、又没列这三个文件里哪一个的，写明了 force 也不收：照它导进来会怎样
+const MUST_LIST = {
+  [RECORDS_FILE]: ['一条经历都没有', 'not one experience would come in'],
+  'tombstones.jsonl': ['撤回过的经历会重新看得见', 'withdrawn experiences would be readable again'],
+  'seal-events.jsonl': ['封存的经历会重新看得见', 'sealed experiences would be readable again']
+}
+
 // 校验导出包：清单读得出、格式对、和自己的校验值对得上，每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个。
 // 清单平常是 manifest.json；记忆目录里原有 manifest.json 的包，清单是 whale-memory-export.json（见 findManifest）
 // 只有清单自己对不上、列着的文件都没坏时（打包时间坏了一个字、用编辑器存过），抛出的错误带 code ARCHIVE_MANIFEST_MISMATCH、
@@ -633,9 +640,11 @@ export function verifyArchive(fromDir) {
   try { verifyListed(src, manifest); extra = unlistedFiles(src, manifestName, manifest) } catch (error) { problem = error }
   // 反过来也核：包里实际有、清单里却没有的文件（清单被改过、或者有人往包里放了东西）。
   // 导入只按清单拷，这些文件会被悄悄丢掉；所以宁可校验不通过，也不放过。
-  // 清单自己动过的，点出名来让人定；可要是连经历主文件都没列，照它导进来一条经历都没有，还是不通过。
-  if (extra.length && (!edited || extra.includes(RECORDS_FILE))) {
-    problem = new Error('Files in the export that are not in ' + manifestName + ': ' + some(extra, ', ') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + some(extra, '、') + '。导入只按清单拷，它们会被丢掉）')
+  // 清单自己动过的，点出名来让人定；没列的里面有那三个的，还是不通过。
+  const vital = edited ? Object.keys(MUST_LIST).filter((name) => extra.includes(name)) : []
+  if (extra.length && (!edited || vital.length)) {
+    problem = new Error('Files in the export that are not in ' + manifestName + ': ' + some(extra, ', ') + vital.map((name) => '. Without ' + name + ', ' + MUST_LIST[name][1]).join('')
+      + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + some(extra, '、') + '。导入只按清单拷，它们会被丢掉' + vital.map((name) => '；没有 ' + name + '，' + MUST_LIST[name][0]).join('') + '）')
   }
   if (!edited) {
     if (problem) throw problem
