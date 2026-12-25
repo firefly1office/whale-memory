@@ -56,9 +56,27 @@ class ThenLaterError(RuntimeError):
         self.stdout = stdout
 
 
+def _read_env(name: str, env: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """读环境变量：先看 ``THEN_LATER_*``，没设或是空的再看以前的 ``WHALE_*``。旧名字一直认。"""
+    source = os.environ if env is None else env
+    value = source.get("THEN_LATER_" + name)
+    return value if value and value.strip() else source.get("WHALE_" + name)
+
+
+def _env_data_dir(env: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """环境变量里写的数据根。新旧两个名字都设了、指的又不是同一个目录，就抛错请人留一个：猜错了会写进另一个库。"""
+    source = os.environ if env is None else env
+    now, before = (source.get(prefix + "DATA_DIR") or "" for prefix in ("THEN_LATER_", "WHALE_"))
+    if now.strip() and before.strip() and Path(now).expanduser().resolve() != Path(before).expanduser().resolve():
+        raise ThenLaterError(f"THEN_LATER_DATA_DIR ({now}) and its old name WHALE_DATA_DIR ({before}) point to different directories."
+                             " Keep the one you mean and unset the other."
+                             f"（THEN_LATER_DATA_DIR（{now}）和它以前的名字 WHALE_DATA_DIR（{before}）指的不是同一个目录。留下要用的那个，去掉另一个。）")
+    return _read_env("DATA_DIR", env)
+
+
 def default_cli_path() -> Optional[Path]:
     """找 CLI：环境变量 WHALE_CLI 优先，其次按本文件位置推（仓库里的 adapters/cli）。"""
-    env = os.environ.get("WHALE_CLI")
+    env = _read_env("CLI")
     if env:
         return Path(env).expanduser()
     candidate = _REPO_ROOT / "adapters" / "cli" / "memory-cli.mjs"
@@ -66,7 +84,7 @@ def default_cli_path() -> Optional[Path]:
 
 
 def _default_node() -> Optional[str]:
-    env = os.environ.get("WHALE_NODE")
+    env = _read_env("NODE")
     if env:
         return env
     return shutil.which("node")
@@ -134,7 +152,7 @@ class ThenLater:
                  cli: Optional[Union[str, "os.PathLike[str]"]] = None, lang: Optional[str] = None,
                  timeout: float = 60.0, env: Optional[Dict[str, str]] = None) -> None:
         if data_root is None:
-            data_root = (os.environ if env is None else env).get("WHALE_DATA_DIR") or "data"
+            data_root = _env_data_dir(env) or "data"
         if not os.fspath(data_root).strip():
             raise ValueError("Data root cannot be blank（数据根目录不能是空白）")
         self.data_root = Path(data_root).expanduser().resolve()

@@ -85,6 +85,13 @@ class ThenLaterHTTPError(RuntimeError):
         self.retry_after = retry_after
 
 
+def _read_env(name: str, env: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """读环境变量：先看 ``THEN_LATER_*``，没设或是空的再看以前的 ``WHALE_*``。旧名字一直认。"""
+    source = os.environ if env is None else env
+    value = source.get("THEN_LATER_" + name)
+    return value if value and value.strip() else source.get("WHALE_" + name)
+
+
 class ThenLaterHTTP:
     """一个本机服务地址上的记忆库。只搬数据，不做缓存——每次调用都问一次服务。"""
 
@@ -106,7 +113,7 @@ class ThenLaterHTTP:
                     "Cannot read the UTF-8 token file.（无法读取 UTF-8 令牌文件。）"
                 ) from None
         else:
-            env_token = os.environ.get("WHALE_SERVE_TOKEN")
+            env_token = _read_env("SERVE_TOKEN")
             if env_token is None:
                 raise ThenLaterHTTPError(
                     "必须提供令牌：token 参数、token_file 参数或环境变量 WHALE_SERVE_TOKEN"

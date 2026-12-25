@@ -23,6 +23,7 @@ import { withdrawnCurs } from '../withdrawal-plan.js'
 import { damageIn, readableInPlace } from './damage.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
+import { envDataDir } from '../env.js'
 import { RECORDS_FILE, DB_FILE, openDatabase } from '../sqlite-store.js'
 
 const PREFIX = 'memory-backup-'
@@ -191,7 +192,7 @@ export function main(argv) {
       console.log('用法：whale-memory backup --data <数据根目录> --out <备份目录> [--keep 7]\n每次都会真打一份；超过 --keep 份的旧备份会删掉，--keep 0 一份都不删。')
       return 0
     }
-    console.log(JSON.stringify(backup({ data: args.data || process.env.WHALE_DATA_DIR || '', out: args.out, keep: Number(args.keep ?? 7) }), null, 2))
+    console.log(JSON.stringify(backup({ data: args.data || envDataDir() || '', out: args.out, keep: Number(args.keep ?? 7) }), null, 2))
     return 0
   } catch (e) {
     console.log(JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }, null, 2))

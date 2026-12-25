@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { readEnv } from '../packages/core/lib/env.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const dir = path.join(root, 'tests')
@@ -16,5 +17,9 @@ if (!files.length) {
 
 console.log('测试文件：' + files.map((f) => path.basename(f)).join(', '))
 // 输出语言固定成中文：断言里的标签是中文；英文另有专门的测试显式传 --lang en
-const res = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: { ...process.env, WHALE_LANG: process.env.WHALE_LANG || 'zh' } })
+// 外面设过的旧名字（WHALE_*）先去掉：测试只清新名字，旧的还在的话会被认出来，跑到真的库里去
+const env = { ...process.env }
+for (const name of Object.keys(env)) if (/^WHALE_/i.test(name) && name !== 'WHALE_ZH_BASELINE_WRITE') delete env[name]
+env.WHALE_LANG = readEnv('LANG') || 'zh'
+const res = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env })
 process.exit(res.status === null ? 1 : res.status)

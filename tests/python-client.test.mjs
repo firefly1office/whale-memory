@@ -25,10 +25,10 @@ function tmp(t) {
   return dir
 }
 
-// 跑一小段 Python。本机自己的代理、WHALE_* 设置不带进去，要什么由用例给。
+// 跑一小段 Python。本机自己的代理、THEN_LATER_* 和旧名字的设置不带进去，要什么由用例给。
 function py(code, { args = [], env = {} } = {}) {
   const clean = { ...process.env }
-  for (const key of Object.keys(clean)) if (/_proxy$|^WHALE_/i.test(key)) delete clean[key]
+  for (const key of Object.keys(clean)) if (/_proxy$|^(?:THEN_LATER|WHALE)_/i.test(key)) delete clean[key]
   const child = spawn(PYTHON, ['-X', 'utf8', '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1])\n' + code, ADAPTER, ...args],
     { env: { ...clean, WHALE_LANG: 'zh', ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const out = [], err = []

@@ -3,6 +3,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { buildCorpus, loadEvalV2, ROOT } from './lib/eval-v2-corpus.mjs'
 import { loadAll } from '../packages/core/lib/self-experience.js'
+import { readEnv } from '../packages/core/lib/env.js'
 import { hybridRank, topicFocus } from '../packages/core/lib/hybrid-recall.js'
 import { explicitEvidenceAllows } from '../packages/core/lib/verified-recall.js'
 import { candidatesFor, judgeCandidates, reviewCandidate, recallLocal } from '../packages/core/lib/local-recall.js'
@@ -86,7 +87,7 @@ try {
     }
   }
   // Let all outstanding requests finish before disposing of the fixture on failure.
-  const workers = await Promise.allSettled(Array.from({ length: Math.max(1, Number(process.env.WHALE_EVAL_WORKERS) || 4) }, worker))
+  const workers = await Promise.allSettled(Array.from({ length: Math.max(1, Number(readEnv('EVAL_WORKERS')) || 4) }, worker))
   const failure = workers.find(w => w.status === 'rejected')
   if (failure) throw failure.reason
   if (trace) fs.writeFileSync(trace, JSON.stringify(results), { flag: 'wx' })

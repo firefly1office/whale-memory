@@ -10,6 +10,7 @@ import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
 import { withWriteLock } from '../packages/core/lib/file-lock.js'
 import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
+import { envDataDir } from '../packages/core/lib/env.js'
 import { isMainModule } from './lib/is-main.mjs'
 import { parseFlags } from '../packages/core/lib/ops/flags.js'
 import { replaceIf, putBefore, leftovers } from './lib/replace-file.mjs'
@@ -198,8 +199,8 @@ if (isMainModule(import.meta.url)) {
     console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
     process.exit(0)
   }
-  const dataDir = path.resolve(args.data || process.env.WHALE_DATA_DIR || process.cwd())
   try {
+    const dataDir = path.resolve(args.data || envDataDir() || process.cwd())
     const out = migrate({ dataDir, apply: Boolean(args.apply), force: Boolean(args.force), backupDir: args['backup-dir'] || '' })
     console.log(JSON.stringify(out, null, 2))
     process.exitCode = out.ok ? 0 : 1

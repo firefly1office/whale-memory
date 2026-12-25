@@ -24,6 +24,7 @@ import { createHash } from 'node:crypto'
 import { SEARCH_DEFAULTS, loadQuestions, writeMaterials } from './lib/e2e-materials.mjs'
 import { DEFAULT_MAX_USD, jsonText, readMaterials, runQa, scoreArms, verifyRun } from './lib/e2e-qa.mjs'
 import { isMainModule } from './lib/is-main.mjs'
+import { readEnv } from '../packages/core/lib/env.js'
 
 const USAGE = `用法：
   node tools/eval-e2e.mjs materials --dataset=longmemeval|locomo --data=<文件> --split=<集> --arm=search|bm25 --out=<材料.jsonl>
@@ -81,9 +82,9 @@ function positiveInt(value, name) {
   return n
 }
 function prices(args, env) {
-  const input = num(args['price-input'] ?? env.WHALE_E2E_PRICE_INPUT, 'price-input')
-  const output = num(args['price-output'] ?? env.WHALE_E2E_PRICE_OUTPUT, 'price-output')
-  const cachedInput = num(args['price-cached-input'] ?? env.WHALE_E2E_PRICE_CACHED_INPUT, 'price-cached-input')
+  const input = num(args['price-input'] ?? readEnv('E2E_PRICE_INPUT', env), 'price-input')
+  const output = num(args['price-output'] ?? readEnv('E2E_PRICE_OUTPUT', env), 'price-output')
+  const cachedInput = num(args['price-cached-input'] ?? readEnv('E2E_PRICE_CACHED_INPUT', env), 'price-cached-input')
   if (input === null && output === null && cachedInput === null) return null
   if (input === null || output === null) throw usageError('单价要同时给输入和输出（--price-input、--price-output）')
   return { input, output, cachedInput: cachedInput ?? input }
@@ -125,10 +126,10 @@ export async function main(argv = process.argv.slice(2), env = process.env, { fe
   if (cmd === 'run') {
     need(args, ['dataset', 'data', 'materials', 'out', 'name', 'repeat'])
     const repeat = positiveInt(args.repeat, 'repeat')
-    const thinking = args.thinking || env.WHALE_E2E_THINKING || 'disabled'
+    const thinking = args.thinking || readEnv('E2E_THINKING', env) || 'disabled'
     if (thinking !== 'disabled' && thinking !== 'omit') throw usageError('--thinking 只能是 disabled 或 omit')
     const dryRun = args['dry-run'] === true
-    const apiKey = env.WHALE_E2E_API_KEY || null
+    const apiKey = readEnv('E2E_API_KEY', env) || null
     const givenPrices = prices(args, env)
     // 先挡住不能真跑的情况，再读数据
     if (!dryRun && !apiKey) throw usageError('没有密钥（环境变量 WHALE_E2E_API_KEY），拒绝真跑；只看请求和估计请加 --dry-run')
@@ -136,22 +137,22 @@ export async function main(argv = process.argv.slice(2), env = process.env, { fe
     const r = await runQa({
       dataset: args.dataset, out: args.out, name: args.name, repeat, materialsFile: args.materials,
       questions: await questionsFor(args.dataset, args.data, args.materials), dataSha256: sha256File(args.data),
-      answerModel: args['answer-model'] || env.WHALE_E2E_ANSWER_MODEL || null, judgeModel: args['judge-model'] || env.WHALE_E2E_JUDGE_MODEL || null,
+      answerModel: args['answer-model'] || readEnv('E2E_ANSWER_MODEL', env) || null, judgeModel: args['judge-model'] || readEnv('E2E_JUDGE_MODEL', env) || null,
       thinking, answerOnly: args['answer-only'] === true, dryRun, concurrency: args.concurrency === undefined ? 6 : positiveInt(args.concurrency, 'concurrency'),
       maxUsd: num(args['max-usd'], 'max-usd') ?? DEFAULT_MAX_USD, prices: givenPrices, charsPerToken: num(args['chars-per-token'], 'chars-per-token'),
-      baseUrl: env.WHALE_E2E_BASE_URL || null, apiKey, fetchImpl, blind: args.blind === true, log
+      baseUrl: readEnv('E2E_BASE_URL', env) || null, apiKey, fetchImpl, blind: args.blind === true, log
     })
     return r.exitCode
   }
   if (cmd === 'verify') {
     need(args, ['dataset', 'data', 'materials', 'answers'])
-    const thinking = args.thinking || env.WHALE_E2E_THINKING || 'disabled'
+    const thinking = args.thinking || readEnv('E2E_THINKING', env) || 'disabled'
     const questions = await questionsFor(args.dataset, args.data, args.materials)
     let ok = true
     for (const spec of String(args.answers).split(',')) {
       const { answersDir, judgedDir, label } = splitDirs(spec)
       const r = verifyRun({ dataset: args.dataset, questions, materialsFile: args.materials, answersDir, judgedDir, answerOnly: args['answer-only'] === true,
-        answerModel: args['answer-model'] || env.WHALE_E2E_ANSWER_MODEL || null, judgeModel: args['judge-model'] || env.WHALE_E2E_JUDGE_MODEL || null, thinking })
+        answerModel: args['answer-model'] || readEnv('E2E_ANSWER_MODEL', env) || null, judgeModel: args['judge-model'] || readEnv('E2E_JUDGE_MODEL', env) || null, thinking })
       log(`${label}：作答请求哈希相同 ${r.answers.same}/${r.expected}${r.answerOnly ? '' : `；判卷请求哈希相同 ${r.judged.same}/${r.expected}（${Object.entries(r.judged.by).map(([k, v]) => `${k} ${v}`).join('，') || '没有判卷'}）`}`)
       if (!r.ok) {
         ok = false

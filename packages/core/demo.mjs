@@ -6,10 +6,11 @@ import path from 'node:path'
 import * as exp from './lib/self-experience.js'
 import * as prompt from './lib/self-prompt.js'
 import * as waking from './lib/waking.js'
+import { readEnv } from './lib/env.js'
 
 const argLang = (process.argv.find((a) => a.startsWith('--lang=')) || '').slice(7) || (process.argv.includes('--lang') ? process.argv[process.argv.indexOf('--lang') + 1] : '')
 const sysLocale = String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')
-const lang = (argLang || process.env.WHALE_LANG || (/^zh/i.test(sysLocale) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
+const lang = (argLang || readEnv('LANG') || (/^zh/i.test(sysLocale) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
 
 // 示例内容：中文角色用中文，英文用户看英文（内容是虚构的）
 const S = lang === 'zh' ? {

@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { exportFilePath } from '../packages/core/lib/archive.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
+import { envDataDir } from '../packages/core/lib/env.js'
 import { dropMarked } from '../packages/core/lib/visibility.js'
 import * as recallEvents from '../packages/core/lib/recall-events.js'
 import * as sealEvents from '../packages/core/lib/seal-events.js'
@@ -668,12 +669,12 @@ if (isMain) {
     console.log(HELP)
     process.exit(0)
   }
-  const dataArg = arg('data', process.env.WHALE_DATA_DIR || '')
   const outArg = arg('out', '')
   const nowArg = arg('now', '')
   const title = arg('title', '记忆星图')
   const asJson = argv.includes('--json')
   try {
+    const dataArg = arg('data') || envDataDir() || ''
     if (!dataArg) throw new Error('需要 --data=<记忆目录>。用法见 --help。')
     const opts = { title }
     const inventoryReason = arg('inventory', '')

@@ -46,6 +46,7 @@ import { inside } from '../lib/archive.js'
 import { assertSealReadable } from '../lib/visibility.js'
 import { searchError } from '../lib/memory-search.js'
 import { checkArgShape, decodeUtf8, NOT_UTF8, validateArgs } from '../lib/entry-input.js'
+import { envName, readEnv } from '../lib/env.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -118,7 +119,7 @@ export function parseServeArgs(argv, env = process.env) {
   if (tokenFile && inside(tokenFile, base.data)) {
     throw new Error('--token-file must be outside the data root ' + base.data + ': backups and exports would carry the token away. Put it somewhere only you can read, e.g. %APPDATA%\\whale-memory\\serve.token or ~/.config/whale-memory/serve.token（令牌文件不能放在数据根 ' + base.data + ' 里面：备份和导出会把令牌一起带走。请放到数据根之外、只有你自己能读的地方）')
   }
-  if (!tokenFile && !String(env.WHALE_SERVE_TOKEN || '').trim()) {
+  if (!tokenFile && !String(readEnv('SERVE_TOKEN', env) || '').trim()) {
     throw new Error('A token is required: pass --token-file <path> (created if missing) or set WHALE_SERVE_TOKEN（必须有令牌：用 --token-file <文件>（不存在会生成），或者设环境变量 WHALE_SERVE_TOKEN。没有令牌就不启动）')
   }
   return { ...base, similarCheck: given('similar-check') ? base.similarCheck : false, host, port, quiet, tokenFile, exitOnStdinClose }
@@ -151,7 +152,7 @@ export function loadToken({ tokenFile = '', env = process.env, platform = proces
     }
     return generateTokenFile(tokenFile, platform)
   }
-  return { token: checkToken(String(env.WHALE_SERVE_TOKEN || '').trim(), 'WHALE_SERVE_TOKEN'), source: 'env', created: false }
+  return { token: checkToken(String(readEnv('SERVE_TOKEN', env) || '').trim(), envName('SERVE_TOKEN', env)), source: 'env', created: false }
 }
 
 // ── 小工具 ──────────────────────────────────────────────────────────────

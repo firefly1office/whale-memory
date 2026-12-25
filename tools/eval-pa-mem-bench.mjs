@@ -480,7 +480,7 @@ async function main() {
   const files = expandInputs(args.data)
   const allInputs = [...files]
   assertDistinctInputOutput(allInputs, args.out)
-  process.env.WHALE_TOKEN_CACHE_MAX = '0'
+  process.env.THEN_LATER_TOKEN_CACHE_MAX = '0'
   const started = performance.now()
   let peakRss = process.memoryUsage().rss
   const datasets = []

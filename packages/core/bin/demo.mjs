@@ -7,11 +7,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
+import { readEnv } from '../lib/env.js'
 
 const args = process.argv.slice(2)
 const lang = (args.find((a) => a.startsWith('--lang='))?.slice(7)
   || (args.includes('--lang') ? args[args.indexOf('--lang') + 1] : '')
-  || process.env.WHALE_LANG
+  || readEnv('LANG')
   || 'zh') === 'en' ? 'en' : 'zh'
 const keep = args.includes('--keep')
 const color = process.stdout.isTTY && !process.env.NO_COLOR && !args.includes('--no-color')

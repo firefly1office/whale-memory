@@ -4,6 +4,7 @@ import { assertSealReadable } from './visibility.js'
 import { corpusEmbedder } from './context-vectors.js'
 import { judgeCandidates, judgeReflection, recallLocal, reviewCandidate } from './local-recall.js'
 import { SAYS_TOO_LONG } from './embed-error.js'
+import { readEnv } from './env.js'
 
 const CHUNK = 160
 const BATCH = 8
@@ -76,7 +77,7 @@ function eventOrder(hits, docs) {
 }
 
 export async function recallDual(dir, query, options) {
-  const { port, model = process.env.WHALE_LOCAL_RECALL_MODEL, context = '' } = options
+  const { port, model = readEnv('LOCAL_RECALL_MODEL'), context = '' } = options
   const endpoint = { port, model }
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('expected local judge port')
   if (typeof query !== 'string' || typeof context !== 'string' || query.length > 500 || context.length > 500) throw Error('expected query and context of up to 500 characters')

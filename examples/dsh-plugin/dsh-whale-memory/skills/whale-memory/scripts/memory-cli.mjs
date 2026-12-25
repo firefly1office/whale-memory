@@ -37,6 +37,7 @@ import { writeFailure } from './core/lib/write-receipt.js'
 import { jsonText } from './core/lib/stored-lines.js'
 import { refsUpdatedOf } from './core/lib/refs-updated.js'
 import { BLANK_DATA, parseCliArgs, CLI_FLAGS, positionalArgs } from './core/lib/entry-input.js'
+import { envDataDir, readEnv } from './core/lib/env.js'
 
 const WEIGHTS = new Set(['important', 'normal', 'minor'])
 
@@ -284,14 +285,14 @@ else try {
   // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
   const given = arg('data')
   if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
-  DATA = path.resolve(given || process.env.WHALE_DATA_DIR || path.join(process.cwd(), 'data'))
+  DATA = path.resolve(given || envDataDir() || path.join(process.cwd(), 'data'))
   // 盘符/根不存在时直接报错：读不到不能当"她没写过"（P2-1）。存在但为空的目录仍算新库。
   const dataRoot = path.parse(DATA).root
   if (dataRoot && !fs.existsSync(dataRoot)) {
     throw new Error('Data root not found: ' + DATA + '（数据根目录不存在：' + DATA + '）')
   }
   // 输出语言（两段式、醒来块的标签）：--lang en|zh；不给就看 WHALE_LANG，再看系统语言
-  LANG = (arg('lang', '') || process.env.WHALE_LANG || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
+  LANG = (arg('lang', '') || readEnv('LANG') || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
   MEM_DIR = path.join(DATA, 'plugin-data', 'biomimetic-memory')
   if (cmd === 'write') {
     const text = arg('text')
@@ -313,16 +314,16 @@ else try {
     const limit = limitArg('limit', 8)
     out({ ok: true, items: limit ? rows.slice(-limit) : [] })
   } else if (cmd === 'recall-dual') {
-    const embed = localEmbedder(Number(arg('embed-port', process.env.WHALE_EMBED_PORT)), arg('embed-model', process.env.WHALE_EMBED_MODEL))
+    const embed = localEmbedder(Number(arg('embed-port', readEnv('EMBED_PORT'))), arg('embed-model', readEnv('EMBED_MODEL')))
     out(await recallDual(MEM_DIR, arg('query', ''), {
-      model: arg('model', process.env.WHALE_LOCAL_RECALL_MODEL),
-      port: Number(arg('port', process.env.WHALE_LOCAL_RECALL_PORT)), embed,
+      model: arg('model', readEnv('LOCAL_RECALL_MODEL')),
+      port: Number(arg('port', readEnv('LOCAL_RECALL_PORT'))), embed,
       layer: arg('layer', 'all'), context: arg('context', ''), asOf: arg('as-of')
     }))
   } else if (cmd === 'recall-local') {
     const result = await recallLocal(MEM_DIR, arg('query', ''), {
-      model: arg('model', process.env.WHALE_LOCAL_RECALL_MODEL),
-      port: Number(arg('port', process.env.WHALE_LOCAL_RECALL_PORT)), context: arg('context', ''), review: arg('review', 'grounded'),
+      model: arg('model', readEnv('LOCAL_RECALL_MODEL')),
+      port: Number(arg('port', readEnv('LOCAL_RECALL_PORT'))), context: arg('context', ''), review: arg('review', 'grounded'),
       limit: limitArg('limit', 3), asOf: arg('as-of') || null
     })
     out({ ok: true, ...result })

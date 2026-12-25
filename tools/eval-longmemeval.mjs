@@ -388,7 +388,7 @@ async function main() {
   assertDistinctInputOutput(data, args.out)
   const started = performance.now()
   // 不让 hybrid-recall 的跨索引 token cache 累积 500 题的文档；仅影响本评测进程。
-  process.env.WHALE_TOKEN_CACHE_MAX = '0'
+  process.env.THEN_LATER_TOKEN_CACHE_MAX = '0'
   const dataInfo = { path: path.basename(data), bytes: fs.statSync(data).size, sha256: await sha256(data) }
 
   let selectedMetadata = null

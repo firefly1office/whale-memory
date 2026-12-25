@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import * as exp from '../packages/core/lib/self-experience.js'
+import { readEnv } from '../packages/core/lib/env.js'
 
 const arg = (name, fallback) => {
   const eq = process.argv.find((a) => a.startsWith('--' + name + '='))
@@ -62,7 +63,7 @@ for (let i = 0; i < RUNS; i++) {
 
 console.log(JSON.stringify({
   n: N,
-  ...(ranker === 'literal' ? {} : { ranker, tokenCacheMax: process.env.WHALE_TOKEN_CACHE_MAX ?? 'default' }),
+  ...(ranker === 'literal' ? {} : { ranker, tokenCacheMax: readEnv('TOKEN_CACHE_MAX') ?? 'default' }),
   runs: RUNS,
   warmup: WARMUP,
   query: QUERY,

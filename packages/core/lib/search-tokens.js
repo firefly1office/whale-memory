@@ -1,6 +1,7 @@
 // 主动查询档的独立分词与 BM25。实现照搬 A9a，不依赖主线召回入口。
 import { separateEmoji } from './query-match.js'
 import { createHash } from 'node:crypto'
+import { readEnv } from './env.js'
 import { scanLatinTokens, hasLatinLetters } from './latin-tokens.js'
 
 // 小同义词表：只收「换个说法还是同一件事」的日常词，不做实体消歧。
@@ -222,7 +223,7 @@ function cachedTokens(text, max) {
 
 // 倒排索引：每条文本的 tf、长度、df、平均长度
 export function buildIndex(texts) {
-  const setting = process.env.WHALE_TOKEN_CACHE_MAX
+  const setting = readEnv('TOKEN_CACHE_MAX')
   const n = setting?.trim() ? Number(setting) : NaN
   const max = Number.isSafeInteger(n) && n >= 0 ? n : 20000
   if (!max) tokenCache.clear()

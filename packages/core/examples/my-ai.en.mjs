@@ -48,7 +48,9 @@ if (parseInt(process.versions.node) < 20) stop(`Your Node is ${process.version}.
 const { selfExperience: memory, searchMemory } = await import('then-later')
   .catch((e) => stop('The memory library is missing or incomplete. In this folder, run npm install --prefix . then-later (on Windows, npm.cmd instead of npm)\n' + e.message))
 
-const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
+const { THEN_LATER_DATA_DIR: newDir, WHALE_DATA_DIR: oldDir } = process.env // Only to keep it somewhere else. The second is the old name; it still works
+if (newDir && oldDir && path.resolve(newDir) !== path.resolve(oldDir)) stop('THEN_LATER_DATA_DIR and the old WHALE_DATA_DIR point to different folders. Remove one of them, then open this again.')
+const DATA = newDir || oldDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const UNREADABLE = `The memory cannot be read. First copy the whole data folder to keep it.
 If the power just went out, the last line was probably only half written: open self-experience.jsonl (in data/plugin-data/biomimetic-memory) in a text editor and look at the last line. If it does not end with }, delete that half line, save, and open the program again. If that is not enough, look at seal-events.jsonl in the same way.
@@ -153,7 +155,7 @@ async function chat() {
 
 // Any extra words, such as backup or import, go to the commands that come with the memory library.
 if (process.argv.length > 2) {
-  process.env.WHALE_DATA_DIR = DATA
+  process.env.THEN_LATER_DATA_DIR = DATA
   const library = pathToFileURL(createRequire(import.meta.url).resolve('then-later'))
   await (await import(new URL('bin/cli.mjs', library))).main(process.argv.slice(2))
 } else await chat()

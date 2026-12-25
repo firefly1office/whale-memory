@@ -48,7 +48,9 @@ if (parseInt(process.versions.node) < 20) stop(`你的 Node 是 ${process.versio
 const { selfExperience: memory, searchMemory } = await import('then-later')
   .catch((e) => stop('记忆库没装好。在这个文件夹里跑 npm install --prefix . then-later（Windows 上 npm 写成 npm.cmd）\n' + e.message))
 
-const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
+const { THEN_LATER_DATA_DIR: newDir, WHALE_DATA_DIR: oldDir } = process.env // 想换个地方存才设。后一个是以前的名字，还认
+if (newDir && oldDir && path.resolve(newDir) !== path.resolve(oldDir)) stop('THEN_LATER_DATA_DIR 和以前的 WHALE_DATA_DIR 指的不是同一个文件夹。去掉一个，再打开。')
+const DATA = newDir || oldDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const UNREADABLE = `记忆读不出来。先把 data 文件夹整个拷一份留着。
 刚断过电的，多半是最后一句只写了一半：用记事本打开 data/plugin-data/biomimetic-memory 里的 self-experience.jsonl，看最后一行，末尾没有 } 的，把那半行删掉，存上，再打开程序。还不行，seal-events.jsonl 也这样看一眼。
@@ -153,7 +155,7 @@ async function chat() {
 
 // 后面带了别的字，比如 backup、import，就交给记忆库自带的命令。
 if (process.argv.length > 2) {
-  process.env.WHALE_DATA_DIR = DATA
+  process.env.THEN_LATER_DATA_DIR = DATA
   const library = pathToFileURL(createRequire(import.meta.url).resolve('then-later'))
   await (await import(new URL('bin/cli.mjs', library))).main(process.argv.slice(2))
 } else await chat()

@@ -282,7 +282,7 @@ for (const entry of ENTRIES) {
       assert.ok(fs.statSync(expected).isDirectory())
     }
     fs.mkdirSync(path.join(cwd, 'data'))
-    start(path.join(home, '.whale-memory', 'data'))
+    start(path.join(home, '.then-later', 'data'))
     fs.mkdirSync(path.join(cwd, 'data', 'plugin-data'))
     start(path.join(cwd, 'data'))
     env.WHALE_DATA_DIR = path.join(cwd, 'from-env')

@@ -10,6 +10,7 @@
 //   3. context（上一轮查询）只影响排序；只有追问句本身几乎没有内容词时，才用它补足门禁
 //      —— 纯代词/省略式追问单看自己没法判断在问什么，这是宿主把上下文递进来的那部分责任。
 import { createHash } from 'node:crypto'
+import { readEnv } from './env.js'
 import { contentUnits, coverage, matchedTerms, queryTerms, separateEmoji } from './query-match.js'
 import { beforeImaginedLabel, eventClauseEnd, factualWitness, imaginedEvent, occurrenceClues } from './event-evidence.js'
 import { calendarEventQuery } from './recall-calendar.js'
@@ -304,7 +305,7 @@ function cachedTokens(text, max) {
 
 // 倒排索引：每条文本的 tf、长度、df、平均长度
 export function buildIndex(texts) {
-  const setting = process.env.WHALE_TOKEN_CACHE_MAX
+  const setting = readEnv('TOKEN_CACHE_MAX')
   const n = setting?.trim() ? Number(setting) : NaN
   const max = Number.isSafeInteger(n) && n >= 0 ? n : 20000
   if (!max) tokenCache.clear()

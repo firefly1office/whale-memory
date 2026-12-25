@@ -6,6 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { decodeUtf8, NOT_UTF8 } from '../lib/entry-input.js'
 import { jsonText } from '../lib/stored-lines.js'
+import { readEnv } from '../lib/env.js'
 
 const MAX_BODY = 1024 * 1024
 const digest = token => createHash('sha256').update(token).digest()
@@ -28,7 +29,7 @@ function validOrigin(value) {
 }
 
 export function resolveToken(data, tokenFile, env = process.env) {
-  const supplied = env.WHALE_MCP_TOKEN?.trim()
+  const supplied = readEnv('MCP_TOKEN', env)?.trim()
   const file = tokenFile || (!supplied && path.join(path.dirname(data), 'mcp-token'))
   let token = supplied
   if (file) {

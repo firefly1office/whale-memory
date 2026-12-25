@@ -476,7 +476,7 @@ async function main() {
   const data = path.resolve(args.data)
   assertDistinctInputOutput(data, args.out)
   const started = performance.now()
-  process.env.WHALE_TOKEN_CACHE_MAX = '0'
+  process.env.THEN_LATER_TOKEN_CACHE_MAX = '0'
   const dataInfo = { path: path.basename(data), bytes: fs.statSync(data).size, sha256: await sha256(data) }
   const accumulators = Object.fromEntries(args.rankers.map(ranker => [ranker, newRankerAccumulator()]))
   const rankerMs = Object.fromEntries(args.rankers.map(ranker => [ranker, 0]))

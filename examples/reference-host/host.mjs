@@ -10,6 +10,7 @@ import { surface } from '../../packages/core/lib/injection.js'
 import { isPrivateKey } from '../../packages/core/lib/waking.js'
 import { createActiveMemory } from '../../packages/core/lib/active-memory.js'
 import { localEmbedder } from '../../packages/core/lib/dual-recall.js'
+import { readEnv } from '../../packages/core/lib/env.js'
 import { recordInScope } from '../../packages/core/lib/scope-key.js'
 
 const { values } = parseArgs({ options: { data: { type: 'string', default: './xiaozhou' }, chat: { type: 'string', default: 'local:owner' }, active: { type: 'boolean' } } })
@@ -17,8 +18,8 @@ const dir = values.data + '/plugin-data/biomimetic-memory'
 const chatKey = values.chat
 let turn = 0
 const attention = values.active ? createActiveMemory(dir, {
-  chatKey, port: Number(process.env.WHALE_LOCAL_RECALL_PORT),
-  embed: localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL),
+  chatKey, port: Number(readEnv('LOCAL_RECALL_PORT')),
+  embed: localEmbedder(Number(readEnv('EMBED_PORT')), readEnv('EMBED_MODEL')),
   allows: row => row.chatKey ? recordInScope(row.chatKey, chatKey) : chatKey === 'local:owner'
 }) : null
 const seen = {}   // 宿主自己保存：这条 24 小时内递过没有

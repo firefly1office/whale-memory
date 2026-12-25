@@ -3,7 +3,7 @@
 //
 //   then-later-mcp --data <数据根目录> [--owner true] [--imagined true] [--readonly true] [--similar-check false]
 //
-// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给优先沿用已有的 ./data/plugin-data，否则用 ~/.whale-memory/data。
+// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给就沿用已有的 ./data/plugin-data，否则用 ~/.then-later/data（改名以前的目录还在就接着用，见 lib/env.js）。
 //
 // 守住的边界和 CLI 一样：
 //   - then 不可改：写下的只能追加后记（revise），不能改原文
@@ -21,7 +21,6 @@
 // 协议：JSON-RPC 2.0，一行一条消息（MCP stdio 传输）。stdout 只写协议消息，日志写 stderr。
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import { listenHttp, parseAddress, resolveToken } from './mcp-http.mjs'
 import { fileURLToPath } from 'node:url'
 import * as exp from '../lib/self-experience.js'
@@ -47,6 +46,7 @@ import { searchError, searchMemory } from '../lib/memory-search.js'
 import { DB_FILE } from '../lib/sqlite-store.js'
 import { createMeaningSearch } from '../lib/search-by-meaning.js'
 import { BLANK_DATA, checkArgShape, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
+import { envDataDir, homeDataDir, readEnv } from '../lib/env.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -83,9 +83,9 @@ export function parseDataOptions(options, defaultData) {
   }
   if (given('data') && !get('data').trim()) throw new Error(BLANK_DATA)
   const legacy = path.resolve('data')
-  const data = path.resolve(get('data') || process.env.WHALE_DATA_DIR || defaultData ||
-    (fs.statSync(path.join(legacy, 'plugin-data'), { throwIfNoEntry: false })?.isDirectory() ? legacy : path.join(os.homedir(), '.whale-memory', 'data')))
-  const locale = get('lang') || process.env.WHALE_LANG || process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale
+  const data = path.resolve(get('data') || envDataDir() || defaultData ||
+    (fs.statSync(path.join(legacy, 'plugin-data'), { throwIfNoEntry: false })?.isDirectory() ? legacy : homeDataDir()))
+  const locale = get('lang') || readEnv('LANG') || process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale
   const lang = normalizeLang(locale, 'en')
   const http = get('http')
   if (given('http')) parseAddress(http)
@@ -181,11 +181,11 @@ export const searchAllows = (owner) => (row) => {
 // 设了 WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL，memory_search 就也按意思找。只设了一个、端口不对的当没设：
 // 以前这样也起得来，不能让服务因为它起不来，启动那行日志里说一声就行
 function searchEmbedder() {
-  try { return localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL) } catch { return null }
+  try { return localEmbedder(Number(readEnv('EMBED_PORT')), readEnv('EMBED_MODEL')) } catch { return null }
 }
 export function meaningNote() {
   const embed = searchEmbedder()
-  if (embed) return '，memory_search 也按意思找（127.0.0.1:' + process.env.WHALE_EMBED_PORT + '，' + process.env.WHALE_EMBED_MODEL + '）'
+  if (embed) return '，memory_search 也按意思找（127.0.0.1:' + readEnv('EMBED_PORT') + '，' + readEnv('EMBED_MODEL') + '）'
   return embed === null ? '，memory_search 只按字面找（WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL 要一起设，端口要对）' : ''
 }
 
@@ -193,7 +193,7 @@ function searchTool(cfg) {
   const M = cfg.mem
   const allows = searchAllows(Boolean(cfg.owner))   // 跟兄弟工具一样按 cfg.owner 的真假判
   const embed = searchEmbedder()
-  const byMeaning = embed && createMeaningSearch(M, { embed, embedKind: process.env.WHALE_EMBED_MODEL, readonly: Boolean(cfg.readonly), signal: cfg.signal })
+  const byMeaning = embed && createMeaningSearch(M, { embed, embedKind: readEnv('EMBED_MODEL'), readonly: Boolean(cfg.readonly), signal: cfg.signal })
   const reply = ({ status, text, vectors }) => ({ ok: true, status, text, ...(vectors ? { vectors } : {}) })
   // 只按 code 重新造一个：不带库里那个错误对象上的任何别的东西
   const fail = (e) => { throw searchError(typeof e?.code === 'string' ? e.code : 'SEARCH_INTERNAL') }
@@ -463,7 +463,7 @@ export function buildTools(cfg) {
       throw new Error('action must be leave / list / letgo（action 只能是 leave / list / letgo）')
     }
   })
-  const port = Number(process.env.WHALE_LOCAL_RECALL_PORT)
+  const port = Number(readEnv('LOCAL_RECALL_PORT'))
   if (Number.isInteger(port) && port > 0 && port <= 65535) tools.push({
     name: 'memory_recall_local', title: '用本地模型找相关原文', annotations: READ,
     description: 'Experimental read-only local model search. A related item is a lead. Check its passages before answering.',
@@ -472,7 +472,7 @@ export function buildTools(cfg) {
     run: a => recallLocal(M, a.query, { port, context: a.context, asOf: a.asOf, limit: a.limit, review: a.review })
   })
   if (cfg.owner && Number.isInteger(port) && port > 0 && port <= 65535) {
-    const embed = localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL)
+    const embed = localEmbedder(Number(readEnv('EMBED_PORT')), readEnv('EMBED_MODEL'))
     // An owner MCP server is bound to one private data root for its lifetime.
     const options = { port, embed, allows: row => !row.chatKey || recordInScope(row.chatKey, OWNER_KEY) }
     const onEvent = createActiveMemory(M, { ...options, chatKey: OWNER_KEY })
@@ -687,7 +687,7 @@ export const USAGE = [
   '                   [--similar-check false] [--profile full|compact] [--lang zh|en]',
   '                   [--http [主机:]端口] [--token-file <文件>]',
   '',
-  '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给沿用已有的 ./data，否则用 ~/.whale-memory/data',
+  '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给沿用已有的 ./data，否则用 ~/.then-later/data',
   '  --readonly    true = 只给读的工具',
   '  --owner       true = 打开「没说出口的抽屉」（只有她自己在本机用时才开）',
   '  --imagined    true = 打开想象的抽屉（测试功能），要和 --owner true 一起用',

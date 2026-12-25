@@ -41,6 +41,7 @@ import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
 import { inventory, formatBytes, eventsWithoutRecords, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
 import { isLeftoverCopy, KNOWN_FILES } from '../storage-files.js'
+import { envDataDir } from '../env.js'
 
 // 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
@@ -487,7 +488,7 @@ function parseArgs(argv) {
     else if (arg.startsWith('--')) throw new Error('未知参数：' + arg)
     else positional.push(arg)
   }
-  if (!opts.dir) opts.dir = positional[0] || process.env.WHALE_DATA_DIR || process.cwd()
+  if (!opts.dir && !opts.help) opts.dir = positional[0] || envDataDir() || process.cwd()
   return opts
 }
 

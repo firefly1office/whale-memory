@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from then_later_http import ThenLaterHTTP, ThenLaterHTTPError  # noqa: E402
+from then_later_http import ThenLaterHTTP, ThenLaterHTTPError, _read_env  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ENTRY = REPO_ROOT / "packages" / "core" / "bin" / "serve.mjs"
@@ -44,7 +44,7 @@ def check(label, condition, detail=""):
 
 
 def find_node():
-    env = os.environ.get("WHALE_NODE")
+    env = _read_env("NODE")
     if env:
         return env
     return shutil.which("node")
