@@ -51,7 +51,7 @@ const { selfExperience: memory, searchMemory } = await import('whale-memory-core
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const events = (all) => { // 记下的每一句，按时间排。收起来的不在里面；all 是连它们一起
-  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('记忆读不出来，多半是没拷全，或者文件被手改坏了。拿最近一份备份，在一个新文件夹里装回来（教程第 5 步）。\n' + e.message) }
+  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('记忆读不出来，多半是没拷全，或者文件被手改坏了。把 data 文件夹改个名字留着，再把最近一份备份装回来（教程第 5 步）。\n' + e.message) }
 }
 const when = (time) => new Date(time).toLocaleString('sv-SE').slice(0, 16) // 2026-12-24 20:30
 const now = () => new Date().toLocaleString('sv-SE', { timeZoneName: 'longOffset' }) // 带时区：2026-12-24T20:30:00+08:00

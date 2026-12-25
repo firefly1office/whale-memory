@@ -257,10 +257,15 @@ for (const lang of LANGS) {
     const ancient = await run(dir, ['--import', "data:text/javascript,Object.defineProperty(process.versions,'node',{value:'18.0.0'})", 'my-ai.mjs'])
     assert.ok(ancient.status === 1 && ancient.screen.includes(old), ancient.screen)
 
-    await talk(dir, lang, ['1'])
+    await talk(dir, lang, [tell])
+    await run(dir, ['my-ai.mjs', 'backup', '--out', '../backups'])
     fs.truncateSync(path.join(dir, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl'), 60)
     const cut = await run(dir, ['my-ai.mjs'], { lines: ['1'] })
     assert.ok(cut.status === 1 && cut.screen.startsWith(broken), cut.screen)
+    fs.renameSync(path.join(dir, 'data'), path.join(dir, 'data-old')) // 照它说的：坏的改名留着，把备份装回来
+    const [name] = fs.readdirSync(path.join(dir, '..', 'backups'))
+    await run(dir, ['my-ai.mjs', 'import', '--from', '../backups/' + name])
+    assert.ok((await talk(dir, lang, [all]))[0].includes(tell))
 
     const bare = await run(add('bare', { installed: false }), ['my-ai.mjs'])
     assert.ok(bare.status === 1 && bare.screen.startsWith(missing), bare.screen)

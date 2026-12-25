@@ -51,7 +51,7 @@ const { selfExperience: memory, searchMemory } = await import('whale-memory-core
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const events = (all) => { // every line written down, oldest first. Hidden ones are left out; all brings them in too
-  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('The memory cannot be read. Most likely it was not copied completely, or a file was edited by hand. Take your latest backup and import it in a new folder (step 5 of the tutorial).\n' + e.message) }
+  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('The memory cannot be read. Most likely it was not copied completely, or a file was edited by hand. Rename the data folder to keep it, then import your latest backup (step 5 of the tutorial).\n' + e.message) }
 }
 const when = (time) => new Date(time).toLocaleString('sv-SE').slice(0, 16) // 2026-12-24 20:30
 const now = () => new Date().toLocaleString('sv-SE', { timeZoneName: 'longOffset' }) // with the time zone: 2026-12-24T20:30:00+08:00
