@@ -7,7 +7,7 @@ import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
 import { loadAll } from './self-experience.js'
-import { writeFileAtomic, withOuterWriteLock } from './file-lock.js'
+import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
 export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
@@ -127,14 +127,6 @@ function journalOwnerAlive(journal) {
 function removeImportJournal(target) {
   try { fs.rmSync(importJournalPath(target), { force: true }) } catch { }
   fsyncDir(path.dirname(target))
-}
-
-// 目录项落盘（POSIX 上才有意义；Windows 打开目录会失败，静默跳过）
-function fsyncDir(dir) {
-  try {
-    const fd = fs.openSync(dir, 'r')
-    try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
-  } catch { }
 }
 
 function recoverResult(target, action, extra = {}) {

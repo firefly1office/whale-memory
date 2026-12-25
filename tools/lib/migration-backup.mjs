@@ -3,13 +3,22 @@
 // 迁移前有没有事件文件，写在 <backup>.manifest.json 里，回滚不靠"备份文件还在不在"去猜
 import fs from 'node:fs'
 import path from 'node:path'
-import { withWriteLock } from '../../packages/core/lib/file-lock.js'
-import { swapFile, replaceIf, patiently } from './replace-file.mjs'
+import { withWriteLock, fsyncDir } from '../../packages/core/lib/file-lock.js'
+import { swapFile, replaceIf, patiently, fsyncFile } from './replace-file.mjs'
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 23)
 
+// 备份真的在盘上了，才许动记忆目录：两份原文件拷完就落盘，清单最后写，连目录一起落
+export function copyDown(from, to) {
+  fs.copyFileSync(from, to)
+  fsyncFile(to)
+}
+
 export function writeManifest(backup, { eventsBackup = '' } = {}) {
-  fs.writeFileSync(backup + '.manifest.json', JSON.stringify({ hadEvents: Boolean(eventsBackup), eventsBackup }) + '\n', 'utf8')
+  const file = backup + '.manifest.json'
+  fs.writeFileSync(file, JSON.stringify({ hadEvents: Boolean(eventsBackup), eventsBackup }) + '\n', 'utf8')
+  fsyncFile(file)
+  fsyncDir(path.dirname(file))
 }
 
 function readManifest(backup) {
@@ -39,8 +48,8 @@ export function rollback({ experiencesFile, eventsFile, backup, eventsBackup = '
       }
       if (body && fs.readFileSync(file).equals(body)) return ''
       const aside = file + '.rolled-back-' + time
-      if (body) swapFile(file, aside, body)
-      else patiently(() => fs.renameSync(file, aside))
+      if (body) swapFile(file, aside, body, { keep: true })
+      else { patiently(() => fs.renameSync(file, aside)); fsyncDir(path.dirname(file)) }
       undo.push(() => patiently(() => fs.renameSync(aside, file)))
       return aside
     }

@@ -4,7 +4,11 @@
 // 改名以后旧文件没有名字了，那段空当里追加的字就跟着没了。
 // 这里先给旧文件多起一个名字（硬链接，还是同一个文件），再把新的改名盖上去：空当里追加的字落在旧文件里，找得回来。
 // 有的盘不支持硬链接（exFAT、部分网络盘），只能改成复制一份，那段空当就还在，会在 stderr 说一声。
+//
+// 新的那份先落到盘上再改名，改完名目录也落盘：只写不等，断电以后会是名字换好了、里面是空的。
 import fs from 'node:fs'
+import path from 'node:path'
+import { fsyncDir } from '../../packages/core/lib/file-lock.js'
 
 const tmpName = (file) => file + '.tmp-' + process.pid + '-' + Math.random().toString(36).slice(2, 8)
 
@@ -21,6 +25,12 @@ export function patiently(fn) {
   }
 }
 
+/** 把写好的文件落到盘上。Windows 要能写的句柄才让落；别的系统只读就行，只读的文件也落得了 */
+export function fsyncFile(file) {
+  const fd = patiently(() => fs.openSync(file, process.platform === 'win32' ? 'r+' : 'r'))
+  try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+}
+
 // 删掉用完的临时名。删不掉就把名字交回去，不抛错：换文件这件事已经做完了
 function discard(file) {
   try { patiently(() => fs.rmSync(file, { force: true })); return '' } catch { return file }
@@ -33,19 +43,26 @@ const noLink = (error) => {
   console.error('这里建不了硬链接（' + (error?.code || error) + '），改用复制：换文件那一下别的进程写进来的字接不回来。先停掉写入再跑更稳妥。（no hard links here; stop other writers first）')
 }
 
-/** 把 body 换上去，换下来的那份留在 aside（不能已经存在）。换之前任何一步失败，原文件不动，也不留下 aside。 */
-export function swapFile(file, aside, body) {
+/**
+ * 把 body 换上去，换下来的那份留在 aside（不能已经存在）。换之前任何一步失败，原文件不动，也不留下 aside。
+ * keep：aside 要长留，里面的字别处没有。只能复制的盘上，复制出来的也先落盘再换；平时不等它，免得空当变长。
+ */
+export function swapFile(file, aside, body, { keep = false } = {}) {
   const tmp = tmpName(file)
   let kept = false
   try {
     fs.writeFileSync(tmp, body)
+    fsyncFile(tmp)
     try { fs.linkSync(file, aside) } catch (error) {
       if (error?.code === 'EEXIST' || error?.code === 'ENOENT') throw error
       noLink(error)
       fs.copyFileSync(file, aside, fs.constants.COPYFILE_EXCL)
+      kept = true
+      if (keep) fsyncFile(aside)
     }
     kept = true
     patiently(() => fs.renameSync(tmp, file))
+    fsyncDir(path.dirname(file))
   } catch (error) {
     discard(tmp)
     if (kept) discard(aside)
@@ -69,11 +86,13 @@ export function replaceIf(file, expected, body) {
     const tmp = tmpName(file)
     try {
       fs.writeFileSync(tmp, body)
+      fsyncFile(tmp)
       try { fs.linkSync(tmp, file) } catch (error) {
         if (error?.code === 'EEXIST') { discard(tmp); return { ok: false, carried: 0, left: '' } }
         noLink(error)
         patiently(() => fs.renameSync(tmp, file))
       }
+      fsyncDir(path.dirname(file))
     } catch (error) {
       discard(tmp)
       throw error
@@ -91,7 +110,8 @@ export function replaceIf(file, expected, body) {
       return { ok: false, carried: 0, left: '' }
     }
     const tail = old.subarray(want.length)
-    if (tail.length) fs.appendFileSync(file, tail)
+    // 旧的那份马上要删，接过来的字先落盘
+    if (tail.length) { fs.appendFileSync(file, tail); fsyncFile(file) }
     return { ok: true, carried: tail.length, left: discard(aside) }
   } catch {
     return { ok: true, carried: 0, left: aside }

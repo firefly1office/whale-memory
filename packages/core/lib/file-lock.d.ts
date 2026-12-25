@@ -3,6 +3,9 @@ export function withFileLock<T>(lockPath: string, fn: () => T, opts?: { timeoutM
 /** 原子写文件（临时文件 + fsync + rename）：写成功返回目标路径，失败抛错且不留临时文件 */
 export function writeFileAtomic(file: string, data: string | Uint8Array): string
 
+/** 把目录项落到盘上（改名、建文件之后用）。Windows 上做不到，静默跳过；不抛错 */
+export function fsyncDir(dir: string): void
+
 /** 等锁超时抛出的消息原文（库把异常吞成 { ok:false, error } 时，上层只剩这句话可比） */
 export const LOCKED_MESSAGE: string
 

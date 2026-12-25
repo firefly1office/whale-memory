@@ -3,7 +3,7 @@
 // 默认 dry-run；--apply 才写盘。写之前先备份，写完做等价校验，不一致就中止。
 import fs from 'node:fs'
 import path from 'node:path'
-import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
+import { copyDown, writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
 import { eventsFile, countByExp, readAll } from '../packages/core/lib/recall-events.js'
 import { classifyRow, buildIdentityTable } from '../packages/core/lib/identity.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
@@ -131,11 +131,11 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   const bakDir = backupDir || path.join(dataDir, 'backups')
   fs.mkdirSync(bakDir, { recursive: true })
   const backup = path.join(bakDir, 'self-experience-pre-recall-events-' + stamp() + '.jsonl')
-  fs.copyFileSync(file, backup)
+  copyDown(file, backup)
 
   // 1) 写事件文件（已存在则追加，保持只追加语义）
   const eventsBackup = existingRaw ? backup + '.events' : ''
-  if (existingRaw) fs.copyFileSync(ev, eventsBackup)
+  if (existingRaw) copyDown(ev, eventsBackup)
   writeManifest(backup, { eventsBackup })
   const prefix = existingRaw && !existingRaw.endsWith('\n') ? '\n' : ''
   const nextEvents = existingRaw + prefix + events.map((e) => JSON.stringify(e)).join('\n') + (events.length ? '\n' : '')

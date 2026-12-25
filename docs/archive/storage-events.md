@@ -60,7 +60,7 @@ refsInfo / citedBy = 由经历行里的 then.refs 派生（0.12 起）
 - 旧的行内 `later` → `later-events.jsonl`：`tools/migrate-later-events.mjs`
 - 旧的行内 `recalls` → `recall-events.jsonl`：`tools/migrate-recall-events.mjs`
 
-两个工具都是默认 dry-run，先备份、校验、可回滚；回滚可以重复执行。写盘时拿整库写锁，换文件之前再核一遍：迁移期间文件被别的进程改过，就停下并回 `code: 'CONCURRENT_WRITE'`，不盖掉新写的内容。
+两个工具都是默认 dry-run，先备份、校验、可回滚；回滚可以重复执行。备份和新文件都等真的写到盘上了才换。写盘时拿整库写锁，换文件之前再核一遍：迁移期间文件被别的进程改过，就停下并回 `code: 'CONCURRENT_WRITE'`，不盖掉新写的内容。
 
 **迁移之前先停掉宿主、旧版本的库和自己写的脚本。** 整库写锁只挡得住这个版本的库；不拿锁的写者在换文件那一瞬间写的一行，可能会丢，回执仍是成功。盘不支持硬链接（exFAT、部分网络盘）、或者系统不让建的时候改用复制，这段空当更大，工具会在屏幕上说一声。
 

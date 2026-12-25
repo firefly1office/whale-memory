@@ -73,6 +73,7 @@ export const REGISTRY = Object.freeze({
   'export:./later-events.isValid': '原始运维',
   'export:./later-events.list': '原始运维',
   'export:./later-events.readAll': '原始运维',
+  'export:./file-lock.fsyncDir': '原始运维',
   'export:./file-lock.isLockTimeout': '原始运维',
   'export:./file-lock.outerWriteLockPath': '原始运维',
   'export:./file-lock.setWriteLockTimeout': '原始运维',

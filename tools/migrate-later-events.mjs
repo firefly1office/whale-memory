@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
+import { copyDown, writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
 import { withFileLock, withWriteLock, writeFileAtomic } from '../packages/core/lib/file-lock.js'
 import { eventsFile } from '../packages/core/lib/later-events.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
@@ -162,14 +162,14 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
   const bakDir = backupDir || path.join(dataDir, 'backups')
   fs.mkdirSync(bakDir, { recursive: true })
   const backup = path.join(bakDir, 'self-experience-pre-later-events-' + stamp() + '.jsonl')
-  fs.copyFileSync(file, backup)
+  copyDown(file, backup)
 
   const ev = eventsFile(dir)
   const eventsExisted = fs.existsSync(ev)
   const existing = eventsExisted ? decodeUtf8(fs.readFileSync(ev)) : ''
   if (existing === null) return { ok: false, error: NOT_TEXT }
   const eventsBackup = eventsExisted ? backup + '.events' : ''
-  if (eventsExisted) fs.copyFileSync(ev, eventsBackup)
+  if (eventsExisted) copyDown(ev, eventsBackup)
   writeManifest(backup, { eventsBackup })
 
   const experiencesText = rawText

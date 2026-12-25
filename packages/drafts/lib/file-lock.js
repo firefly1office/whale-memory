@@ -130,12 +130,16 @@ export function writeFileAtomic(file, data) {
     try { fs.rmSync(tmp, { force: true }) } catch { }
     throw error
   }
-  // 目录项也落盘（POSIX 上才有意义；Windows 打开目录会失败，静默跳过）
-  try {
-    const dirFd = fs.openSync(dir, 'r')
-    try { fs.fsyncSync(dirFd) } finally { fs.closeSync(dirFd) }
-  } catch { }
+  fsyncDir(dir)
   return target
+}
+
+// 目录项落盘：改名、建文件以后，名字也要在盘上（POSIX 上才有意义；Windows 不让，静默跳过）
+export function fsyncDir(dir) {
+  try {
+    const fd = fs.openSync(dir, 'r')
+    try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+  } catch { }
 }
 
 function renameWithRetry(from, to) {
