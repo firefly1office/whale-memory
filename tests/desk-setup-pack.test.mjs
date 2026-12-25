@@ -112,12 +112,14 @@ test('别的工具压缩过的包也能核', () => {
 })
 
 test('系统自带的解压工具解得开，中文文件名没乱', (t) => {
-  const dir = temp(t), { name, bytes } = packSetup(), zip = path.join(dir, name), to = path.join(dir, '解开')
+  const dir = temp(t), { name, bytes } = packSetup(), zip = path.join(dir, name), to = path.join(dir, 'out')
   fs.writeFileSync(zip, bytes); fs.mkdirSync(to)
+  // Windows 上不用 tar.exe：英文系统里它认不得中文名。.NET 是系统自带的，跟系统语言无关
   const [cmd, args] = process.platform === 'win32'
-    ? [path.join(process.env.SystemRoot || 'C:/Windows', 'System32/tar.exe'), ['-xf', zip, '-C', to]]
+    ? [path.join(process.env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command',
+      "[void][Reflection.Assembly]::LoadWithPartialName('System.IO.Compression.FileSystem'); [IO.Compression.ZipFile]::ExtractToDirectory($env:PACK_ZIP, $env:PACK_TO)"]]
     : ['unzip', ['-q', zip, '-d', to]]
-  const r = spawnSync(cmd, args, { encoding: 'utf8' })
+  const r = spawnSync(cmd, args, { encoding: 'utf8', env: { ...process.env, PACK_ZIP: zip, PACK_TO: to } })
   if (r.error?.code === 'ENOENT') return t.skip(`这台机器没有 ${path.basename(cmd)}`)
   assert.equal(r.status, 0, r.stderr)
   const at = path.join(to, 'whale-desk-setup')
