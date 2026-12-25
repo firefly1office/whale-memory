@@ -17,4 +17,11 @@ test('then-later-demo 一条命令跑通，输出当时与后来', () => {
   assert.match(r.stdout, /翻回 11-15 那天问她/)
   assert.match(r.stdout, /后来的想法还没发生/)
   assert.doesNotMatch(r.stdout, /^\s*Error/m)
+
+  // 主命令也收 demo，参数照给：npx -y then-later demo --lang en
+  const main = fileURLToPath(new URL('../packages/core/bin/cli.mjs', import.meta.url))
+  for (const args of [['--no-color'], ['--no-color', '--lang', 'en']]) {
+    const [short, direct] = [[main, 'demo', ...args], [bin, ...args]].map((argv) => spawnSync(process.execPath, argv, { encoding: 'utf8', env: { ...process.env, WHALE_LANG: 'zh' } }))
+    assert.deepEqual([short.status, short.stdout, short.stderr], [0, direct.stdout, direct.stderr], args.join(' '))
+  }
 })

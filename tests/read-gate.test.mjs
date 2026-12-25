@@ -275,7 +275,9 @@ register('script:tools/star-map.mjs:buildGraph', '纯函数')
 register('script:tools/star-map.mjs:layoutGraph', '纯函数')
 register('script:tools/star-map.mjs:resolveMemoryDir', '不读记忆')
 const adaptersDir = path.resolve(core, '../../adapters')
-const ADAPTER_WRAPPERS = new Set(['cli/memory-cli.mjs', 'mcp/mcp.mjs', 'python/then_later.py', 'python/then_later_http.py'])
+const ADAPTER_WRAPPERS = new Set(['cli/memory-cli.mjs', 'mcp/mcp.mjs', 'python/then_later.py', 'python/then_later_http.py',
+  // 以前的文件名，只转到上面几个
+  'mcp/whale-memory-mcp.mjs', 'python/whale_memory.py', 'python/whale_memory_http.py'])
 const ADAPTER_OPS = new Set(['python/smoke.py', 'python/smoke_http.py'])
 const adapterFiles = []
 const walkAdapters = (relative = '') => {

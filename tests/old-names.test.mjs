@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { envName, readEnv } from '../packages/core/lib/env.js'
 import { buildIndex } from '../packages/core/lib/hybrid-recall.js'
 import { buildIndex as buildSearchIndex } from '../packages/core/lib/search-tokens.js'
@@ -23,6 +23,7 @@ import { safeRemove, tmpDir } from './_safety.mjs'
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bin = (name) => path.join(root, 'packages', 'core', 'bin', name)
 const tool = (name) => path.join(root, 'tools', name)
+const LIBRARY = '/plugin-data/biomimetic-memory/self-experience.jsonl'
 const OURS = /^(?:THEN_LATER|WHALE)_/i
 const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !OURS.test(name)))
 
@@ -159,6 +160,68 @@ test('以前的环境变量，端到端评测那几个也还认', async (t) => {
   assert.match(r.stderr, /choose 1 to 4 evaluation workers/)
 })
 
+// 克隆仓库的人，配置里写的是这些文件。[旧路径, 新路径, 都要跑一样的几种参数]
+const TOKEN_ENV = { WHALE_SERVE_TOKEN: 'c'.repeat(32) }
+const ASK = [{ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }, { id: 2, method: 'tools/list', params: {} }]
+  .map((message) => JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n').join('')
+const OLD_FILES = [
+  ['packages/core/bin/whale-memory.mjs', 'packages/core/bin/cli.mjs', [[], ['--version'], ['没有这个命令'], ['doctor'], ['doctor', 'data', '--没有这个开关'], ['read', '--data', 'data'], ['read', '--data', ''], ['backup'], ['mcp', '--help'], ['demo', '--no-color']]],
+  ['packages/core/bin/whale-memory-mcp.mjs', 'packages/core/bin/mcp.mjs', [['--data', 'data'], ['--help'], ['--data'], ['--没有这个开关']]],
+  ['packages/core/bin/whale-memory-serve.mjs', 'packages/core/bin/serve.mjs', [['--data', 'data', '--port', '0', '--exit-on-stdin-close', 'true'], ['--help'], ['--没有这个开关']]],
+  ['packages/core/bin/whale-demo.mjs', 'packages/core/bin/demo.mjs', [['--no-color'], ['--no-color', '--lang', 'en']]],
+  ['adapters/mcp/whale-memory-mcp.mjs', 'adapters/mcp/mcp.mjs', [['--data', 'data'], ['--help']]]
+]
+for (const [before, now, cases] of OLD_FILES) test('以前的文件名还能跑，跟新的一样：' + before, (t) => {
+  const base = tmp(t)
+  addExperience(path.join(base, 'cwd', 'data', 'plugin-data', 'biomimetic-memory'), { text: '灯塔那一章读完了' })
+  // 每次都不一样的：端口、进程号
+  const steady = (text) => text.replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:端口').replace(/"(port|pid)":\d+/g, '"$1":0')
+  for (const args of cases) {
+    const [a, b] = [before, now].map((file) => run(base, [path.join(root, file), ...args], { input: ASK, env: TOKEN_ENV }))
+    assert.equal(a.status, b.status, args.join(' ') + '\n' + a.said)
+    assert.equal(steady(a.out), steady(b.out), args.join(' ')); assert.equal(steady(a.err), steady(b.err), args.join(' '))
+    assert.ok(a.said.length > 5, args.join(' ') + '：什么都没说，等于没跑起来')
+  }
+  // 当模块引的：拿到的是同一套东西，引一下不会自己跑起来（演示和 adapters 那两个本来就是一引就跑）
+  if (/demo|adapters/.test(before)) return
+  const [old, fresh] = [before, now].map((file) => JSON.stringify(pathToFileURL(path.join(root, file)).href))
+  const same = run(base, ['--input-type=module', '-e', `import * as a from ${old}; import * as b from ${fresh}
+    console.log(Object.keys(a).join() === Object.keys(b).join() && Object.keys(b).length > 2 && Object.keys(b).every((name) => a[name] === b[name]))`])
+  assert.deepEqual([same.out, same.err, same.status], ['true\n', '', 0])
+})
+
+const PYTHON = [process.env.PYTHON, ...(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'])].filter(Boolean)
+  .find((exe) => spawnSync(exe, ['-c', 'import sys; sys.exit(sys.version_info < (3, 8))'], { windowsHide: true }).status === 0)
+test('Python：旧文件名、旧类名、旧环境变量都还能用', { skip: PYTHON ? false : '本机没有 Python 3.8 以上' }, (t) => {
+  const base = tmp(t), [a, b] = ['甲', '乙'].map((name) => path.join(base, name))
+  const py = (code, env = {}, from = path.join(root, 'adapters', 'python')) => {
+    const r = spawnSync(PYTHON, ['-X', 'utf8', '-B', '-c', 'import sys; sys.path[0] = sys.argv[1]\n' + code, from], { cwd: base, encoding: 'utf8', timeout: 60000, env: { ...clean, ...env } })
+    return r.status === 0 ? r.stdout.trim() : r.stderr
+  }
+  // 旧类名就是新类：isinstance、except 都照旧
+  assert.equal(py(`import whale_memory, whale_memory_http, then_later, then_later_http
+print(whale_memory.WhaleMemory is then_later.ThenLater, whale_memory.WhaleMemoryError is then_later.ThenLaterError)
+print(whale_memory_http.WhaleMemoryHTTP is then_later_http.ThenLaterHTTP, whale_memory_http.WhaleMemoryHTTPError is then_later_http.ThenLaterHTTPError)
+print(sorted(whale_memory.__all__), sorted(whale_memory_http.__all__))
+from whale_memory import *
+print(available(), default_cli_path().name)`).replaceAll('\r', ''), [
+    'True True', 'True True', "['WhaleMemory', 'WhaleMemoryError', 'available', 'default_cli_path'] ['WhaleMemoryHTTP', 'WhaleMemoryHTTPError']", 'True memory-cli.mjs'].join('\n'))
+  assert.equal(py('import adapters.python.whale_memory as a, adapters.python.whale_memory_http as b\nprint(a.WhaleMemory.__name__, b.WhaleMemoryHTTP.__name__)', {}, root), 'ThenLater ThenLaterHTTP', '从仓库根目录当包引')
+  // 环境变量：数据目录真写一条，别的看读出来是什么
+  const write = "from whale_memory import WhaleMemory\nprint(WhaleMemory().write('今天把柜子修好了')['ok'])"
+  assert.equal(py(write, { WHALE_DATA_DIR: a, WHALE_LANG: 'zh' }), 'True')
+  assert.match(fs.readFileSync(path.join(a, LIBRARY), 'utf8'), /今天把柜子修好了/)
+  const read = 'import then_later, then_later_http\nprint(then_later._default_node(), then_later.default_cli_path(), then_later_http.ThenLaterHTTP().token)'
+  assert.equal(py(read, { WHALE_NODE: 'node-a', WHALE_CLI: 'cli-a', WHALE_SERVE_TOKEN: 'token-a' }), 'node-a cli-a token-a')
+  assert.equal(py(read, { WHALE_NODE: 'node-a', WHALE_CLI: 'cli-a', WHALE_SERVE_TOKEN: 'token-a', THEN_LATER_NODE: ' ', THEN_LATER_CLI: '', THEN_LATER_SERVE_TOKEN: '' }), 'node-a cli-a token-a', '新的是空的，还用旧的')
+  assert.equal(py(read, { WHALE_NODE: 'node-a', WHALE_CLI: 'cli-a', WHALE_SERVE_TOKEN: 'token-a', THEN_LATER_NODE: 'node-b', THEN_LATER_CLI: 'cli-b', THEN_LATER_SERVE_TOKEN: 'token-b' }), 'node-b cli-b token-b')
+  // 两个目录打架：停下来，两边都不写
+  const before = snapshot(base), said = py(write, { THEN_LATER_DATA_DIR: b, WHALE_DATA_DIR: a })
+  for (const word of ['ThenLaterError', 'THEN_LATER_DATA_DIR', 'WHALE_DATA_DIR', a, b]) assert.ok(said.includes(word), word + '\n' + said)
+  assert.deepEqual(snapshot(base), before)
+  assert.equal(py(write, { THEN_LATER_DATA_DIR: a, WHALE_DATA_DIR: a }), 'True', '指的是同一个目录，照常')
+})
+
 // 读得到「数据目录」这个变量的每一个程序
 const PROGRAMS = {
   'then-later read': [bin('cli.mjs'), 'read'],
@@ -215,7 +278,6 @@ test('新旧两个名字写的是同一个目录，写法不一样也算同一�
 
 // 不写 --data 也不设变量，MCP 用哪个目录。记忆从 stdio 真写一条，看落在哪儿
 const HOME_NOW = 'home/.then-later/data', HOME_BEFORE = 'home/.whale-memory/data'
-const LIBRARY = '/plugin-data/biomimetic-memory/self-experience.jsonl'
 for (const [name, { has = [], empty = [], expect }] of Object.entries({
   '只有旧的，接着用旧的': { has: [HOME_BEFORE], expect: HOME_BEFORE },
   '只有新的，用新的': { has: [HOME_NOW], expect: HOME_NOW },

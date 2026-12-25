@@ -211,6 +211,7 @@
     "api-tiers.json",
     "lib",
     "bin",
+    "!bin/whale-*.mjs",
     "examples",
     "demo.mjs",
     "README.md",

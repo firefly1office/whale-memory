@@ -225,7 +225,7 @@ test('统一入口认的记忆命令和 memory-cli.mjs 的分支一一对应（d
   const src = fs.readFileSync(IMPL_CLI, 'utf8')
   const branches = [...new Set([...src.matchAll(/cmd === '([a-z-]+)'/g)].map((m) => m[1]))].filter((c) => c !== 'doctor').sort()
   assert.deepEqual([...MEMORY_COMMANDS].sort(), branches)
-  for (const own of ['doctor', 'selftest', 'backup', 'restore-check', 'resign-storage', 'mcp', 'serve', 'cli']) assert.equal(typeof COMMANDS[own], 'function', own)
+  for (const own of ['doctor', 'selftest', 'backup', 'restore-check', 'resign-storage', 'mcp', 'serve', 'demo', 'cli']) assert.equal(typeof COMMANDS[own], 'function', own)
   // 自己的子命令和记忆命令不能重名，否则就有一个永远走不到
   assert.deepEqual(MEMORY_COMMANDS.filter((c) => Object.hasOwn(COMMANDS, c)), [])
 })

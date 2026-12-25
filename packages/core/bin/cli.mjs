@@ -8,6 +8,7 @@
 //   whale-memory resign-storage <记忆目录>    复制、恢复过的 memory.sqlite 无损重签（lib/ops/resign-storage.js），加 --write 才写
 //   whale-memory mcp …                       MCP stdio 服务，同 then-later-mcp
 //   whale-memory serve …                     只转发给 bin/serve.mjs 的 main(argv)（另行提供；没有就退出码 2）
+//   whale-memory demo                        一分钟演示，同 then-later-demo
 //   whale-memory cli <参数…>                  原样交给记忆 CLI，什么都不判断
 //
 // 「两个 doctor」不含糊的规则：
@@ -54,6 +55,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 then-later-serve；--help 看参数）
 
 其它：
+  demo [--lang zh|en]   一分钟演示：写一条、改主意、翻回以前（只用临时目录，跑完就删）
   cli <参数…>       原样交给记忆 CLI，不做任何判断（whale-memory cli doctor 与 selftest 相同）
   --version, -v     打印版本
   --help, -h        打印这一页
@@ -84,6 +86,12 @@ function namesDir(args) {
     (!a.startsWith('--') && a.trim() !== '' && args[i - 1] !== '--data'))
 }
 
+// 演示也是「一 import 就执行」的脚本
+async function runDemo(args) {
+  process.argv.splice(2, process.argv.length - 2, ...args)
+  await import('./demo.mjs')
+}
+
 async function runMcp(args) {
   const { main } = await import('./mcp.mjs')
   return main(args)
@@ -112,6 +120,7 @@ export const COMMANDS = Object.freeze({
   'resign-storage': async (args) => { await (await import('../lib/ops/resign-storage.js')).main(args) },
   mcp: runMcp,
   serve: runServe,
+  demo: runDemo,
   cli: (args) => runMemoryCli(args)
 })
 
