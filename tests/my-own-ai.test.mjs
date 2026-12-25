@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 
@@ -78,6 +78,23 @@ test('教程末尾给写程序的人那一段，照抄就能跑，写下的找�
     const { status, screen } = await run(dir, ['agent.mjs'])
     assert.equal(status, 0, screen)
     assert.equal(screen.trim(), 'ok true', doc)
+  }
+})
+
+// 在另一个 node 里找 Python：Windows 上从商店装的 py，被 Node 20 起过一次，同一个进程再起别的程序就崩
+const PYTHON = [process.env.PYTHON, ...(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'])].filter(Boolean)
+  .find((exe) => spawnSync(process.execPath, ['-e', `process.exit(require('child_process').spawnSync(${JSON.stringify(exe)}, ['-c', 'import sys; sys.exit(sys.version_info < (3, 8))']).status ?? 1)`]).status === 0)
+
+test('例子说明里接 Python 程序的写法，照抄就能跑', { skip: PYTHON ? false : '本机没有 Python 3.8 以上' }, async (t) => {
+  const page = read('examples/my-own-ai/README.md')
+  const box = (lang) => [...page.matchAll(new RegExp('^```' + lang + '\\n([\\s\\S]*?)^```$', 'gm'))].map((m) => m[1])
+  for (const [i, { file }] of LANGS.entries()) {
+    const dir = folder(t, [])
+    const think = box('js')[i].replace("Sync('python'", 'Sync(' + JSON.stringify(PYTHON)) // 本机的 Python 叫什么就用什么
+    fs.writeFileSync(path.join(dir, file), read('examples/my-own-ai/' + file).replace(/async function think\([\s\S]*?\n}\n/, () => think))
+    fs.writeFileSync(path.join(dir, 'my_model.py'), box('python')[i])
+    const { screen } = await run(dir, [file], { lines: ['灯塔亮了 lighthouse'] })
+    assert.match(screen, /(你刚说：|You said: )灯塔亮了 lighthouse/)
   }
 })
 

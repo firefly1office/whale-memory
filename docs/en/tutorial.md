@@ -83,9 +83,10 @@ Copy this whole box into it. On the web page there is a copy button in the top r
 ```js
 // An AI that remembers yesterday, in one file. MIT licensed: take it, change it, put it in your own project.
 // Tutorial, starting from an empty folder: https://github.com/firefly1office/whale-memory/blob/main/docs/en/tutorial.md
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // 1. Who it is. Put in your own name and character.
 const NAME = 'Lamp'
@@ -196,7 +197,8 @@ async function chat() {
 // Any extra words, such as backup or import, go to the commands that come with the memory library.
 if (process.argv.length > 2) {
   process.env.WHALE_DATA_DIR = DATA
-  await (await import(new URL('bin/whale-memory.mjs', import.meta.resolve('whale-memory-core')))).main(process.argv.slice(2))
+  const library = pathToFileURL(createRequire(import.meta.url).resolve('whale-memory-core'))
+  await (await import(new URL('bin/whale-memory.mjs', library))).main(process.argv.slice(2))
 } else await chat()
 ```
 
@@ -376,7 +378,7 @@ If the model needs a key, add one more line like the ones above: `$env:MY_AI_KEY
 
 ### If the interface is different, replace the whole function
 
-Only one function in `my-ai.mjs` touches the model: `think`. It gets a list of messages and gives back one reply. Your model can be anything, written in any language, as long as it can do that.
+Only one function in `my-ai.mjs` touches the model: `think`. It gets a list of messages and gives back one reply. Your model can be anything, written in any language, as long as it can do that. If it is a Python program, there is a ready-made version in the [example's README](../../examples/my-own-ai/README.md#english).
 
 Try it, to see what it is given. First keep a copy of the original:
 

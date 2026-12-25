@@ -83,9 +83,10 @@ nano -w my-ai.mjs
 ```js
 // 一个记得昨天的 AI，就这一个文件。MIT 许可：可以拿走，可以改，可以放进你自己的项目。
 // 从空文件夹开始的教程：https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // 一、它是谁。名字和脾气换成你自己的。
 const NAME = '阿灯'
@@ -196,7 +197,8 @@ async function chat() {
 // 后面带了别的字，比如 backup、import，就交给记忆库自带的命令。
 if (process.argv.length > 2) {
   process.env.WHALE_DATA_DIR = DATA
-  await (await import(new URL('bin/whale-memory.mjs', import.meta.resolve('whale-memory-core')))).main(process.argv.slice(2))
+  const library = pathToFileURL(createRequire(import.meta.url).resolve('whale-memory-core'))
+  await (await import(new URL('bin/whale-memory.mjs', library))).main(process.argv.slice(2))
 } else await chat()
 ```
 
@@ -377,7 +379,7 @@ node my-ai.mjs
 
 ### 接口不一样，就把那个函数整个换掉
 
-`my-ai.mjs` 里只有 `think` 这一个函数碰模型：它收到一串消息，交回一句话。不管你的模型是什么、用什么写的，能做到这件事就行。
+`my-ai.mjs` 里只有 `think` 这一个函数碰模型：它收到一串消息，交回一句话。不管你的模型是什么、用什么写的，能做到这件事就行。模型是一个 Python 程序的，[例子的说明](../examples/my-own-ai/README.md#换成你自己的模型)里有现成的写法。
 
 试一下，看看它手里有什么。先留一份原来的：
 
