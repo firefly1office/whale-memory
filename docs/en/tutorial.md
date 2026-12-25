@@ -65,9 +65,9 @@ To look at the folder, type `explorer .` on Windows, `open .` on macOS or `xdg-o
 - Windows says that running scripts is disabled on this system: you typed `npm`. Type `npm.cmd`.
 - It takes a long time, and the error has `ETIMEDOUT`, `ECONNRESET` or `ENOTFOUND` in it: you are not connected. Try another network and type the last line again.
 
-## 2. Copy the program out and open it
+## 2. Copy the program into your folder and open it
 
-The chat program came with the library. Copy it into your own folder, then open it:
+The chat program came with the library. Copy it, then open the copy:
 
 ```sh
 cp node_modules/whale-memory-core/examples/my-ai.en.mjs my-ai.mjs
@@ -92,8 +92,8 @@ To see how the program is written, open `my-ai.mjs` in a text editor. It is abou
 
 **If something is wrong**
 
-- Something can't be found (`Cannot find path`, `No such file`, `Cannot find module`): the terminal is not in that folder. Type `cd ~/my-ai` and try again. If that doesn't help, step 1 did not finish.
-- `The memory library is missing or incomplete`: step 1 did not finish. Type its last line again.
+- Something can't be found (`Cannot find path`, `No such file`, `Cannot find module`): the terminal is not in that folder. Type `cd ~/my-ai` and try again. If that doesn't help, step 1 did not finish: type its last line again.
+- `The memory library is missing or incomplete`: the same, type the last line of step 1 again.
 
 ## 3. Day one: tell it something
 
@@ -177,7 +177,7 @@ cp -r node_modules ../my-ai-2
 cd ../my-ai-2
 ```
 
-Then bring the backup in. Type the line below, but **press the Tab key before you press Enter**. Tab fills in the name of the backup.
+Then import the backup, that is, bring it into this folder. Type the line below, but **press the Tab key before you press Enter**. Tab fills in the name of the backup.
 
 ```sh
 node my-ai.mjs import --from ../backups/
