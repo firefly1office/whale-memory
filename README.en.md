@@ -181,6 +181,8 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - Withdrawing an entry deletes its vectors with it. Sealed entries are not sent; if one was sealed later, the next `refreshVectors` removes its vectors. Versions up to 0.47 do not know this file, so vectors of an entry they withdraw also stay until the next `refreshVectors`.
 - Measured with bge-m3 only. We do not know how well other models do.
 
+With the MCP server or the local HTTP service there is no code to write: set `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` before starting it, and `memory_search` fills in and uses the vectors by itself. See [Searching by meaning](docs/en/connect.md#searching-by-meaning).
+
 </details>
 
 ## Measurements and limits

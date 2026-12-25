@@ -45,6 +45,7 @@ import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
 import { DB_FILE } from '../lib/sqlite-store.js'
+import { createMeaningSearch } from '../lib/search-by-meaning.js'
 import { BLANK_DATA, checkArgShape, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -177,9 +178,25 @@ export const searchAllows = (owner) => (row) => {
   return typeof key === 'string' && owner === true && recordInScope(key, OWNER_KEY)
 }
 
+// 设了 WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL，memory_search 就也按意思找。只设了一个、端口不对的当没设：
+// 以前这样也起得来，不能让服务因为它起不来，启动那行日志里说一声就行
+function searchEmbedder() {
+  try { return localEmbedder(Number(process.env.WHALE_EMBED_PORT), process.env.WHALE_EMBED_MODEL) } catch { return null }
+}
+export function meaningNote() {
+  const embed = searchEmbedder()
+  if (embed) return '，memory_search 也按意思找（127.0.0.1:' + process.env.WHALE_EMBED_PORT + '，' + process.env.WHALE_EMBED_MODEL + '）'
+  return embed === null ? '，memory_search 只按字面找（WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL 要一起设，端口要对）' : ''
+}
+
 function searchTool(cfg) {
   const M = cfg.mem
   const allows = searchAllows(Boolean(cfg.owner))   // 跟兄弟工具一样按 cfg.owner 的真假判
+  const embed = searchEmbedder()
+  const byMeaning = embed && createMeaningSearch(M, { embed, embedKind: process.env.WHALE_EMBED_MODEL, readonly: Boolean(cfg.readonly), signal: cfg.signal })
+  const reply = ({ status, text, vectors }) => ({ ok: true, status, text, ...(vectors ? { vectors } : {}) })
+  // 只按 code 重新造一个：不带库里那个错误对象上的任何别的东西
+  const fail = (e) => { throw searchError(typeof e?.code === 'string' ? e.code : 'SEARCH_INTERNAL') }
   // 直接调用工具也要保留 SEARCH_ARG_INVALID。
   const invalid = () => searchError('SEARCH_ARG_INVALID')
   return {
@@ -196,15 +213,11 @@ function searchTool(cfg) {
       if (typeof a.query !== 'string') throw invalid()
       if (a.maxChars !== undefined && (!Number.isSafeInteger(a.maxChars) || a.maxChars < SEARCH_MAX_CHARS.min || a.maxChars > SEARCH_MAX_CHARS.max)) throw invalid()
       const asOf = a.asOf === undefined || a.asOf === null || a.asOf === '' ? null : a.asOf
-      let res
-      try {
-        const lang = normalizeLang(cfg.lang, 'zh')
-        res = searchMemory(M, a.query, { allows, limit: a.limit, maxChars: a.maxChars ?? SEARCH_MAX_CHARS.default[lang], asOf, lang })
-      } catch (e) {
-        // 只按 code 重新造一个：不带库里那个错误对象上的任何别的东西
-        throw searchError(typeof e?.code === 'string' ? e.code : 'SEARCH_INTERNAL')
-      }
-      return { ok: true, status: res.status, text: res.text }
+      const lang = normalizeLang(cfg.lang, 'zh')
+      const options = { allows, limit: a.limit, maxChars: a.maxChars ?? SEARCH_MAX_CHARS.default[lang], asOf, lang }
+      // 接了算向量的服务要等它，回的是 Promise；没接的照旧当场就回
+      if (byMeaning) return byMeaning(a.query, options).then(reply, fail)
+      try { return reply(searchMemory(M, a.query, options)) } catch (e) { return fail(e) }
     }
   }
 }
@@ -634,7 +647,12 @@ export function createServer(cfg) {
 }
 
 export function serve(cfg, input = process.stdin, output = process.stdout) {
-  const handle = createServer(cfg)
+  // 对面关了 stdin、该回的也都回完了，就叫停还在后台补的向量，别拖着进程不退
+  const stop = new AbortController()
+  let ended = false
+  let waiting = 0
+  const mayStop = () => { if (ended && !waiting) stop.abort() }
+  const handle = createServer({ ...cfg, signal: stop.signal })
   // 整行都过 jsonText：structuredContent 里的 U+2028 之类也写成转义，对面按行读时不会把一条回复劈开
   const write = message => { if (message) output.write(jsonText(message) + '\n') }
   const unreadable = message => write({ jsonrpc: '2.0', id: null, error: { code: -32700, message } })
@@ -646,9 +664,12 @@ export function serve(cfg, input = process.stdin, output = process.stdout) {
     try { msg = JSON.parse(line) } catch { return unreadable('Not valid JSON（不是合法的 JSON）') }
     let reply
     try { reply = handle(msg) } catch (e) { reply = { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32603, message: String(e?.message || e) } } }
-    if (reply instanceof Promise) reply.then(write)
-    else write(reply)
+    if (reply instanceof Promise) {
+      waiting += 1
+      reply.then(write).finally(() => { waiting -= 1; mayStop() })
+    } else write(reply)
   })
+  input.on('end', () => { ended = true; mayStop() })
 }
 
 // argv[1] 可能是一个开关或不存在的路径（被别的宿主 import 时）：判断不了就当不是直接运行
@@ -694,7 +715,7 @@ export async function main(argv) {
     process.exitCode = 2
     return
   }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + '\n')
+  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + (cfg.profile === 'full' ? meaningNote() : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)

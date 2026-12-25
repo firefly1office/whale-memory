@@ -41,7 +41,7 @@ whale-memory seal --data ./demo --id <上一步写入的事件 ID>
 
 - `--port` 指向本机复核模型。要带令牌、指定模型名，设置 `WHALE_LOCAL_RECALL_PORT`、`WHALE_LOCAL_RECALL_MODEL`、`WHALE_LOCAL_RECALL_TOKEN`，见[用本机模型核对召回](local-recall-zh.md)。
 - `--layer` 取 `all`、`working`、`episodic`、`reflective`、`then`、`later`。不给就是 `all`。
-- 想用预训练的向量模型，用 `--embed-port` 与 `--embed-model` 成对配置，或设置 `WHALE_EMBED_PORT` 与 `WHALE_EMBED_MODEL`。向量服务要兼容 `/v1/embeddings`，只访问 IPv4 回环地址，拒绝重定向、残缺批次和维度变化。每批最多八段，语料很大时重算向量会慢。
+- 想用预训练的向量模型，用 `--embed-port` 与 `--embed-model` 成对配置，或设置 `WHALE_EMBED_PORT` 与 `WHALE_EMBED_MODEL`。向量服务要兼容 `/v1/embeddings`，只访问 IPv4 回环地址，拒绝重定向、残缺批次和维度变化。每批最多八段，语料很大时重算向量会慢。0.48 起，这两个环境变量也会让 [`memory_search` 按意思找](../adapters/mcp/README.md#也按意思找)，记忆目录里多一个 `vectors.jsonl`。
 
 返回 `status`（`related` 或 `unmatched`）和 `items`。每条带来源字段、逐字引文和 `layer`；`route` 说明是哪条路径找到的（`event` 或 `fusion`）。
 

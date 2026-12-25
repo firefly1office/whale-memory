@@ -51,7 +51,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `memory_link` | 写 | 两段经历有关，亲手连起来（必须说为什么） |
 | `memory_chapter` | 写 | 给一段日子起名字：`open` / `rename` / `close` |
 | `memory_unsaid` | 写 | 没说出口的话（需要 `--owner true`） |
-| `memory_search` | 读 | 实验层。查以前的对话：按对话分组、从旧到新给出最相关的原文，要原话和时间时用它。只交出会话范围内、现在看得见的记录。见下面「查以前的对话」 |
+| `memory_search` | 读 | 实验层。查以前的对话：按对话分组、从旧到新给出最相关的原文，要原话和时间时用它。只交出会话范围内、现在看得见的记录。接上算向量的服务，就[也按意思找](#也按意思找)。见下面「查以前的对话」 |
 | `memory_imagined` | 写 | 测试功能。想象的以后：盼的、怕的、随便想想的（要 `--owner true --imagined true` 才打开；没打开时列出的是关着的一版，调用只返回打开方法）。不会自己出现，不能拿来证明事情发生过。list 一次最多 200 条（默认 50，给最近写下的），用 `limit` / `before` 翻页；本机 HTTP 服务（serve）第一版只列关着的一版 |
 
 所有工具都有 `annotations`（`readOnlyHint` 等），结果里同时有文字和 `structuredContent`。`ok: false` 的结果会标 `isError: true`。
@@ -123,6 +123,36 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 | `SEARCH_EMBED_FAILED` | 只在库函数 `refreshVectors` 里出现：算向量的服务连不上，或者没给出能用的向量 | — |
 
 500 的 `detail` 里给出代码。
+
+### 也按意思找
+
+0.48 起，可选。`memory_search` 平常只按字面找。本机开着一个算向量的服务（Ollama、llama-server 这类，接口兼容 `/v1/embeddings` 的），启动前设好下面两个环境变量，排先后时字面、意思就各占一半，一个字都没对上的记录也能排到前面：
+
+| 环境变量 | 填什么 |
+| --- | --- |
+| `WHALE_EMBED_PORT` | 那个服务监听的端口，只连 `127.0.0.1` |
+| `WHALE_EMBED_MODEL` | 模型的名字，比如 `bge-m3`。改了名字，整个库重算 |
+
+两个要一起设。只设一个、端口写错的，照样起得来，只按字面找，启动日志里会说一句。`memory_recall_dual` 用的也是这两个：**以前为它设过的，升级以后 `memory_search` 会跟着用上**。
+
+设了就会：
+
+- 多写一个文件：记忆目录里的 `vectors.jsonl`。用 bge-m3 时一段约 1.5 KB（当时写的算一段，每条后记各一段），一万条短记录约 17 MB。里面没有原文，但能反推出大概的意思，要跟正文一样放好；
+- 把库里没封存的原文都发给那个服务去算，哪个会话的都在内。那个服务要是再转给外面的，就等于把原文发出去了。
+
+不想要这些，就别设。
+
+查之前先把缺的补上，最多 32 段，也最多等 2 秒，剩下的在后台接着补。第一次要把整个库算一遍，算完之前照字面找。服务没开、或者 2 秒里没答上来，这一次照字面找，过一分钟再去问它。`--readonly true` 时不补也不写，已经算好的照用。问句里没有一个词对得上时，还是「没有找到」。只在 bge-m3 上量过，换别的模型效果怎样还不知道。
+
+结果里多一个 `vectors`，说这次用没用上：
+
+| `vectors` | 意思 |
+| --- | --- |
+| `{ used: true }` | 用上了 |
+| `{ used: false, reason: 'missing', missing: 3 }` | 看得见的记录还差 3 段没算，这次照字面排。多半是正在补，过一会儿再查；一直是这个数，就是那几段服务算不出来（比如太长，收不下），会一直照字面排 |
+| `{ used: false, reason: 'service' }` | 服务没开，或者没及时答上来 |
+| `{ used: false, reason: 'model' }` | 问句的向量跟存着的长短不一样，是换过模型。下次查的时候重算 |
+| `{ used: false, reason: 'no-hit' }` | 没有一个词对得上，`status` 是 `none` |
 
 ## 安全边界
 

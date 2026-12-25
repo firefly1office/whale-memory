@@ -84,7 +84,7 @@ For tool descriptions see [`../../adapters/mcp/README.md`](../../adapters/mcp/RE
 
 `memory_detail`, `memory_recall`, `memory_search`, `memory_read`, `memory_recap`, `memory_chapters`, `memory_book`, `memory_waking`, `memory_write`, `memory_revise`, `memory_unfinished`, `memory_seal`, `memory_link`, `memory_chapter`, `memory_imagined` (disabled).
 
-`--owner true` adds `memory_unsaid`, limited to `list` in read-only mode. See below for local model tools. Check `GET /v1/tools` for the active list.
+`--owner true` adds `memory_unsaid`, limited to `list` in read-only mode. See below for local model tools. Check `GET /v1/tools` for the active list. With `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` set before starting, `memory_search` also [searches by meaning](connect.md#searching-by-meaning).
 
 ## curl example
 
@@ -249,7 +249,7 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention`, which wait for a local model and return a Promise (all require `WHALE_LOCAL_RECALL_PORT`, and the last two also require `--owner true`). Writing `await app.handle(…)` everywhere also works.
+`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention` (all require `WHALE_LOCAL_RECALL_PORT`, and the last two also require `--owner true`), plus `memory_search` when `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` are set. They wait for a local model and return a Promise. Writing `await app.handle(…)` everywhere also works. `memory_search` may keep filling in vectors after it has answered; to stop that, pass `createApp` a `signal` (an `AbortSignal`) and abort it when you shut down.
 
 ```js
 import { listen } from 'whale-memory-core/serve'

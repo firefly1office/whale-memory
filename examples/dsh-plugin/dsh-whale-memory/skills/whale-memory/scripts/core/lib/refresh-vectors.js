@@ -19,10 +19,11 @@ function sameModel(stored, probe) {
 }
 
 /**
- * refreshVectors 的里子，参数已经核过。另外多收两样，给 MCP 用：
+ * refreshVectors 的里子，参数已经核过。另外多收三样，给 search-by-meaning.js 用：
  * skip（Set）：算不出的那几段的键，这回不试；这回算不出的也记进去。signal：中止了，就算到手上这一批为止，存好再回来。
+ * lockWait：写锁最多等几毫秒，不给就照库里的。
  */
-export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null }) {
+export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null, lockWait }) {
   let size = 0
   const ask = async (texts) => {
     const vectors = await embed(texts)
@@ -80,7 +81,7 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
         done.added += add.length
         done.removed += texts - kept.size
         done.missing = now.size - kept.size - add.length
-      })
+      }, { timeoutMs: lockWait })
     } catch (error) { throw isLockTimeout(error) ? searchError('SEARCH_STORE_BUSY') : error }
   }
 

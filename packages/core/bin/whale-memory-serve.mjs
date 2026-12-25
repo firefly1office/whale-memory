@@ -39,7 +39,7 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseDataOptions, buildTools, imaginedOffTool, toolFailure } from './whale-memory-mcp.mjs'
+import { parseDataOptions, buildTools, imaginedOffTool, meaningNote, toolFailure } from './whale-memory-mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
@@ -275,7 +275,9 @@ function scrubReport(report) {
  *   deps.now() → 单调时钟（毫秒，默认 performance.now()），幂等键有效期与耗时用它，测试可注入；
  *   deps.logError(line) → 500 类错误的原始消息写到哪（默认 stderr）。
  * handle({ method, url, headers, body }) → { status, headers?, body, route }，同步返回；
- * 只有要等本机模型的几个工具（memory_recall_local / memory_recall_dual / memory_attention）返回 Promise，等到的是同样的东西。
+ * 只有要等本机模型的几个工具（memory_recall_local / memory_recall_dual / memory_attention，设了 WHALE_EMBED_PORT 和
+ * WHALE_EMBED_MODEL 时还有 memory_search）返回 Promise，等到的是同样的东西。
+ * cfg.signal：给了的话，中止时停掉 memory_search 还在后台补的向量。
  */
 export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now = () => performance.now(), logError = defaultLogError } = {}) {
   if (!cfg || typeof cfg.token !== 'string' || cfg.token.length < MIN_TOKEN_LENGTH) throw new Error('createApp needs cfg.token (at least ' + MIN_TOKEN_LENGTH + ' characters)（createApp 需要 cfg.token）')
@@ -671,9 +673,10 @@ export async function main(argv = process.argv.slice(2)) {
   let doctor = null
   try { doctor = (await import('../lib/ops/doctor.js')).runDoctor } catch { doctor = null }
   const log = cfg.quiet ? null : (line) => process.stderr.write(line + '\n')
+  const background = new AbortController() // 停服务时叫停后台补的向量，不然进程要等它补完才退
   let running
   try {
-    running = await listen({ ...cfg, token: token.token }, { doctor, log })
+    running = await listen({ ...cfg, token: token.token, signal: background.signal }, { doctor, log })
   } catch (e) {
     process.stderr.write('whale-memory-serve: cannot listen on ' + cfg.host + ':' + cfg.port + ' — ' + String(e && e.message ? e.message : e) + '（端口起不来）\n')
     process.exitCode = e && e.code === 'NOT_LOOPBACK' ? 2 : 1
@@ -681,7 +684,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
   if (token.created) process.stderr.write('whale-memory-serve: 已生成令牌文件 ' + cfg.tokenFile + '（能读到这个文件的进程才调得动服务；别把它提交进仓库）\n')
   if (token.warning) process.stderr.write('whale-memory-serve: ' + token.warning + '\n')
-  process.stderr.write('whale-memory-serve ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + '，' + running.url + '\n')
+  process.stderr.write('whale-memory-serve ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + meaningNote() + '，' + running.url + '\n')
   // stdout 第一行是给上级进程解析的：实际地址与 pid。令牌永远不打印。
   process.stdout.write(JSON.stringify({ ready: true, url: running.url, port: running.port, pid: process.pid, version: VERSION, api: API_VERSION, readonly: Boolean(cfg.readonly), owner: Boolean(cfg.owner) }) + '\n')
   let stopping = false
@@ -692,7 +695,7 @@ export async function main(argv = process.argv.slice(2)) {
     // 5 秒内在途请求还没回完就强制退出；那是非正常结束，退出码 1
     const force = setTimeout(() => process.exit(1), 5000)
     force.unref()
-    running.close().then(() => { clearTimeout(force) })
+    running.close().then(() => { clearTimeout(force); background.abort() })
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)

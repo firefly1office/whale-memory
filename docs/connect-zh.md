@@ -89,3 +89,14 @@ npx -y whale-memory-mcp --http 7777
 | `WHALE_LOCAL_RECALL_TOKEN` | 本机模型入口需要的 Bearer 令牌，只填令牌本身 |
 
 用 stdio 时，在客户端的环境变量表单里填写这些值并重启连接。用 HTTP 时，在启动记忆服务的终端里设置后再启动。模型令牌只发往指定的推理端口，`WHALE_MCP_TOKEN` 用来连接记忆服务。
+
+## 让 memory_search 也按意思找
+
+本机开着 Ollama、llama-server 这类能算向量的服务时，可以再设两个环境变量（0.48 起），填的地方跟上面一样：
+
+| 环境变量 | 你可以填什么 |
+| --- | --- |
+| `WHALE_EMBED_PORT` | 服务监听的端口，Ollama 默认是 `11434` |
+| `WHALE_EMBED_MODEL` | 模型的名字，比如 `bge-m3` |
+
+设了以后，库里没封存的原文会发给这个本机服务去算，记忆目录里多一个 `vectors.jsonl`（一万条短记录约 17 MB）。不想要就别设。细节见 [MCP 说明](../adapters/mcp/README.md#也按意思找)。

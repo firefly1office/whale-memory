@@ -188,6 +188,13 @@ function meaningOf(dir, { vector, embedKind }) {
   }
 }
 
+/** 参数不对就抛 SEARCH_ARG_INVALID。要先等向量才查的（search-by-meaning.js），等之前拿它问一声 */
+export function checkSearchOptions(dir, query, options) {
+  const args = readOptions(dir, query, options)
+  if (!args) throw searchError('SEARCH_ARG_INVALID')
+  return args
+}
+
 /**
  * searchMemory(dir, query, options) → searchRows 的完整结果 { status, text, moreGroups, items }。
  * options：allows（必填，宿主的可见性判断，同步返回 true / false）、limit（1–20，默认 10）、
@@ -196,8 +203,7 @@ function meaningOf(dir, { vector, embedKind }) {
  * 库里那一头要先用 refreshVectors 算好）。
  */
 export function searchMemory(dir, query, options = {}) {
-  const args = readOptions(dir, query, options)
-  if (!args) throw searchError('SEARCH_ARG_INVALID')
+  const args = checkSearchOptions(dir, query, options)
   const marker = new WeakSet()
   const rows = visibleRows(dir, { asOf: args.asOf, allows: guardAllows(args.allows, marker) }, marker)
   try {

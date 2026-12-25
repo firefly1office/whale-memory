@@ -50,3 +50,16 @@ You can supply a token file with `--token-file <path>` or set `WHALE_MCP_TOKEN`.
 ## Local model routing
 
 To enable `memory_recall_local` in the full profile, set `WHALE_LOCAL_RECALL_PORT` to your llama.cpp `llama-server` port or router port. Set `WHALE_LOCAL_RECALL_MODEL` to the model alias if the router needs one. Each chat request then includes that alias. Set `WHALE_LOCAL_RECALL_TOKEN` if the inference service requires a bearer token. You can use llama-swap or the built-in `llama-server` router. It must forward `grammar`, `logprobs` and structured JSON output settings to `llama-server`. For stdio, set the variables in the client and reconnect. For HTTP, set them in the terminal before starting the server. The model token is separate from `WHALE_MCP_TOKEN`. It is sent only to the configured model port.
+
+## Searching by meaning
+
+`memory_search` matches wording only. If this machine runs an embedding service that speaks `/v1/embeddings` (Ollama, llama-server and the like; only `127.0.0.1` is contacted), set `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL`, for example `11434` and `bge-m3`, and wording and meaning each count for half of the ranking (0.48+). Set both; with only one, search stays on wording and the startup log says so. `memory_recall_dual` reads the same two variables, so **if you already set them for it, `memory_search` starts using them after the upgrade**.
+
+- It writes one more file, `vectors.jsonl`, to the memory directory: about 17 MB for 10,000 short records with bge-m3. It holds no text, but it gives away the gist, so guard it like the records themselves.
+- The text of every record that is not sealed, from every conversation, is sent to that service. If it forwards to an outside one, you are sending all of that out.
+- If you want neither, leave the variables unset.
+- Before a search, up to 32 missing passages are filled in, waiting 2 seconds at most; the rest follow in the background. The first pass covers the whole store, and until it is done searches go by wording.
+- If the service does not answer within 2 seconds, that search goes by wording, and the service is not asked again for a minute.
+- With `--readonly true` nothing is filled in or written; vectors that are already there are still used.
+
+The result gains `vectors`: `{ used: true }`, or `{ used: false, reason }`. The reasons are `missing` (`missing` also says how many passages have no vector yet; if that number never drops, the service cannot handle those passages, perhaps because they are too long, and search stays on wording), `service` (no answer in time), `model` (the stored vectors come from another model; they are recomputed at the next search) and `no-hit` (no word matched, so `status` is `none`). Measured with bge-m3 only.

@@ -7,7 +7,8 @@ export interface DualOptions extends LayerOptions {
   context?: string
   deep?: boolean
 }
-export function localEmbedder(port: number, model?: string): BatchEmbedder | undefined
+/** 两样都没给是 undefined，只给一样、端口不对抛错。signal 中止了，手上的请求就停下；不给也只等 30 秒。 */
+export function localEmbedder(port: number, model?: string): ((texts: string[], signal?: AbortSignal) => Promise<number[][]>) | undefined
 export function recallDual(dir: string, query: string, options: DualOptions): Promise<{
   status: 'related' | 'unmatched'
   route?: 'event' | 'fusion'

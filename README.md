@@ -183,6 +183,8 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - 撤回一条经历，它的向量一起删。封存的不送去算，算过以后才封存的，下次 `refreshVectors` 时清掉。0.47 和更早的版本不认识这个文件，用它们撤回的，也要等下次 `refreshVectors` 才清。
 - 只在 bge-m3 上量过，换别的模型效果怎样还不知道。
 
+用 MCP 或者本机 HTTP 服务的不用写代码：启动前设好 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 两个环境变量，`memory_search` 就会自己补、自己用，见[也按意思找](adapters/mcp/README.md#也按意思找)。
+
 </details>
 
 ## 实测与边界

@@ -84,7 +84,7 @@ node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file 
 
 `memory_detail`、`memory_recall`、`memory_search`、`memory_read`、`memory_recap`、`memory_chapters`、`memory_book`、`memory_waking`、`memory_write`、`memory_revise`、`memory_unfinished`、`memory_seal`、`memory_link`、`memory_chapter`、`memory_imagined`（未开启）。
 
-`--owner true` 增加 `memory_unsaid`，只读时只允许 `list`。本机模型工具见下文，以 `GET /v1/tools` 为准。
+`--owner true` 增加 `memory_unsaid`，只读时只允许 `list`。本机模型工具见下文，以 `GET /v1/tools` 为准。启动前设了 `WHALE_EMBED_PORT` 和 `WHALE_EMBED_MODEL` 的，`memory_search` [也按意思找](../mcp/README.md#也按意思找)。
 
 ## curl 例子
 
@@ -249,7 +249,7 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（需设置 `WHALE_LOCAL_RECALL_PORT`，后两项还需 `--owner true`），它们返回 Promise；统一写成 `await app.handle(…)` 也可以。
+`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（需设置 `WHALE_LOCAL_RECALL_PORT`，后两项还需 `--owner true`），以及设了 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 时的 `memory_search`，它们返回 Promise；统一写成 `await app.handle(…)` 也可以。`memory_search` 回话以后可能还在后台补向量，要叫停，就给 `createApp` 传一个 `signal`（`AbortSignal`），停的时候中止它。
 
 ```js
 import { listen } from 'whale-memory-core/serve'
