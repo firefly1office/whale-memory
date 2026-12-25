@@ -8,7 +8,7 @@ You don't need an account, it costs nothing, and you can follow along if you hav
 
 Grey boxes hold **commands to type**. Type one line at a time and press Enter after each. You can also copy and paste them: Ctrl+V on Windows, Command+V on macOS, Ctrl+Shift+V on Linux.
 
-> Text with a bar on its left is **what the screen will show**. Compare it with yours; don't type it. The only part you type there is what comes after `You:`.
+> Text with a bar on its left is **what the screen will show**, even if it is in a grey box. Compare it with yours; don't type it. The only part you type there is what comes after `You:`.
 
 ## 0. Check that you have Node
 
@@ -28,7 +28,7 @@ node -v
 
 **If something is wrong**
 
-- It says `node` cannot be found: it is not installed yet. Download the version marked LTS from [nodejs.org](https://nodejs.org/), install it, close the terminal and open a new one.
+- It says `node` cannot be found: it is not installed yet. Open [the Node download page](https://nodejs.org/en/download) and click the button that says "Installer". Its name ends in `.msi` on Windows and in `.pkg` on macOS. Double-click the downloaded file and follow the steps. Ignore the box of commands on that page, unless you are on Linux: there, type those. Then close the terminal and open a new one.
 - The number is lower than 20: that is too old. Download and install the new one the same way.
 
 ## 1. Make a folder and install the memory library
@@ -67,7 +67,7 @@ To look at the folder, type `explorer .` on Windows, `open .` on macOS or `xdg-o
 
 ## 2. Copy the program into your folder and open it
 
-The chat program came with the library. Copy it, then open the copy:
+The chat program came with the library. Copy it, then start the copy. The first line prints nothing when it works.
 
 ```sh
 cp node_modules/whale-memory-core/examples/my-ai.en.mjs my-ai.mjs
@@ -88,7 +88,7 @@ node my-ai.mjs
 
 The model is the part that thinks and talks, what people usually just call "the AI". You start with a **pretend model**. It can't think; it only reads out the memory it found, which makes it easy to see how the memory works. You put in a real one in step 6.
 
-To see how the program is written, open `my-ai.mjs` in a text editor. It is about 150 lines long. The first block has its name and character. You can change them; the old memories stay.
+To see how the program is written, type `/quit` and then `notepad my-ai.mjs` (on macOS, `open -e my-ai.mjs`). It is about 150 lines long. The first block has its name and character. You can change them; the old memories stay.
 
 **If something is wrong**
 
@@ -107,11 +107,11 @@ Type after `You:` and press Enter:
 
 `/quit` closes the program (Ctrl+C works too). What you said is already saved on your disk, in the new `data` folder inside `my-ai`.
 
-As long as the line starts with `You:`, everything you type is said to Lamp and written down. To type other commands, `/quit` first.
+As long as the line starts with `You:`, what you type is said to Lamp and written down. Only the commands with a slash, listed above, are not. To type commands such as `node` or `cd`, `/quit` first.
 
 **If something is wrong**
 
-- You said something wrong, or typed a command after `You:`: type `/hide`. The line you just typed is put away and won't be found again. It is hidden, not deleted: `/unhide` brings it back.
+- You said something wrong, or typed a command after `You:`: type `/hide`. The line you just typed is put away and won't be found again. If you have already quit, open the program again and type `/hide` there; it still takes the last line. The line is hidden, not deleted: `/unhide` brings it back.
 
 ## 4. Day two: open it again
 
@@ -129,7 +129,7 @@ Ask about yesterday:
 > Lamp: I remember. On 2026-12-24 20:30 you said: "I found a blue stone on the beach today and put it on the windowsill."
 > ```
 
-Suppose you've changed your mind today. Type `/later` and then what you think now:
+Suppose you've changed your mind today. Right after it answers, type `/later`, a space and what you think now. This goes under the thing it has just remembered:
 
 > ```text
 > You: /later Now I think it may be a piece of sea glass.
@@ -152,7 +152,8 @@ Then type `/all` to see everything it has written down:
 **If something is wrong**
 
 - You asked something, and it only says `Got it. I wrote that down.`: it didn't notice the question. Type `/hide` to put that line away, then ask again with a question mark at the end.
-- It reads out an old question of yours as if it were the answer: type `/hide`, a space and that old question, exactly as it was read out. Then ask again.
+- It reads out an old question of yours as if it were the answer: type `/hide`, a space and the old question between the quotation marks, such as `/hide What colour was that stone?`. Then ask again.
+- `/later` went under the wrong thing: it can't be taken back. Add one more `/later` to say so. Then ask about the thing you meant, and add your thought there.
 - `I found nothing that matches`: it looks for the same words. Use a word you used back then, such as "stone".
 - You told it something, and it answered as if you had asked: the line looked like a question. No harm done; it is written down all the same.
 
@@ -168,7 +169,7 @@ node my-ai.mjs backup --out ../backups
 
 `..` means "one level up". The backup is in a folder called `backups`, next to `my-ai`. Its name is `memory-backup-` and the date.
 
-Now practise. Pretend this is another computer, and see whether the backup alone brings the memory back. Make a new folder next to the old one and copy in the program and the library, but not `data`:
+Now practise. Pretend this is another computer, and see whether the backup alone brings the memory back. (You can skip this and come back before you change computers.) Make a new folder next to the old one and copy in the program and the library, but not `data`:
 
 ```sh
 mkdir ../my-ai-2
@@ -187,7 +188,7 @@ node my-ai.mjs import --from ../backups/
 
 Open the program with `node my-ai.mjs` and type `/all`. If your first words and the later thought are both there, the practice worked.
 
-Type `/quit`, then `cd ~/my-ai` to go back to the first folder, and keep chatting there. You don't need `my-ai-2` any more, so drag it to the Recycle Bin or the Trash. Keep `backups`.
+Type `/quit`, then `cd ~/my-ai` to go back to the first folder, and keep chatting there. You don't need `my-ai-2` any more: type `explorer ..` (on macOS, `open ..`; on Linux, `xdg-open ..`) and delete it in the window that opens. Delete only that one; keep `my-ai` and `backups`.
 
 ### When you really change computers
 
@@ -266,7 +267,7 @@ The two settings in the middle only work in this window. To go back to the prete
 
 Everything it needs is in the `my-ai` folder. To check, go offline and do steps 3 and 4 again.
 
-So copy the whole folder and keep it somewhere safe, together with the Node installer. If one day nobody looks after this project and the download sites are gone, the program will still open, and it will still remember.
+So copy the whole folder and keep it somewhere safe, together with the Node installer. If one day nobody looks after this project and the download sites are gone, you can still install and run it from these copies, with your memory in it.
 
 **What you can take with you**
 
@@ -278,7 +279,7 @@ So copy the whole folder and keep it somewhere safe, together with the Node inst
 **What it can't do yet**
 
 - It doesn't open with a double click. It needs the terminal.
-- `/hide` doesn't delete. The line is still in `data` and in your backups. To remove it for good you have to write a few lines of code; see [erasing and auditing](../erase-audit-zh.md) (in Chinese).
+- `/hide` doesn't delete. The line is still in `data` and in your backups. There is no ready-made command yet that removes it for good; you have to write a few lines of code, see [erasing and auditing](../erase-audit-zh.md) (in Chinese). So don't tell it passwords, ID numbers or anything else you may need to delete.
 - A real model is not in this folder. On another computer you install and download it again.
 - Two computers that each had their own chats can't be merged into one memory.
 - It can't import your history from other chat apps.
