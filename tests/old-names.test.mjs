@@ -47,7 +47,8 @@ function snapshot(dir) {
   const walk = (at) => {
     for (const entry of fs.readdirSync(at, { withFileTypes: true })) {
       const full = path.join(at, entry.name), name = path.relative(dir, full).replaceAll('\\', '/')
-      if (entry.isDirectory()) { seen[name + '/'] = 'dir'; walk(full) } else seen[name] = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')
+      if (entry.isSymbolicLink()) seen[name] = 'link'
+      else if (entry.isDirectory()) { seen[name + '/'] = 'dir'; walk(full) } else seen[name] = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')
     }
   }
   if (fs.existsSync(dir)) walk(dir)
@@ -333,4 +334,71 @@ for (const [name, { has = [], empty = [], files = {}, expect, unused }] of Objec
   const after = others(snapshot(base))
   for (const dir of parents) if (!(dir in before)) delete after[dir]
   assert.deepEqual(after, others(before))
+})
+
+// 链接用 junction，Windows 上不用管理员。先拆掉再收尾，免得顺着它删到别处
+const linkTo = (t, to, at) => { fs.mkdirSync(path.dirname(at), { recursive: true }); fs.symlinkSync(to, at, 'junction'); t.after(() => fs.rmSync(at, { force: true })) }
+const LIB_DIR = '/plugin-data/biomimetic-memory'
+const talk = (base) => {
+  const say = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'
+  const r = run(base, [bin('mcp.mjs')], { input: say(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }) + say(2, 'tools/call', { name: 'memory_read', arguments: {} }) + say(3, 'tools/call', { name: 'memory_write', arguments: { text: '今天新写的一条' } }) })
+  const answer = (id) => r.out.split('\n').filter(Boolean).map((line) => JSON.parse(line)).find((a) => a.id === id)
+  return { ...r, wrote: Boolean(answer(3)?.result) && !answer(3).result.isError }
+}
+
+// 库在、只是这会儿够不着：停下报错，或者不让写。换一个库开的话，看着像记忆没了，还会两边各写各的
+const cannotLock = process.platform === 'win32' || process.getuid() === 0
+for (const [name, { has = [], unreachable, skip = false }] of Object.entries({
+  '旧的链到没接上的盘，新的还没有': { unreachable: (base, t) => linkTo(t, path.join(base, '没接上的盘'), path.join(base, HOME_BEFORE)) },
+  '整个 .whale-memory 链到没接上的盘': { unreachable: (base, t) => linkTo(t, path.join(base, '没接上的盘'), path.join(base, 'home/.whale-memory')) },
+  '新的链到没接上的盘，旧的那份还留着': { has: [HOME_BEFORE], unreachable: (base, t) => linkTo(t, path.join(base, '没接上的盘'), path.join(base, HOME_NOW)) },
+  '新的里面那一层链到没接上的盘，旧的那份还留着': { has: [HOME_BEFORE], unreachable: (base, t) => linkTo(t, path.join(base, '没接上的盘'), path.join(base, HOME_NOW + LIB_DIR)) },
+  '链接绕了一圈，读不出来，旧的那份还留着': { has: [HOME_BEFORE], unreachable: (base, t) => { const [a, b] = [path.join(base, HOME_NOW + LIB_DIR), path.join(base, 'cwd/绕')]; linkTo(t, b, a); linkTo(t, a, b) } },
+  '新的导入断在挪库那一下，旧的那份还留着': { has: [HOME_BEFORE, HOME_NOW], unreachable: (base) => {
+    const target = path.join(base, HOME_NOW + LIB_DIR), backup = target + '.pre-import-1', stage = target + '.import-stage-1'
+    fs.renameSync(target, backup); fs.mkdirSync(stage)
+    fs.writeFileSync(target + '.import-journal.json', JSON.stringify({ format: 'whale-memory-import-journal', version: 1, target, backup, stage }))
+  } },
+  '新的没权限读，旧的那份还留着': { skip: cannotLock && '造不出没权限的目录', has: [HOME_BEFORE, HOME_NOW], unreachable: (base, t) => { const dir = path.join(base, HOME_NOW + LIB_DIR); fs.chmodSync(dir, 0); t.after(() => fs.chmodSync(dir, 0o700)) } }
+})) test('默认目录够不着，不悄悄换一个：' + name, { skip }, (t) => {
+  const base = tmp(t)
+  run(base, ['-e', '0'])
+  for (const dir of has) addExperience(path.join(base, dir + LIB_DIR), { text: '以前写在 ' + dir + ' 的' })
+  const files = () => Object.fromEntries(Object.entries(snapshot(path.join(base, 'home'))).filter(([, mark]) => mark !== 'dir'))
+  const locked = name.startsWith('新的没权限') // 没权限的那个目录，指纹也取不到
+  const before = locked ? null : files()
+  unreachable(base, t)
+  const after = locked ? null : files()
+  const r = talk(base)
+  assert.equal(r.wrote, false, r.said)
+  assert.ok(!r.out.includes('以前写在 ' + HOME_BEFORE), '没有拿另一份来顶\n' + r.said)
+  if (!locked) assert.deepEqual(files(), after, '哪儿都没写')
+  if (before && has.includes(HOME_BEFORE)) assert.equal(files()[HOME_BEFORE.slice(5) + LIBRARY], before[HOME_BEFORE.slice(5) + LIBRARY])
+})
+
+test('新的只是链到旧的那份，是同一处：不说旧的没用上', (t) => {
+  const base = tmp(t)
+  addExperience(path.join(base, HOME_BEFORE + LIB_DIR), { text: '以前写的' })
+  linkTo(t, path.join(base, HOME_BEFORE, 'plugin-data'), path.join(base, HOME_NOW, 'plugin-data'))
+  const r = talk(base)
+  assert.equal(r.wrote, true, r.said); assert.ok(r.out.includes('以前写的')); assert.doesNotMatch(r.err, /这次没用/)
+})
+
+test('另一个默认位置里有个读不出来的文件：明写了用哪个目录，照样起得来', (t) => {
+  const base = tmp(t), now = path.join(base, HOME_NOW)
+  addExperience(now + LIB_DIR, { text: '新的里写的' })
+  const loop = path.join(base, HOME_BEFORE + LIB_DIR, 'self-experience.jsonl'); linkTo(t, loop, loop)
+  const r = run(base, [bin('mcp.mjs'), '--data', now])
+  assert.equal(r.status, 0, r.said); assert.doesNotMatch(r.err, /这次没用/)
+})
+
+test('清空搬过家的新位置：回执里说旧的那份还在，并且没动它；只有一份的不说', (t) => {
+  const base = tmp(t), [now, before] = [HOME_NOW, HOME_BEFORE].map((dir) => path.join(base, dir))
+  for (const dir of [now, before]) addExperience(dir + LIB_DIR, { text: '写在 ' + dir + ' 的' })
+  const old = snapshot(before), purge = (...more) => { const r = run(base, [bin('cli.mjs'), 'purge', '--data', now, ...more]); assert.equal(r.status, 0, r.said); return JSON.parse(r.out).note }
+  assert.ok(purge().includes(before)); assert.ok(purge('--yes', 'true').includes(before))
+  assert.deepEqual(snapshot(before), old)
+  fs.rmSync(before, { recursive: true })
+  addExperience(now + LIB_DIR, { text: '又写的' })
+  assert.doesNotMatch(purge('--yes', 'true'), /另一个默认位置/)
 })

@@ -73,10 +73,10 @@ npm install then-later
 
 下面这些只认旧名字，别换：
 
-- 以前照教程拷出去的 `my-ai.mjs`、`whale_memory.py`：它们是你自己的文件，升级包不会改到。
+- 以前拷出去的 `my-ai.mjs`、`whale_memory.py`、`whale_memory_http.py`：它们是你自己的文件，升级包不会改到。
 - 留白书桌的 `WHALE_DESK_DATA`。
 
-两边都在用的，新旧两个名字都设上，写同一个地方。
+新版和这些文件一起用、读同一份记忆的，`WHALE_DATA_DIR` 和 `THEN_LATER_DATA_DIR` 都设上，写同一个地方。
 
 数据目录要当心：`THEN_LATER_DATA_DIR` 和 `WHALE_DATA_DIR` 都设着，又不是同一个地方，程序会停下来请你去掉一个，免得写进别的库。
 
@@ -86,7 +86,9 @@ npm install then-later
 
 搬之前，把用着它的程序都升级了：没升级的不认识新位置，会接着往旧的那边写。
 
-`~/.whale-memory` 别整个删掉，留白书桌的东西也在里面。
+搬完，确认新的那边都对，再把旧的 `~/.whale-memory/data` 挪走或删掉。留着它，哪天把新的那边清空了，下次启动又会用回旧的那份。
+
+只动 `data` 这一层。`~/.whale-memory` 别整个删掉，留白书桌的东西也在里面。
 
 ### Python、Docker、克隆下来的仓库
 

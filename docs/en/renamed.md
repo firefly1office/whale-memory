@@ -73,10 +73,10 @@ Replace the leading `WHALE_` with `THEN_LATER_` and keep the rest: `WHALE_LANG` 
 
 These only know the old names, so leave them alone:
 
-- A `my-ai.mjs` or `whale_memory.py` you copied from an earlier version. They are your own files, and upgrading the package does not touch them.
+- A `my-ai.mjs`, `whale_memory.py` or `whale_memory_http.py` you copied from an earlier version. They are your own files, and upgrading the package does not touch them.
 - `WHALE_DESK_DATA`, for the desk.
 
-If you use both kinds, set both names to the same place.
+If you use the new version together with one of those files, on the same memories, set both `WHALE_DATA_DIR` and `THEN_LATER_DATA_DIR`, to the same place.
 
 Take care with the data directory. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, the program stops and asks you to remove one, so that nothing is written to the wrong store.
 
@@ -86,7 +86,9 @@ There is no need to move them. If you do want them in the new default place, `~/
 
 Before you move, upgrade every program that uses them. One that has not been upgraded does not know the new place and keeps writing to the old one.
 
-Do not delete all of `~/.whale-memory`: the desk, `whale-desk`, keeps its things there too.
+Once you have checked that everything is there in the new place, move the old `~/.whale-memory/data` away or delete it. If you keep it and later empty the new one, the next start goes back to the old copy.
+
+Touch only the `data` folder. Do not delete all of `~/.whale-memory`: the desk, `whale-desk`, keeps its things there too.
 
 ### Python, Docker, a cloned repository
 

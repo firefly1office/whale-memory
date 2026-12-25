@@ -98,12 +98,13 @@ jobs:
           fi
           echo "${{ matrix.name }}@${version} 尚未发布，可以继续"
 
-      # core-v* 的另外三个包都依赖同版本的 then-later（whale-memory-mcp 还依赖 whale-memory-core）；几个作业并行，先等依赖都上了注册表再发，免得装的人拿到一个缺依赖的包
+      # core-v* 的另外三个包都依赖同版本的 then-later（旧的 MCP 包还依赖旧的那个主包）；几个作业并行，先等依赖都上了注册表再发，免得装的人拿到一个缺依赖的包
       - name: 等同版本的依赖上架
         if: matrix.prefix == 'core-v' && matrix.name != 'then-later' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, format('refs/tags/{0}', matrix.prefix)))
         working-directory: ${{ matrix.dir }}
         run: |
-          for dep in $(node -p "Object.entries(require('./package.json').dependencies).map((d) => d.join('@')).join(' ')"); do
+          deps="$(node -p "Object.entries(require('./package.json').dependencies).map((d) => d.join('@')).join(' ')")"
+          for dep in $deps; do
             for i in $(seq 1 40); do
               if npm view "$dep" version >/dev/null 2>&1; then echo "$dep 已上架"; continue 2; fi
               sleep 15

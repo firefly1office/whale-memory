@@ -54,6 +54,32 @@ test('发布流程：四个包同一个标签；另外三个都等自己的依�
   assert.ok(flow.indexOf('等同版本的依赖上架') < flow.indexOf('npm publish'))
 })
 
+// 那一步的 shell 真跑一遍，npm、sleep 换成假的：ON_SHELF 是第几次查才查得到，0 是一直没有
+const bash = spawnSync('bash', ['-c', 'node -p 1'], { encoding: 'utf8' }).stdout?.trim() === '1'
+test('发布流程：依赖一个个等，等不到就停下，不发', { skip: !bash && '这台机器没有 bash' }, () => {
+  const dir = tmpDir('wait-')
+  try {
+    const step = /- name: 等同版本的依赖上架\n[^]*?run: \|\n((?: {10}.*\n|\n)+)/.exec(read('.github/workflows/publish.yml').replaceAll('\r\n', '\n'))[1].replace(/^ {10}/gm, '')
+    const fakes = `npm() { echo "$2" >> asked; case "$2" in "$LATE"*) test "$ON_SHELF" -gt 0 && test "$(grep -c "$2" asked)" -ge "$ON_SHELF" ;; *) true ;; esac; }\nsleep() { :; }\n`
+    fs.writeFileSync(path.join(dir, 'step.sh'), fakes + step + '\necho 发布')
+    const go = (dependencies, late = '-', onShelf = 1) => {
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies })); fs.rmSync(path.join(dir, 'asked'), { force: true })
+      const r = spawnSync('bash', ['-e', 'step.sh'], { cwd: dir, encoding: 'utf8', timeout: 60000, env: { ...process.env, LATE: late, ON_SHELF: String(onShelf) } })
+      const asked = fs.existsSync(path.join(dir, 'asked')) ? fs.readFileSync(path.join(dir, 'asked'), 'utf8').trim().split('\n') : []
+      return { published: r.status === 0 && r.stdout.includes('发布'), stopped: r.status !== 0 && !r.stdout.includes('发布'), asked }
+    }
+    const both = oldMcp.dependencies, names = Object.entries(both).map((d) => d.join('@'))
+    assert.deepEqual(go(both), { published: true, stopped: false, asked: names })
+    for (const name of names) {
+      const late = go(both, name, 3)
+      assert.ok(late.published, name + ' 晚一点上架'); assert.equal(late.asked.filter((n) => n === name).length, 3)
+      const never = go(both, name, 0)
+      assert.ok(never.stopped, name + ' 一直没上架'); assert.equal(never.asked.filter((n) => n === name).length, 40)
+    }
+    assert.ok(go(undefined).stopped, '清单里读不出依赖，也停下')
+  } finally { safeRemove(dir) }
+})
+
 // ---------------------------------------------------------------- 装起来用
 let box, app
 const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:THEN_LATER|WHALE|MY_AI)_|^NODE_TEST/i.test(name)))
