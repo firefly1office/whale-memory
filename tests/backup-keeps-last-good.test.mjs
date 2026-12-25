@@ -82,7 +82,13 @@ test('读不成的坏行也一样：说得出是哪个文件，一份旧的都�
     const r = backup({ data, out, keep: 1 })
     assert.deepEqual(r.removed, [], name)
     assert.match(r.warning, tells)
+    assert.match(r.warning, /先到那里找.*找不到好的，就停掉写入，把那一行抄出来留着，再从文件里整行删掉.*下一次就接着轮换.*If no backup and no database has a good copy, stop all writers/)
+    assert.match(r.warning, /tombstones[.]jsonl、seal-events[.]jsonl 的坏行别删.*Do not delete bad lines from tombstones[.]jsonl or seal-events[.]jsonl/)
     if (good) fs.writeFileSync(file, good); else fs.rmSync(file)
+    if (name === 'tombstones.jsonl') continue   // 这一种本来就叫人别删
+    // 照它说的，把那一行整行删掉以后
+    const next = backup({ data, out, keep: 1 })
+    assert.deepEqual([next.removed.length > 0, next.warning], [true, undefined], name + ' 下一次接着轮换')
   }
 })
 
@@ -94,7 +100,7 @@ test('墓碑末尾断了半行算坏了，不算「没写完」：说不清那�
   assert.ok(!/断了半行/.test(r.warning), r.warning)
 })
 
-test('文件末尾断了半行：一份旧的都不删，叫人跑恢复演练；把半行删掉，下一次照常轮换', (t) => {
+test('文件末尾断了半行：一份旧的都不删，先叫人跟更早的备份比，再跑恢复演练；把半行删掉，下一次照常轮换', (t) => {
   const { data, mem, out } = seed(t)
   for (const name of ['autobiography.jsonl', 'self-experience.jsonl']) {
     const file = path.join(mem, name)
@@ -105,8 +111,8 @@ test('文件末尾断了半行：一份旧的都不删，叫人跑恢复演练�
       const r = backup({ data, out, keep: 2 })
       assert.deepEqual(r.removed, [], name)
       assert.ok(r.warning.startsWith(name + ' 末尾断了半行，这一轮旧备份一份都没删。'), r.warning)
-      assert.match(r.warning, /restore-check --from/)
-      assert.ok(!/坏了的地方|更早/.test(r.warning), '断了半行不说成坏了：' + r.warning)
+      assert.match(r.warning, /先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是被截短了，从那一份找回来，别删；都没有，才是没存成.*restore-check --from.*First look at this file in earlier backups.*do not delete anything/)
+      assert.ok(!/坏了的地方/.test(r.warning), '断了半行不说成坏了：' + r.warning)
     }
     fs.writeFileSync(file, good)
     const fixed = backup({ data, out, keep: 2 })

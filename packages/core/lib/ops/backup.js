@@ -169,12 +169,12 @@ export function backup({ data, out, keep = 7 }) {
       ? '该轮换掉的旧备份里，有 ' + spared + ' 份没删：里面有这一份没有、也没撤回过的经历，或者读不出来、核不了。经历可能丢过，也可能是你换过记忆目录的内容。先跑一次体检，确认没丢再自己删它们。（' + spared + ' older backup(s) were kept: they hold experiences that are neither in this backup nor withdrawn, or they could not be checked）'
       : ''
   if (places) {
-    warning += ' 这一份里有坏了的地方，打包之前就这样了：' + places + '。这一轮旧备份一份都没删，更早的那几份里可能还是好的，先到那里找。修好以前，旧备份会一直留着。'
-      + '（Damaged before this backup was made: ' + places + '. All older backups were kept: look for intact copies there. Rotation resumes once this is repaired.）'
+    warning += ' 这一份里有坏了的地方，打包之前就这样了：' + places + '。这一轮旧备份一份都没删，更早的那几份里可能还是好的，先到那里找。修好以前，旧备份会一直留着。备份里、库里都找不到好的，就停掉写入，把那一行抄出来留着，再从文件里整行删掉（设置、回执这类整个文件坏了的，挪到别处），下一次就接着轮换。tombstones.jsonl、seal-events.jsonl 的坏行别删：删了就忘了撤回过谁、封过谁。'
+      + '（Damaged before this backup was made: ' + places + '. All older backups were kept: look for intact copies there. Rotation resumes once this is repaired. If no backup and no database has a good copy, stop all writers, save that line elsewhere, and delete the whole line from the file; if a whole file such as the settings or the receipt is damaged, move it away. Do not delete bad lines from tombstones.jsonl or seal-events.jsonl: the library would forget what was withdrawn or sealed.）'
   }
   if (torn.length) {
-    warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '多半是写到一半断了电。怎么处理，跑 whale-memory restore-check --from <这一份>，看「文件末尾」。'
-      + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. Run whale-memory restore-check on this package and see its last entries.）'
+    warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是被截短了，从那一份找回来，别删；都没有，才是没存成。怎么处理，跑 whale-memory restore-check --from <这一份>，看「文件末尾」。'
+      + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. First look at this file in earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from there and do not delete anything. If neither, the line was never saved. Run whale-memory restore-check on this package and see its last entries.）'
   }
   if (sealWarning) warning += ' 封存状态或日志核不上，已保留相关旧备份。请核对 seal-events.jsonl 和库里的封存记录。（Seal history or state could not be verified. Affected backups were kept.）'
   return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning: warning.trim() } : {}) }

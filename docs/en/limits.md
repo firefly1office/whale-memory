@@ -143,7 +143,7 @@ Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The
 
 ## Non-guarantees
 
-- No guarantee of automatic upgrade across versions. Format changes come with migration scripts, but back up before migrating; migrations can be rolled back: reads return to the pre-migration files, and experiences and events written after the migration are not merged back but kept alongside in `*.rolled-back-<time>`, where they cannot be read; `onlyInMoved` in the result says how many there are, and `node tools/recover-rolled-back.mjs --data <data-root> --apply` brings them back.
+- No guarantee of automatic upgrade across versions. Format changes come with migration scripts, but back up before migrating; migrations can be rolled back, and reads return to the pre-migration files; if anything was written or withdrawn since, the rollback stops, see [Going back to before the migration](../archive/en/storage-events.md#going-back-to-before-the-migration).
 - No guarantee that it is "always readable". Files damaged by hand-editing, deleted events, or two versions writing to the same directory at the same time may all make it unreadable.
 - No guarantee that the persona "feels human". It only guarantees: what was written then has not been overwritten, later thoughts can be appended, and it does not make things up when no record is found.
 

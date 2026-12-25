@@ -6,11 +6,10 @@
 
 ### Changed — `memory_recall` 说清自己常常什么都不给，要回答以前的事请用 `memory_search`
 
-- 两个工具都能查以前的事。`memory_recall` 是聊天时顺着想起用的，门槛高，库里有也常常不给；以前它的说明没提这一点，小一些的模型常常先叫它，查空了就答「没记过」，不再找。现在说明的头一句写明了，查空那句后面也多半句：「要查以前的事，再用 memory_search 找一遍。」
+- 两个工具都能查以前的事。`memory_recall` 是聊天时顺着想起用的，门槛高，库里有也常常不给；以前它的说明没提这一点，试过的 Claude Haiku 4.5 常常先叫它，查空了就答「没记过」，不再找。现在说明的头一句写明了，查空那句后面也多半句：「要查以前的事，再用 memory_search 找一遍。」
 - 召回本身没变，`items` 跟以前一样。**拿 `note` 整句比对的要改**：原来那句没动，现在成了开头的一段。`compact` 档和 SQLite 库用不了 `memory_search`，说明和查空那句照旧。
 - 把工具说明、`note` 原样交给自己模型的宿主：请把 `memory_search` 也交给它，不然这半句指的是一个它没有的工具。
-- 拿命令行版 Claude 试过，每题只跑一遍：Claude Haiku 4.5 在记录里有答案的 25 题上，答对从 5 题变成 17 题，没有一题变差；该说没有的、说过别再提的 16 题，前后都答对 15 题；花费按标价多 27%。Claude Sonnet 5.6 本来就先叫 `memory_search`。别的模型和客户端没试。
-- **管不到的**：改后 Haiku 还有三分之一的题先叫 `memory_recall`。找到的东西多了，也可能看错：有一题找到「最后一个夜班」，就当成已经辞职了。
+- 拿命令行版 Claude 试过，每题一遍：Claude Haiku 4.5 在记录里有答案的 25 题上，答对从 5 题变成 17 题；该说没有的、说过别再提的 16 题，前后都对 15 题；花费多 27%。它还有三分之一的题先叫 `memory_recall`；找到的多了也会看错，有一题把「最后一个夜班」当成已经辞职。Claude Sonnet 5.6 本来就先叫 `memory_search`。别的模型和客户端没试。
 - English: `memory_recall` is strict and often returns nothing even when the experience is stored. Its description now says so and points to `memory_search` for questions about earlier events, and the note on an empty result suggests searching again with `memory_search`. Recall results are unchanged. The old note text is now a prefix of the new one, so update any exact string comparison. Nothing changes in the `compact` profile or with a SQLite store, where `memory_search` is unavailable. In a small test with Claude Code as the client, Claude Haiku 4.5 answered 17 of 25 answerable questions correctly instead of 5.
 
 ### Changed — 中文 `memory_search` 另按单个的字算一份分，换个说法也可能找得到
@@ -26,32 +25,34 @@
 
 ### Fixed — 坏掉的备份，恢复演练不再说「可恢复」
 
-- 记忆目录里先坏了一个字节（比如坏盘），再打备份，以前 `restore-check` 照样说「可恢复」：校验和是照着坏的样子算的，对得上；读的时候坏字节变成乱码「�」，也不报错。定期演练的人会以为备份没事，等旧备份轮换掉就找不回来了。现在演练按原始字节逐行看，说出是哪个文件、第几行：
+- 记忆目录里先坏了一个字节（比如坏盘），再打备份，以前 `restore-check` 照样说「可恢复」：校验和是照着坏的样子算的，对得上。等旧备份轮换掉，就找不回来了。现在演练按原始字节逐行看，说出是哪个文件、第几行：
   - 坏在经历、事件、日记、留言、抽屉、墓碑或 `memory.sqlite` 里，判「不可恢复」，退出 1；
   - 坏在审计、设置、事实卡、提示词追加段里，或者给了 `--data`、原目录里也一样坏的，说「可恢复，但要注意」，退出 2。
-- 备份包的清单也带上自己的校验值（最后一项 `manifestSha256`，`version` 变成 2）。以前清单里的打包时间、条数坏了看不出来；现在包里不管哪个文件坏一个字节都看得出来：
+- 备份包的清单也带上自己的校验值（最后一项 `manifestSha256`，`version` 变成 2），包里不管哪个文件坏一个字节都看得出来：
   - 清单列着的文件坏了，判「不可恢复」，`import` 也不收；
-  - 只有清单动过（打包时间坏了一个字、用编辑器存成了 CRLF），列着的文件都没坏，演练说「清单动过，列着的 N 个文件都没坏；清单里会不会少列了几个，没法保证」，退出 2。`import` 先拦下来，在同一条命令后面加 `--force true` 才导，回执里写 `manifestMismatch: true`。包里有文件清单没列的，会点名，不带进来。见[只有清单动过的备份](docs/storage-files-zh.md#只有清单动过的备份)。
-- 有读不成的坏行时，演练说得出是哪个文件、几行。原目录里本来就有坏行的，以前给了 `--data` 就说「可恢复，且与原数据一致」、退出 0；现在多一句「要注意：正常读取」、退出 2，因为读的时候那几行是跳过的。只在封存日志中间坏了的，说法照旧。
-- 写到一半断了电，文件末尾会留下半行。那半行本来就没存成，前面的都好，导入也照样成功，所以只提醒：演练的「文件末尾」说是哪个文件、前面有几行，退出 2。以前不给 `--data`，经历和事件文件断了半行会说「不可恢复」；日记、留言断了，一声不吭。把那半行删掉再备份，就不再提醒。墓碑断了半行，导入真的会拦，照旧判「不可恢复」。见[文件末尾断了半行](docs/storage-files-zh.md#文件末尾断了半行)。
-- `backup` 打完也用同一套看一遍。以前日记坏了一个字节，每天的备份照常轮换，过了 `--keep` 那么多天，最后一份好的就没了，一声不吭。现在有坏的、或者文件末尾断了半行，备份照样打好、退出 0，回执的 `warning` 说是哪个文件、第几行，这一轮一份旧的都不删。弄好以后下一次接着轮换；**一直不弄，旧备份会越攒越多**，定时备份的留意一下 `warning`。
+  - 只有清单动过（打包时间坏了一个字、用编辑器存过），列着的文件都没坏，演练提醒、退出 2。`import` 先拦下来，在同一条命令后面加 `--force true` 才导，回执里写 `manifestMismatch: true`；脚本里一直带着 `--force true` 的会直接收，看一眼回执。包里有文件清单没列的，会点名，不带进来；没列的是经历、墓碑或封存日志，加了也不收。见[只有清单动过的备份](docs/storage-files-zh.md#只有清单动过的备份)。
+- 原目录里本来就有读不成的坏行，以前给了 `--data` 就说「可恢复，且与原数据一致」、退出 0；现在多一句「要注意：正常读取」、退出 2，因为读的时候那几行是跳过的。封存日志中间坏了一行的没改：给了 `--data` 还是说一致、退出 0，不过 `backup` 会提醒。
+- 文件末尾断了半行的只提醒，退出 2：导入照样成功。以前不给 `--data`，经历和事件文件断了半行会说「不可恢复」；日记、留言断了，一声不吭。**别急着删那半行**：先看更早的备份里这个文件，那里更长，或者有这一行的整行，就是文件被截短了，从那一份找回来；都没有，才是写到一半断了电、没存成，删掉半行就好。墓碑断了半行，照旧判「不可恢复」。见[文件末尾断了半行](docs/storage-files-zh.md#文件末尾断了半行)。
+- `backup` 打完也用同一套看一遍。以前日记坏了一个字节，每天的备份照常轮换，过了 `--keep` 那么多天，最后一份好的就没了，一声不吭。现在有坏的、或者末尾断了半行，备份照样打好、退出 0，回执的 `warning` 说是哪个文件、第几行、怎么办，这一轮一份旧的都不删。弄好以后接着轮换；**一直不弄，旧备份会越攒越多**，定时备份的留意一下 `warning`。
 - 旧备份照样能用：0.46.0 和更早打的包能恢复、能导入，结论末尾多一句「清单本身没法核」，退出码不变。新版本打的包旧版本也能导入，拿 0.15.0、0.18.0、0.26.0、0.38.0、0.45.1 试过。
-- 用 Node 22.5 以下打的包，里面的 `memory.sqlite` 是原样拷的。以前换到 Node 24 上一演练、一导入，包里就多出 `memory.sqlite-shm`、`memory.sqlite-wal` 两个文件，好好的备份从此说「有文件不在清单里」、再也导不进去。现在拷出来再核，不动备份包。已经成了这样的包没有坏：把报错里点名的这两个文件挪出去，就又能用了。
-- **定时跑演练的**：以前一直退出 0，升级以后可能变成 1 或 2。那是早就坏了、以前没说。只说「文件末尾」的，删掉那半行就好；别的先别删旧备份，照 `checks` 里点的文件和行号，到更早的备份里找。
-- **查不出的**：一个字节恰好变成了另一个合法的字；你自己放进记忆目录的文件。见[打包之前就坏了的内容](docs/storage-files-zh.md#打包之前就坏了的内容)。
-- English: `restore-check` now looks at the raw bytes of every line and names the file and the line. A backup of a memory directory that already contained damaged bytes used to pass; it is now reported as not restorable (exit code 1), or as restorable with something to note (exit code 2). If a file ends with half a line (a power cut during a write), the drill only notes it with exit code 2: that line was never saved, the lines before it are fine, and the import still works. Delete the half line and back up again to stop the note; see [A half-written last line](docs/en/storage-files.md#a-half-written-last-line). `backup` now does the same check after packing. If something is damaged or a file ends with half a line, the backup is still made with exit code 0, but `warning` says where and no older backup is removed in that run, so the last good copy is not rotated away; until you repair it, older backups keep piling up. Older backups still restore, and older versions can import new packages. The package manifest now carries a checksum of its own. If only the manifest was changed (one wrong character in the backup time, or saved by an editor with CRLF line endings) and the files it lists are all intact, the drill says so with exit code 2; `import` stops, and accepts the package with `--force true`. Checking a backup that holds a raw copy of `memory.sqlite` (made on Node older than 22.5) no longer leaves `memory.sqlite-shm` and `memory.sqlite-wal` inside the package, which used to make the package unusable; if that has already happened, move those two files out. See [Damage from before the backup](docs/en/storage-files.md#damage-from-before-the-backup).
+- 用 Node 22.5 以下打的包，以前换到 Node 24 上一演练、一导入，包里就多出 `memory.sqlite-shm`、`memory.sqlite-wal` 两个文件，从此再也导不进去。现在拷出来再核，不动备份包。已经成了这样的包没有坏：把这两个文件挪出去，就又能用了。
+- **定时跑演练的**：以前一直退出 0，升级以后可能变成 1 或 2。那是早就坏了、以前没说。先别删旧备份，照 `checks` 里点的文件和行号，到更早的备份里找。
+- **查不出的**：一个字节恰好变成了另一个合法的字；你自己放进记忆目录的文件。哪一份里都没有好的怎么办，见[打包之前就坏了的内容](docs/storage-files-zh.md#打包之前就坏了的内容)。
+- English: `restore-check` now looks at the raw bytes of every line and names the file and the line. A backup of a memory directory that already contained damaged bytes used to pass; it is now reported as not restorable (exit code 1), or as restorable with something to note (exit code 2). See [Damage from before the backup](docs/en/storage-files.md#damage-from-before-the-backup). If a file ends with half a line, the drill only notes it with exit code 2, and the import still works. Do not delete that half line yet: first look at the same file in earlier backups. If it is longer there, or has the line in full, the file was cut short, so recover it from that backup; if neither, the line was never saved and can be deleted. See [A half-written last line](docs/en/storage-files.md#a-half-written-last-line). `backup` now does the same check after packing. If it finds something, the backup is still made with exit code 0, but `warning` says where and what to do, and no older backup is removed in that run; until you deal with it, older backups keep piling up. Older backups still restore, and older versions can import new packages. The package manifest now carries a checksum of its own. If only the manifest was changed and the files it lists are all intact, the drill says so with exit code 2; `import` stops, and accepts the package with `--force true`, unless the experiences, the tombstones or the seal log are missing from the manifest. A script that always passes `--force true` accepts it straight away: check `manifestMismatch` in the receipt. Checking a backup that holds a raw copy of `memory.sqlite` (made on Node older than 22.5) no longer leaves `memory.sqlite-shm` and `memory.sqlite-wal` inside the package, which used to make the package unusable; if that has already happened, move those two files out.
 
-### Fixed — 后记、想起的迁移断在半路，再跑一次不多一份
+### Fixed — 后记、想起的迁移断在半路，再跑一次不多一份；回滚拿不准就停下
 
 - `tools/migrate-later-events.mjs` 要先后换两个文件：先把后记写进 `later-events.jsonl`，再把经历行里的 `later` 去掉。以前正好断在两步中间（断电、进程被杀），再跑一次，同一条后记就成了两条。现在换文件之前先写好回执，再跑时认得出哪几条是自己写的。断了以后宿主接着写、撤回了别的经历、跑过另一个迁移，都不影响。
-- `tools/migrate-recall-events.mjs` 断在同样的地方，以前再跑会说「事件文件里已经有这些 id 的想起记录」，要你自己判断该不该加 `--force`。现在认得出是上次自己补的，接着做完；输出多一项 `eventsMatched`，是上次已经补好的次数。别处来的想起记录，照旧停下来问。
-- 两个迁移、连同 JSONL 迁 SQLite 的那个，都在每一步停过一次再跑：后记、想起、联想都正好一份。
-- 这两个迁移和它们的 `rollback()`，现在等备份和新文件真的写到盘上了才换文件，改完名再等目录写到盘上。以前只写不等，正好停电的话，换上去的可能是一个空文件，`backups/` 里那份也可能是空的。只核了先后，没有真断过电来试；Windows 不让单独等目录。为此 `whale-memory-core/file-lock` 多导出一个 `fsyncDir(dir)`。
+- `tools/migrate-recall-events.mjs` 断在同样的地方，以前再跑会停下来，要你自己判断该不该加 `--force`。现在认得出是上次自己补的，接着做完；输出多一项 `eventsMatched`，是上次已经补好的次数。别处来的想起记录，照旧停下来问。
+- 两个迁移、连同 JSONL 迁 SQLite 的那个，都在每一步停过一次再跑：后记、想起、联想都正好一份。断了就用新版本接着跑完，别换回 0.46.0 去跑：它认不得新的回执，每条后记会变成两条。
+- **0.46.0 和更早的版本迁移后记断在半路的**，用新版本直接再跑一次。那时没有留下说得清的回执，认不出上次写的是哪几条，那几条会各留两份（宁可多一份，不吞掉一条）。输出里多了 `unsure`、`warning` 两项，点名是哪几条、多了几份，看过以后自己删。
+- **两个迁移的 `rollback()` 动手前先看，碰到下面三样就停下报错，一个文件都不动**，这时直接再跑一次迁移就好，见[想退回迁移前](docs/archive/storage-events.md#想退回迁移前)：
+  - 备份不全。以前会把好好的目录换成半截的。
+  - 后来撤回过，或者撤回记录读不全。以前会把撤回过的原文带回来。这一条没有开关能绕过去。
+  - 后来又写过。以前新写的那几条被挪开、读不到，它只回 `ok`。真要退回去，加 `force: true`，返回值的 `onlyInMoved` 和 `warning` 会说各有几条、在哪个文件里。
+- 迁移和回滚现在等备份和新文件真的写到盘上了才换文件，改完名再等目录写到盘上。以前正好停电的话，换上去的可能是一个空文件，`backups/` 里那份也可能是空的。只核了先后，没有真断过电来试；Windows 不让单独等目录。为此 `whale-memory-core/file-lock` 多导出一个 `fsyncDir(dir)`。
 - 后记迁移的回执 `later-events-migration-receipt.json` 不再抄后记原文，只有 id、指纹和条数。以前写的那份里有原文，撤回经历碰不到它：迁移早就做完的，自己删掉就行。
-- **0.46.0 和更早的版本迁移后记断在半路的**，没有留下说得清的回执，认不出来，直接再跑还是会留两份（宁可多一份，不吞掉一条）。现在会说出来：输出多 `unsure` 和 `warning`，点名是哪几条、多了几份。不想自己删的，先用脚本导出的 `rollback()` 退回迁移前，再跑，每条正好一份，见[迁移](docs/archive/storage-events.md#迁移)。
-- **回滚以后有新写的读不到，现在会说，也接得回来。** 断了以后宿主又接着用过的，`rollback()` 会把那几天新写的经历和后记一起挪进 `*.rolled-back-*`，以前只回 `ok`。现在返回值多一项 `onlyInMoved`：几条经历、几条后记、几条想起，在哪个文件里；不是 0 就带 `warning`。新加 `node tools/recover-rolled-back.mjs --data <数据根目录> [--apply]` 把它们接回来，撤回过的不接，跑几遍都一样。
-- 断了就用新版本接着跑完，别换回 0.46.0 去跑：它认不得新的回执，每条后记会变成两条。
-- English: if `migrate-later-events` or `migrate-recall-events` is interrupted between replacing the event file and replacing the experiences file, running it again now finishes the job. Later notes are no longer doubled, and the recall migration no longer stops and asks for `--force`. The later-notes receipt no longer contains note text; receipts written by 0.46.0 and earlier do, and can be deleted once that migration is done. A later-notes migration interrupted under 0.46.0 or earlier left no usable receipt: running it again keeps those notes twice, and the output now names them in `unsure`. Rolling back first avoids that. `rollback()` now also returns `onlyInMoved`, the number of experiences, later notes and recalls written since that are left only in the `*.rolled-back-*` files; `node tools/recover-rolled-back.mjs --data <data-root> --apply` brings them back. Finish an interrupted run with this version, not with an older one. See [Migration](docs/archive/en/storage-events.md#migration). Both migrations, and their `rollback()`, now flush the backup and the new file to disk before replacing anything, and the directory afterwards; the order is tested, a real power cut is not.
+- English: if `migrate-later-events` or `migrate-recall-events` is interrupted between replacing the event file and replacing the experiences file, running it again now finishes the job. Later notes are no longer doubled, and the recall migration no longer stops and asks for `--force`. Finish an interrupted run with this version, not with an older one. A later-notes migration interrupted under 0.46.0 or earlier left no usable receipt: just run it again; those notes are kept twice, and the output names them in `unsure`. `rollback()` now checks first and stops with an error, changing no file, when the backup is incomplete, when something was withdrawn since (or the withdrawal record cannot be read in full), or when something was written since. Only the last one can be overridden, with `force: true`; `onlyInMoved` in the result then says how many rows are left only in the `*.rolled-back-*` files. See [Going back to before the migration](docs/archive/en/storage-events.md#going-back-to-before-the-migration). The later-notes receipt no longer contains note text; receipts written by 0.46.0 and earlier do, and can be deleted once that migration is done. Both migrations and `rollback()` now flush the backup and the new file to disk before replacing anything, and the directory afterwards; the order is tested, a real power cut is not.
 
 ### Fixed — 撤回一条经历时，不再清掉别的经历只剩那里有的一次想起
 
