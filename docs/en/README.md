@@ -6,7 +6,7 @@ the Chinese version is authoritative.
 | Document | What it answers |
 |---|---|
 | [Connect your client](connect.md) | MCP over stdio or HTTP, where the memory lives, connecting a local model |
-| [Tutorial](tutorial.md) | Write, recall, change your mind, wake up the next day |
+| [Tutorial](tutorial.md) | Start from an empty folder: build an AI that remembers yesterday, put in your own model, take the memory with you. For beginners; works offline once installed |
 | [Pitfalls](pitfalls.md) | Things that will disappoint you, stated up front |
 | [Limits](limits.md) | Scale, plaintext storage, what "delete" means |
 | [Results and limits](eval.md) | What it guarantees, what it does not, how to re-run the evaluation |

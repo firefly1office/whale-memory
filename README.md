@@ -37,6 +37,8 @@ npx -y -p whale-memory-core whale-demo
 
 需要 [Node.js 20+](https://nodejs.org/)，无需 API 密钥。命令行演示用模拟日期在临时目录里写入和回看一条经历，结束后自动清理。
 
+**刚学编程？** 照[教程](docs/tutorial.md)从一个空文件夹开始，做一个[记得昨天的 AI](examples/my-own-ai/README.md)：程序就一个文件，装好以后断网也能用，能换成你自己的模型，记忆能搬走。
+
 <details>
 <summary>看终端动图，或用核心库验证守灯人的故事</summary>
 
@@ -135,9 +137,9 @@ console.log(entry.later[0].thought)
 
 这里的 `dir` 直接指向记忆目录，每次运行都会新增一条示例。要按时间回看，给 `currentView` 传入第三个参数 `{ asOf }`，其中 `asOf` 是带时区的时间字符串。
 
-用 npm 包跟着教程做能力自检时，请运行 `npx -y -p whale-memory-core whale-memory selftest`。
+想先确认装好的包能用，运行 `npx -y -p whale-memory-core whale-memory selftest`。
 
-[从零接入](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/whale_memory_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
+[从空文件夹开始的教程](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/whale_memory_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
 
 ## 查过去的对话
 

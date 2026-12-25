@@ -94,7 +94,7 @@ exp.reviseExperience(dir, { id: e.id, thought: 'Now I think he was protecting hi
 
 `renderTwoPart` prints Chinese labels by default (the original character speaks Chinese); pass `{ lang: 'en' }` for English labels. Recall of English text matches whole words, so queries should share words with what was written.
 
-A complete runnable example is `packages/core/demo.mjs` (no host needed; `node packages/core/demo.mjs`). For a step-by-step walkthrough see the [30-minute tutorial](../../tutorial.md) (Chinese).
+A complete runnable example is `packages/core/demo.mjs` (no host needed; `node packages/core/demo.mjs`). For a step-by-step walkthrough see the [tutorial](../../en/tutorial.md).
 
 ## 4. Privacy rules (do not skip this)
 

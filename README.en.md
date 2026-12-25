@@ -35,6 +35,8 @@ npx -y -p whale-memory-core whale-demo --lang en
 
 Requires [Node.js 20+](https://nodejs.org/). No API key required. The CLI demo uses a simulated clock to write and read an experience in a temporary folder, then cleans up on exit.
 
+**New to programming?** Follow the [tutorial](docs/en/tutorial.md) from an empty folder and build [an AI that remembers yesterday](examples/my-own-ai/README.md#english). The program is one file. Once installed it works offline, you can put in your own model, and you can take the memory with you.
+
 <details>
 <summary>Watch the CLI demo in Chinese or test the lighthouse story against the core library</summary>
 
@@ -133,7 +135,7 @@ console.log(entry.later[0].thought)
 
 Here `dir` points directly to the memory directory. Each run adds a new example. To look back, pass `{ asOf }` as the third argument to `currentView`, where `asOf` is a timestamp with a time zone.
 
-For the tutorial’s initial capability check with the npm package, run `npx -y -p whale-memory-core whale-memory selftest`.
+To check that the installed package works, run `npx -y -p whale-memory-core whale-memory selftest`.
 
 [Tutorial](docs/en/tutorial.md) · [Reference host](examples/reference-host/host.mjs) · [Local service](docs/en/service.md) · [Python client](adapters/python/whale_memory_http.py) · [Python lighthouse example](examples/python-lighthouse/README.md) · [Host integration](docs/integrate-zh.md)
 
