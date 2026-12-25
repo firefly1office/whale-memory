@@ -46,7 +46,7 @@ import { searchError, searchMemory } from '../lib/memory-search.js'
 import { DB_FILE } from '../lib/sqlite-store.js'
 import { createMeaningSearch } from '../lib/search-by-meaning.js'
 import { BLANK_DATA, checkArgShape, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
-import { envDataDir, homeDataDir, readEnv } from '../lib/env.js'
+import { envDataDir, homeDataDir, otherHomeWithMemories, readEnv } from '../lib/env.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(HERE, '..', 'package.json'), 'utf8')).version } catch { return '0.0.0' } })()
@@ -715,7 +715,8 @@ export async function main(argv) {
     process.exitCode = 2
     return
   }
-  process.stderr.write('then-later-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + (cfg.profile === 'full' ? meaningNote() : '') + '\n')
+  const other = otherHomeWithMemories(cfg.data)
+  process.stderr.write('then-later-mcp ' + VERSION + '：数据 ' + cfg.data + (other ? '（' + other + ' 里也有记忆，这次没用）' : '') + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + (cfg.profile === 'full' ? meaningNote() : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)

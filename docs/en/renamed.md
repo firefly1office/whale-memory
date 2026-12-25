@@ -23,7 +23,7 @@ The old repository address redirects to the new one.
 
 ## Moving to the new name
 
-There is no hurry, and you can do these in any order.
+There is no hurry. Apart from the environment variables, you can do these in any order.
 
 ### Code
 
@@ -35,6 +35,8 @@ npm install then-later
 ```
 
 Then replace `whale-memory-core` with `then-later` in your code. Whatever follows it stays the same: `whale-memory-core/book` becomes `then-later/book`.
+
+If you made a `my-ai.mjs` from the tutorial, also change `bin/whale-memory.mjs` in it to `bin/cli.mjs`. Otherwise chatting still works, but backing up and importing do not.
 
 ### Commands
 
@@ -65,13 +67,24 @@ Replace `whale-memory-mcp` with `then-later-mcp`. If yours says `whale-memory-co
 
 ### Environment variables
 
+**The old names keep working, so if in doubt, leave them.** If you do change them, first upgrade every program that uses them. A program that has not been upgraded only knows the old names. It would quietly go back to the default directory, and your memories would seem to be gone.
+
 Replace the leading `WHALE_` with `THEN_LATER_` and keep the rest: `WHALE_LANG` becomes `THEN_LATER_LANG`. If both are set, the new one counts.
+
+These only know the old names, so leave them alone:
+
+- A `my-ai.mjs` or `whale_memory.py` you copied from an earlier version. They are your own files, and upgrading the package does not touch them.
+- `WHALE_DESK_DATA`, for the desk.
+
+If you use both kinds, set both names to the same place.
 
 Take care with the data directory. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, the program stops and asks you to remove one, so that nothing is written to the wrong store.
 
 ### Where the memories live
 
-There is no need to move them. If you do want them in the new default place, `~/.then-later/data`, follow [Moving](storage-files.md#moving): stop every program that uses them, copy the whole `data` folder over, and start again. When both places hold memories, the new one is used.
+There is no need to move them. If you do want them in the new default place, `~/.then-later/data`, follow [Moving](storage-files.md#moving): stop every program that uses them, copy the whole `data` folder over, and start again. When both places hold memories, the new one is used, and the MCP server says at startup that the old one is not.
+
+Before you move, upgrade every program that uses them. One that has not been upgraded does not know the new place and keeps writing to the old one.
 
 Do not delete all of `~/.whale-memory`: the desk, `whale-desk`, keeps its things there too.
 

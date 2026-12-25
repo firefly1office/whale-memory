@@ -294,24 +294,37 @@ test('新旧两个名字写的是同一个目录，写法不一样也算同一�
 
 // 不写 --data 也不设变量，MCP 用哪个目录。记忆从 stdio 真写一条，看落在哪儿
 const HOME_NOW = 'home/.then-later/data', HOME_BEFORE = 'home/.whale-memory/data'
-for (const [name, { has = [], empty = [], expect }] of Object.entries({
+const FLAGS = { 'waking-flags.json': '{}' } // memory_waking 一条记忆都没写，也会留下它
+for (const [name, { has = [], empty = [], files = {}, expect, unused }] of Object.entries({
   '只有旧的，接着用旧的': { has: [HOME_BEFORE], expect: HOME_BEFORE },
   '只有新的，用新的': { has: [HOME_NOW], expect: HOME_NOW },
-  '两个都有记忆，用新的': { has: [HOME_NOW, HOME_BEFORE], expect: HOME_NOW },
+  '两个都有记忆，用新的，说一声旧的没用上': { has: [HOME_NOW, HOME_BEFORE], expect: HOME_NOW, unused: HOME_BEFORE },
   '两个都没有，新建新的': { expect: HOME_NOW },
   '新的还是空文件夹、旧的里有记忆，用旧的': { empty: [HOME_NOW], has: [HOME_BEFORE], expect: HOME_BEFORE },
+  '新的里只给过醒来块、旧的里有记忆，用旧的': { files: { [HOME_NOW]: FLAGS }, has: [HOME_BEFORE], expect: HOME_BEFORE },
+  '新的里只有设置、提示词和别人的文件，旧的里有记忆，用旧的': { files: { [HOME_NOW]: { 'self-settings.json': '{}', 'prompt-overlay/prompt-overlay.md': '短一点', '.DS_Store': 'x' } }, has: [HOME_BEFORE], expect: HOME_BEFORE },
+  '新的里经历文件是空的、旧的里有记忆，用旧的': { files: { [HOME_NOW]: { 'self-experience.jsonl': '' } }, has: [HOME_BEFORE], expect: HOME_BEFORE },
+  '新的里只有抽屉里的话，也算有记忆': { files: { [HOME_NOW]: { 'unsaid-events.jsonl': '{}\n' } }, has: [HOME_BEFORE], expect: HOME_NOW, unused: HOME_BEFORE },
+  '旧的里只给过醒来块、新的还没有，接着用旧的': { files: { [HOME_BEFORE]: FLAGS }, expect: HOME_BEFORE },
   '旧的在、还没写过东西，也接着用': { empty: [HOME_BEFORE], expect: HOME_BEFORE },
   '工作目录里有 data/plugin-data，先用它': { has: ['cwd/data', HOME_NOW, HOME_BEFORE], expect: 'cwd/data' }
 })) test('默认目录：' + name, (t) => {
   const base = tmp(t)
   run(base, ['-e', '0'])
   for (const dir of empty) fs.mkdirSync(path.join(base, dir), { recursive: true })
+  for (const [dir, all] of Object.entries(files)) for (const [file, text] of Object.entries(all)) {
+    const full = path.join(base, dir, 'plugin-data', 'biomimetic-memory', file)
+    fs.mkdirSync(path.dirname(full), { recursive: true })
+    fs.writeFileSync(full, text)
+  }
   for (const dir of has) addExperience(path.join(base, dir, 'plugin-data', 'biomimetic-memory'), { text: '以前写在 ' + dir + ' 的' })
   const before = snapshot(base), old = has.includes(expect) ? fs.readFileSync(path.join(base, expect + LIBRARY), 'utf8') : ''
   const say = (id, method, params) => JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'
   const r = run(base, [bin('mcp.mjs')], { input: say(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } }) + say(2, 'tools/call', { name: 'memory_write', arguments: { text: '今天新写的一条' } }) })
   assert.equal(r.status, 0, r.said)
   assert.ok(r.err.includes('：数据 ' + path.join(base, expect)), '启动时要说出用的是哪个目录\n' + r.err)
+  assert.equal(r.err.includes('里也有记忆，这次没用'), Boolean(unused), r.err)
+  if (unused) assert.ok(r.err.includes('（' + path.join(base, unused) + ' 里也有记忆，这次没用）'), r.err)
   const library = fs.readFileSync(path.join(base, expect + LIBRARY), 'utf8')
   assert.ok(library.startsWith(old) && library.slice(old.length).includes('今天新写的一条'), '写在这个库的末尾，原来的一字不动')
   // 除了要写的那个库，别处逐字节不变，也没有多出来的文件

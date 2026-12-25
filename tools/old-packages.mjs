@@ -108,7 +108,9 @@ function mcp() {
     type: 'module',
     bin: { 'whale-memory-mcp': 'bin/whale-memory-mcp.mjs' },
     files: ['LICENSE', 'README.md', 'bin'],
-    ...rest(pkg, 'whale-memory-mcp')
+    ...rest(pkg, 'whale-memory-mcp'),
+    // 以前装它就带着 whale-memory-core：那几个命令和 import 'whale-memory-core' 都靠它，接着带
+    dependencies: { 'then-later': pkg.version, 'whale-memory-core': pkg.version }
   })
   return files
 }

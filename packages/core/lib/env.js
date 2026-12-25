@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { classifyEntry } from './storage-files.js'
 
 const NOW = 'THEN_LATER_'
 const BEFORE = 'WHALE_'
@@ -41,12 +42,28 @@ export function envDataDir(env = process.env) {
   return readEnv('DATA_DIR', env)
 }
 
+const homes = () => ['.then-later', '.whale-memory'].map((name) => path.join(os.homedir(), name, 'data'))
+
+// 里面真的有记忆：有一个「记忆本身」那一类的文件，不是空的。光有文件夹、设置、醒来块给过没有的记号，都不算
+function hasMemories(dir) {
+  const library = path.join(dir, 'plugin-data', 'biomimetic-memory')
+  let entries
+  try { entries = fs.readdirSync(library, { withFileTypes: true }) } catch { return false }
+  return entries.some((e) => classifyEntry(e.name, e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'dir' : 'file')?.category === 'memory' &&
+    fs.statSync(path.join(library, e.name), { throwIfNoEntry: false })?.size > 0)
+}
+
 /**
  * 没说放在哪儿时，用主目录下的哪一个：已有的接着用，都没有才是新位置 ~/.then-later/data。
  * 新旧两个都在，先用里面有记忆的那个，都有就用新的。这里只挑，不搬、不拷、不删。
  */
 export function homeDataDir() {
   const isDir = (dir) => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true
-  const dirs = ['.then-later', '.whale-memory'].map((name) => path.join(os.homedir(), name, 'data'))
-  return dirs.find((dir) => isDir(path.join(dir, 'plugin-data'))) ?? dirs.find(isDir) ?? dirs[0]
+  return homes().find(hasMemories) ?? homes().find(isDir) ?? homes()[0]
+}
+
+/** 用着两个默认目录里的一个，另一个里也有记忆：交回那一个，启动时说一声，免得以为记忆没了。别的情形是 undefined */
+export function otherHomeWithMemories(dir) {
+  const [used, others] = [homes().filter((home) => sameDir(home, dir)), homes().filter((home) => !sameDir(home, dir))]
+  return used.length ? others.find(hasMemories) : undefined
 }

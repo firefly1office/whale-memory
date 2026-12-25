@@ -13,7 +13,8 @@
     "bin"
   ],
   "dependencies": {
-    "then-later": "0.47.0"
+    "then-later": "0.47.0",
+    "whale-memory-core": "0.47.0"
   },
   "engines": {
     "node": ">=20"

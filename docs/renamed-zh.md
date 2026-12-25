@@ -23,7 +23,7 @@
 
 ## 想换成新名字
 
-不急，先换哪样都行。
+不急。除了环境变量，先换哪样都行。
 
 ### 代码
 
@@ -35,6 +35,8 @@ npm install then-later
 ```
 
 再把代码里的 `whale-memory-core` 都换成 `then-later`。后面跟着的不变，比如 `whale-memory-core/book` 换成 `then-later/book`。
+
+照教程做过 `my-ai.mjs` 的，里面的 `bin/whale-memory.mjs` 也要换成 `bin/cli.mjs`，不然聊天照常，备份和导入打不开。
 
 ### 命令
 
@@ -65,13 +67,24 @@ npm install then-later
 
 ### 环境变量
 
+**旧名字一直认，拿不准就别换。** 要换，先把用着它的程序都升级了。没升级的只认旧名字，换了以后它会悄悄用回默认目录，看着像记忆没了。
+
 开头的 `WHALE_` 换成 `THEN_LATER_`，后面不变，比如 `WHALE_LANG` 换成 `THEN_LATER_LANG`。两个都设着，认新的。
+
+下面这些只认旧名字，别换：
+
+- 以前照教程拷出去的 `my-ai.mjs`、`whale_memory.py`：它们是你自己的文件，升级包不会改到。
+- 留白书桌的 `WHALE_DESK_DATA`。
+
+两边都在用的，新旧两个名字都设上，写同一个地方。
 
 数据目录要当心：`THEN_LATER_DATA_DIR` 和 `WHALE_DATA_DIR` 都设着，又不是同一个地方，程序会停下来请你去掉一个，免得写进别的库。
 
 ### 记忆放在哪儿
 
-不用搬。真想挪到新的默认位置 `~/.then-later/data`，照[我要搬家](storage-files-zh.md#我要搬家)做：先停掉用着它的程序，把整个 `data` 文件夹拷过去，再打开。两边都有的时候，用新的那边。
+不用搬。真想挪到新的默认位置 `~/.then-later/data`，照[我要搬家](storage-files-zh.md#我要搬家)做：先停掉用着它的程序，把整个 `data` 文件夹拷过去，再打开。两边都有记忆的时候，用新的那边，MCP 服务启动时会说一声旧的那边没用上。
+
+搬之前，把用着它的程序都升级了：没升级的不认识新位置，会接着往旧的那边写。
 
 `~/.whale-memory` 别整个删掉，留白书桌的东西也在里面。
 

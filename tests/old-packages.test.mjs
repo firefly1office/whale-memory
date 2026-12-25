@@ -29,7 +29,8 @@ test('两个旧包跟得上 packages/core（改了版本号、exports、bin、ex
 test('旧包的清单：同版本、依赖写死、命令和 0.47.0 的一样；then-later 不带旧命令，一起全局装也不抢名字', () => {
   for (const pkg of [oldCore, oldMcp]) {
     assert.equal(pkg.version, core.version)
-    assert.deepEqual(pkg.dependencies, { 'then-later': core.version })
+    // 0.47.0 的 whale-memory-mcp 带着 whale-memory-core：只装过它的人，那几个命令和 import 也得还在
+    assert.deepEqual(pkg.dependencies, { 'then-later': core.version, ...(pkg === oldMcp && { 'whale-memory-core': core.version }) })
     assert.equal(pkg.repository.url, core.repository.url, 'npm 会核对它跟仓库现在的名字')
     assert.equal(pkg.repository.directory, 'packages/' + pkg.name)
   }
@@ -44,13 +45,13 @@ test('旧包的清单：同版本、依赖写死、命令和 0.47.0 的一样；
   assert.deepEqual(Object.keys(oldCore.exports), Object.keys(core.exports))
 })
 
-test('发布流程：四个包同一个标签；另外三个都等同版本的 then-later 先上架', () => {
+test('发布流程：四个包同一个标签；另外三个都等自己的依赖先上架', () => {
   const flow = read('.github/workflows/publish.yml').replaceAll('\r\n', '\n')
   const jobs = [...flow.matchAll(/- name: (\S+)\n\s+dir: (\S+)\n\s+prefix: (\S+)/g)].map((m) => m.slice(1).join(' ')).filter((job) => job.endsWith(' core-v'))
   assert.deepEqual(jobs, ['then-later packages/core core-v', 'then-later-mcp packages/mcp core-v', 'whale-memory-core packages/whale-memory-core core-v', 'whale-memory-mcp packages/whale-memory-mcp core-v'])
-  const wait = /- name: 等同版本的 then-later 上架\n\s+if: (.*)/.exec(flow)[1]
+  const wait = /- name: 等同版本的依赖上架\n\s+if: (.*)/.exec(flow)[1]
   assert.ok(wait.startsWith("matrix.prefix == 'core-v' && matrix.name != 'then-later' && ("), wait)
-  assert.ok(flow.indexOf('等同版本的 then-later 上架') < flow.indexOf('npm publish'))
+  assert.ok(flow.indexOf('等同版本的依赖上架') < flow.indexOf('npm publish'))
 })
 
 // ---------------------------------------------------------------- 装起来用
