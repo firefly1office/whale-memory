@@ -179,11 +179,11 @@ test('stdio：只设了一个变量照样起得来，启动日志说一声', { t
 })
 
 test('本机 HTTP 服务：停的时候后台没补完，也照常退出', { timeout: 60000 }, async (t) => {
-  const data = days(t, 400), model = await service(t), tokenFile = path.join(tmp(t), 'token')
+  const data = days(t, 400), model = await service(t)
   model.slow = 1000
-  fs.writeFileSync(tokenFile, TOKEN)
-  const serve = start(t, 'whale-memory-serve.mjs', ['--data', data, '--port', '0', '--token-file', tokenFile, '--exit-on-stdin-close', 'true'], { WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
-  while (!serve.lines.length) await new Promise((resolve) => setTimeout(resolve, 20))
+  const serve = start(t, 'whale-memory-serve.mjs', ['--data', data, '--port', '0', '--exit-on-stdin-close', 'true'], { WHALE_SERVE_TOKEN: TOKEN, WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
+  // 等它起来；自己先退了就马上报错，不然会一直等下去
+  for (; !serve.lines.length; await new Promise((resolve) => setTimeout(resolve, 20))) assert.equal(serve.child.exitCode, null, serve.stderr)
   const response = await fetch(serve.lines[0].url + '/v1/tools/memory_search', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: '第7天' }) })
   assert.deepEqual((await response.json()).result.vectors, { used: false, reason: 'missing', missing: 368 })
   const took = await serve.leave() // 全补完还要二十多秒
