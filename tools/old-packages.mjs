@@ -39,23 +39,21 @@ const library = pathToFileURL(createRequire(import.meta.url).resolve('then-later
 export const load = (file) => import(new URL(file, library).href)
 
 /** 这个文件是不是 node 直接跑的那一个（不是被别处 import 的） */
-export function isMain(url) {
-  try { return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(fileURLToPath(url)) } catch { return false }
-}
+export ${String(isMainModule).replaceAll('\r\n', '\n')}
 `
   // 命令：被 import 时交出同一套东西，直接跑时才跑
-  const start = '\nif (isMain(import.meta.url)) await main(process.argv.slice(2))\n'
-  const command = async (file) => BIN + `import { isMain, load } from '../then-later.mjs'\n\nexport const { ${(await names(file)).join(', ')} } = await load('${file}')\n`
+  const start = '\nif (isMainModule(import.meta.url)) await main(process.argv.slice(2))\n'
+  const command = async (file) => BIN + `import { isMainModule, load } from '../then-later.mjs'\n\nexport const { ${(await names(file)).join(', ')} } = await load('${file}')\n`
   files['bin/whale-memory-mcp.mjs'] = await command('bin/mcp.mjs') + start
   // 帮助里写的都是新命令，只装了旧包的人未必敲得到，先说一声
   files['bin/whale-memory.mjs'] = await command('bin/cli.mjs') + `
-if (isMain(import.meta.url)) {
+if (isMainModule(import.meta.url)) {
   const args = process.argv.slice(2)
   if ([undefined, 'help', '--help', '-h'].includes(args[0])) console.log('whale-memory is now called then-later. This command still works: type whale-memory where the help says then-later.\\n（whale-memory 改名叫 then-later 了。旧命令照样能用：下面写着 then-later 的地方，敲 whale-memory 也一样。）\\n')
   await main(args)
 }
 `
-  files['bin/whale-memory-serve.mjs'] = BIN + "import { main } from 'then-later/serve'\nimport { isMain } from '../then-later.mjs'\n\nexport * from 'then-later/serve'\n" + start
+  files['bin/whale-memory-serve.mjs'] = BIN + "import { main } from 'then-later/serve'\nimport { isMainModule } from '../then-later.mjs'\n\nexport * from 'then-later/serve'\n" + start
   for (const file of ['mcp-http', 'private-token']) files[`bin/${file}.mjs`] = MADE + `import { load } from '../then-later.mjs'\n\nexport const { ${(await names(`bin/${file}.mjs`)).join(', ')} } = await load('bin/${file}.mjs')\n`
   // 这三个本来就是一引就跑的
   for (const [before, now] of [['bin/memory-cli.mjs', 'bin/memory-cli.mjs'], ['bin/whale-demo.mjs', 'bin/demo.mjs'], ['demo.mjs', 'demo.mjs']]) {
