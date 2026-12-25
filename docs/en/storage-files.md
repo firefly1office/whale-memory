@@ -155,7 +155,7 @@ Then:
 
 1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
 2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
-3. If a copied or restored database reports `STORAGE_STALE`, run `node tools/resign-storage.mjs <new-memory-dir> --write`. The script is not in the npm package: run it from a checkout of the same version of the repository and give the absolute path of the memory directory. This updates file identities only if the records and events match line by line. Run the check again. If re-signing fails, [compare copies](#if-re-signing-fails) before rebuilding anything.
+3. If a copied or restored database reports `STORAGE_STALE`, run `whale-memory resign-storage <new-memory-dir> --write`. This updates file identities only if the records and events match line by line; without `--write` it only compares. It first makes a copy of the database, and deletes the copy once re-signing succeeds. If something goes wrong, the copy stays in the memory directory and the message names it. Run the check again. If re-signing fails, [compare copies](#if-re-signing-fails) before rebuilding anything. The npm package does not have this command in 0.46.0 and earlier: run `node tools/resign-storage.mjs <new-memory-dir> --write` from a checkout of the same version of the repository, with the absolute path of the memory directory.
 
 To check seal history, run `node tools/check-seal-storage.mjs <memory-dir>`. It checks the seal log even without SQLite. A missing or invalid directory gives exit code 2. Bad rows, divergent histories, extra database events or a failed check give code 1.
 
@@ -168,7 +168,7 @@ Move the token according to your actual setup; if you create a new token in the 
 
 ### If re-signing fails
 
-Stop writers, close connections and keep the original database. Copy the whole memory directory, including `memory.sqlite` and its side files, to an isolated location. `exportMemory` still rejects a stale database with `STORAGE_STALE`. On the copy, use the low-level `SqliteBackend` and `FileBackend` APIs. Compare `await backend.all()` for experiences and `await backend.events(kind)` for each of `later`, `seal`, `recall`, `unfinished`, `link` and `chapter`. Check counts, order and each row's contents. Call `await backend.close()` on both. If a read fails or anything differs, stop and preserve any database-only records and events. Rebuilding from JSONL would lose them.
+The command exits with code 1. The message says whether experiences or one kind of event differ and at which row, or that the counts differ or a line cannot be read. Stop writers, close connections and keep the original database. Copy the whole memory directory, including `memory.sqlite` and its side files, to an isolated location. `exportMemory` still rejects a stale database with `STORAGE_STALE`. On the copy, use the low-level `SqliteBackend` and `FileBackend` APIs. Compare `await backend.all()` for experiences and `await backend.events(kind)` for each of `later`, `seal`, `recall`, `unfinished`, `link` and `chapter`. Check counts, order and each row's contents. Call `await backend.close()` on both. If a read fails or anything differs, stop and preserve any database-only records and events. Rebuilding from JSONL would lose them.
 
 ## What you can delete
 

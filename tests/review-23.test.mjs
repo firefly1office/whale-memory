@@ -21,7 +21,7 @@ import { exportArchive, importArchive, internals as archiveHook } from '../packa
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { withOuterWriteLock, withWriteLock, setWriteLockTimeout } from '../packages/core/lib/file-lock.js'
 import { repairSealTail } from '../tools/lib/seal-maintenance.mjs'
-import { resignStorage } from '../tools/lib/resign-storage.mjs'
+import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
 import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
 import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
 

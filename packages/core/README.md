@@ -81,6 +81,7 @@ npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
 npx -y -p whale-memory-core whale-memory doctor /path/to/data/plugin-data/biomimetic-memory --json   # 八项体检，不改数据
 npx -y -p whale-memory-core whale-memory backup --data /path/to/data --out /path/to/backups
 npx -y -p whale-memory-core whale-memory restore-check --from /path/to/backups/<备份包>
+npx -y -p whale-memory-core whale-memory resign-storage /path/to/data/plugin-data/biomimetic-memory   # 搬家、恢复备份后 memory.sqlite 报 STORAGE_STALE 时用；加 --write 才重签
 ```
 
 常驻进程（比如 Python）可以走本机 HTTP 服务：只听回环、必须带令牌，工具基于 MCP 完整档，不提供导入、导出、删除。令牌文件要放在数据根之外：

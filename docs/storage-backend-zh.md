@@ -120,11 +120,11 @@ recall(dir, '码头', { backend: 'sqlite', mark: true })                        
 node tools/check-seal-storage.mjs <memory-dir>                 # 只核对，不写
 node tools/repair-seal-events.mjs <memory-dir>                 # 演练：报可补几行
 node tools/repair-seal-events.mjs <memory-dir> --write         # 先备份，再补连续尾巴
-node tools/resign-storage.mjs <memory-dir>                     # 演练：逐行核对
-node tools/resign-storage.mjs <memory-dir> --write             # 先留一份库副本，再无损重签 sources；成功就删掉副本
+whale-memory resign-storage <memory-dir>                       # 演练：逐行核对
+whale-memory resign-storage <memory-dir> --write               # 先留一份库副本，再无损重签 sources；成功就删掉副本
 ```
 
-这几个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
+`resign-storage` 装了 npm 包就有（0.46.0 和更早的没有），在仓库里也可以跑 `node tools/resign-storage.mjs`。另外两个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
 
 `check-seal-storage` 在没有 SQLite 库时也检查封存日志。目录不存在或不是目录时退出 2，坏行、分叉、库有额外封存或核对失败时退出 1。
 

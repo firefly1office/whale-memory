@@ -78,7 +78,7 @@ const MIGRATING = new RegExp('^[.]memory[.]sqlite[.]migrating-' + PID + '-[0-9a-
 // 迁移回滚挪开的经历文件和事件文件：file + '.rolled-back-' + ISO 时间去掉 : 和 . 截到毫秒（tools/lib/migration-backup.mjs）
 const ROLLED_BACK = /^(self-experience[.]jsonl|later-events[.]jsonl|recall-events[.]jsonl)[.]rolled-back-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}$/
 
-// 重签前的库副本：'.memory.sqlite.resign-backup-' + ISO 时间去掉 : 和 . + '-' + pid（tools/lib/resign-storage.mjs）。
+// 重签前的库副本：'.memory.sqlite.resign-backup-' + ISO 时间去掉 : 和 . + '-' + pid（ops/resign-storage.js）。
 // 重签成功会自己删掉；没做成时、以及 0.45.1 以前的每一次重签都会留下
 const TOOL_STAMP = '[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3}Z-' + PID
 const RESIGN_BACKUP = new RegExp('^[.]memory[.]sqlite[.]resign-backup-' + TOOL_STAMP + '$')

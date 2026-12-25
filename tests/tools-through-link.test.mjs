@@ -52,7 +52,7 @@ test('经过链接运行：备份真的打出一份，恢复演练和体检该�
   assert.match(sick.out, /经历主文件/)
 })
 
-test('经过链接运行：迁移、指标、星图、管理页、夜间整理都有输出', (t) => {
+test('经过链接运行：迁移、重签、指标、星图、管理页、夜间整理都有输出', (t) => {
   const setup = lab(t)
   if (!setup) return
   const { base, data, mem, go } = setup
@@ -61,6 +61,7 @@ test('经过链接运行：迁移、指标、星图、管理页、夜间整理�
   for (const [script, ...args] of [
     ['migrate-later-events.mjs', '--data=' + data],
     ['migrate-recall-events.mjs', '--data=' + data],
+    ['resign-storage.mjs', '--help'],
     ['metrics.mjs', '--data=' + data],
     ['star-map.mjs', '--data=' + data, '--out=' + path.join(base, 'star.html')],
     ['admin.mjs', mem, '--export', path.join(base, 'admin.html')],

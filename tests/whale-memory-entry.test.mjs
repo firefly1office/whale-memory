@@ -42,7 +42,7 @@ test('whale-memory --help / 无参数：一页用法，写明两个 doctor 怎�
   const cwd = tmp(t)
   const help = wm(['--help'], cwd)
   assert.equal(help.status, 0, help.stderr)
-  for (const s of ['doctor <记忆目录>', '八项体检', 'selftest', 'backup', 'restore-check', 'mcp', 'serve', 'cli <参数…>', '两个 doctor', '--version']) {
+  for (const s of ['doctor <记忆目录>', '八项体检', 'selftest', 'backup', 'restore-check', 'resign-storage <记忆目录> [--write]', 'mcp', 'serve', 'cli <参数…>', '两个 doctor', '--version']) {
     assert.ok(help.stdout.includes(s), '用法里要有：' + s)
   }
   for (const args of [[], ['-h'], ['help']]) {
@@ -225,7 +225,7 @@ test('统一入口认的记忆命令和 memory-cli.mjs 的分支一一对应（d
   const src = fs.readFileSync(IMPL_CLI, 'utf8')
   const branches = [...new Set([...src.matchAll(/cmd === '([a-z-]+)'/g)].map((m) => m[1]))].filter((c) => c !== 'doctor').sort()
   assert.deepEqual([...MEMORY_COMMANDS].sort(), branches)
-  for (const own of ['doctor', 'selftest', 'backup', 'restore-check', 'mcp', 'serve', 'cli']) assert.equal(typeof COMMANDS[own], 'function', own)
+  for (const own of ['doctor', 'selftest', 'backup', 'restore-check', 'resign-storage', 'mcp', 'serve', 'cli']) assert.equal(typeof COMMANDS[own], 'function', own)
   // 自己的子命令和记忆命令不能重名，否则就有一个永远走不到
   assert.deepEqual(MEMORY_COMMANDS.filter((c) => Object.hasOwn(COMMANDS, c)), [])
 })
@@ -260,11 +260,12 @@ test('薄包装：adapters/cli/memory-cli.mjs 与 packages/core/bin/memory-cli.m
   }
 })
 
-test('薄包装：tools/doctor.mjs、backup.mjs、restore-check.mjs 的导出仍在，就是包里那一份', async () => {
+test('薄包装：tools/doctor.mjs、backup.mjs、restore-check.mjs、resign-storage.mjs 的导出就是包里那一份', async () => {
   const pairs = [
     ['tools/doctor.mjs', 'packages/core/lib/ops/doctor.js', ['VERSION', 'RECORDS_FILE', 'FILES', 'runDoctor', 'renderReport', 'main', 'CATEGORIES', 'CATEGORY_LABELS', 'KNOWN_FILES', 'classifyName', 'classifyEntry', 'inventory']],
     ['tools/backup.mjs', 'packages/core/lib/ops/backup.js', ['backup', 'main']],
-    ['tools/restore-check.mjs', 'packages/core/lib/ops/restore-check.js', ['restoreCheck', 'main']]
+    ['tools/restore-check.mjs', 'packages/core/lib/ops/restore-check.js', ['restoreCheck', 'main']],
+    ['tools/resign-storage.mjs', 'packages/core/lib/ops/resign-storage.js', ['resignStorage', 'main']]
   ]
   for (const [wrapper, impl, names] of pairs) {
     const w = await import(pathToFileURL(path.join(root, wrapper)).href)

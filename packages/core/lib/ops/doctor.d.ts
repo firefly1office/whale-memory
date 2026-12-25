@@ -28,7 +28,7 @@ export interface DoctorReport {
   inventory: Pick<Inventory, 'files' | 'unknown' | 'links' | 'totals'>
 }
 
-/** 对一个记忆目录（self-experience.jsonl 所在那一层）跑一遍七项体检。不改数据（有 memory.sqlite 时 SQLite 关库可能合并 -wal，内容不变）。 */
+/** 对一个记忆目录（self-experience.jsonl 所在那一层）跑一遍八项体检。不改数据（有 memory.sqlite 时 SQLite 关库可能合并 -wal，内容不变）。 */
 export function runDoctor(dir: string): DoctorReport
 /** 人读版本：一行一项，带 ✓ / ✗ 和中文说明 */
 export function renderReport(report: DoctorReport): string

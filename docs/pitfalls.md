@@ -63,7 +63,7 @@ overlay 会注入所有会话，每一轮都生效。
 
 - 核心包是 `whale-memory-core`；情绪采集是 `whale-emotion-intake`，稿本是 `whale-drafts`，三个包各自发版。
 - 装之前先看 `npm view whale-memory-core dist-tags`——缓存和镜像偶尔会给旧版本。
-- 本机服务 `whale-memory-serve` 和统一入口 `whale-memory`（体检、备份、恢复演练与全部记忆命令）都在 `whale-memory-core` 包里；Python HTTP 客户端和运维演练 `tools/ops-drill.mjs` 只在仓库里。
+- 本机服务 `whale-memory-serve` 和统一入口 `whale-memory`（体检、备份、恢复演练、重签 `memory.sqlite` 与全部记忆命令）都在 `whale-memory-core` 包里；Python HTTP 客户端和运维演练 `tools/ops-drill.mjs` 只在仓库里。
 - MCP 入口的最新说明以仓库里的 [adapters/mcp/README.md](../adapters/mcp/README.md) 为准。
 
 ## 9. 已知没修的

@@ -16,7 +16,7 @@ import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
 import { openDatabase } from '../packages/core/lib/sqlite-store.js'
 import * as storageFiles from '../packages/core/lib/storage-files.js'
 import { runDoctor, renderReport } from '../packages/core/lib/ops/doctor.js'
-import { resignStorage } from '../tools/lib/resign-storage.mjs'
+import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
 import { migrate as migrateLater, rollback as rollbackLater } from '../tools/migrate-later-events.mjs'
 import { migrate as migrateRecall, rollback as rollbackRecall } from '../tools/migrate-recall-events.mjs'
 
@@ -101,10 +101,10 @@ sq('重签没做成：副本留着，报错说清楚它在哪、里面有正文�
   assert.equal(caught.message.includes(SECRET), false)
 })
 
-sq('重签还没打副本就被拒：报错和以前一样，不提副本', async (t) => {
+sq('重签还没打副本就被拒：报错只说原因，不提副本', async (t) => {
   const { mem } = migrated(t)
   fs.appendFileSync(path.join(mem, 'self-experience.jsonl'), '{"broken":\n')
-  await assert.rejects(resignStorage(mem, { write: true }), (error) => error.code === 'RESIGN_BAD_LINES' && error.message === '经历：JSONL 有 1 行坏行，不能重签')
+  await assert.rejects(resignStorage(mem, { write: true }), (error) => error.code === 'RESIGN_BAD_LINES' && error.message === '经历：JSONL 有 1 行坏行，不能重签（not re-signed: experiences, 1 bad line(s) in JSONL）')
   assert.deepEqual(copiesIn(mem), [])
 })
 

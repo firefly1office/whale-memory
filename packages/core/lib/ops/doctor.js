@@ -22,7 +22,7 @@
 // 例外是 SQLite 自己的动作：目录里有 memory.sqlite 时「迁移状态」会用普通读写连接打开它，SQLite 可能在读时
 // 建或重建 -shm、处理热回滚日志，最后一个连接关闭时把 -wal 合并进主文件。内容不变，文件的字节会变。
 // 要严格不碰磁盘，对静止的副本跑。
-// 第七项「文件分类」把目录里每个文件归到 记忆本身 / 记录 / 设置 / 运行中的临时文件，认不出的单独列出、不碰（见 inventory.js）。
+// 第八项「文件分类」把目录里每个文件归到 记忆本身 / 记录 / 设置 / 运行中的临时文件，认不出的单独列出、不碰（见 inventory.js）。
 // 它是体检开始时取的快照（在别的检查之前），只 readdir / lstat。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -348,7 +348,7 @@ function checkIdentityUpgrade(dir) {
 
 // 为什么某个码会失败：直接说清要做什么，别只丢一个错误码
 const SQLITE_REASONS = {
-  STORAGE_STALE: 'Run node tools/resign-storage.mjs <absolute-dir> --write from a checkout of the same version of the repository (it is not in the npm package) to re-sign matching data. If it refuses, save and compare the database before rebuilding.（文件身份或内容已变。这个脚本不在 npm 包里：从同版本的仓库根目录跑上述命令，后面给记忆目录的绝对路径，逐行一致才重签。若拒签，先保留库并导出核对，不要直接重新迁移。）',
+  STORAGE_STALE: 'Stop writers, then run whale-memory resign-storage <memory-dir> --write to re-sign matching data (in a repository checkout: node tools/resign-storage.mjs). If it refuses, save and compare the database before rebuilding.（文件身份或内容已变。先停掉写入，再跑 whale-memory resign-storage <记忆目录> --write，逐行一致才重签；在仓库里是 node tools/resign-storage.mjs。若拒签，先保留库并导出核对，不要直接重新迁移。）',
   STORAGE_INCOMPLETE: '库缺表（多半是早期只搬了记录的库）；移走它重新迁移',
   STORAGE_NOT_MIGRATED: '还没迁移到 SQLite，但有 JSONL 数据；先跑 tools/migrate-storage.mjs，或继续用 file 后端',
   SQLITE_UNAVAILABLE: '这台机器的 Node 拿不到内置 node:sqlite（需要 >= 22.5），库打不开',

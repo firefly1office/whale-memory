@@ -491,7 +491,7 @@ for (const withStore of [false, true]) {
     if (withStore) {
       // 统一身份 ③ 3.2：恢复备份后文件身份（版本键）变了，库按过期拒读，要先跑无损重签。
       // 重签逐行比对 JSONL 和库，库里还剩 A 就会拒签，所以下面这条断言照样有效。
-      const { resignStorage } = await import('../tools/lib/resign-storage.mjs')
+      const { resignStorage } = await import('../packages/core/lib/ops/resign-storage.js')
       await resignStorage(mem, { write: true })
       assert.deepEqual(exp.loadAll(mem, { ...FULL, backend: 'sqlite' }).map((r) => r.id), ['B'])
     }

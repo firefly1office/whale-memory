@@ -197,6 +197,10 @@
       "types": "./lib/ops/restore-check.d.ts",
       "default": "./lib/ops/restore-check.js"
     },
+    "./ops/resign-storage": {
+      "types": "./lib/ops/resign-storage.d.ts",
+      "default": "./lib/ops/resign-storage.js"
+    },
     "./storage/backend": "./lib/storage/backend.js",
     "./storage/file-backend": "./lib/storage/file-backend.js",
     "./storage/sqlite-backend": "./lib/storage/sqlite-backend.js",

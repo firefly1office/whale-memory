@@ -63,7 +63,7 @@ The evaluation set in the repository was written by the authors and the sample i
 
 - The core package is `whale-memory-core`; emotion intake is `whale-emotion-intake` and the draft manuscripts are `whale-drafts`; the three packages are released separately.
 - Before installing, check `npm view whale-memory-core dist-tags`: caches and mirrors occasionally serve an old version.
-- The local service `whale-memory-serve` and the unified entry `whale-memory` (health check, backup, restore drill and all memory commands) are inside the `whale-memory-core` package; the Python HTTP client and the ops drill `tools/ops-drill.mjs` are only in the repository.
+- The local service `whale-memory-serve` and the unified entry `whale-memory` (health check, backup, restore drill, re-signing `memory.sqlite` and all memory commands) are inside the `whale-memory-core` package; the Python HTTP client and the ops drill `tools/ops-drill.mjs` are only in the repository.
 - For the latest MCP notes, follow [adapters/mcp/README.md](../../adapters/mcp/README.md) in the repository.
 
 ## 9. Known and unfixed

@@ -1,4 +1,4 @@
-// 数据目录盘点（doctor 第七项「文件分类」）：每个文件归到 记忆本身 / 记录 / 设置 / 运行中的临时文件，
+// 数据目录盘点（doctor 第八项「文件分类」）：每个文件归到 记忆本身 / 记录 / 设置 / 运行中的临时文件，
 // 认不出的单独列出、不碰。全部用临时目录和虚构数据。
 import test from 'node:test'
 import assert from 'node:assert/strict'

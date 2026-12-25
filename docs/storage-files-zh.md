@@ -155,7 +155,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 
 1. 在客户端配置里改 `--data`，或者改 `WHALE_DATA_DIR`。
 2. 对新位置跑一次 `whale-memory doctor <新的记忆目录>`，确认全部通过、条数和搬家前一样。
-3. 复制或恢复后文件身份会变，旧 `sources` 会判过期。先跑 `node tools/resign-storage.mjs <新的记忆目录> --write`（这个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径）：逐行完全一致时无损重签，不改记录和事件；动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。
+3. 用 `sqlite` 后端的，复制或恢复后文件身份会变，读库报 `STORAGE_STALE`。跑 `whale-memory resign-storage <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；不加 `--write` 只核对。动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。0.46.0 和更早的 npm 包里没有这条命令，从同版本的仓库根目录跑 `node tools/resign-storage.mjs <新的记忆目录> --write`，记忆目录写绝对路径。
 
 令牌文件：
 
@@ -166,7 +166,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 
 ### 重签被拒绝时
 
-停写、关闭连接，保留原库，把整个记忆目录（含 `memory.sqlite` 和旁文件）拷到隔离目录。`exportMemory` 读过期库仍会报 `STORAGE_STALE`。在副本上分别用底层接口 `SqliteBackend` 和 `FileBackend`，调用 `await backend.all()` 核对经历，再对 `later`、`seal`、`recall`、`unfinished`、`link`、`chapter` 逐类调用 `await backend.events(kind)`，核对条数、顺序和每行内容。用完调用 `await backend.close()`。读不全或有差异就停下，先查清并保全只在库里的记录和事件，直接从 JSONL 重建会丢掉它们。
+拒签时退出 1，报错写着经历还是哪一类事件、第几行对不上，或者条数不同、有坏行。停写、关闭连接，保留原库，把整个记忆目录（含 `memory.sqlite` 和旁文件）拷到隔离目录。`exportMemory` 读过期库仍会报 `STORAGE_STALE`。在副本上分别用底层接口 `SqliteBackend` 和 `FileBackend`，调用 `await backend.all()` 核对经历，再对 `later`、`seal`、`recall`、`unfinished`、`link`、`chapter` 逐类调用 `await backend.events(kind)`，核对条数、顺序和每行内容。用完调用 `await backend.close()`。读不全或有差异就停下，先查清并保全只在库里的记录和事件，直接从 JSONL 重建会丢掉它们。
 
 ## 我能删什么
 

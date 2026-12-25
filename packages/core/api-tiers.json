@@ -76,6 +76,7 @@
     "./ops/doctor": "ops",
     "./ops/backup": "ops",
     "./ops/restore-check": "ops",
+    "./ops/resign-storage": "ops",
     "./storage/backend": "ops",
     "./storage/file-backend": "ops",
     "./storage/sqlite-backend": "ops",
@@ -121,6 +122,9 @@
     },
     "./ops/restore-check": {
       "main": "ops", "restoreCheck": "ops"
+    },
+    "./ops/resign-storage": {
+      "main": "ops", "resignStorage": "ops"
     },
     "./storage/backend": {
       "dumpRecords": "ops", "openBackend": "ops"

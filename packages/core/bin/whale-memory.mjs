@@ -5,6 +5,7 @@
 //   whale-memory doctor <记忆目录> [--json]   对一个记忆目录做八项体检（lib/ops/doctor.js），必须给目录
 //   whale-memory selftest [--data <数据根>]   能力自检 = 记忆 CLI 自己的 doctor（临时目录里写读、导出导入）
 //   whale-memory backup / restore-check …    备份与恢复演练（lib/ops/backup.js、lib/ops/restore-check.js）
+//   whale-memory resign-storage <记忆目录>    复制、恢复过的 memory.sqlite 无损重签（lib/ops/resign-storage.js），加 --write 才写
 //   whale-memory mcp …                       MCP stdio 服务，同 whale-memory-mcp
 //   whale-memory serve …                     只转发给 bin/whale-memory-serve.mjs 的 main(argv)（另行提供；没有就退出码 2）
 //   whale-memory cli <参数…>                  原样交给记忆 CLI，什么都不判断
@@ -46,6 +47,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
   selftest [--data <数据根>]       能力自检：临时目录里写入→读回、导出→导入、抽屉不外露……（即记忆 CLI 的 doctor）
   backup --data <数据根> --out <备份目录> [--keep 7]
   restore-check --from <备份包目录> [--data <原数据根>]
+  resign-storage <记忆目录> [--write]   用 sqlite 后端的，搬家、恢复备份后读库报 STORAGE_STALE 时用：逐行核对，加 --write 才重签
 
 服务：
   mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true] [--profile compact|full]   MCP 服务（--help 看参数）
@@ -107,6 +109,7 @@ export const COMMANDS = Object.freeze({
   selftest: (args) => runMemoryCli(['doctor', ...args]),
   backup: async (args) => { (await import('../lib/ops/backup.js')).main(args) },
   'restore-check': async (args) => { (await import('../lib/ops/restore-check.js')).main(args) },
+  'resign-storage': async (args) => { await (await import('../lib/ops/resign-storage.js')).main(args) },
   mcp: runMcp,
   serve: runServe,
   cli: (args) => runMemoryCli(args)

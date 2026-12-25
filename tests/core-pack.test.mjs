@@ -34,6 +34,7 @@ const MUST_SHIP = [
   'lib/ops/doctor.js', 'lib/ops/doctor.d.ts',
   'lib/ops/backup.js', 'lib/ops/backup.d.ts',
   'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts',
+  'lib/ops/resign-storage.js', 'lib/ops/resign-storage.d.ts',
   'lib/ops/inventory.js', 'lib/ops/inventory.d.ts'
 ]
 
@@ -73,7 +74,7 @@ function untar(tgz, dest) {
   }
 }
 
-test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与三个运维工具；bin 与 exports 指向的文件都在包里', { skip: npmMissing }, () => {
+test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与四个运维工具；bin 与 exports 指向的文件都在包里', { skip: npmMissing }, () => {
   const info = packJson(['--dry-run'])
   const files = new Set(info.files.map((f) => f.path.replace(/\\/g, '/')))
   for (const f of MUST_SHIP) assert.ok(files.has(f), '包里缺：' + f)
@@ -89,7 +90,7 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与三个
     else targets.push(...Object.values(v))
   }
   for (const t of targets) assert.ok(files.has(t.replace(/^\.\//, '')), 'package.json 指向的文件没进包：' + t)
-  for (const sub of ['./ops/doctor', './ops/backup', './ops/restore-check']) {
+  for (const sub of ['./ops/doctor', './ops/backup', './ops/restore-check', './ops/resign-storage']) {
     assert.ok(pkgJson.exports[sub] && pkgJson.exports[sub].types && pkgJson.exports[sub].default, 'exports 缺 ' + sub)
   }
   // 统一入口要带 shebang，npm 才能把它链成命令

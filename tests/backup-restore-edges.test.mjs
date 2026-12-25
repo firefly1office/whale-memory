@@ -17,7 +17,7 @@ import { eraseExperience } from '../packages/core/lib/erase.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { lineHash } from '../packages/core/lib/withdrawal-plan.js'
 import { legacyOnlyRecord, insertLegacyRecord, insertLegacyLater } from './_legacy-store.mjs'
-import { resignStorage } from '../tools/lib/resign-storage.mjs'
+import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null

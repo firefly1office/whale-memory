@@ -16,7 +16,7 @@ import { backup } from './_backup.mjs'
 import { runDoctor } from '../packages/core/lib/ops/doctor.js'
 import { open as openChapter } from '../packages/core/lib/chapter-events.js'
 import { legacyOnlyRecord, insertLegacyRecord } from './_legacy-store.mjs'
-import { resignStorage } from '../tools/lib/resign-storage.mjs'
+import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const HAS_SQLITE = typeof process.getBuiltinModule === 'function' && Boolean(process.getBuiltinModule('node:sqlite'))
@@ -142,7 +142,7 @@ sq('有库的备份：库打成单文件；恢复后因文件身份变化提醒�
   const db = r.checks.find((c) => c.name === '库能读')
   assert.ok(db && !db.ok, JSON.stringify(r.checks))
   assert.match(db.detail, /STORAGE_STALE/)
-  assert.match(db.detail, /resign-storage/)
+  assert.match(db.detail, /whale-memory resign-storage <记忆目录> --write.*whale-memory resign-storage <memory-dir> --write/)
   assert.match(r.verdict, /^可恢复，且与原数据一致；要注意：库能读/)
 })
 
@@ -344,7 +344,7 @@ sq('恢复后的体检先建议重签，重签后再体检能通过', t => {
   const run = (name, ...args) => spawnSync(process.execPath, [path.join(root, 'tools', name), restored, ...args], { encoding: 'utf8' })
   const doc = run('doctor.mjs')
   assert.equal(doc.status, 1)
-  assert.match(doc.stdout, /STORAGE_STALE.*resign-storage.mjs/)
-  assert.equal(run('resign-storage.mjs', '--write').status, 0)
+  assert.match(doc.stdout, /STORAGE_STALE.*whale-memory resign-storage <memory-dir> --write.*whale-memory resign-storage <记忆目录> --write/)
+  assert.equal(spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), 'resign-storage', restored, '--write']).status, 0, '照它说的跑')
   assert.equal(run('doctor.mjs').status, 0)
 })

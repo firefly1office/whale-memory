@@ -161,11 +161,12 @@ const exported: string = exportMemory('/tmp/whale', { includeSealed: false, from
 console.log(gone, goneHash?.length, mark?.id, withdrawnIds.size, auditRows.length, auditHash.length, readBack2?.id, recalledWithAudit.length, exported.length, hybridHits.length, hybridVariants.length, hybridTokens.length, hybridBm.length, hybridMinCover)
 console.log(hybridHits.length, hybridVariants.length, hybridBm.length, hybridMinCover)
 
-// 运维工具进包（whale-memory-core/ops/doctor、ops/backup、ops/restore-check）：导出名与类型要跟着走
+// 运维工具进包（whale-memory-core/ops/doctor、ops/backup、ops/restore-check、ops/resign-storage）：导出名与类型要跟着走
 import { runDoctor, renderReport, FILES, RECORDS_FILE, VERSION as DOCTOR_VERSION, main as doctorMain } from '../packages/core/lib/ops/doctor.js'
 import type { DoctorReport } from '../packages/core/lib/ops/doctor.js'
 import { backup, main as backupMain } from '../packages/core/lib/ops/backup.js'
 import { restoreCheck, main as restoreCheckMain } from '../packages/core/lib/ops/restore-check.js'
+import { resignStorage, main as resignMain } from '../packages/core/lib/ops/resign-storage.js'
 const doctorReport: DoctorReport = runDoctor('/tmp/whale/plugin-data/biomimetic-memory')
 const doctorText: string = renderReport(doctorReport)
 const doctorFirst: boolean | undefined = doctorReport.checks[0]?.ok
@@ -176,7 +177,10 @@ const backupCode: 0 | 1 = backupMain(['--data', '/tmp/whale', '--out', '/tmp/wha
 const drill = restoreCheck({ from: backedUp.dir, data: '/tmp/whale' })
 const drillDiffs: Array<{ id: string; field: string }> | undefined = drill.diffs
 const drillCode: 0 | 1 | 2 = restoreCheckMain(['--from', backedUp.dir])
-console.log(doctorText.length, doctorFirst, doctorCode, FILES.length, RECORDS_FILE, DOCTOR_VERSION, keptBackups.length, backupCode, drill.verdict, drillDiffs?.length, drillCode)
+const resigned = await resignStorage('/tmp/whale/plugin-data/biomimetic-memory', { write: true })
+const resignedCopy: string | undefined = resigned.backup
+const resignCode: 0 | 1 | 2 = await resignMain(['/tmp/whale/plugin-data/biomimetic-memory'])
+console.log(doctorText.length, doctorFirst, doctorCode, FILES.length, RECORDS_FILE, DOCTOR_VERSION, keptBackups.length, backupCode, drill.verdict, drillDiffs?.length, drillCode, resigned.write, resignedCopy, resignCode)
 
 // 子路径导出（whale-memory-core/manners、ledger、trust、graph-expand、metrics）：默认关，包入口不登记；各 import 一次验声明
 import { decideManners, renderMannersHint } from '../packages/core/lib/manners.js'

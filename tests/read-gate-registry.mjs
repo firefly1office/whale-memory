@@ -252,6 +252,8 @@ export const REGISTRY = Object.freeze({
   'export:./ops/backup.main': '原始运维',
   'export:./ops/restore-check.main': '原始运维',
   'export:./ops/restore-check.restoreCheck': '原始运维',
+  'export:./ops/resign-storage.main': '原始运维',
+  'export:./ops/resign-storage.resignStorage': '原始运维',
   'export:./storage/backend.dumpRecords': '原始运维',
   'export:./storage/backend.openBackend': '原始运维',
   'export:./storage/file-backend.FileBackend': '原始运维',
