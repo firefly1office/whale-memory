@@ -329,11 +329,11 @@ export function passagesOf({ fields, meta }) {
 }
 
 // 按意思找：每一组取跟问句最像的那一段，跟字面分各占一半，重新排先后。
-// meaning 是 { query, of, known }：query 是问句的向量，of(id, 字) 给那段字的向量，没有就给 undefined；向量都已经归一。
-// known 是 false，就是这个模型不认得问句这种话，照字面排。
+// meaning 是 { query, of, known, same }：query 是问句的向量，of(id, 字) 给那段字的向量，没有就给 undefined；向量都已经归一。
+// known 是 false，就是这个模型不认得问句这种话；same 是 false，就是存着的是另一个模型算的。都照字面排。
 // 每一段都有向量才用。差一段，这一次就照字面排，说出差几段；rows 里只有看得见的，所以数的也只有看得见的。
 // 问句的词一处都没对上时照旧是没找到，不拿意思去凑。
-function byMeaning(groups, ranking, { query, of, known = true }) {
+function byMeaning(groups, ranking, { query, of, known = true, same = true }) {
   if (!ranking.length) return { vectors: { used: false, reason: 'no-hit' } }
   let missing = 0
   let odd = 0
@@ -342,7 +342,7 @@ function byMeaning(groups, ranking, { query, of, known = true }) {
     for (const record of group.records) for (const { field, text } of passagesOf(record.projected)) {
       const vector = of(record.projected.meta.id, text)
       if (!vector) missing++
-      else if (vector.length !== query.length) odd++
+      else if (!same || vector.length !== query.length) odd++
       else {
         let similarity = 0
         for (let i = 0; i < query.length; i++) similarity += query[i] * vector[i]

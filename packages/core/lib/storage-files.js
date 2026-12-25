@@ -43,7 +43,7 @@ export const KNOWN_FILES = Object.freeze({
   'self-settings.json': { category: 'settings', what: '角色自己的设置' },
   'prompt-overlay': { category: 'settings', what: '提示词追加段和它的历史版本（目录）', dir: true },
   'waking-flags.json': { category: 'runtime', what: '各会话今天的醒来块给过没有' },
-  'vectors.jsonl': { category: 'runtime', what: '按意思找要用的向量（0.48 起）：从没封存的经历算出来的，没有原文；删了能重算，不进备份' },
+  'meaning-vectors.v1.jsonl': { category: 'runtime', what: '按意思找要用的向量（0.48 起）：从没封存的经历算出来的，没有原文；删了能重算，不进备份' },
   'imagined-index.json': { category: 'runtime', what: '想象抽屉的索引（0.41 起）：每条的位置和状态，没有正文；抽屉大了才有，删了下次自动重建；照旧进备份。第一行以 {"about":"Index of imagined-events.jsonl 开头的才是库写的，别的是你自己的文件' }
 })
 
@@ -69,7 +69,7 @@ const STALE = new RegExp('^(.+)[.]stale-' + PID + '-' + UUID + '$')
 // 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store、想象抽屉的索引、refresh-vectors、tools/migrate-later-events.mjs 写回执用它）
 const TMP_UUID = new RegExp('^(.+)[.]tmp-' + PID + '-' + UUID + '$')
 const TMP_UUID_FILES = new Set(['self-experience.jsonl', 'later-events.jsonl', 'recall-events.jsonl', 'unfinished-events.jsonl',
-  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'consolidate-events.jsonl', 'vectors.jsonl', 'imagined-index.json', 'later-events-migration-receipt.json'])
+  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'consolidate-events.jsonl', 'meaning-vectors.v1.jsonl', 'imagined-index.json', 'later-events-migration-receipt.json'])
 // 另一种临时文件：file + '.tmp-' + pid + '-' + Math.random().toString(36).slice(2, 8)，后缀 0 到 6 个小写字母数字
 // （self-settings.js；tools/migrate-later-events.mjs、tools/migrate-recall-events.mjs 改这几个文件时）
 const TMP_B36 = new RegExp('^(.+)[.]tmp-' + PID + '-[0-9a-z]{0,6}$')

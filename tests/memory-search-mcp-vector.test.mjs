@@ -8,8 +8,10 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { localEmbedder } from '../packages/core/lib/dual-recall.js'
 import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
 import { iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
+import { PROBE } from '../packages/core/lib/vector-file.js'
 import { fakeEmbed, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
 
 const BIN = fileURLToPath(new URL('../packages/core/bin/', import.meta.url))
@@ -57,12 +59,26 @@ test('设了两个变量：结果多一个 vectors 说用上了，说明跟着�
   assert.deepEqual(Object.keys(result), ['ok', 'status', 'text', 'vectors'])
   assert.deepEqual([result.ok, result.status, result.vectors], [true, 'ok', { used: true }])
   assert.match(result.text, /按字面和意思找到/)
-  assert.deepEqual(model.asked.map((one) => one.count), [1, 1, 10, 10, 10, 10, 3], '问句、认模型的那句、考题、三段')
+  assert.deepEqual(model.asked.map((one) => one.count), [2, 1, 10, 10, 10, 10, 3], '问句带着认模型的那句、补之前再问一次那句、考题、三段')
   assert.ok(model.asked.every((one) => one.url === '/v1/embeddings' && one.model === 'bge-m3'))
   assert.equal(vectorLines(memOf(data)).length, 4)
   assert.match((await searchOf(cfgFor(data, { lang: 'en' })).run({ query: '灯塔' })).text, /found by wording and meaning/)
   await assert.rejects(searchOf(cfgFor(data)).run({ query: '' }), { code: 'SEARCH_ARG_INVALID' })
   assert.throws(() => searchOf(cfgFor(data)).run({ query: '灯塔', nope: 1 }), { code: 'SEARCH_ARG_INVALID' })
+})
+
+test('只读的服务器：不补、不写文件，库里的原文一段都不送出去', async (t) => {
+  const data = store(t, ROWS), model = await service(t)
+  env(t, model.port, 'm1')
+  const { vectors } = await searchOf(cfgFor(data, { readonly: true })).run({ query: '灯塔' })
+  assert.deepEqual(vectors, { used: false, reason: 'missing', missing: 3 })
+  assert.deepEqual([model.embed.sent, fs.existsSync(vectorsFile(memOf(data)))], [['灯塔', PROBE], false])
+})
+
+test('localEmbedder 自己也不把劈成两半的表情送出去：有的服务一见半个就整批不收', async (t) => {
+  const model = await service(t)
+  await localEmbedder(model.port, 'm1')(['灯塔' + '🌊'.slice(0, 1), '守夜'])
+  assert.deepEqual(model.embed.sent, ['灯塔\ufffd', '守夜'])
 })
 
 test('没开 owner 时，带会话键的不参加，算没算过也看不出来：跟没有它们的库，返回一字不差', async (t) => {

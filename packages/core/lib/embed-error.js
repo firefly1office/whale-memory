@@ -13,3 +13,11 @@ export function maybeTooLong(error) {
   if (status) return status < 500 && status !== 408 && status !== 429
   return !/time.{0,2}out|abort|conn|socket|fetch failed|terminated/i.test([name, code, message].join(' '))
 }
+
+/** 问一次；连接断在半路的，当场再问一次。服务常把闲着的连接关掉，下一个请求正好撞上就是这样，不是服务没开 */
+export async function askTwice(ask) {
+  try { return await ask() } catch (error) {
+    if (!/ECONNRESET|EPIPE|UND_ERR_SOCKET/.test([error?.code, error?.cause?.code].join(' '))) throw error
+    return ask()
+  }
+}

@@ -11,9 +11,9 @@ export interface EraseRemoved {
   consolidate?: number
   /** 夜间整理建议里解析不了、说不清抄了谁的坏行：一起删掉几行；没有时不带这个字段 */
   consolidateBad?: number
-  /** 这条经历的向量（vectors.jsonl）；没有删到时不带这个字段 */
+  /** 这条经历的向量（meaning-vectors.v1.jsonl）；没有删到时不带这个字段 */
   vectors?: number
-  /** vectors.jsonl 里解析不了、说不清是谁的坏行：一起删掉几行；没有时不带这个字段 */
+  /** meaning-vectors.v1.jsonl 里解析不了、说不清是谁的坏行：一起删掉几行；没有时不带这个字段 */
   vectorsBad?: number
   /** 文件里同一个 id 出现多次时，除第一行外多删了几行 */
   duplicates?: number

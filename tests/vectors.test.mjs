@@ -1,10 +1,11 @@
-// vectors.jsonl 的存、取、删：补算缺的，清掉不该留的，撤回时一起没。向量服务是假的，数据全是虚构的。
+// meaning-vectors.v1.jsonl 的存、取、删：补算缺的，清掉不该留的，撤回时一起没。向量服务是假的，数据全是虚构的。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { exportArchive, importArchive } from '../packages/core/lib/archive.js'
+import { internals as consistent } from '../packages/core/lib/consistent-read.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { outerWriteLockPath, setWriteLockTimeout } from '../packages/core/lib/file-lock.js'
 import { runDoctor } from '../packages/core/lib/ops/doctor.js'
@@ -12,9 +13,9 @@ import { fillVectors, refreshVectors } from '../packages/core/lib/refresh-vector
 import * as exp from '../packages/core/lib/self-experience.js'
 import { DB_FILE } from '../packages/core/lib/sqlite-store.js'
 import { classifyEntry, classifyName, skipInBackup } from '../packages/core/lib/storage-files.js'
-import { readVectors } from '../packages/core/lib/vector-file.js'
+import { readVectors, sameModel } from '../packages/core/lib/vector-file.js'
 import { rec, tmp, writeStore } from './_memory-search-helpers.mjs'
-import { fakeEmbed, filesWith, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
+import { fakeEmbed, filesWith, isQuiz, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
 
 const KIND = 'm1'
 const add = (dir, text, more = {}) => exp.addExperience(dir, { text, ...more }).id
@@ -38,7 +39,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   const [probe, ...lines] = vectorLines(dir)
   assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'languages', 'vector'])
   assert.deepEqual(lines.map((line) => [line.type, line.id, line.model]), [['text', cat, KIND], ['text', cat, KIND], ['text', desk, KIND]])
-  for (const words of ['猫病了', '周三', '后来好了', '窗边']) assert.ok(!filesWith(dir, words).includes('vectors.jsonl'), '里头没有原文：' + words)
+  for (const words of ['猫病了', '周三', '后来好了', '窗边']) assert.ok(!filesWith(dir, words).includes('meaning-vectors.v1.jsonl'), '里头没有原文：' + words)
 
   embed.sent = []
   const before = fs.statSync(vectorsFile(dir))
@@ -106,6 +107,76 @@ test('正等着向量的时候撤回了、封存了：算出来的那几段不�
   }
 })
 
+test('正补着的时候封存了、撤回了：往后的批里不再有它，一段一段试的时候也不再送；解封了又送', async (t) => {
+  for (const stop of [erase, seal]) for (const oneByOne of [false, true]) {
+    const dir = tmp(t), base = fakeEmbed()
+    days(dir, 40)
+    const late = 'exp_20', text = '第20天，下雨'
+    let stopped = null
+    const embed = async (texts) => {
+      // 成批的那一回里动手：要么是它前头那一批，要么就是它自己那一批，这一批再报个错，逼着一段一段试
+      if (stopped === null && texts.length > 1 && !texts.some(isQuiz) && (!oneByOne || texts.includes(text))) {
+        stop(dir, late)
+        stopped = base.sent.length + texts.length
+        if (oneByOne) { base.sent.push(...texts); throw Error('internal error') }
+      }
+      return base(texts)
+    }
+    const result = await fillVectors(dir, { embed, embedKind: KIND })
+    assert.ok(stopped !== null && base.sent.length > stopped)
+    assert.equal(base.sent.slice(stopped).includes(text), false, stop.name + (oneByOne ? '，一段一段试' : '，后一批'))
+    assert.deepEqual([result.added, result.failed, result.missing, result.left], [39, 0, 0, 0])
+    if (stop === seal) {
+      seal(dir, late, false)
+      assert.equal((await refresh(dir, base)).added, 1)
+    }
+  }
+})
+
+test('正问着认模型那句的时候封存了：不拿它去试服务收不收得更长', async (t) => {
+  const dir = tmp(t), base = fakeEmbed(), long = '很长的一段。'.repeat(50)
+  const id = add(dir, long)
+  const shortOnly = async (texts) => { if (texts.some((text) => text.length > 250)) throw Error('too long'); return base(texts) }
+  assert.equal((await refresh(dir, shortOnly)).truncated, 1)
+  base.sent = []
+  let sealed = false
+  await refresh(dir, async (texts) => { if (!sealed) { sealed = true; seal(dir, id) } return base(texts) })
+  assert.equal(base.sent.length, 1, '只问了认模型的那句')
+})
+
+test('读库的时候别人一直在写：拿着写锁再读一遍，不半路撂下', async (t) => {
+  const dir = tmp(t), cat = add(dir, '猫病了，带去看医生')
+  add(dir, '书桌搬到窗边')
+  let changes = 0
+  consistent.beforeVerify = (at) => { if (at === dir && changes < 2) seal(dir, cat, ++changes % 2 === 1) }
+  t.after(() => { consistent.beforeVerify = null })
+  assert.deepEqual(await refresh(dir, fakeEmbed()), { added: 2, removed: 0, failed: 0, missing: 0 })
+  assert.equal(changes, 2)
+})
+
+test('一个表情劈成两半的，送去之前换成认得的字；库里原文不动', async (t) => {
+  const dir = tmp(t), half = '灯塔亮了' + '🌊'.slice(0, 1), base = fakeEmbed()
+  const id = add(dir, half)
+  const strict = async (texts) => { if (texts.some((text) => !text.isWellFormed())) throw Object.assign(Error('invalid unicode'), { status: 400 }); return base(texts) }
+  assert.deepEqual(await refresh(dir, strict), { added: 1, removed: 0, failed: 0, missing: 0 })
+  assert.deepEqual(base.sent.slice(1), ['灯塔亮了\ufffd'])
+  const [row] = fs.readFileSync(path.join(dir, 'self-experience.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  assert.deepEqual([row.id, row.then.text], [id, half])
+})
+
+test('用户自己放的 vectors.jsonl 不归库管：补算、撤回不动它，备份照旧带着', async (t) => {
+  const dir = tmp(t), out = tmp(t), mine = path.join(dir, 'vectors.jsonl'), text = '{"note":"我自己的"}\n一行随手写的\n'
+  const cat = add(dir, '猫病了，带去看医生')
+  add(dir, '书桌搬到窗边')
+  fs.writeFileSync(mine, text)
+  await refresh(dir, fakeEmbed())
+  assert.equal(erase(dir, cat).removed.vectors, 1)
+  assert.equal(fs.readFileSync(mine, 'utf8'), text)
+  assert.equal(skipInBackup('vectors.jsonl', 'file'), false)
+  exportArchive(dir, out)
+  assert.deepEqual(filesWith(out, '一行随手写的'), ['vectors.jsonl'])
+})
+
 test('封存的不送去算；算过以后才封存的，下次补算时清掉；解封了再算回来', async (t) => {
   const dir = tmp(t), embed = fakeEmbed(), cat = add(dir, '猫病了，带去看医生')
   add(dir, '书桌搬到窗边')
@@ -141,6 +212,12 @@ test('换了模型：名字换了全部重算；名字没换、底下换了，�
   assert.deepEqual(vectorLines(dir).map((line) => line.model), ['m2', 'm2', 'm2'])
 })
 
+test('是不是同一个模型：差一丝的算同一个（成批算、单独算，尾数会不一样），差得远的、长短不一的不算', () => {
+  const turn = (cos) => [cos, Math.sqrt(1 - cos * cos), 0]
+  assert.deepEqual([1, 0.995, 0.97, 0.5, -1].map((cos) => sameModel([1, 0, 0], turn(cos))), [true, true, false, false, false])
+  for (const [stored, probe] of [[null, [1, 0]], [[1, 0, 0], [1, 0]], [[0, 0], [1, 0]]]) assert.equal(sameModel(stored, probe), false)
+})
+
 test('坏了的行当作没算过，下次补上：截断的、长短不对的、全是 0 的、最后一行没写完的', async (t) => {
   const dir = tmp(t), embed = fakeEmbed()
   for (const text of ['书桌搬到窗边', '窗边的灯坏了', '灯泡买错了型号', '今天下雨']) add(dir, text)
@@ -170,7 +247,7 @@ test('坏行不挡撤回，跟着一起删；写到一半留下的临时文件�
   await refresh(dir, fakeEmbed())
   const [{ vector }] = linesOf(dir, a)
   fs.appendFileSync(vectorsFile(dir), '{"v":1,"type":"text","id":"' + a + '","vector":"' + vector)
-  const temp = 'vectors.jsonl.tmp-4321-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20'
+  const temp = 'meaning-vectors.v1.jsonl.tmp-4321-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20'
   fs.copyFileSync(vectorsFile(dir), path.join(dir, temp))
   const receipt = erase(dir, a)
   assert.deepEqual([receipt.removed.vectors, receipt.removed.vectorsBad], [1, 1])
@@ -242,7 +319,7 @@ test('向量服务不通：头一句就算不出，抛 SEARCH_EMBED_FAILED，什
   embed.down = true
   await assert.rejects(refresh(dir, embed), failsWith('SEARCH_EMBED_FAILED'))
   assert.equal(fs.existsSync(vectorsFile(dir)), false)
-  for (const bad of [async () => null, async () => [], async () => ['不是向量'], async () => [[0, 0, 0]], async () => [[1, NaN]], async () => [[1, Infinity]], () => { throw Error('同步抛的') }]) {
+  for (const bad of [async () => null, async () => [], async () => ['不是向量'], async () => [[0, 0, 0]], async () => [[1, NaN]], async () => [[1, null]], async () => [[1, Infinity]], () => { throw Error('同步抛的') }]) {
     await assert.rejects(refresh(dir, bad), failsWith('SEARCH_EMBED_FAILED'))
   }
 })
@@ -338,9 +415,9 @@ test('归在运行时文件里：备份不带，恢复以后能重算；体检�
   const dir = tmp(t), out = tmp(t), back = tmp(t), embed = fakeEmbed()
   add(dir, '书桌搬到窗边')
   await refresh(dir, embed)
-  assert.equal(classifyName('vectors.jsonl').category, 'runtime')
-  assert.equal(classifyEntry('vectors.jsonl.tmp-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20', 'file').category, 'runtime')
-  assert.equal(skipInBackup('vectors.jsonl', 'file'), true)
+  assert.equal(classifyName('meaning-vectors.v1.jsonl').category, 'runtime')
+  assert.equal(classifyEntry('meaning-vectors.v1.jsonl.tmp-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20', 'file').category, 'runtime')
+  assert.equal(skipInBackup('meaning-vectors.v1.jsonl', 'file'), true)
   const pack = exportArchive(dir, out).dir
   assert.deepEqual(filesWith(out, vectorLines(dir)[1].vector), [])
   importArchive(pack, back)

@@ -215,8 +215,8 @@ export const isVectorLine = (row) => Boolean(row && typeof row === 'object' && r
   && ((row.type === 'probe' && ['zh', 'en'].every((language) => typeof row.languages?.[language] === 'boolean')) || (row.type === 'text' && text(row.id) && row.id && text(row.hash) && /^[0-9a-f]{64}$/.test(row.hash)
     && (row.cut === undefined || (Number.isSafeInteger(row.cut) && row.cut > 0)))))
 export const DERIVED_OWNERS = Object.freeze([
-  { name: 'consolidate-events.jsonl', keys: ['ids'], valid: isConsolidateEvent },
-  { name: 'vectors.jsonl', keys: ['id'], valid: isVectorLine }
+  { name: 'consolidate-events.jsonl', short: 'consolidate', keys: ['ids'], valid: isConsolidateEvent },
+  { name: 'meaning-vectors.v1.jsonl', short: 'vectors', keys: ['id'], valid: isVectorLine }
 ])
 
 /** 一行事件指向的经历 id（按这个文件自己的字段；字段是数组时每一项都算） */

@@ -9,6 +9,7 @@ import { refreshVectors } from '../packages/core/lib/refresh-vectors.js'
 import { createMeaningSearch } from '../packages/core/lib/search-by-meaning.js'
 import { iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
 import { fakeEmbed, isQuiz, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
+import { PROBE } from '../packages/core/lib/vector-file.js'
 
 const KIND = 'm1'
 const all = { allows: () => true }
@@ -115,7 +116,7 @@ test('头一行没写认不认得的：整份当作没算过，下回重考、�
 
 test('MCP 那一头也一样：头一问先考；中文不认得就照字面答，说出来，英文问句照用；往后不再考', async (t) => {
   const dir = writeStore(tmp(t), { exp: ROWS }), embed = fakeEmbed({ knows: ['en'] }), order = []
-  const search = createMeaningSearch(dir, { embed: (texts) => { order.push(texts.some(isQuiz) ? '考题' : texts.length > 1 ? '库里的' : '一句'); return embed(texts) }, embedKind: KIND })
+  const search = createMeaningSearch(dir, { embed: (texts) => { order.push(texts.some(isQuiz) ? '考题' : texts.includes(PROBE) ? '一句' : '库里的'); return embed(texts) }, embedKind: KIND })
   const first = await search('灯塔', all)
   assert.deepEqual(first.vectors, LANGUAGE)
   assert.equal(plain(first), JSON.stringify(searchMemory(dir, '灯塔', all)))

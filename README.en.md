@@ -175,7 +175,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 ```
 
 - `embed` receives the full text of every record that is not sealed, from every conversation. **If it calls an outside service, you are sending all of that out.**
-- The memory directory gains a `vectors.jsonl`. It holds numbers, not text, but the numbers give away the gist, so guard it like the records themselves. With bge-m3 a passage takes about 1.5 KB (one for the original entry, one for each later note), or about 17 MB for 10,000 short records. Backups leave it out. If you delete it, it can be computed again.
+- The memory directory gains a `meaning-vectors.v1.jsonl`. It holds numbers, not text, but the numbers give away the gist, so guard it like the records themselves. With bge-m3 a passage takes about 1.5 KB (one for the original entry, one for each later note), or about 17 MB for 10,000 short records. Backups leave it out. If you delete it, it can be computed again.
 - Meaning is used only when every visible passage has a vector. If one is missing, that search ranks by wording alone, and `found.vectors` says why and how many are missing.
 - A passage the service finds too long is cut in half and tried again, down to 200 characters, so its vector covers only the beginning; wording still looks at all of it. `refreshVectors` gives the number of such passages in `truncated` (passages that a service cuts short by itself, without an error, are not counted), and computes them again once the service accepts more. If even 200 characters are refused, the passage counts as `failed` and meaning stays off.
 - If no word in the question matches anything, the answer is still "not found". Records that are merely similar are not used to fill in.

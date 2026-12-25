@@ -33,7 +33,7 @@ export interface RefreshVectorsResult {
 }
 
 /**
- * 实验层：随时可能改名、改参数。补算按意思找要用的向量，存在记忆目录的 vectors.jsonl；封存了、撤回了的顺手清掉。
+ * 实验层：随时可能改名、改参数。补算按意思找要用的向量，存在记忆目录的 meaning-vectors.v1.jsonl；封存了、撤回了的顺手清掉。
  * 参数不对、库读不出来、写锁等不到、向量服务不通，抛带 code（SearchErrorCode）的 Error；盘满、没权限照原样抛系统的错。
  */
 export function refreshVectors(dir: string, options: RefreshVectorsOptions): Promise<RefreshVectorsResult>

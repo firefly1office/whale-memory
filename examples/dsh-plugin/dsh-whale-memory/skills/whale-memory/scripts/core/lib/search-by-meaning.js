@@ -1,20 +1,12 @@
 // 给 memory_search 接上算向量的服务（MCP 和本机 HTTP 服务用）：查之前把库里缺的补上，服务不通就照字面答，不让人干等。
 // 库函数 searchMemory 不管这些，那边由宿主自己先 refreshVectors，再把问句的向量交进来。
-import fs from 'node:fs'
-import path from 'node:path'
+import { askTwice } from './embed-error.js'
 import { checkSearchOptions, searchMemory } from './memory-search.js'
-import { fillVectors } from './refresh-vectors.js'
-import { VECTORS_FILE, packVector } from './vector-file.js'
+import { SOURCES, fillVectors, stamp } from './refresh-vectors.js'
+import { PROBE, VECTORS_FILE, packVector, unpackVector } from './vector-file.js'
 
 const FIRST = 32 // 查之前最多补这么多段，剩下的后台接着补
 const LOCK_WAIT = 200 // 查一次不该卡在写锁上；别人正在写，就过一会儿再补
-// 要算哪些字，全看这几个文件。它们没变，就不用再去看缺不缺
-const SOURCES = ['self-experience.jsonl', 'later-events.jsonl', 'seal-events.jsonl', 'tombstones.jsonl']
-
-const stamp = (dir, names) => names.map((name) => {
-  const stat = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
-  return stat ? stat.size + '@' + stat.mtimeMs : '-'
-}).join(' ')
 
 /**
  * createMeaningSearch(dir, { embed, embedKind, readonly, signal }) → async (query, options) → searchMemory 的结果。
@@ -50,22 +42,25 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     const byWording = () => ({ ...searchMemory(dir, query, options), vectors: { used: false, reason: 'service' } })
     if (now() < askAgain) return byWording()
     const asked = (async () => {
-      const [vector] = await embed([query], signal)
+      // 认模型那句每回都跟着问：服务底下换了模型，名字、长短又都没变的，只有这样看得出来
+      const [vector, probe] = await askTwice(() => embed([query.toWellFormed(), PROBE], signal))
       packVector(vector) // 不是一串数、全是 0 的，在这里抛
+      const got = { vector, probe: unpackVector(packVector(probe)) }
       askAgain = 0 // 来晚了也算数：服务通了，下一问就用得上
-      return vector
+      return got
     })()
     const filled = asked.then(() => readonly ? null : fill()).catch(() => {})
     let timer
-    const late = new Promise((resolve) => { timer = setTimeout(resolve, wait) })
+    // 库大时补算、查询会把主线程占住几秒，到点了，回音可能早到了、还没来得及收：先收一轮，再算没答上来
+    const late = new Promise((resolve) => { timer = setTimeout(() => { timer = setTimeout(resolve, 20) }, wait) })
     try {
-      const vector = await Promise.race([asked.catch(() => null), late])
-      if (!vector) {
+      const got = await Promise.race([asked.catch(() => null), late])
+      if (!got) {
         askAgain = now() + quiet
         return byWording()
       }
       await Promise.race([filled, late])
-      const found = searchMemory(dir, query, { ...options, vector, embedKind })
+      const found = searchMemory(dir, query, { ...options, vector: got.vector, embedKind }, got.probe)
       if (found.vectors.reason === 'model') settled = '' // 换了模型：下一问全部重算
       return found
     } finally { clearTimeout(timer) }

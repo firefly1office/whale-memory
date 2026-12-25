@@ -62,7 +62,7 @@ test('不给向量：文件在不在都一个字节不变，也不去读它', as
   const real = { readFileSync: fs.readFileSync, openSync: fs.openSync, statSync: fs.statSync }, touched = new Set()
   for (const [name, call] of Object.entries(real)) fs[name] = (file, ...rest) => { touched.add(path.basename(String(file))); return call(file, ...rest) }
   try { assert.equal(answers(), before) } finally { Object.assign(fs, real) }
-  assert.ok(touched.has('self-experience.jsonl') && !touched.has('vectors.jsonl'))
+  assert.ok(touched.has('self-experience.jsonl') && !touched.has('meaning-vectors.v1.jsonl'))
   assert.ok(!before.includes('vectors'))
 })
 

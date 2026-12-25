@@ -9,7 +9,7 @@ import { sourcedVisibleRows } from './memory-layers.js'
 import { laterNoteHasContent, passagesOf, projectRecord, searchRows } from './search-core.js'
 import { DB_FILE } from './sqlite-store.js'
 import { notesSince } from './refs-updated.js'
-import { keyOf, readVectors, unit } from './vector-file.js'
+import { keyOf, readVectors, sameModel, unit } from './vector-file.js'
 import { languageOf } from './embed-quiz.js'
 
 // 报错只用这几种。message 固定：不带路径、条数、原文，也不带 cause 和宿主的错误原文
@@ -177,12 +177,14 @@ export function searchablePassages(dir) {
 }
 
 // 交给 searchRows 的 meaning。文件读不出来，当作还没算：照字面排，不挡这次查询
-function meaningOf(dir, query, { vector, embedKind }) {
+function meaningOf(dir, query, { vector, embedKind }, probe) {
   let lines = new Map()
   let languages = null
-  try { ({ lines, languages } = readVectors(dir, embedKind)) } catch { }
+  let stored = null
+  try { ({ lines, languages, probe: stored } = readVectors(dir, embedKind)) } catch { }
   return {
     query: vector,
+    same: !probe || !stored || sameModel(stored, probe),
     known: !languages || languages[languageOf(query)],
     of: (id, text) => {
       const found = lines.get(keyOf(id, text))
@@ -204,8 +206,9 @@ export function checkSearchOptions(dir, query, options) {
  * maxChars（≥ 2000 或 null 不限，默认中文 16000、英文 32000）、asOf（YYYY-MM-DD 或带时区的完整时间）、lang（zh / en）、
  * vector 和 embedKind（一起给：问句的向量，和算它的模型的名字。先后就按字面、意思各一半排，结果多一个 vectors 说用没用上；
  * 库里那一头要先用 refreshVectors 算好）。
+ * probe 只给 search-by-meaning.js 用，不算公开的：认模型那句话（PROBE）现在算出来的向量，拿来看服务底下换没换模型。
  */
-export function searchMemory(dir, query, options = {}) {
+export function searchMemory(dir, query, options = {}, probe = null) {
   const args = checkSearchOptions(dir, query, options)
   const marker = new WeakSet()
   const rows = visibleRows(dir, { asOf: args.asOf, allows: guardAllows(args.allows, marker) }, marker)
@@ -214,7 +217,7 @@ export function searchMemory(dir, query, options = {}) {
     const byId = idsOf(rows)
     return searchRows(rows.map((row) => projectRow(row, lang, byId)), query, {
       limit, maxChars, lang,
-      ...(args.vector ? { meaning: meaningOf(dir, query, args) } : {}),
+      ...(args.vector ? { meaning: meaningOf(dir, query, args, probe) } : {}),
       ...(lang === 'en' ? { noteVariant: 'N1', packing: 'top1whole' } : { noteVariant: 'A', later: true })
     })
   } catch {

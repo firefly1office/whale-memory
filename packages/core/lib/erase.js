@@ -400,8 +400,8 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
         // 没有这些文件的目录，回执和以前一样：删到了才带字段
         const { touched, bad } = rewriteDerived(dir, file, eventIds, journal)
         derived += touched + bad
-        if (touched) removed[shortName(file.name)] = touched
-        if (bad) removed[shortName(file.name) + 'Bad'] = bad
+        if (touched) removed[file.short] = touched
+        if (bad) removed[file.short + 'Bad'] = bad
       }
       removed.records = rewriteTracked(dir, RECORDS, records, (line) => {
         const one = classifyRow(line.row)
@@ -456,6 +456,6 @@ function parseOr(text, fallback) {
   try { return JSON.parse(text) } catch { return fallback }
 }
 
-const shortName = (file) => file.replace(/(-events)?\.jsonl$/, '')
+const shortName = (file) => file.replace(/-events\.jsonl$/, '')
 
 export const internals = { RECORDS, EVENT_FILES, EVENT_FILE_NAMES: EVENT_FILES.map((f) => f.name), beforeDelete: null, auditRecord: audit.record }

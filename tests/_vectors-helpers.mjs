@@ -1,4 +1,4 @@
-// 按意思找的几份测试共用：假的向量服务，和看 vectors.jsonl 的小工具。
+// 按意思找的几份测试共用：假的向量服务，和看 meaning-vectors.v1.jsonl 的小工具。
 import fs from 'node:fs'
 import path from 'node:path'
 import { QUIZ } from '../packages/core/lib/embed-quiz.js'
@@ -39,9 +39,9 @@ export function fakeEmbed({ salt = '', dim = 64, knows, refuse = () => false } =
   return Object.assign(embed, { sent: [], quizzed: 0, down: false })
 }
 
-export const vectorsFile = (dir) => path.join(dir, 'vectors.jsonl')
+export const vectorsFile = (dir) => path.join(dir, 'meaning-vectors.v1.jsonl')
 
-// vectors.jsonl 里的每一行，解析不了的是 null
+// meaning-vectors.v1.jsonl 里的每一行，解析不了的是 null
 export function vectorLines(dir) {
   if (!fs.existsSync(vectorsFile(dir))) return []
   return fs.readFileSync(vectorsFile(dir), 'utf8').split('\n').filter(Boolean)

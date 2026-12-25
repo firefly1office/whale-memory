@@ -25,7 +25,7 @@ export function localEmbedder(port, model) {
     const res = await fetch('http://127.0.0.1:' + port + '/v1/embeddings', {
       // Node 20.3 以前没有 AbortSignal.any，叫不停，只能等到 30 秒
       method: 'POST', redirect: 'error', signal: signal instanceof AbortSignal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input, encoding_format: 'float' })
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input: input.map((text) => text.toWellFormed()), encoding_format: 'float' })
     })
     if (!res.ok) {
       // 是不是嫌字太长，正文里才说得清。只带走这一点：有的服务会把送去的原文抄在正文里

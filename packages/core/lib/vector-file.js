@@ -1,11 +1,22 @@
-// 按意思找要用的向量，存在记忆目录的 vectors.jsonl：一段字一行，8 位整数；头一行是拿来认模型的一句固定的话，也记着这个模型认不认得中文、英文。
+// 按意思找要用的向量，存在记忆目录的 meaning-vectors.v1.jsonl：一段字一行，8 位整数；头一行是拿来认模型的一句固定的话，也记着这个模型认不认得中文、英文。
 // 都是从经历算出来的，丢了能重算，所以不进备份。撤回一条经历时，它的那几行在同一把写锁里一起删（withdrawal-plan.js 的 DERIVED_OWNERS）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isVectorLine } from './withdrawal-plan.js'
 
-export const VECTORS_FILE = 'vectors.jsonl'
+// 名字起得长，是怕撞上用户自己放在这里的文件：这个名字的不进备份，撤回时认不出的行也一起删
+export const VECTORS_FILE = 'meaning-vectors.v1.jsonl'
+
+// 这句话每次都重算，跟存着的比。差得远，就是同一个名字底下换了模型，全部重来；连它都算不出，就是服务不通
+export const PROBE = '窗外下雨了，我把灯打开。It was raining, so I turned on the lamp.'
+
+/** 两个 PROBE 的向量，是不是同一个模型算的 */
+export function sameModel(stored, probe) {
+  if (stored?.length !== probe.length) return false
+  const [a, b] = [unit(stored), unit(probe)]
+  return Boolean(a && b) && a.reduce((sum, x, i) => sum + x * b[i], 0) > 0.98
+}
 
 /** 一段字的键：哪一条的、写的是什么。经历写下就不改，只会添后记，所以字对得上，向量就还能用 */
 export const keyOf = (id, text) => id + '\n' + crypto.createHash('sha256').update(text, 'utf8').digest('hex')
@@ -14,8 +25,9 @@ export const keyOf = (id, text) => id + '\n' + crypto.createHash('sha256').updat
 export function packVector(values) {
   const list = Array.from(values)
   let top = 0
-  for (const x of list) top = Math.max(top, Math.abs(x)) // 有一个不是数，top 就是 NaN
-  if (!(top > 0 && top < Infinity)) throw Error('invalid embedding')
+  for (const x of list) top = Math.max(top, Math.abs(x))
+  // null 会被当成 0 算过去（NaN 写成 JSON 就是它），所以要一个一个看
+  if (!(top > 0 && list.every(Number.isFinite))) throw Error('invalid embedding')
   return Buffer.from(Int8Array.from(list, (x) => Math.round(x * 127 / top)).buffer).toString('base64')
 }
 

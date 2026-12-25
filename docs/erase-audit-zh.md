@@ -83,7 +83,7 @@ eraseExperience('/path/to/memory-dir', {
 - `self-experience.jsonl` 里这条经历的全部物理行（同一 id 的重复行一起删，数量记在 `removed.duplicates`）；
 - 这条经历自己的键上的事件：当前 id，加上它**独占的强旧 id**（见[契约 §3.2 的旧 id 三类](contract-v1-zh.md)）。包括 `later-events.jsonl`、`recall-events.jsonl`、`unfinished-events.jsonl`、`link-events.jsonl`（两头都看）里的行，和 `fact-events.jsonl` 里 `expId` 指向它的事实键；
 - [夜间整理](nightly-consolidate-zh.md)写下的、涉及这条经历的建议（`consolidate-events.jsonl` 里 `ids` 含它的行）：里面抄着它的原话。一条归并建议牵涉几条经历的，整条删，别的经历不受影响。删了几条记在 `removed.consolidate`。这个文件是算出来的，里面的坏行不拦撤回：说不清抄了谁，一起删，行数记在 `removed.consolidateBad`。没有就不带这两个字段；
-- `vectors.jsonl` 里它的那几行（0.48 起，[按意思找](../README.md#查过去的对话)要用的向量），删了几行记在 `removed.vectors`。这个文件也是算出来的，坏行一样一起删，记在 `removed.vectorsBad`。0.47 和更早的版本不认识它：用它们撤回的，这几行要等新版本下次补算，或者用同一个 id 再撤一次才清；
+- `meaning-vectors.v1.jsonl` 里它的那几行（0.48 起，[按意思找](../README.md#查过去的对话)要用的向量），删了几行记在 `removed.vectors`。这个文件也是算出来的，坏行一样一起删，记在 `removed.vectorsBad`。0.47 和更早的版本不认识它：用它们撤回的，这几行要等新版本下次补算，或者用同一个 id 再撤一次才清；
 - 目录里有 `memory.sqlite` 时，在同一个事务里删 `records` 和 `events` 里对应的行（章节的索引存的是章节 id，不碰）。库里的记录只按当前 id 删，强旧 id 只用来删挂在上面的事件。
 
 不动：

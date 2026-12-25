@@ -99,4 +99,4 @@ npx -y whale-memory-mcp --http 7777
 | `WHALE_EMBED_PORT` | 服务监听的端口，Ollama 默认是 `11434` |
 | `WHALE_EMBED_MODEL` | 模型的名字，比如 `bge-m3` |
 
-设了以后，库里没封存的原文会发给这个本机服务去算，记忆目录里多一个 `vectors.jsonl`（一万条短记录约 17 MB）。不想要就别设。细节见 [MCP 说明](../adapters/mcp/README.md#也按意思找)。
+设了以后，库里没封存的原文会发给这个本机服务去算，记忆目录里多一个 `meaning-vectors.v1.jsonl`（一万条短记录约 17 MB）。不想要就别设。细节见 [MCP 说明](../adapters/mcp/README.md#也按意思找)。
