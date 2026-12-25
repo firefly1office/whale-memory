@@ -223,7 +223,7 @@ test('参数不对当场报错，不去问服务；SQLite 库、库读不出来�
 test('服务给回来的问句向量不能用，也算不通，不报成参数错', async (t) => {
   const dir = writeStore(tmp(t), { exp: SMALL })
   const good = [1, 2]
-  for (const bad of [null, [], [good]]) assert.deepEqual((await open(dir, async () => bad)('灯塔', all)).vectors, DOWN, JSON.stringify(bad))
+  for (const bad of [null, []]) assert.deepEqual((await open(dir, async () => bad)('灯塔', all)).vectors, DOWN, JSON.stringify(bad))
   // 问句的、认模型那句的，哪一个不能用都算。null 是 NaN 写成 JSON 的样子
   for (const bad of [null, '不是向量', [], [0, 0], [1, NaN], [1, null], [1, Infinity]]) for (const pair of [[bad, good], [good, bad]]) {
     assert.deepEqual((await open(dir, async () => pair)('灯塔', all)).vectors, DOWN, JSON.stringify(pair))
@@ -282,6 +282,34 @@ test('连接断在半路：当场再问一次，接着用；两次都断才算�
     return base(texts)
   })('灯塔', all)).vectors, USED)
   assert.equal(once, false)
+})
+
+test('服务一次只收一段：分开问，照样用得上；往后都分开问，不再多碰一次壁', async (t) => {
+  const refuse = (status) => () => { throw Object.assign(Error('batch size must be 1'), { status }) }
+  for (const [name, more] of [['回 400', refuse(400)], ['回 422', refuse(422)], ['只回头一段的', (vectors) => vectors.slice(0, 1)]]) {
+    const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed(), asked = []
+    const { signal } = new AbortController()
+    const search = open(dir, async (texts, given) => {
+      assert.equal(given, signal)
+      if (!texts.some(isQuiz)) asked.push(texts.length)
+      const vectors = await base(texts)
+      return texts.length > 1 ? more(vectors) : vectors
+    }, { signal })
+    assert.deepEqual((await search('灯塔', all)).vectors, USED, name)
+    asked.length = 0
+    assert.deepEqual((await search('灯塔的窗', all)).vectors, USED, name)
+    assert.deepEqual(asked, [1, 1], name)
+    asked.length = 0
+    exp.setSealed(dir, { id: 'v1', sealed: true })
+    base.down = true
+    assert.deepEqual((await search('灯塔', all)).vectors, DOWN, name)
+    assert.deepEqual(asked, [1], '没开的服务只问一次')
+  }
+  // 两段一起、分开都不收的，才算不通；下一回还是先一起问
+  const dir = writeStore(tmp(t), { exp: SMALL }), asked = []
+  const search = open(dir, async (texts) => { asked.push(texts.length); throw Object.assign(Error('no such model'), { status: 404 }) }, { quiet: 0 })
+  for (let i = 0; i < 2; i++) assert.deepEqual((await search('灯塔', all)).vectors, DOWN)
+  assert.deepEqual(asked, [2, 1, 2, 1])
 })
 
 test('问句末尾的表情劈成了两半：送去之前换成认得的字，照样用得上', async (t) => {

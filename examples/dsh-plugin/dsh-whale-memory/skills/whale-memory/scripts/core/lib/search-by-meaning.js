@@ -1,6 +1,6 @@
 // 给 memory_search 接上算向量的服务（MCP 和本机 HTTP 服务用）：查之前把库里缺的补上，服务不通就照字面答，不让人干等。
 // 库函数 searchMemory 不管这些，那边由宿主自己先 refreshVectors，再把问句的向量交进来。
-import { askTwice } from './embed-error.js'
+import { askTwice, maybeTooLong } from './embed-error.js'
 import { checkSearchOptions, searchMemory } from './memory-search.js'
 import { SOURCES, fillVectors, stamp } from './refresh-vectors.js'
 import { PROBE, VECTORS_FILE, packVector, unpackVector } from './vector-file.js'
@@ -19,6 +19,21 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
   let fillAgain = 0 // 补的时候出了别的错（盘满、写锁被占着，单单哪一段赶上服务出错），到这一刻再补
   let settled = '' // 上次补完时那几个文件的样子
   let first = null // 正在补的这一趟里，头 32 段那一截。整趟补完才清掉
+  let apart = false // 这个服务一次只收一段
+
+  // 问句的向量、认模型那句的向量。两段一起送；一起送不收、分开送收的，往后都分开
+  async function askBoth(query) {
+    if (!apart) {
+      try {
+        const both = await askTwice(() => embed([query, PROBE], signal))
+        if (both.length === 2) return both
+      } catch (error) { if (!maybeTooLong(error)) throw error }
+    }
+    const both = []
+    for (const text of [query, PROBE]) both.push((await askTwice(() => embed([text], signal)))[0])
+    apart = true
+    return both
+  }
 
   // 补一趟，回来的是头一截；还有剩的在后台接着补。正在补就不另起一趟，后台那截也不用等
   function fill() {
@@ -43,7 +58,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     if (now() < askAgain) return byWording()
     const asked = (async () => {
       // 认模型那句每回都跟着问：服务底下换了模型，名字、长短又都没变的，只有这样看得出来
-      const [vector, probe] = await askTwice(() => embed([query.toWellFormed(), PROBE], signal))
+      const [vector, probe] = await askBoth(query.toWellFormed())
       packVector(vector) // 不是一串数、全是 0 的，在这里抛
       const got = { vector, probe: unpackVector(packVector(probe)) }
       askAgain = 0 // 来晚了也算数：服务通了，下一问就用得上

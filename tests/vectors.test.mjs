@@ -133,6 +133,94 @@ test('正补着的时候封存了、撤回了：往后的批里不再有它，�
   }
 })
 
+// 别的程序随时可能动手：每一回看哪个文件变没变之前，都试着动一次手（最后看的撤回记录除外，那已经挨着送了）。
+// 动完手，那几个字一次都不许再送
+test('看完一眼、还没送出去的工夫里封存了、撤回了：不管卡在哪一下，动完手就不再送', async (t) => {
+  const real = fs.statSync, watched = ['self-experience.jsonl', 'later-events.jsonl', 'seal-events.jsonl']
+  t.after(() => { fs.statSync = real })
+  // 撤回一条、又写了一条更长的：文件没变小，要靠撤回的记录认出来
+  const swap = (dir, id) => { erase(dir, id); add(dir, '长的一条。'.repeat(60)) }
+  for (const stop of [seal, erase, swap]) {
+    let last = 0
+    for (let nth = 1; nth <= last || nth === 1; nth++) {
+      const dir = tmp(t), base = fakeEmbed()
+      days(dir, 40)
+      let looks = 0, stopped = null, busy = false
+      fs.statSync = (file, options) => {
+        if (!busy && base.sent.length < 41 && watched.includes(path.basename(String(file))) && ++looks === nth) {
+          busy = true
+          stop(dir, 'exp_16')
+          busy = false
+          stopped = base.sent.length
+        }
+        return real(file, options)
+      }
+      await fillVectors(dir, { embed: base, embedKind: KIND })
+      fs.statSync = real
+      last = Math.max(last, looks)
+      if (stopped !== null) assert.equal(base.sent.slice(stopped).includes('第16天，下雨'), false, `${stop.name}，第 ${nth} 回`)
+      assert.equal(linesOf(dir, 'exp_16').length, stopped === null ? 1 : 0)
+    }
+    assert.ok(last >= 12, '每一批送之前都看一眼：' + last)
+  }
+})
+
+test('导入别的库、手工拿掉一行：封存记录没动，也认得出来，往后的批里不再送', async (t) => {
+  const dir = tmp(t), base = fakeEmbed()
+  days(dir, 40)
+  const file = path.join(dir, 'self-experience.jsonl')
+  let taken = false
+  await fillVectors(dir, { embedKind: KIND, embed: async (texts) => {
+    if (!taken && texts.length > 1 && !texts.some(isQuiz)) {
+      taken = true
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"exp_20"')).join('\n'))
+    }
+    return base(texts)
+  } })
+  assert.equal(taken, true)
+  assert.equal(base.sent.includes('第20天，下雨'), false)
+})
+
+test('正补着的时候别人不停地写新的：不为它把整个库一遍遍重读', async (t) => {
+  const dir = tmp(t), base = fakeEmbed(), real = fs.openSync
+  days(dir, 160)
+  t.after(() => { fs.openSync = real })
+  let reads = 0, busy = false, batches = 0
+  fs.openSync = (file, ...rest) => { if (!busy && path.basename(String(file)) === 'self-experience.jsonl') reads++; return real(file, ...rest) }
+  const once = async () => { reads = 0; await fillVectors(dir, { embedKind: KIND, max: 1, embed: base }); return reads }
+  const few = await once()
+  reads = 0
+  const result = await fillVectors(dir, { embedKind: KIND, embed: async (texts) => {
+    if (texts.length > 1 && !texts.some(isQuiz)) {
+      batches++
+      busy = true
+      add(dir, '别人刚写的第' + batches + '条')
+      later(dir, 'exp_0', '又想了一遍' + batches)
+      busy = false
+    }
+    return base(texts)
+  } })
+  assert.ok(batches >= 9, '分了好几批：' + batches)
+  assert.ok(reads <= few + 2, `补了 ${batches} 批，读了 ${reads} 遍库；只补一段的那回读了 ${few} 遍`)
+  assert.equal(result.added, 159)
+})
+
+test('太长、截短再试之前封存了：不再送', async (t) => {
+  const dir = tmp(t), sent = [], base = fakeEmbed()
+  const id = add(dir, '很长的一段。'.repeat(100))
+  const result = await refresh(dir, async (texts) => {
+    if (texts.some((text) => text.length > 250)) {
+      sent.push(texts[0].length)
+      if (sent.length === 2) seal(dir, id) // 头一回是成批的，第二回是单独问，往后就该截短了
+      throw Error('too long')
+    }
+    if (texts[0].startsWith('很长')) sent.push(texts[0].length)
+    return base(texts)
+  })
+  assert.deepEqual(sent, [600, 600])
+  assert.deepEqual(result, { added: 0, removed: 0, failed: 0, missing: 0 })
+})
+
 test('正问着认模型那句的时候封存了：不拿它去试服务收不收得更长', async (t) => {
   const dir = tmp(t), base = fakeEmbed(), long = '很长的一段。'.repeat(50)
   const id = add(dir, long)

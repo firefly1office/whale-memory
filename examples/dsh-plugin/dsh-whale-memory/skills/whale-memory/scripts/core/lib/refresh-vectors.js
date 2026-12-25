@@ -15,10 +15,15 @@ const OPTION_KEYS = new Set(['embed', 'embedKind', 'max'])
 
 // 要算哪些字，全看这几个文件。它们没变，就不用再读一遍库
 export const SOURCES = ['self-experience.jsonl', 'later-events.jsonl', 'seal-events.jsonl', 'tombstones.jsonl']
+const statOf = (dir, name) => fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
 export const stamp = (dir, names) => names.map((name) => {
-  const stat = fs.statSync(path.join(dir, name), { throwIfNoEntry: false })
+  const stat = statOf(dir, name)
   return stat ? stat.size + '@' + stat.mtimeMs : '-'
 }).join(' ')
+// 封存、撤回都要写这两个文件。写新的、添后记不写它们，也只会让文件变大
+const HIDES = ['seal-events.jsonl', 'tombstones.jsonl']
+const GROWS = SOURCES.filter((name) => !HIDES.includes(name))
+const sizes = (dir) => GROWS.map((name) => statOf(dir, name)?.size ?? 0)
 
 const head = (text, count) => Array.from(text).slice(0, count).join('')
 
@@ -75,11 +80,15 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   // 现在该有哪几段：键 → { id, text }。库没变就用上回读的
   let seen = null
   let current = null
+  let hides = null
+  let was = null
   const read = () => {
     const now = stamp(dir, SOURCES)
     if (now !== seen) {
+      // 样子都在读之前记：读到一半又变了的，下回看得出来
+      const before = [now, stamp(dir, HIDES), sizes(dir)]
       current = new Map(searchablePassages(dir).map((passage) => [keyOf(passage.id, passage.text), passage]))
-      seen = now
+      ;[seen, hides, was] = before
     }
     return current
   }
@@ -90,6 +99,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
       return locked(read)
     }
   }
+  // 往外送之前，原来看得见的现在还看不看得见：封存、撤回的记录没动，别的文件没变小，就还是上回读的那些，
+  // 不为别人刚写的一条把整个库再读一遍。封存、撤回的记录最后看，紧挨着送
+  const still = () => sizes(dir).every((size, n) => size >= was[n]) && stamp(dir, HIDES) === hides ? current : passages()
   // 库读不出来就早说，不先去麻烦向量服务
   passages()
   let probe
@@ -149,10 +161,11 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   let down = false
   for (let i = 0; i < todo.length && !signal?.aborted; i += BATCH) {
     const batch = todo.slice(i, i + BATCH)
-    const some = batch.filter(([key]) => passages().has(key))
+    const now = still() // 一批只看一回：一段一段看，看到后面的时候，前面放行过的可能又封存了
+    const some = batch.filter(([key]) => now.has(key))
     done.left -= batch.length - some.length
     if (!some.length) continue
-    const results = await compute(some.map(([, { text }]) => text), (n) => passages().has(some[n][0])).catch(() => null)
+    const results = await compute(some.map(([, { text }]) => text), (n) => still().has(some[n][0])).catch(() => null)
     down = !results
     if (down) break
     some.forEach(([key], n) => {
