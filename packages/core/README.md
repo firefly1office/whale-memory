@@ -61,7 +61,7 @@ npm install whale-memory-core
 
 > 包名带 `-core`。npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关，别装错。
 
-第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md)：做一个记得昨天的 AI，刚学编程也能走完。
+第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md)：做一个记得昨天的聊天程序，刚学编程也能走完。教程用的小客户端就在包里，一个文件：中文是 `examples/my-ai.mjs`，英文是 `examples/my-ai.en.mjs`，拷出来就能跑、能改。
 
 ## 当 MCP 服务用
 

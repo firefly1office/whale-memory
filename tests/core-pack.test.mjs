@@ -35,7 +35,8 @@ const MUST_SHIP = [
   'lib/ops/backup.js', 'lib/ops/backup.d.ts',
   'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts',
   'lib/ops/resign-storage.js', 'lib/ops/resign-storage.d.ts',
-  'lib/ops/inventory.js', 'lib/ops/inventory.d.ts'
+  'lib/ops/inventory.js', 'lib/ops/inventory.d.ts',
+  'examples/my-ai.mjs', 'examples/my-ai.en.mjs', 'examples/my-ai.test.mjs'
 ]
 
 function packJson(args) {
@@ -169,4 +170,12 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
   assert.ok(names['./trust'].includes('advanceTrust'))
   assert.ok(names['./graph-expand'].includes('expandHits'))
   assert.ok(names['./metrics'].includes('snapshot'))
+
+  // 教程第 2 步：从装好的包里拷出小客户端，放在自己的文件夹里就能聊，记下的在旁边的 data 里
+  for (const [file, line, quit] of [['my-ai.mjs', '灯塔亮了', '/退出'], ['my-ai.en.mjs', 'the lighthouse is on', '/quit']]) {
+    fs.copyFileSync(path.join(consumer, 'node_modules', 'whale-memory-core', 'examples', file), path.join(consumer, 'my-ai.mjs'))
+    const chat = spawnSync(process.execPath, ['my-ai.mjs'], { cwd: consumer, env: { ...ENV, MY_AI_URL: '' }, input: line + '\n' + quit + '\n', encoding: 'utf8', timeout: 60000 })
+    assert.equal(chat.status, 0, chat.stdout + chat.stderr)
+    assert.ok(fs.readFileSync(path.join(consumer, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl'), 'utf8').includes(line), chat.stdout + chat.stderr)
+  }
 })

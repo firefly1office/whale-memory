@@ -212,6 +212,7 @@
     "api-tiers.json",
     "lib",
     "bin",
+    "examples",
     "demo.mjs",
     "README.md",
     "LICENSE",
