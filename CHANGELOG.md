@@ -15,6 +15,19 @@
 - 排序这一步的耗时：一万条短记录、或者每条都上万字时，约是原来的 1.1 倍；一万条短记录、问句长到 500 字时，约 1.2 倍。
 - English: queries without Chinese characters return byte-identical results. For queries that contain them, `items[].score` is larger and the order can change, so re-tune any fixed score threshold.
 
+### Fixed — 坏掉的备份，恢复演练不再说「可恢复」
+
+- 记忆目录里先坏了一个字节（坏盘、写到一半断电），再打备份，以前 `restore-check` 照样说「可恢复」：校验和是照着坏的样子算的，对得上；读的时候坏字节变成乱码「�」，也不报错。定期演练的人会以为备份没事，等旧备份轮换掉就找不回来了。现在演练按原始字节逐行看，说出是哪个文件、第几行：
+  - 坏在经历、事件、日记、留言、抽屉、墓碑或 `memory.sqlite` 里，判「不可恢复」，退出 1；
+  - 坏在审计、设置、事实卡、提示词追加段里，或者给了 `--data`、原目录里也一样坏的，说「可恢复，但要注意」，退出 2。
+- 备份包的清单也带上自己的校验值（最后一项 `manifestSha256`，`version` 变成 2）。以前清单里的打包时间、条数坏了看不出来；现在包里不管哪个文件坏一个字节，演练都判「不可恢复」，`import` 也不收。
+- 有读不成的坏行时，演练说得出是哪个文件、几行。原目录里本来就有坏行的，以前给了 `--data` 就说「可恢复，且与原数据一致」、退出 0；现在多一句「要注意：正常读取」、退出 2，因为读的时候那几行是跳过的。只坏在封存日志里的，说法照旧。
+- 旧备份照样能用：0.46.0 和更早打的包能恢复、能导入，结论末尾多一句「清单本身没法核」，退出码不变。新版本打的包旧版本也能导入，拿 0.15.0、0.18.0、0.26.0、0.38.0、0.45.1 试过。
+- 用 Node 22.5 以下打的包，里面的 `memory.sqlite` 是原样拷的。以前换到 Node 24 上一演练、一导入，包里就多出 `memory.sqlite-shm`、`memory.sqlite-wal` 两个文件，好好的备份从此说「有文件不在清单里」、再也导不进去。现在拷出来再核，不动备份包。已经成了这样的包没有坏：把报错里点名的这两个文件挪出去，就又能用了。
+- **定时跑演练的**：以前一直退出 0，升级以后可能变成 1 或 2。那是早就坏了、以前没说。先别删旧备份，照 `checks` 里点的文件和行号，到更早的备份里找。
+- **查不出的**：一个字节恰好变成了另一个合法的字；你自己放进记忆目录的文件。见[打包之前就坏了的内容](docs/storage-files-zh.md#打包之前就坏了的内容)。
+- English: `restore-check` now looks at the raw bytes of every line and names the file and the line. A backup of a memory directory that already contained damaged bytes used to pass; it is now reported as not restorable (exit code 1), or as restorable with something to note (exit code 2). Older backups still restore, and older versions can import new packages. Checking a backup that holds a raw copy of `memory.sqlite` (made on Node older than 22.5) no longer leaves `memory.sqlite-shm` and `memory.sqlite-wal` inside the package, which used to make the package unusable; if that has already happened, move those two files out. See [Damage from before the backup](docs/en/storage-files.md#damage-from-before-the-backup).
+
 ## [0.46.0] - 2026-12-25
 
 ### 升级前先看：哪些用法会变

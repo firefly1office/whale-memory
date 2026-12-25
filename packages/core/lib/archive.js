@@ -1,5 +1,5 @@
 // 记忆目录的打包与恢复：导出、校验、导入共用这一份。CLI 的 export/import、tools/backup.mjs、tools/restore-check.mjs 都走这里
-// 导出包 = 记忆目录里每个文件的原样副本 + manifest.json（每个文件的大小与 SHA-256）
+// 导出包 = 记忆目录里每个文件的原样副本 + manifest.json（每个文件的大小与 SHA-256，最后一项是清单自己的 SHA-256）
 // 记忆目录里自己就有一个 manifest.json 时，它按原名原样打进包里，包的清单改叫 whale-memory-export.json
 // 导入前先校验全部文件，坏一个就一个字节都不写；路径越界（正反斜杠、绝对路径、盘符、..）一律拒绝
 import fs from 'node:fs'
@@ -31,24 +31,57 @@ const isPackManifest = (m) => Boolean(m) && typeof m === 'object' && m.format ==
 const namesTopManifest = (m) => m.files.some((f) => String((f && f.name) || '').split('/')[0].toLowerCase() === MANIFEST)
 
 function readJson(file) {
-  try { return { json: JSON.parse(fs.readFileSync(file, 'utf8')) } } catch (error) { return { error } }
+  let raw = null
+  try {
+    raw = fs.readFileSync(file)
+    return { raw, json: JSON.parse(raw.toString('utf8')) }
+  } catch (error) { return { raw, error } }
+}
+
+// 清单自己的校验值，写在最后一项。算法：整份清单按写出去的字节，把这 64 位换成 0，再算 SHA-256。
+// 每个文件的 SHA-256 管不到清单自己：打包时间、条数坏了，以前看不出来。
+// 0.46.0 和更早打的包没有这个值（version 是 1）：照样能恢复，只是清单本身没法核。
+const OWN_SUM = 'manifestSha256'
+const BLANK_SUM = '0'.repeat(64)
+const ownSumField = (sum) => JSON.stringify(OWN_SUM) + ': ' + JSON.stringify(sum)
+
+function manifestText(manifest) {
+  const text = JSON.stringify({ ...manifest, [OWN_SUM]: BLANK_SUM }, null, 2) + '\n'
+  return text.replace(ownSumField(BLANK_SUM), () => ownSumField(sha256(text)))
+}
+
+// true 对得上；false 对不上（version 2 起一定有这个值，没有也算对不上）；null 旧版本打的，没法核
+function ownSumMatches(raw, manifest) {
+  const sum = manifest[OWN_SUM]
+  if (sum === undefined) return Number(manifest.version) >= 2 ? false : null
+  // latin1 一个字节对一个字，换来换去不丢字节
+  const blanked = raw.toString('latin1').replace(ownSumField(sum), () => ownSumField(BLANK_SUM))
+  return sha256(Buffer.from(blanked, 'latin1')) === sum
 }
 
 // 找包的清单：先看 whale-memory-export.json——是包清单、而且点名了第一层的 manifest.json，就用它
 // （这时第一层的 manifest.json 是记忆目录里原有的文件，它自己也可能是一份旧的包清单，所以先看改名的这个）；
 // 否则第一层的 manifest.json 是包清单就用它（老包、平常的包都是这样）。
 // 打包时保证了记忆目录里不会同时有这两个名字，也不会有一个本身就是包清单的 whale-memory-export.json，所以不会认错。
-// 两个都不对时，按老包的说法报 manifest.json 的问题；只有 whale-memory-export.json 一个文件时报它的问题。
+// 两个文件都在、改名的那个却认不成清单：要么它是你自己的文件（平常的清单里点着它的名），要么就是它坏了，报它，
+// 别把你自己那份 manifest.json 说成坏的。
 function findManifest(src) {
-  const main = path.join(src, MANIFEST)
-  const alt = path.join(src, ALT_MANIFEST)
-  const a = fs.existsSync(alt) ? readJson(alt) : null
-  if (a && isPackManifest(a.json) && namesTopManifest(a.json)) return { name: ALT_MANIFEST, manifest: a.json }
-  const m = fs.existsSync(main) ? readJson(main) : null
-  if (m && isPackManifest(m.json)) return { name: MANIFEST, manifest: m.json }
-  const bad = m ? { r: m, file: main, name: MANIFEST } : a ? { r: a, file: alt, name: ALT_MANIFEST } : null
-  if (!bad) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
-  if (bad.r.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
+  const read = (name) => {
+    const file = path.join(src, name)
+    return fs.existsSync(file) ? { name, file, ...readJson(file) } : null
+  }
+  const alt = read(ALT_MANIFEST)
+  if (alt && isPackManifest(alt.json) && namesTopManifest(alt.json)) return { name: ALT_MANIFEST, manifest: alt.json, raw: alt.raw }
+  const main = read(MANIFEST)
+  const mainOk = Boolean(main) && isPackManifest(main.json)
+  if (mainOk && (!alt || main.json.files.some((f) => String((f && f.name) || '').toLowerCase() === ALT_MANIFEST))) {
+    return { name: MANIFEST, manifest: main.json, raw: main.raw }
+  }
+  if (!main && !alt) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
+  // 读不成 JSON 了也看得出是不是库写的：坏一个字节，不会把这两个记号一起坏掉
+  const ours = (m) => Boolean(m && m.raw) && (m.raw.includes(FORMAT) || m.raw.includes(OWN_SUM))
+  const bad = !main || (alt && (mainOk || ours(alt))) ? alt : main
+  if (bad.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
   throw new Error(bad.name + ' is malformed: ' + bad.file + '（' + bad.name + ' 格式不对：' + bad.file + '）')
 }
 
@@ -542,7 +575,7 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   // 条数按打进包里的那一份数，和包的内容一致
   const manifest = {
     format: FORMAT,
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     files: manifestFiles,
     counts: {
@@ -557,15 +590,27 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
       unsaidEvents: countLines(path.join(target, 'unsaid-events.jsonl'))
     }
   }
-  fs.writeFileSync(path.join(target, manifestName), JSON.stringify(manifest, null, 2) + '\n', 'utf8')
+  fs.writeFileSync(path.join(target, manifestName), manifestText(manifest), 'utf8')
   return { ok: true, dir: target, files: manifestFiles.length, bytes, counts: manifest.counts }
 }
 
-// 校验导出包：清单读得出、格式对、每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个。
+// 校验导出包：清单读得出、格式对、和自己的校验值对得上，每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个。
 // 清单平常是 manifest.json；记忆目录里原有 manifest.json 的包，清单是 whale-memory-export.json（见 findManifest）
 export function verifyArchive(fromDir) {
   const src = path.resolve(fromDir)
-  const { name: manifestName, manifest } = findManifest(src)
+  const { name: manifestName, manifest, raw } = findManifest(src)
+  let problem = null
+  try { verifyFiles(src, manifestName, manifest) } catch (error) { problem = error }
+  // 清单坏了，按它对出来的毛病就不一定是文件的毛病：先说清单，再把对出来的话带上
+  if (ownSumMatches(raw, manifest) === false) {
+    throw new Error('Checksum mismatch: ' + manifestName + '. This is the package manifest, and it was damaged or edited after the backup was made.（文件校验不通过：' + manifestName + '。它是备份包的清单，打好以后坏了，或者被改过）'
+      + (problem ? ' ' + String(problem.message || problem) : ' Every file it lists still matches, so keep this package.（清单里列的文件都还对得上，这一份先别删）'))
+  }
+  if (problem) throw problem
+  return manifest
+}
+
+function verifyFiles(src, manifestName, manifest) {
   for (const f of manifest.files) {
     const n = String(f.name || '')
     const abs = safeJoin(src, n)
@@ -592,7 +637,6 @@ export function verifyArchive(fromDir) {
   if (extra.length) {
     throw new Error('Files in the export that are not in ' + manifestName + ': ' + extra.slice(0, 5).join(', ') + (extra.length > 5 ? ' …' : '') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + extra.slice(0, 5).join('、') + '。导入只按清单拷，它们会被丢掉）')
   }
-  return manifest
 }
 
 // 剔前剔后的可见性核对用：JSONL 这一侧的经历行、五类事件行和封存日志
@@ -668,7 +712,6 @@ function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
   if (exists && !force) throw new Error('Target already has data: ' + memDir + '. To overwrite, add --force true (the existing data is backed up first).（目标已有数据：' + memDir + '。确认覆盖请加 --force true（会先备份））')
   // 安装前，现有目录与备份两边都必须能证明封存历史没有分叉。
   assertImportStorage(target)
-  assertImportStorage(src)
   fs.mkdirSync(path.dirname(target), { recursive: true })
   const stage = fs.mkdtempSync(target + '.import-stage-')
   let backup = exists && force ? target + '.pre-import-' + stamp() + '-' + crypto.randomUUID() : ''
@@ -688,6 +731,9 @@ function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
         throw new Error('Export changed during import: ' + f.name + '（导入期间备份内容发生变化）')
       }
     }
+    // 备份这边核刚拷出来的，不在备份包里开库：WAL 模式的库（Node 22.5 以下打包时原样拷的）就算只读，一打开旁边也会
+    // 多出 -shm、-wal，这个包以后再校验就成了「有清单外的文件」，好好的备份再也导不进去。
+    assertImportStorage(stage)
     // 恢复旧备份会把擦除"撤销"：备份是擦除前打的，里面没有墓碑。导入时把现有目录的
     // 墓碑与审计账本并进新目录，否则记录回来了、撤回记录没了（验收抓到的）。
     // 现有目录的墓碑原文先记下来：切换目录之前再读一遍，这期间又有人撤回了就拒绝——

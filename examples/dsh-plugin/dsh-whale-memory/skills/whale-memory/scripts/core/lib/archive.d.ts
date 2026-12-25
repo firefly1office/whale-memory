@@ -15,10 +15,12 @@ export interface ArchiveManifest {
   exportedAt: string
   files: Array<{ name: string; bytes: number; sha256: string }>
   counts: Record<string, number>
+  /** 清单自己的校验值：整份清单把这 64 位换成 0 以后的 SHA-256。0.46.0 和更早打的包没有 */
+  manifestSha256?: string
 }
 
 export function exportArchive(memDir: string, outDir: string, opts?: { name?: string }): { ok: true; dir: string; files: number; bytes: number; counts: Record<string, number> }
-/** 整包校验；不对就抛错并说清是哪个文件 */
+/** 整包校验，清单自己也核；不对就抛错并说清是哪个文件。旧包的清单没有自己的校验值，只核文件 */
 export function verifyArchive(fromDir: string): ArchiveManifest
 /** 先校验并暂存完整副本，再替换；force 保留旧目录备份，替换报错时尝试还原。源与目标不得互相包含。 */
 export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean }): { ok: true; files: number; restoreTo: string; backup: string; counts: { experiences: number } }

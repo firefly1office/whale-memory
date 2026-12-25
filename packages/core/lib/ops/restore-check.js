@@ -2,16 +2,18 @@
 // 实现在包里（whale-memory-core/ops/restore-check）；仓库里的 tools/restore-check.mjs 是薄包装。
 // 用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]
 //       node tools/restore-check.mjs --from <备份包目录> [--data <原数据根目录>]
-//   1. 校验整包：manifest 合法、每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复
-//   2. 导入到临时目录，确认能读出来、事件文件没有坏行、出处都在
-//   3. 备份里有 memory.sqlite 时，按 sqlite 后端、和正常读取一样严格地再读一遍（只写进库的经历 JSONL 里没有）
-//   4. 给了 --data 时，逐条比对原数据与恢复后的：then、later、想起次数、未完状态、封存（还有联想、章节、抽屉条数），
+//   1. 校验整包：manifest 合法、和自己的校验值对得上，每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复
+//   2. 逐行看包里的文件有没有坏字节：打包之前就坏了的，校验和照着坏的样子算，对得上，第 1 步看不出来
+//   3. 导入到临时目录，确认能读出来、事件文件没有坏行、出处都在
+//   4. 备份里有 memory.sqlite 时，按 sqlite 后端、和正常读取一样严格地再读一遍（只写进库的经历 JSONL 里没有）
+//   5. 给了 --data 时，逐条比对原数据与恢复后的：then、later、想起次数、未完状态、封存（还有联想、章节、抽屉条数），
 //      有库时再按顺序比对库里的记录和事件
 // 导入会按墓碑剔掉撤回过的经历（archive.importArchive）：剔掉的那部分是预期的，单独标出来，不算备份有差异。
 // 有几种情况不判「不可恢复」，但会在结论里提醒：这台机器核不了库、库和 JSONL 对不上（要重新迁移）、
 // 原库本来就读不了而备份逐字节原样带上了。
 // 输出只有 id、字段名和数字，不打印任何原文。不改原数据的内容（有库时 SQLite 打开原库读一遍，关库可能合并 -wal），
 // 临时目录用完即删
+import { isUtf8 } from 'node:buffer'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -171,18 +173,93 @@ function badExperiences(memDir) {
   return bad
 }
 
-// 事实键（fact-events.jsonl）也算：它有坏行时，现行事实整份拒读
-function badLines(memDir) {
-  return badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].reduce((n, m) => n + m.readAll(memDir, FULL).bad, 0) + unsaid.badLines(memDir) + imagined.badLines(memDir)
+// 数坏行的文件：文件名 → 照各自的合格标准数。事实键（fact-events.jsonl）也算：它有坏行时，现行事实整份拒读
+const BAD_LINES = {
+  [RECORDS_FILE]: badExperiences,
+  ...Object.fromEntries([laterEvents, recallEvents, unfinishedEvents, sealEvents, linkEvents, chapterEvents, factKey].map((m) => [m.internals.FILE, (dir) => m.readAll(dir, FULL).bad])),
+  [unsaid.internals.FILE]: unsaid.badLines,
+  [imagined.internals.FILE]: imagined.badLines
 }
 
-// 坏行分布：封存日志的坏行可以"按字节保全 + 展示前修复"，
-// 其它事件文件的坏行不能因此一起被放行。
-function badBreakdown(memDir) {
-  const seal = sealEvents.readAll(memDir).bad
-  const other = badExperiences(memDir) + [laterEvents, recallEvents, unfinishedEvents, linkEvents, chapterEvents, factKey]
-    .reduce((n, m) => n + m.readAll(memDir, FULL).bad, 0) + unsaid.badLines(memDir) + imagined.badLines(memDir)
-  return { seal, other }
+// 有坏行的文件：[[文件名, 几行], …]
+const badFiles = (memDir) => Object.entries(BAD_LINES).map(([name, count]) => [name, count(memDir)]).filter(([, n]) => n > 0)
+const sumLines = (list) => list.reduce((sum, [, n]) => sum + n, 0)
+
+// ── 内容坏没坏 ──────────────────────────────────────────────────────────
+// 校验和只说得清「包和打包那一刻一样」。打包之前就坏了的字节，校验和照着坏的样子算，对得上；平常读取会把
+// 不是 UTF-8 的字节换成「�」，JSON 照样合法，不报错，正文里就悄悄多了乱码。所以这里看原始字节。
+// 看不出的：一个字节恰好变成另一个合法的字。那要跟原目录（--data）或更早的备份比。
+//
+// WRITTEN 是写下的话和撤回记录，坏了补不回来，判「不可恢复」；OTHERS 坏了不影响别的，只提醒。
+// 运行中的临时文件、重签和回滚留下的旧副本（库不再读）、你自己放进去的文件，不看。
+const WRITTEN = [...Object.keys(BAD_LINES), tombstones.internals.FILE, 'autobiography.jsonl', 'notes-to-tomorrow.jsonl']
+const OTHERS = ['fact-cards.jsonl', 'audit.jsonl', 'self-actions.jsonl', 'consolidate-events.jsonl', 'later-events-migration-receipt.json',
+  'self-settings.json', 'prompt-overlay/prompt-overlay.md', 'prompt-overlay/history.jsonl']
+const OVERLAY_VERSIONS = 'prompt-overlay/versions'
+
+const parses = (text) => { try { JSON.parse(text); return true } catch { return false } }
+const BYTES = '有坏字节'
+const JSON_BAD = '读不成 JSON'
+
+// 坏了的地方：[{ name, where, what, fatal, key }]。key 是那一行的指纹，拿来看原目录里是不是也这样
+function damagedLines(dir) {
+  let versions = []
+  try { versions = fs.readdirSync(path.join(dir, OVERLAY_VERSIONS)).filter((n) => n.endsWith('.md')).map((n) => OVERLAY_VERSIONS + '/' + n) } catch { }
+  const out = []
+  for (const name of [...WRITTEN, ...OTHERS, ...versions]) {
+    const file = path.join(dir, name)
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue
+    const buf = fs.readFileSync(file)
+    const found = (where, what, bytes) => out.push({ name, where, what, fatal: WRITTEN.includes(name), key: name + ' ' + sha(bytes) })
+    const lines = name.endsWith('.jsonl')
+    // 解析不了的行，BAD_LINES 那几个文件由「事件文件没有坏行」去数；这里只找它看不出来的：解析得了、里面却有坏字节
+    const counted = Object.hasOwn(BAD_LINES, name)
+    if (isUtf8(buf) && (counted || !lines)) {
+      if (name.endsWith('.json') && !parses(buf.toString('utf8'))) found('', JSON_BAD, buf)
+      continue
+    }
+    let no = 0
+    for (let start = 0; start < buf.length;) {
+      const nl = buf.indexOf(10, start)
+      const bytes = buf.subarray(start, nl < 0 ? buf.length : nl)
+      start += bytes.length + 1
+      no += 1
+      // 开头的 BOM 不算坏：日记、留言的读法会去掉它
+      const text = bytes.toString('utf8').replace(no === 1 ? /^\uFEFF/ : '', '')
+      const parsed = !lines || !text.trim() || parses(text)
+      if (counted && !parsed) continue
+      if (!isUtf8(bytes)) found('第 ' + no + ' 行', BYTES, bytes)
+      else if (!parsed) found('第 ' + no + ' 行', JSON_BAD, bytes)
+    }
+  }
+  return out
+}
+
+// 库里也一样：json 列按原始字节取，读成字符串就看不出来了。库打不开、行解析不了，由「库能读」去说
+function damagedRows(memDir) {
+  let db = null
+  try {
+    db = openDatabase(memDir, { readOnly: true })
+    if (!db) return []
+    const bad = (sql, where) => db.prepare(sql).all().filter((r) => !isUtf8(r.bytes))
+      .map((r) => ({ name: DB_FILE, where: where(r), what: BYTES, fatal: true, key: DB_FILE + ' ' + sha(r.bytes) }))
+    return [
+      ...bad("SELECT id, CAST(json AS BLOB) AS bytes FROM records WHERE typeof(json) = 'text'", (r) => '经历 ' + r.id),
+      ...bad("SELECT seq, kind, CAST(json AS BLOB) AS bytes FROM events WHERE typeof(json) = 'text'", (r) => r.kind + ' 事件（seq ' + r.seq + '）')
+    ]
+  } catch { return [] } finally {
+    if (db) { try { db.close() } catch { } }
+  }
+}
+
+// 说给人看：同一个文件、同一种坏法并在一起，最多点五处
+function tellDamage(found) {
+  const groups = new Map()
+  for (const { name, where, what } of found) {
+    const key = name + ' ' + what
+    groups.set(key, { name, what, at: [...(groups.get(key)?.at || []), where] })
+  }
+  return [...groups.values()].map(({ name, what, at }) => name + ' ' + at.slice(0, 5).join('、') + (at.length > 5 ? ' 等 ' + at.length + ' 处' : '') + what).join('；')
 }
 
 // 出处里指向找不到的经历的地方。指向撤回过的经历是合法的（撤回不改别的记录，读的时候显示「找不到了」），不算
@@ -213,14 +290,29 @@ export function restoreCheck({ from, data = '' }) {
     check('备份包完整', false, String(e.message || e))
     return report
   }
-  check('备份包完整', true, manifest.files.length + ' 个文件，SHA-256 全部一致')
+  // 0.46.0 和更早打的包，清单没有自己的校验值：文件都核过了，照样能恢复，但清单本身没法核，要说清
+  const manifestUnchecked = manifest.manifestSha256 === undefined
+  check('备份包完整', true, manifest.files.length + ' 个文件，SHA-256 全部一致' + (manifestUnchecked ? '；清单没有自己的校验值（旧版本打的包），打包时间、条数这些没法核' : ''))
+
+  const origMem = data ? path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory') : ''
+  const hasOrig = Boolean(origMem) && fs.existsSync(origMem)
+  // 坏了的地方原目录里也一样（插件读的时候一样会读成乱码）：备份如实带上了，不算备份坏了，只提醒；和坏行同一个口径
+  const checkContent = (name, found, inOriginal) => {
+    if (!found.length) return
+    let orig = null
+    if (hasOrig) { try { orig = new Set(inOriginal().map((d) => d.key)) } catch { orig = null } }
+    const fresh = orig ? found.filter((d) => !orig.has(d.key)) : found
+    check(name, false, tellDamage(found) + '。打这份备份之前就已经坏了：校验和照着坏的样子算，所以对得上。恢复回来，坏字节读成乱码「�」，读不成 JSON 的行会被跳过。'
+      + (!orig ? '找一份更早的备份，看看那里是不是好的。' : fresh.length ? '原目录里没有这样坏，重新备份一次。' : '原目录里也一样，备份如实带上了；找一份更早的备份，把这几处找回来。')
+      + ' Damaged before this backup was made, so the checksums still match. ' + (orig && fresh.length ? 'The original is fine there: back up again.' : 'Look for an earlier backup that has these lines intact.'),
+    { fatal: fresh.some((d) => d.fatal) })
+  }
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-restore-check-'))
-  let packageDbCheck = null
   try {
+    // 看包里的，不看恢复出来的：导入按墓碑剔行时会把文件重写一遍，坏字节在那一步就变成合法的「�」了
+    checkContent('文件内容', damagedLines(from), () => damagedLines(origMem))
     const restored = path.join(tmp, 'plugin-data', 'biomimetic-memory')
-    // 导入现在会先拒绝核不了的库。先留一份严格读库结果，恢复演练才能明确报「库能读」失败。
-    packageDbCheck = fs.existsSync(path.join(from, DB_FILE)) && sqliteAvailable() ? readStoreStrict(from) : null
     const imported = archive.importArchive(from, restored)
     const purged = (imported && imported.purged) || {}
     // 撤回过的：墓碑里的 id，加上导入按墓碑确认后剔掉的经历的当前 id（只靠旧 id 撤回的，墓碑里没有当前 id）
@@ -228,7 +320,8 @@ export function restoreCheck({ from, data = '' }) {
     for (const id of (imported && imported.removedIds) || []) withdrawn.add(String(id))
     const manifestSha = new Map(manifest.files.map((f) => [String(f.name), String(f.sha256)]))
     const rows = loadAll(restored, { allowSealCorrupt: true, ...FULL })
-    const bad = badLines(restored)
+    const badIn = badFiles(restored)
+    const bad = sumLines(badIn)
     // 和体检同一条判断：主文件没了、事件还在，读出 0 条不是「全新目录」，是经历丢了
     const orphaned = eventsWithoutRecords(restored)
     check('恢复后能读', !orphaned.length, orphaned.length
@@ -239,20 +332,20 @@ export function restoreCheck({ from, data = '' }) {
       report.notes = report.notes || []
       report.notes.push('封存日志有 ' + sealBad + ' 行无法解析：现场已按字节保全，但宿主展示会被阻止，需要修复日志。')
     }
-    const origMem = data ? path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory') : ''
-    const hasOrig = Boolean(origMem) && fs.existsSync(origMem)
     // 原数据里本来就有的坏行（插件读的时候会跳过），备份如实带上不算备份坏了；只有比原数据多出来的才算
     let origBad = null
-    if (hasOrig) { try { origBad = badLines(origMem) } catch { origBad = null } }
-    const parts = badBreakdown(restored)
-    const badOk = bad === 0 || (origBad !== null && bad <= origBad) || (!data && parts.seal > 0 && parts.other === 0)
+    if (hasOrig) { try { origBad = sumLines(badFiles(origMem)) } catch { origBad = null } }
+    // 封存日志的坏行可以"按字节保全 + 展示前修复"，其它文件的坏行不能因此一起被放行
+    const otherBad = bad - sealBad
+    const badOk = bad === 0 || (origBad !== null && bad <= origBad) || (!data && sealBad > 0 && otherBad === 0)
+    const badNames = '（' + badIn.map(([name, n]) => name + ' ' + n + ' 行').join('、') + '）'
     check('事件文件没有坏行', badOk, bad === 0
       ? '没有坏行'
       : badOk
         ? (!data && origBad === null
-          ? '有 ' + bad + ' 行解析失败：现场已按字节保全；未提供原数据，展示前须修复封存日志'
-          : '有 ' + bad + ' 行解析失败，原数据里本来就有 ' + origBad + ' 行（读的时候会跳过），备份如实带上了')
-        : bad + ' 行解析失败' + (origBad !== null ? '（原数据里只有 ' + origBad + ' 行）' : ''))
+          ? '有 ' + bad + ' 行解析失败' + badNames + '：现场已按字节保全；未提供原数据，展示前须修复封存日志'
+          : '有 ' + bad + ' 行解析失败' + badNames + '，原数据里本来就有 ' + origBad + ' 行（读的时候会跳过），备份如实带上了')
+        : bad + ' 行解析失败' + badNames + (origBad !== null ? '，原数据里只有 ' + origBad + ' 行' : ''))
     // 坏行按字节保全了，不等于宿主读得了：正常读取（file 后端的经历、现行事实）会拒读的，要单独说出来
     // 只有封存日志坏行的情况另有说明（notes，结论里也会写），不在这里重复
     if (bad > 0) {
@@ -260,11 +353,13 @@ export function restoreCheck({ from, data = '' }) {
       try { loadAll(restored) } catch (error) {
         const code = String((error && error.code) || 'ERROR')
         if (code !== 'SEAL_EVENTS_CORRUPT') refused.push('经历（' + code + '）')
-        else if (parts.other > 0) refused.push('经历（封存日志之外还有 ' + parts.other + ' 行坏行）')
+        else if (otherBad > 0) refused.push('经历（封存日志之外还有 ' + otherBad + ' 行坏行）')
       }
       // 现行事实这一项只看事实文件自己读不读得通；封存日志的坏行上面已经单独说了
       try { factKey.currentFacts(restored, FULL) } catch (error) { refused.push('现行事实（' + String((error && error.code) || 'ERROR') + '）') }
-      if (refused.length) check('正常读取', false, '坏行原样带上了，但宿主正常读取会拒读：' + refused.join('、') + '。要先修好那几行', { fatal: false })
+      if (refused.length) check('正常读取', false, '坏行原样带上了' + badNames + '，但宿主正常读取会拒读：' + refused.join('、') + '。要先修好那几行', { fatal: false })
+      // 后记、想起这些的坏行不拒读，是悄悄跳过：不算备份坏了，但也不能一声不吭地说「可恢复」
+      else if (badOk && otherBad > 0) check('正常读取', false, '坏行原样带上了' + badNames + '，宿主读的时候会跳过，那几行等于没有。原目录里也一样；找一份更早的备份，看看那里是不是好的', { fatal: false })
     }
 
     // 库：上面那几项读的是 JSONL，库里的东西（尤其是只写进库的）要按 sqlite 后端、和正常读取一样严格地读一遍
@@ -297,6 +392,7 @@ export function restoreCheck({ from, data = '' }) {
             ? DB_FILE + ' 按 sqlite 后端读不了（' + back.code + '）；原目录里的库也读不了，备份逐字节原样带上了。库本身要先修好'
             : DB_FILE + ' 按 sqlite 后端读不了（' + back.code + '）：' + back.message, same ? { fatal: false } : {})
         }
+        checkContent('库里的内容', damagedRows(restored), () => damagedRows(origMem))
       }
     }
 
@@ -425,8 +521,15 @@ export function restoreCheck({ from, data = '' }) {
     }
   } catch (e) {
     check('恢复后能读', false, String(e.message || e))
-    if (packageDbCheck && !packageDbCheck.ok) {
-      check('库能读', false, DB_FILE + ' 按 sqlite 后端读不了（' + packageDbCheck.code + '）：' + packageDbCheck.message)
+    // 导入会先拒绝核不了的库：严格读一遍包里的库，才说得清是「库能读」这一项。拷出来读，不在包里开库（理由见 importArchive）
+    if (fs.existsSync(path.join(from, DB_FILE)) && sqliteAvailable()) {
+      const copy = path.join(tmp, 'package')
+      fs.mkdirSync(copy, { recursive: true })
+      for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+        if (e.isFile() && (DB_NAMES.has(e.name) || e.name.endsWith('.jsonl'))) fs.copyFileSync(path.join(from, e.name), path.join(copy, e.name))
+      }
+      const back = readStoreStrict(copy)
+      if (!back.ok) check('库能读', false, DB_FILE + ' 按 sqlite 后端读不了（' + back.code + '）：' + back.message)
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
@@ -446,6 +549,7 @@ export function restoreCheck({ from, data = '' }) {
           ? '可恢复（未提供原数据，未做一致性比对；封存日志有坏行，展示前须修复）'
           : '可恢复（未提供原数据，未做一致性比对）')
   if (verdict !== '不可恢复' && caution.length) verdict += '；要注意：' + caution.join('、') + '（见 checks）'
+  if (verdict !== '不可恢复' && manifestUnchecked) verdict += '；清单没有自己的校验值（旧版本打的包），清单本身没法核'
   report.verdict = verdict
   return report
 }
