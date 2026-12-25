@@ -44,7 +44,8 @@ def main():
         print("  cli ：" + str(default_cli_path()))
         return 2
 
-    root = Path(tempfile.mkdtemp(prefix="whale-py-smoke-"))
+    # Windows 给的临时目录可能是短名（RUNNER~1），库里存的是全名：先认成同一个再比
+    root = Path(tempfile.mkdtemp(prefix="whale-py-smoke-")).resolve()
     print("临时数据根：" + str(root))
     try:
         mem = WhaleMemory(root)
