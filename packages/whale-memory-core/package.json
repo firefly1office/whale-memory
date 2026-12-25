@@ -1,0 +1,237 @@
+{
+  "name": "whale-memory-core",
+  "version": "0.47.0",
+  "description": "Renamed to then-later. This package keeps working and forwards everything to it.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "bin": {
+    "whale-memory-core": "bin/whale-memory-mcp.mjs",
+    "whale-memory": "bin/whale-memory.mjs",
+    "whale-memory-mcp": "bin/whale-memory-mcp.mjs",
+    "whale-memory-serve": "bin/whale-memory-serve.mjs",
+    "whale-demo": "bin/whale-demo.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./action-source": {
+      "types": "./lib/action-source.d.ts",
+      "default": "./lib/action-source.js"
+    },
+    "./hybrid-recall": {
+      "types": "./lib/hybrid-recall.d.ts",
+      "default": "./lib/hybrid-recall.js"
+    },
+    "./self-experience": {
+      "types": "./lib/self-experience.d.ts",
+      "default": "./lib/self-experience.js"
+    },
+    "./self-memory": {
+      "types": "./lib/self-memory.d.ts",
+      "default": "./lib/self-memory.js"
+    },
+    "./waking": {
+      "types": "./lib/waking.d.ts",
+      "default": "./lib/waking.js"
+    },
+    "./self-prompt": {
+      "types": "./lib/self-prompt.d.ts",
+      "default": "./lib/self-prompt.js"
+    },
+    "./self-settings": {
+      "types": "./lib/self-settings.d.ts",
+      "default": "./lib/self-settings.js"
+    },
+    "./recall-events": {
+      "types": "./lib/recall-events.d.ts",
+      "default": "./lib/recall-events.js"
+    },
+    "./later-events": {
+      "types": "./lib/later-events.d.ts",
+      "default": "./lib/later-events.js"
+    },
+    "./file-lock": {
+      "types": "./lib/file-lock.d.ts",
+      "default": "./lib/file-lock.js"
+    },
+    "./evidence-policy": {
+      "types": "./lib/evidence-policy.d.ts",
+      "default": "./lib/evidence-policy.js"
+    },
+    "./evidence-from-experience": {
+      "types": "./lib/evidence-from-experience.d.ts",
+      "default": "./lib/evidence-from-experience.js"
+    },
+    "./unfinished-events": {
+      "types": "./lib/unfinished-events.d.ts",
+      "default": "./lib/unfinished-events.js"
+    },
+    "./seal-events": {
+      "types": "./lib/seal-events.d.ts",
+      "default": "./lib/seal-events.js"
+    },
+    "./recap": {
+      "types": "./lib/recap.d.ts",
+      "default": "./lib/recap.js"
+    },
+    "./link-events": {
+      "types": "./lib/link-events.d.ts",
+      "default": "./lib/link-events.js"
+    },
+    "./chapter-events": {
+      "types": "./lib/chapter-events.d.ts",
+      "default": "./lib/chapter-events.js"
+    },
+    "./book": {
+      "types": "./lib/book.d.ts",
+      "default": "./lib/book.js"
+    },
+    "./unsaid": {
+      "types": "./lib/unsaid.d.ts",
+      "default": "./lib/unsaid.js"
+    },
+    "./imagined": {
+      "types": "./lib/imagined.d.ts",
+      "default": "./lib/imagined.js"
+    },
+    "./archive": {
+      "types": "./lib/archive.d.ts",
+      "default": "./lib/archive.js"
+    },
+    "./timeline": {
+      "types": "./lib/fact-timeline-contract.d.ts",
+      "default": "./lib/fact-timeline-contract.js"
+    },
+    "./timeline-query": {
+      "types": "./lib/fact-timeline-query.d.ts",
+      "default": "./lib/fact-timeline-query.js"
+    },
+    "./time-sense": {
+      "types": "./lib/time-sense.d.ts",
+      "default": "./lib/time-sense.js"
+    },
+    "./relative-window": {
+      "types": "./lib/relative-window.d.ts",
+      "default": "./lib/relative-window.js"
+    },
+    "./person-card": {
+      "types": "./lib/person-card.d.ts",
+      "default": "./lib/person-card.js"
+    },
+    "./conversation-privacy": {
+      "types": "./lib/conversation-privacy.d.ts",
+      "default": "./lib/conversation-privacy.js"
+    },
+    "./fact-card": {
+      "types": "./lib/fact-card.d.ts",
+      "default": "./lib/fact-card.js"
+    },
+    "./fact-store": {
+      "types": "./lib/fact-store.d.ts",
+      "default": "./lib/fact-store.js"
+    },
+    "./fact-judge": {
+      "types": "./lib/fact-judge.d.ts",
+      "default": "./lib/fact-judge.js"
+    },
+    "./changed": {
+      "types": "./lib/changed.d.ts",
+      "default": "./lib/changed.js"
+    },
+    "./self-actions": {
+      "types": "./lib/self-actions.d.ts",
+      "default": "./lib/self-actions.js"
+    },
+    "./injection": {
+      "types": "./lib/injection.d.ts",
+      "default": "./lib/injection.js"
+    },
+    "./erase": {
+      "types": "./lib/erase.d.ts",
+      "default": "./lib/erase.js"
+    },
+    "./audit": {
+      "types": "./lib/audit.d.ts",
+      "default": "./lib/audit.js"
+    },
+    "./tombstones": {
+      "types": "./lib/tombstones.d.ts",
+      "default": "./lib/tombstones.js"
+    },
+    "./export-memory": {
+      "types": "./lib/export-memory.d.ts",
+      "default": "./lib/export-memory.js"
+    },
+    "./manners": {
+      "types": "./lib/manners.d.ts",
+      "default": "./lib/manners.js"
+    },
+    "./ledger": {
+      "types": "./lib/ledger.d.ts",
+      "default": "./lib/ledger.js"
+    },
+    "./trust": {
+      "types": "./lib/trust.d.ts",
+      "default": "./lib/trust.js"
+    },
+    "./graph-expand": {
+      "types": "./lib/graph-expand.d.ts",
+      "default": "./lib/graph-expand.js"
+    },
+    "./metrics": {
+      "types": "./lib/metrics.d.ts",
+      "default": "./lib/metrics.js"
+    },
+    "./ops/doctor": {
+      "types": "./lib/ops/doctor.d.ts",
+      "default": "./lib/ops/doctor.js"
+    },
+    "./ops/backup": {
+      "types": "./lib/ops/backup.d.ts",
+      "default": "./lib/ops/backup.js"
+    },
+    "./ops/restore-check": {
+      "types": "./lib/ops/restore-check.d.ts",
+      "default": "./lib/ops/restore-check.js"
+    },
+    "./ops/resign-storage": {
+      "types": "./lib/ops/resign-storage.d.ts",
+      "default": "./lib/ops/resign-storage.js"
+    },
+    "./storage/backend": "./lib/storage/backend.js",
+    "./storage/file-backend": "./lib/storage/file-backend.js",
+    "./storage/sqlite-backend": "./lib/storage/sqlite-backend.js",
+    "./serve": "./bin/whale-memory-serve.mjs"
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "api-tiers.json",
+    "bin",
+    "contract-v1-zh.md",
+    "demo.mjs",
+    "examples",
+    "index.d.ts",
+    "index.js",
+    "lib",
+    "schemas",
+    "then-later.mjs"
+  ],
+  "dependencies": {
+    "then-later": "0.47.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/firefly1office/whale-memory/blob/main/docs/en/renamed.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/firefly1office/whale-memory.git",
+    "directory": "packages/whale-memory-core"
+  },
+  "sideEffects": false
+}

@@ -33,6 +33,13 @@ jobs:
           - name: then-later-mcp
             dir: packages/mcp
             prefix: core-v
+          # 改名以前的两个包接着发，里面只有一层壳（tools/old-packages.mjs 生成），依赖写死同版本的 then-later
+          - name: whale-memory-core
+            dir: packages/whale-memory-core
+            prefix: core-v
+          - name: whale-memory-mcp
+            dir: packages/whale-memory-mcp
+            prefix: core-v
           - name: whale-emotion-intake
             dir: packages/emotion-intake
             prefix: emotion-v
@@ -91,9 +98,9 @@ jobs:
           fi
           echo "${{ matrix.name }}@${version} 尚未发布，可以继续"
 
-      # then-later-mcp 依赖同版本的 core；两个作业并行，先等 core 上了注册表再发，免得装的人拿到一个缺依赖的包
+      # core-v* 的另外三个包都依赖同版本的 then-later；几个作业并行，先等 then-later 上了注册表再发，免得装的人拿到一个缺依赖的包
       - name: 等同版本的 then-later 上架
-        if: matrix.name == 'then-later-mcp' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, format('refs/tags/{0}', matrix.prefix)))
+        if: matrix.prefix == 'core-v' && matrix.name != 'then-later' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, format('refs/tags/{0}', matrix.prefix)))
         working-directory: ${{ matrix.dir }}
         run: |
           core="$(node -p "require('./package.json').dependencies['then-later']")"

@@ -7,7 +7,8 @@
     "moduleResolution": "NodeNext",
     "noEmit": true,
     "forceConsistentCasingInFileNames": true,
-    "skipLibCheck": false
+    "skipLibCheck": false,
+    "paths": { "then-later": ["../packages/core/index.d.ts"], "then-later/*": ["../packages/core/lib/*.d.ts"] }
   },
   "include": ["**/*.mts"]
 }

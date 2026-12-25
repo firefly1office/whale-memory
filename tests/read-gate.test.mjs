@@ -260,7 +260,7 @@ const SCRIPT_OPS = new Set([
 ])
 const SCRIPT_NO_MEMORY = new Set([
   'app-guard.mjs', 'check-syntax.mjs', 'isolated-acceptance.mjs', 'longmemeval-to-jsonl.mjs',
-  'pack-desk-setup.mjs', 'render-locomo-report.mjs', 'render-longmemeval-report.mjs', 'render-pa-mem-bench-report.mjs',
+  'old-packages.mjs', 'pack-desk-setup.mjs', 'render-locomo-report.mjs', 'render-longmemeval-report.mjs', 'render-pa-mem-bench-report.mjs',
   'run-tests.mjs', 'sync-dsh-core.mjs'
 ])
 const toolsDir = path.resolve(core, '../../tools')

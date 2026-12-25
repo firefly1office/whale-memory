@@ -1,0 +1,189 @@
+{
+  "$comment": "每个公开入口的层级。新增 exports 子路径或 index.js 导出名，必须先在这里标层（tests/api-tiers.test.mjs 会拦）。层级定义见 contract-v1-zh.md §0.2-2「入口分层」。",
+  "tiers": {
+    "stable": "契约 §0.1 承诺：1.x 内不破坏，破坏只能走 v2 通道。受承诺的只是 stableFunctions 里列的函数，同一模块里的其它导出按实验层对待",
+    "ops": "运维面：命令行工具、本机服务背后的模块，存储后端，撤回墓碑与审计的读写，写锁设置。小版本里可能改，改动一定写进 CHANGELOG",
+    "experimental": "实验面：随时可能改名、改参数或移走，不另行通知；要用请锁定版本"
+  },
+  "stableFunctions": {
+    "$comment": "stable 入口里受契约 §0.1-1 承诺的函数。契约里的 book 动作就是 renderBook，archive 动作就是 exportArchive / importArchive。根入口按同名命名空间取（selfExperience.recall、book.renderBook、archive.exportArchive），eraseExperience、exportMemory 直接导出。 currentView 只承诺契约 §3.2-4 写的那部分：接受 backend 参数，sqlite 用不了或过期时抛错；它的其它细节按实验层对待。",
+    "./self-experience": [
+      "addExperience",
+      "loadAll",
+      "recall",
+      "setSealed",
+      "reviseExperience",
+      "currentView"
+    ],
+    "./book": [
+      "renderBook"
+    ],
+    "./archive": [
+      "exportArchive",
+      "importArchive"
+    ],
+    "./erase": [
+      "eraseExperience"
+    ],
+    "./export-memory": [
+      "exportMemory"
+    ]
+  },
+  "exports": {
+    ".": "stable",
+    "./action-source": "experimental",
+    "./hybrid-recall": "experimental",
+    "./self-experience": "stable",
+    "./self-memory": "experimental",
+    "./waking": "experimental",
+    "./self-prompt": "experimental",
+    "./self-settings": "experimental",
+    "./recall-events": "experimental",
+    "./later-events": "experimental",
+    "./file-lock": "ops",
+    "./evidence-policy": "experimental",
+    "./evidence-from-experience": "experimental",
+    "./unfinished-events": "experimental",
+    "./seal-events": "experimental",
+    "./recap": "experimental",
+    "./link-events": "experimental",
+    "./chapter-events": "experimental",
+    "./book": "stable",
+    "./unsaid": "experimental",
+    "./imagined": "experimental",
+    "./archive": "stable",
+    "./timeline": "experimental",
+    "./timeline-query": "experimental",
+    "./time-sense": "experimental",
+    "./relative-window": "experimental",
+    "./person-card": "experimental",
+    "./conversation-privacy": "experimental",
+    "./fact-card": "experimental",
+    "./fact-store": "experimental",
+    "./fact-judge": "experimental",
+    "./changed": "experimental",
+    "./self-actions": "experimental",
+    "./injection": "experimental",
+    "./erase": "stable",
+    "./audit": "ops",
+    "./tombstones": "ops",
+    "./export-memory": "stable",
+    "./manners": "experimental",
+    "./ledger": "experimental",
+    "./trust": "experimental",
+    "./graph-expand": "experimental",
+    "./metrics": "experimental",
+    "./ops/doctor": "ops",
+    "./ops/backup": "ops",
+    "./ops/restore-check": "ops",
+    "./ops/resign-storage": "ops",
+    "./storage/backend": "ops",
+    "./storage/file-backend": "ops",
+    "./storage/sqlite-backend": "ops",
+    "./serve": "ops"
+  },
+  "functions": {
+    "$comment": "函数级覆盖；没列出的函数继承 exports 的模块层。原始日志读写、存储后端、doctor、admin 都是 ops，不能用于展示或拼提示词。",
+    "./self-experience": {
+      "badLines": "ops"
+    },
+    "./recall-events": {
+      "append": "ops", "appendRow": "ops", "buildRow": "ops", "countByExp": "ops", "countRows": "ops", "eventsFile": "ops", "isValid": "ops", "list": "ops", "readAll": "ops"
+    },
+    "./later-events": {
+      "append": "ops", "appendRow": "ops", "buildRow": "ops", "eventsFile": "ops", "groupByExp": "ops", "groupRows": "ops", "isValid": "ops", "list": "ops", "readAll": "ops"
+    },
+    "./unfinished-events": {
+      "append": "ops", "countByExp": "ops", "decide": "ops", "eventsFile": "ops", "isValid": "ops", "latestByExp": "ops", "latestRows": "ops", "readAll": "ops"
+    },
+    "./seal-events": {
+      "appendRow": "ops", "buildRow": "ops", "decide": "ops", "eventsFile": "ops", "isValid": "ops", "lastActions": "ops", "lastActionsByExp": "ops", "readAll": "ops", "sealedByExp": "ops", "sealedFrom": "ops", "validId": "ops"
+    },
+    "./link-events": {
+      "eventsFile": "ops", "isValid": "ops", "link": "ops", "linksByExp": "ops", "linksRows": "ops", "readAll": "ops"
+    },
+    "./chapter-events": {
+      "chapterRows": "ops", "chapters": "ops", "chaptersOn": "ops", "close": "ops", "eventsFile": "ops", "isValid": "ops", "open": "ops", "readAll": "ops", "rename": "ops"
+    },
+    "./unsaid": {
+      "badLines": "ops", "eventsFile": "ops"
+    },
+    "./imagined": {
+      "badLines": "ops", "drawerBytes": "ops", "eventsFile": "ops", "indexFile": "ops"
+    },
+    "./archive": {
+      "collectFiles": "ops", "importJournalPath": "ops", "packageAround": "ops", "recoverImport": "ops", "safeJoin": "ops", "verifyArchive": "ops"
+    },
+    "./ops/doctor": {
+      "classifyEntry": "ops", "classifyName": "ops", "inventory": "ops", "main": "ops", "renderReport": "ops", "runDoctor": "ops"
+    },
+    "./ops/backup": {
+      "backup": "ops", "main": "ops"
+    },
+    "./ops/restore-check": {
+      "main": "ops", "restoreCheck": "ops"
+    },
+    "./ops/resign-storage": {
+      "main": "ops", "resignStorage": "ops"
+    },
+    "./storage/backend": {
+      "dumpRecords": "ops", "openBackend": "ops"
+    },
+    "./storage/file-backend": {
+      "FileBackend": "ops"
+    },
+    "./storage/sqlite-backend": {
+      "SqliteBackend": "ops"
+    }
+  },
+  "index": {
+    "actionSource": "experimental",
+    "activeMemory": "experimental",
+    "archive": "stable",
+    "audit": "ops",
+    "book": "stable",
+    "changed": "experimental",
+    "chapterEvents": "experimental",
+    "conversationPrivacy": "experimental",
+    "cueTable": "experimental",
+    "dualRecall": "experimental",
+    "eraseExperience": "stable",
+    "evidenceFromExperience": "experimental",
+    "evidencePolicy": "experimental",
+    "evidenceWindows": "experimental",
+    "explainRecall": "experimental",
+    "exportMemory": "stable",
+    "factCard": "experimental",
+    "factJudge": "experimental",
+    "factKey": "experimental",
+    "factStore": "experimental",
+    "graphExpand": "experimental",
+    "hybridRecall": "experimental",
+    "imagined": "experimental",
+    "injection": "experimental",
+    "linkEvents": "experimental",
+    "memoryLayers": "experimental",
+    "personCard": "experimental",
+    "recallDetail": "experimental",
+    "recallLocal": "experimental",
+    "recallWithCandidates": "experimental",
+    "recap": "experimental",
+    "refreshVectors": "experimental",
+    "relativeWindow": "experimental",
+    "renderHitsForContext": "experimental",
+    "scopeKey": "experimental",
+    "sealEvents": "experimental",
+    "searchMemory": "experimental",
+    "selfActions": "experimental",
+    "selfExperience": "stable",
+    "selfMemory": "experimental",
+    "selfPrompt": "experimental",
+    "selfSettings": "experimental",
+    "sessionCard": "experimental",
+    "timeSense": "experimental",
+    "tombstones": "ops",
+    "unfinishedEvents": "experimental",
+    "unsaid": "experimental",
+    "waking": "experimental"
+  }
+}

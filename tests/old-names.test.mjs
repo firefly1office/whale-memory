@@ -190,6 +190,15 @@ for (const [before, now, cases] of OLD_FILES) test('以前的文件名还能跑�
   assert.deepEqual([same.out, same.err, same.status], ['true\n', '', 0])
 })
 
+test('只拷走 packages/core 用的（Docker 镜像就是这样），旧路径也能跑', (t) => {
+  const base = tmp(t), copy = path.join(base, 'app', 'packages', 'core')
+  fs.cpSync(path.join(root, 'packages', 'core'), copy, { recursive: true })
+  for (const [before] of OLD_FILES) if (before.startsWith('packages/core/')) {
+    const r = run(base, [path.join(base, 'app', before), '--help'])
+    assert.equal(r.status, 0, before + '\n' + r.said); assert.equal(r.err, ''); assert.ok(r.out.length > 100)
+  }
+})
+
 const PYTHON = [process.env.PYTHON, ...(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'])].filter(Boolean)
   .find((exe) => spawnSync(exe, ['-c', 'import sys; sys.exit(sys.version_info < (3, 8))'], { windowsHide: true }).status === 0)
 test('Python：旧文件名、旧类名、旧环境变量都还能用', { skip: PYTHON ? false : '本机没有 Python 3.8 以上' }, (t) => {
