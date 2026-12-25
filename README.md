@@ -184,6 +184,8 @@ console.log(entry.later[0].thought)
 
 </details>
 
+**我们自己出的考卷**　[回头看](https://github.com/firefly1office/lookingback-bench)：12 个虚构的人，每人三年的随手记，一共 288 道题，中英各半。考当时怎么想、现在怎样、怎么变的，也考哪件只是想象过、哪件是别人的、哪件说过别再提。我们的库在上面不算好：只看交出的前 8 条，该找的找齐 53.9%（0.46.0），跟同样认封存的 BM25（54.4%）分不出高下，普通的向量检索有 77.9%。哪几处不行，那边写着。
+
 - **数据归属**　核心库默认本机明文存储，建议单写者。使用云端模型时，客户端可能把检索结果发给模型服务商。
 - **封存与删除**　封存可逆。全量读取需要显式传入 `{ includeSealed: true, reason: '用途' }`。数据以 JSONL 为准，存在 SQLite 库且封存历史分叉时会拒绝读取。永久擦除是单独的操作。
 - **相似旧事**　字面检索可能混淆人物、计划和已经发生的事。可加[本机模型核对](docs/local-recall-zh.md)。[常见问题](docs/pitfalls.md) · [规模上限](docs/limits.md)
@@ -192,7 +194,7 @@ console.log(entry.later[0].thought)
 
 我们正在证明什么、证到了哪一步、哪些问题还没人做，都公开在 [ROADMAP](ROADMAP.md)。负结果也写在里面。想接哪一条，到对应的 issue 里留言就可以开始。第一次参与，可以从 [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue) 开始。
 
-现在开放的：中文口语问句召回 · 中文端到端对照 · 时间真实的中文评测集（已有第一版：[流年](https://github.com/zyssnhai/qi-liunian)） · 该拒答的题 · 十万条以上的可重建索引 · 书桌跨日续作 · 从模型内部看「记忆推动选择」
+现在开放的：中文口语问句召回 · 中文端到端对照 · 时间真实的中文评测集（已有第一版：[流年](https://github.com/zyssnhai/qi-liunian)、[回头看](https://github.com/firefly1office/lookingback-bench)） · 该拒答的题 · 十万条以上的可重建索引 · 书桌跨日续作 · 从模型内部看「记忆推动选择」
 
 ## 深入了解
 

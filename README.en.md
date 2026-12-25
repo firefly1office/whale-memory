@@ -182,6 +182,8 @@ The repository reports below measure retrieval of supporting evidence. The end-t
 
 </details>
 
+**A test of our own**　[Looking Back](https://github.com/firefly1office/lookingback-bench): twelve invented people, three years of short notes each, 288 questions, half in Chinese and half in English. It asks what someone thought at the time, how things stand now and how they changed, and also what was only imagined, what happened to someone else, and what they asked not to bring up again. Our library does not shine on it: with the first eight notes it finds everything needed 53.9% of the time (0.46.0), no better than BM25 that also obeys seals (54.4%), while plain embedding search reaches 77.9%. The places where it does badly are listed there.
+
 - **Storage**　The core stores plain text locally by default. Use a single writer per store. A client connected to a cloud model may send retrieved material to the provider.
 - **Sealing**　Sealing is reversible. Reading everything requires `{ includeSealed: true, reason: 'purpose' }`. JSONL is authoritative. If an SQLite store is present and the two sealing histories disagree, reads fail. Permanent erasure is a separate operation.
 - **Similar events**　Literal retrieval can confuse people, plans and completed actions. A [local model](docs/en/connect.md) can help check the evidence. [Pitfalls](docs/en/pitfalls.md) · [Limits](docs/en/limits.md)
@@ -190,7 +192,7 @@ The repository reports below measure retrieval of supporting evidence. The end-t
 
 What we are trying to prove, how far each claim has got, and which problems nobody is working on yet are all public in the [roadmap](ROADMAP.en.md). Negative results are listed too. To take one on, comment on its issue and start. First time here? Try a [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue).
 
-Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chinese benchmark with real timestamps (first version: [Liunian](https://github.com/zyssnhai/qi-liunian)) · questions that should be declined · a rebuildable index beyond 100,000 records · whether a real model resumes desk work the next day · looking inside a model at how memories push choices
+Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chinese benchmark with real timestamps (first versions: [Liunian](https://github.com/zyssnhai/qi-liunian), [Looking Back](https://github.com/firefly1office/lookingback-bench)) · questions that should be declined · a rebuildable index beyond 100,000 records · whether a real model resumes desk work the next day · looking inside a model at how memories push choices
 
 ## Explore the project
 
