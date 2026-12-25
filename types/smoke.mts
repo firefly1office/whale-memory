@@ -204,7 +204,7 @@ console.log(manner.mode, mannerHint.length, ledgerSummary, trustLevel, graphNeig
 import { dualRecall, refreshVectors, searchMemory } from '../packages/core/index.js'
 const localEmbed = dualRecall.localEmbedder(11434, 'bge-m3')
 if (localEmbed) {
-  const left: Promise<number> = refreshVectors('/tmp/whale', { embed: localEmbed, embedKind: 'bge-m3' }).then((receipt) => (receipt.languages.zh ? receipt.missing : -1))
+  const left: Promise<number> = refreshVectors('/tmp/whale', { embed: localEmbed, embedKind: 'bge-m3' }).then((receipt) => (receipt.languages.zh ? receipt.missing + receipt.truncated : -1))
   const near = localEmbed(['灯塔']).then(([vector]) => searchMemory('/tmp/whale', '灯塔', { allows: () => true, vector, embedKind: 'bge-m3' }))
   near.then(({ vectors, items }) => console.log(left, vectors?.used, vectors && !vectors.used ? vectors.reason : '', items[0]?.similarity))
 }

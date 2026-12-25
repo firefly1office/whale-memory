@@ -21,8 +21,8 @@ const add = (dir, text, more = {}) => exp.addExperience(dir, { text, ...more }).
 const later = (dir, id, thought) => assert.equal(exp.reviseExperience(dir, { id, thought }).ok, true)
 const seal = (dir, id, sealed = true) => assert.equal(exp.setSealed(dir, { id, sealed }).ok, true)
 const erase = (dir, id) => eraseExperience(dir, { id, actor: 'self', reason: '不想留' })
-// 认不认得中文、英文在 embed-quiz.test.mjs，这里只看补了几段
-const counts = ({ languages, ...rest }) => rest
+// 认不认得中文、英文在 embed-quiz.test.mjs，太长的怎么截在 embed-too-long.test.mjs，这里只看补了几段；没说好就截短了的，在这里露出来
+const counts = ({ languages, left, truncated, ...rest }) => truncated ? { ...rest, truncated } : rest
 const refresh = async (dir, embed, more = {}) => counts(await refreshVectors(dir, { embed, embedKind: KIND, ...more }))
 const fill = async (dir, embed, more = {}) => counts(await fillVectors(dir, { embed, embedKind: KIND, ...more }))
 const days = (dir, count) => writeStore(dir, { exp: Array.from({ length: count }, (_, i) => rec('exp_' + i, '第' + i + '天，下雨', { min: i })) })
@@ -221,7 +221,7 @@ test('旧版去撤回，不认识这个文件：下次补算时清；同一个 i
 
 test('有一段算不出：跳过它，同一批的别的照存；再补一次还会试', async (t) => {
   const dir = tmp(t), long = '很长的一段。'.repeat(50)
-  const embed = fakeEmbed({ refuse: (text) => text.length > 200 })
+  const embed = fakeEmbed({ refuse: (text) => text.startsWith('很长的一段') }) // 截到多短都不收
   for (let i = 0; i < 20; i++) add(dir, i === 5 ? long : '第' + i + '天，下雨')
   assert.deepEqual(await refresh(dir, embed), { added: 19, removed: 0, failed: 1, missing: 1 })
   assert.deepEqual(await refresh(dir, embed), { added: 0, removed: 0, failed: 1, missing: 1 })

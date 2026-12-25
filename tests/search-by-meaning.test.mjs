@@ -112,17 +112,58 @@ test('补到半路断了：算好的存下，照字面答；一分钟以后接�
 
 test('有一段算不出：这个进程里只试一回，后来写了新的也不再试它；换个收得下的服务重开，就补上了', async (t) => {
   const long = '很长的一段。'.repeat(50)
-  const dir = writeStore(tmp(t), { exp: [...SMALL, alone('long', long, 9)] }), embed = fakeEmbed({ refuse: (text) => text === long })
+  const dir = writeStore(tmp(t), { exp: [...SMALL, alone('long', long, 9)] }), embed = fakeEmbed({ refuse: (text) => text.startsWith('很长的一段') })
   const search = open(dir, embed)
-  const tries = () => embed.sent.filter((text) => text === long).length
+  const tries = () => embed.sent.filter((text) => text.startsWith('很长的一段')).length
   assert.deepEqual((await search('灯塔', all)).vectors, missing(1))
-  assert.equal(tries(), 2, '跟着那一批一回，单独一回')
+  assert.equal(tries(), 3, '跟着那一批一回，单独一回，截到 200 字一回')
   exp.addExperience(dir, { text: '灯塔又亮了' })
   await until(async () => (await search('灯塔', all)).vectors.missing === 1 && vectorLines(dir).length === 5, '新写的补上')
   // 能试的都试过了，库也没变：往后只算问句
   await until(async () => { embed.sent = []; await search('灯塔', all); return embed.sent.length === 1 }, '不再去补')
   assert.equal(tries(), 0)
   assert.deepEqual((await open(dir, fakeEmbed())('灯塔', all)).vectors, USED)
+})
+
+test('太长的截短了算，当场就用上；没写新的就不再问它，写了新的才拿一段试一次收不收得更长', async (t) => {
+  const long = '很长的一段。'.repeat(50), base = fakeEmbed()
+  const dir = writeStore(tmp(t), { exp: [...SMALL, alone('long', long, 9)] })
+  let max = 250
+  const search = open(dir, async (texts) => { if (texts.some((text) => text.length > max)) { base.sent.push('没收下'); throw Error('too long') } return base(texts) })
+  const refused = () => base.sent.filter((text) => text === '没收下').length
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  assert.deepEqual([linesOf(dir, 'long')[0].cut, refused()], [200, 2])
+  base.sent.length = 0
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  assert.deepEqual(base.sent, ['灯塔'])
+  exp.addExperience(dir, { text: '灯塔又亮了' })
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  assert.equal(refused(), 1)
+  max = 1000
+  exp.addExperience(dir, { text: '灯塔又灭了' })
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
+  assert.equal('cut' in linesOf(dir, 'long')[0], false)
+})
+
+test('单单一段赶上服务出错：别的照补；一分钟以后再试它，好了就用上，不用重开', async (t) => {
+  const dir = writeStore(tmp(t), { exp: [...SMALL, alone('odd', '灯塔的锁锈住了', 9)] }), base = fakeEmbed()
+  let clock = 0, broken = true, tries = 0
+  const search = open(dir, async (texts) => {
+    if (!texts.includes('灯塔的锁锈住了')) return base(texts)
+    tries++
+    if (broken) throw Object.assign(Error('internal error'), { status: 500 })
+    return base(texts)
+  }, { now: () => clock })
+  assert.deepEqual((await search('灯塔', all)).vectors, missing(1))
+  assert.equal(vectorLines(dir).length, 4)
+  // 后台紧接着又试一趟，每趟跟着那一批一回、单独一回；还不行，就歇一分钟
+  await until(async () => { base.sent.length = 0; await search('灯塔', all); return tries === 4 && base.sent.length === 1 }, '又试一趟，歇下来')
+  broken = false
+  clock = MINUTE - 1
+  assert.deepEqual((await search('灯塔', all)).vectors, missing(1))
+  assert.equal(tries, 4)
+  clock = MINUTE
+  assert.deepEqual((await search('灯塔', all)).vectors, USED)
 })
 
 test('只读：不补、不写文件；别处算好的照用', async (t) => {
@@ -197,7 +238,7 @@ test('正等着向量的时候封存了：不交出来，也不算它缺', async
   assert.equal(linesOf(dir, 'v0').length, 0)
 })
 
-test('叫停了：后台补到手上这一批为止，存好，不再往下问', async (t) => {
+test('叫停了：后台补到手上这一批为止，存好，不再往下问；再开一次，从停下的地方接着补', async (t) => {
   const dir = days(tmp(t), 100), base = fakeEmbed(), stop = new AbortController()
   let batches = 0
   const embed = async (texts) => { if (isBatch(texts) && ++batches === 4) stop.abort(); return base(texts) }
@@ -205,4 +246,10 @@ test('叫停了：后台补到手上这一批为止，存好，不再往下问',
   await until(() => vectorLines(dir).length === 1 + 64, '停下、存好')
   await new Promise((resolve) => setTimeout(resolve, 30))
   assert.deepEqual([batches, vectorLines(dir).length], [4, 65])
+
+  const again = fakeEmbed(), search = open(dir, again)
+  assert.deepEqual((await search('第7天', all)).vectors, missing(4), '还剩 36 段，先补 32 段')
+  await until(() => vectorLines(dir).length === 101, '后台补完')
+  assert.equal(again.sent.filter((text) => /^第\d+天，下雨$/.test(text)).length, 36, '算过的不再送去')
+  assert.deepEqual((await search('第7天', all)).vectors, USED)
 })

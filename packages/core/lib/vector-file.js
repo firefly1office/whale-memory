@@ -34,7 +34,7 @@ export function unit(values) {
 /**
  * 读出 model 这个名字底下的：{ probe, languages, lines, texts, tidy }。
  * probe 是认模型那句话的向量，languages 是 { zh, en }，考过没过（embed-quiz.js）；没有那一行，两样都是 null，别的行也都当作没有。
- * lines 是 键 → { line, vector }。
+ * lines 是 键 → { line, vector, cut }；cut 是只算了开头多少个字，整段算的没有这一项。
  * texts 是除了认模型的行，一共有几行；tidy 为 false 说明有用不上的行：坏的、重复的、别的模型的，或者最后一行没写完。
  */
 export function readVectors(dir, model) {
@@ -54,7 +54,7 @@ export function readVectors(dir, model) {
     if (!isProbe) texts++
     if (!valid || row.model !== model) strange = true
     else if (isProbe) [probe, languages] = [unpackVector(row.vector), row.languages]
-    else lines.set(row.id + '\n' + row.hash, { line, vector: unpackVector(row.vector) })
+    else lines.set(row.id + '\n' + row.hash, { line, vector: unpackVector(row.vector), cut: row.cut })
   }
   // 长短跟认模型那句的不一样，或者全是 0：坏了，当作没有
   for (const [key, { vector }] of lines) {

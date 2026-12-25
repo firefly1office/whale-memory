@@ -208,11 +208,12 @@ export const isConsolidateEvent = (row) => Boolean(row && typeof row === 'object
   && text(row.type) && row.type && text(row.id) && row.id
   && Array.isArray(row.ids) && row.ids.length && row.ids.every((id) => text(id) && id)
   && text(row.at) && !Number.isNaN(Date.parse(row.at)) && text(row.day) && row.day && text(row.summary) && text(row.reason))
-// 按意思找要用的向量（vector-file.js）：一行是一段字的，id 是它抄自哪一条；type 是 probe 的那行只用来认模型、记它认得哪种话，谁的字都不是。
+// 按意思找要用的向量（vector-file.js）：一行是一段字的，id 是它抄自哪一条，有 cut 的只算了开头那么多个字；type 是 probe 的那行只用来认模型、记它认得哪种话，谁的字都不是。
 // 从向量能猜出原文说的大概是什么，所以经历撤回了，它也得一起没
 export const isVectorLine = (row) => Boolean(row && typeof row === 'object' && row.v === 1
   && text(row.model) && row.model && text(row.vector) && row.vector
-  && ((row.type === 'probe' && ['zh', 'en'].every((language) => typeof row.languages?.[language] === 'boolean')) || (row.type === 'text' && text(row.id) && row.id && text(row.hash) && /^[0-9a-f]{64}$/.test(row.hash))))
+  && ((row.type === 'probe' && ['zh', 'en'].every((language) => typeof row.languages?.[language] === 'boolean')) || (row.type === 'text' && text(row.id) && row.id && text(row.hash) && /^[0-9a-f]{64}$/.test(row.hash)
+    && (row.cut === undefined || (Number.isSafeInteger(row.cut) && row.cut > 0)))))
 export const DERIVED_OWNERS = Object.freeze([
   { name: 'consolidate-events.jsonl', keys: ['ids'], valid: isConsolidateEvent },
   { name: 'vectors.jsonl', keys: ['id'], valid: isVectorLine }

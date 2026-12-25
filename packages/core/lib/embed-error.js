@@ -1,0 +1,15 @@
+// 算向量的服务报错，是不是嫌这段字太长。单独一个文件，是因为 dual-recall.js 也要认，而它连着主动提起那条线，不能牵上 memory-search.js。
+
+/** 这些话是嫌字太长。光看状态码不够：有的回 400、413，有的回 500 */
+export const SAYS_TOO_LONG = /too.?(long|large|many.?tokens)|(context|sequence|input).?(length|size|window)/i
+
+/**
+ * 单独一段算不出，能不能当它是太长、截短了再问。连不上、超时、服务自己出错（5xx）、忙不过来（429）的不能，截短了也没用；
+ * 别的不肯收、又没说为什么的，当它是。
+ */
+export function maybeTooLong(error) {
+  const { tooLong, status, name, code, message } = Object(error)
+  if (tooLong || SAYS_TOO_LONG.test(message)) return true
+  if (status) return status < 500 && status !== 408 && status !== 429
+  return !/time.{0,2}out|abort|conn|socket|fetch failed|terminated/i.test([name, code, message].join(' '))
+}

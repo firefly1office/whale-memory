@@ -3,6 +3,7 @@ import { readRecallLayers, resolveRecallLayer, visibleEvents } from './memory-la
 import { assertSealReadable } from './visibility.js'
 import { corpusEmbedder } from './context-vectors.js'
 import { judgeCandidates, judgeReflection, recallLocal, reviewCandidate } from './local-recall.js'
+import { SAYS_TOO_LONG } from './embed-error.js'
 
 const CHUNK = 160
 const BATCH = 8
@@ -20,13 +21,18 @@ export function localEmbedder(port, model) {
   if ((port === 0 || Number.isNaN(port)) && !model) return undefined
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !model?.trim()) throw Error('set a local embedding port and model')
   return async (input, signal) => {
-    const tooLong = AbortSignal.timeout(30000)
+    const timeout = AbortSignal.timeout(30000)
     const res = await fetch('http://127.0.0.1:' + port + '/v1/embeddings', {
       // Node 20.3 以前没有 AbortSignal.any，叫不停，只能等到 30 秒
-      method: 'POST', redirect: 'error', signal: signal instanceof AbortSignal && AbortSignal.any ? AbortSignal.any([signal, tooLong]) : tooLong,
+      method: 'POST', redirect: 'error', signal: signal instanceof AbortSignal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input, encoding_format: 'float' })
     })
-    if (!res.ok) throw Error('local embedding service returned HTTP ' + res.status)
+    if (!res.ok) {
+      // 是不是嫌字太长，正文里才说得清。只带走这一点：有的服务会把送去的原文抄在正文里
+      let reason = ''
+      try { reason = await res.text() } catch { }
+      throw Object.assign(Error('local embedding service returned HTTP ' + res.status), { status: res.status, tooLong: SAYS_TOO_LONG.test(reason) })
+    }
     let body
     try { body = await res.json() } catch { throw Error('malformed local embedding response') }
     const data = body?.data

@@ -22,9 +22,9 @@ const stamp = (dir, names) => names.map((name) => {
  * embed(texts, signal)：signal 中止了，手上的请求也该停下。readonly 时不补、不写文件，已经算好的照用。
  */
 export function createMeaningSearch(dir, { embed, embedKind, readonly = false, signal = null, wait = 2000, quiet = 60000, now = () => performance.now() }) {
-  const skip = new Set() // 算不出的那几段，这个进程里不再试
+  const skip = new Set() // 算不出的那几段（截短了也不收），这个进程里不再试
   let askAgain = 0 // 服务不通，到这一刻再去问
-  let fillAgain = 0 // 补的时候出了别的错（盘满、写锁被占着），到这一刻再补
+  let fillAgain = 0 // 补的时候出了别的错（盘满、写锁被占着，单单哪一段赶上服务出错），到这一刻再补
   let settled = '' // 上次补完时那几个文件的样子
   let first = null // 正在补的这一趟里，头 32 段那一截。整趟补完才清掉
 
@@ -33,13 +33,12 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     if (first || now() < fillAgain || stamp(dir, [...SOURCES, VECTORS_FILE]) === settled) return first
     const part = async (max) => {
       const before = stamp(dir, SOURCES)
-      const { missing } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT })
-      // 一段不缺，或者没设上限、能试的都试过了
-      if (!missing || (max === undefined && !signal?.aborted)) settled = before + ' ' + stamp(dir, [VECTORS_FILE])
-      return missing
+      const { left } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT })
+      if (!left) settled = before + ' ' + stamp(dir, [VECTORS_FILE]) // 该试的都试过了
+      return left
     }
     first = part(FIRST)
-    first.then((missing) => missing && part()).catch((error) => {
+    first.then((left) => left && part()).then((left) => { if (left) fillAgain = now() + quiet }).catch((error) => {
       if (error?.code === 'SEARCH_EMBED_FAILED') askAgain = now() + quiet
       else fillAgain = now() + quiet
     }).then(() => { first = null })
