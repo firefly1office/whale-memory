@@ -22,8 +22,8 @@ import { eraseExperience } from '../packages/core/lib/erase.js'
 import { withOuterWriteLock, withWriteLock, setWriteLockTimeout } from '../packages/core/lib/file-lock.js'
 import { repairSealTail } from '../tools/lib/seal-maintenance.mjs'
 import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 
 const repo = path.resolve(import.meta.dirname, '..')
 const core = path.join(repo, 'packages/core')

@@ -41,7 +41,7 @@ node -v
 cd ~
 mkdir my-ai
 cd my-ai
-npm.cmd install --prefix . whale-memory-core
+npm.cmd install --prefix . then-later
 ```
 
 **macOS、Linux**
@@ -50,7 +50,7 @@ npm.cmd install --prefix . whale-memory-core
 cd ~
 mkdir my-ai
 cd my-ai
-npm install --prefix . whale-memory-core
+npm install --prefix . then-later
 ```
 
 第一行是回到你自己的文件夹（Windows 上是 `C:\Users\你的用户名`），`~` 指的就是它；这个符号在键盘左上角，按住 Shift 打。第二、三行在里面建一个 `my-ai`，走进去。最后一行是下载，中间那个点是说「就装在这里」，别漏。
@@ -70,7 +70,7 @@ npm install --prefix . whale-memory-core
 小客户端跟记忆库是一起装好的。拷一份到自己的文件夹里，再打开它。第一行末尾也有一个点；打完什么都不显示，就是拷好了。
 
 ```sh
-cp node_modules/whale-memory-core/examples/my-ai.mjs .
+cp node_modules/then-later/examples/my-ai.mjs .
 node my-ai.mjs
 ```
 

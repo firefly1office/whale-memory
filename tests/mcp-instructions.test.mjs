@@ -1,7 +1,7 @@
 // MCP initialize 的 instructions：至少要包含「查空不编」和「别顺着前提补细节」。
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createServer } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { createServer } from '../packages/core/bin/mcp.mjs'
 
 const cfg = { data: 'unused', owner: false, readonly: true }
 

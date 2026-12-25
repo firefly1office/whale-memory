@@ -16,7 +16,7 @@ This is not a service with an SLA. It is one process, synchronous, one request a
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
 
 # or directly in the repository
-node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file /path/to/serve.token
+node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serve.token
 ```
 
 `--data` is the data root that contains `plugin-data/`, same as the CLI. If omitted, it uses `WHALE_DATA_DIR`; if that is also omitted, it uses `./data`.

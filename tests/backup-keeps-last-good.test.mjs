@@ -16,7 +16,7 @@ import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { backup, nextMs } from './_backup.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const cli = path.join(root, 'packages/core/bin/whale-memory.mjs')
+const cli = path.join(root, 'packages/core/bin/cli.mjs')
 const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null
 const sq = sqlite ? test : (name, fn) => test(name, { skip: '这个 Node 没有 node:sqlite' }, fn)
 const line = (row) => JSON.stringify(row) + '\n'

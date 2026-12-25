@@ -1,13 +1,13 @@
 #!/usr/bin/env node
-// whale-memory：装了 whale-memory-core 就能用的统一入口，不用克隆仓库。
+// whale-memory：装了 then-later 就能用的统一入口，不用克隆仓库。
 //
 //   whale-memory <记忆命令> [参数]           write / recall / read / revise / seal / …：原样交给记忆 CLI（bin/memory-cli.mjs）
 //   whale-memory doctor <记忆目录> [--json]   对一个记忆目录做八项体检（lib/ops/doctor.js），必须给目录
 //   whale-memory selftest [--data <数据根>]   能力自检 = 记忆 CLI 自己的 doctor（临时目录里写读、导出导入）
 //   whale-memory backup / restore-check …    备份与恢复演练（lib/ops/backup.js、lib/ops/restore-check.js）
 //   whale-memory resign-storage <记忆目录>    复制、恢复过的 memory.sqlite 无损重签（lib/ops/resign-storage.js），加 --write 才写
-//   whale-memory mcp …                       MCP stdio 服务，同 whale-memory-mcp
-//   whale-memory serve …                     只转发给 bin/whale-memory-serve.mjs 的 main(argv)（另行提供；没有就退出码 2）
+//   whale-memory mcp …                       MCP stdio 服务，同 then-later-mcp
+//   whale-memory serve …                     只转发给 bin/serve.mjs 的 main(argv)（另行提供；没有就退出码 2）
 //   whale-memory cli <参数…>                  原样交给记忆 CLI，什么都不判断
 //
 // 「两个 doctor」不含糊的规则：
@@ -51,7 +51,7 @@ const HELP = `whale-memory ${VERSION}：给 AI 角色用的自传体记忆（the
 
 服务：
   mcp [--data <数据根>] [--http [主机:]端口] [--owner true] [--readonly true] [--profile compact|full]   MCP 服务（--help 看参数）
-  serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 whale-memory-serve；--help 看参数）
+  serve …                                              本机 HTTP 服务：只听回环、必须带令牌（同 then-later-serve；--help 看参数）
 
 其它：
   cli <参数…>       原样交给记忆 CLI，不做任何判断（whale-memory cli doctor 与 selftest 相同）
@@ -85,17 +85,17 @@ function namesDir(args) {
 }
 
 async function runMcp(args) {
-  const { main } = await import('./whale-memory-mcp.mjs')
+  const { main } = await import('./mcp.mjs')
   return main(args)
 }
 
 async function runServe(args) {
   // 只转发：HTTP 服务的实现不在这个文件里
-  if (!fs.existsSync(path.join(HERE, 'whale-memory-serve.mjs'))) {
-    return fail('serve 需要 bin/whale-memory-serve.mjs，这个安装里没有（' + path.join(HERE, 'whale-memory-serve.mjs') + '）。MCP 服务用 whale-memory mcp。')
+  if (!fs.existsSync(path.join(HERE, 'serve.mjs'))) {
+    return fail('serve 需要 bin/serve.mjs，这个安装里没有（' + path.join(HERE, 'serve.mjs') + '）。MCP 服务用 whale-memory mcp。')
   }
-  const mod = await import('./whale-memory-serve.mjs')
-  if (typeof mod.main !== 'function') return fail('bin/whale-memory-serve.mjs 没有导出 main(argv)')
+  const mod = await import('./serve.mjs')
+  if (typeof mod.main !== 'function') return fail('bin/serve.mjs 没有导出 main(argv)')
   await mod.main(args)
 }
 

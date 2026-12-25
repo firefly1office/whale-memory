@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // whale-memory 的本机服务：HTTP/JSON，只听回环地址，必须带令牌。不启动它，就一个端口都不开。
 //
-//   whale-memory-serve --data <数据根目录> --token-file <文件> [--port 7411] [--host 127.0.0.1]
+//   then-later-serve --data <数据根目录> --token-file <文件> [--port 7411] [--host 127.0.0.1]
 //                      [--owner true] [--readonly true] [--quiet true] [--exit-on-stdin-close true] [--similar-check true]
 //
 // 数据根目录下面有 plugin-data/（和 CLI、MCP 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给用 ./data。
@@ -39,7 +39,7 @@ import crypto from 'node:crypto'
 import { generateTokenFile } from './private-token.mjs'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
-import { parseDataOptions, buildTools, imaginedOffTool, meaningNote, toolFailure } from './whale-memory-mcp.mjs'
+import { parseDataOptions, buildTools, imaginedOffTool, meaningNote, toolFailure } from './mcp.mjs'
 import { snapshot as coreMetrics } from '../lib/metrics.js'
 import { isLockTimeout, setWriteLockTimeout } from '../lib/file-lock.js'
 import { inside } from '../lib/archive.js'
@@ -89,7 +89,7 @@ const RETRY_AFTER_SECONDS = 1
 
 // ── 参数与令牌 ──────────────────────────────────────────────────────────
 export function parseServeArgs(argv, env = process.env) {
-  const options = checkArgShape(argv, KNOWN_FLAGS, 'whale-memory-serve')
+  const options = checkArgShape(argv, KNOWN_FLAGS, 'then-later-serve')
   const get = (k) => options.get(k) ?? ''
   const given = (k) => options.has(k)
   const flag = (k) => {
@@ -618,9 +618,9 @@ export function listen(cfg, deps = {}) {
 }
 
 export const USAGE = [
-  'whale-memory-serve ' + VERSION + ' —— 本机服务（HTTP/JSON，只听回环地址，必须带令牌）',
+  'then-later-serve ' + VERSION + ' —— 本机服务（HTTP/JSON，只听回环地址，必须带令牌）',
   '',
-  '  whale-memory-serve --data <数据根目录> --token-file <文件> [--port ' + DEFAULT_PORT + '] [--host 127.0.0.1]',
+  '  then-later-serve --data <数据根目录> --token-file <文件> [--port ' + DEFAULT_PORT + '] [--host 127.0.0.1]',
   '                     [--owner true] [--readonly true] [--quiet true] [--exit-on-stdin-close true]',
   '                     [--similar-check true] [--lang zh|en]',
   '',
@@ -652,7 +652,7 @@ export const USAGE = [
 
 const stdinIsPipe = () => { try { const s = process.stdin; return s instanceof net.Socket && !s.isTTY } catch { return false } }
 
-/** 命令行入口：whale-memory-serve ... / whale-memory serve ...。返回 listen() 的结果。 */
+/** 命令行入口：then-later-serve ... / whale-memory serve ...。返回 listen() 的结果。 */
 export async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) { process.stdout.write(USAGE + '\n'); return null }
   let cfg
@@ -663,7 +663,7 @@ export async function main(argv = process.argv.slice(2)) {
     token = loadToken({ tokenFile: cfg.tokenFile })
   } catch (e) {
     // 参数或令牌不对就别启动：宁可什么都不给，也不能拿错档位悄悄跑起来
-    process.stderr.write('whale-memory-serve: ' + String(e && e.message ? e.message : e) + '\n')
+    process.stderr.write('then-later-serve: ' + String(e && e.message ? e.message : e) + '\n')
     process.exitCode = 2
     return null
   }
@@ -678,13 +678,13 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     running = await listen({ ...cfg, token: token.token, signal: background.signal }, { doctor, log })
   } catch (e) {
-    process.stderr.write('whale-memory-serve: cannot listen on ' + cfg.host + ':' + cfg.port + ' — ' + String(e && e.message ? e.message : e) + '（端口起不来）\n')
+    process.stderr.write('then-later-serve: cannot listen on ' + cfg.host + ':' + cfg.port + ' — ' + String(e && e.message ? e.message : e) + '（端口起不来）\n')
     process.exitCode = e && e.code === 'NOT_LOOPBACK' ? 2 : 1
     return null
   }
-  if (token.created) process.stderr.write('whale-memory-serve: 已生成令牌文件 ' + cfg.tokenFile + '（能读到这个文件的进程才调得动服务；别把它提交进仓库）\n')
-  if (token.warning) process.stderr.write('whale-memory-serve: ' + token.warning + '\n')
-  process.stderr.write('whale-memory-serve ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + meaningNote() + '，' + running.url + '\n')
+  if (token.created) process.stderr.write('then-later-serve: 已生成令牌文件 ' + cfg.tokenFile + '（能读到这个文件的进程才调得动服务；别把它提交进仓库）\n')
+  if (token.warning) process.stderr.write('then-later-serve: ' + token.warning + '\n')
+  process.stderr.write('then-later-serve ' + VERSION + '：数据 ' + cfg.data + (cfg.owner ? '，抽屉已打开' : '') + (cfg.readonly ? '，只读' : '') + meaningNote() + '，' + running.url + '\n')
   // stdout 第一行是给上级进程解析的：实际地址与 pid。令牌永远不打印。
   process.stdout.write(JSON.stringify({ ready: true, url: running.url, port: running.port, pid: process.pid, version: VERSION, api: API_VERSION, readonly: Boolean(cfg.readonly), owner: Boolean(cfg.owner) }) + '\n')
   let stopping = false

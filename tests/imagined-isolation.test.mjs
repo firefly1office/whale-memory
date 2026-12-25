@@ -21,7 +21,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const MONITOR = pathToFileURL(path.join(root, 'tests/fixtures/imagined-open-monitor.mjs')).href
 const BATTERY = path.join(root, 'tests/fixtures/imagined-battery.mjs')
 const CLI = path.join(root, 'packages/core/bin/memory-cli.mjs')
-const MCP = path.join(root, 'packages/core/bin/whale-memory-mcp.mjs')
+const MCP = path.join(root, 'packages/core/bin/mcp.mjs')
 const OWNER = 'local:owner'
 const TOKEN = '金丝雀七号'
 const CANARY = '想象金丝雀七号：等春天和他坐船去北岬看海'
@@ -240,7 +240,7 @@ const ALLOWED = [
   'packages/core/lib/storage-files.js', // 只登记名字和类别
   'packages/core/lib/ops/doctor.js', // 体检：坏行个数
   'packages/core/lib/ops/damage.js', // 恢复演练、备份打完那一眼：坏行个数、坏字节在第几行
-  'packages/core/bin/whale-memory-mcp.mjs', // memory_imagined
+  'packages/core/bin/mcp.mjs', // memory_imagined
   'packages/core/bin/memory-cli.mjs', // imagined 子命令、能力自检
   'packages/core/index.js',
   'packages/core/index.d.ts',

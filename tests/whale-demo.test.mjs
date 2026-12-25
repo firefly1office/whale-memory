@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
-const bin = fileURLToPath(new URL('../packages/core/bin/whale-demo.mjs', import.meta.url))
+const bin = fileURLToPath(new URL('../packages/core/bin/demo.mjs', import.meta.url))
 
-test('whale-demo 一条命令跑通，输出当时与后来', () => {
+test('then-later-demo 一条命令跑通，输出当时与后来', () => {
   const r = spawnSync(process.execPath, [bin, '--no-color'], {
     encoding: 'utf8',
     env: { ...process.env, NO_COLOR: '1', WHALE_LANG: 'zh' }

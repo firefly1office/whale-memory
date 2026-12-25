@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "npm",
-      "identifier": "whale-memory-mcp",
+      "identifier": "then-later-mcp",
       "version": "0.47.0",
       "transport": {
         "type": "stdio"

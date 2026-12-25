@@ -345,6 +345,6 @@ sq('恢复后的体检先建议重签，重签后再体检能通过', t => {
   const doc = run('doctor.mjs')
   assert.equal(doc.status, 1)
   assert.match(doc.stdout, /STORAGE_STALE.*whale-memory resign-storage <memory-dir> --write.*whale-memory resign-storage <记忆目录> --write/)
-  assert.equal(spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), 'resign-storage', restored, '--write']).status, 0, '照它说的跑')
+  assert.equal(spawnSync(process.execPath, [path.join(root, 'packages/core/bin/cli.mjs'), 'resign-storage', restored, '--write']).status, 0, '照它说的跑')
   assert.equal(run('doctor.mjs').status, 0)
 })

@@ -139,7 +139,7 @@ console.log(entry.later[0].thought)
 
 想先确认装好的包能用，运行 `npx -y -p whale-memory-core whale-memory selftest`。
 
-[从空文件夹开始的教程](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/whale_memory_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
+[从空文件夹开始的教程](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/then_later_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
 
 ## 查过去的对话
 

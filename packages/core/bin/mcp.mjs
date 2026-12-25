@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // whale-memory MCP 服务器，默认 stdio，可选本机 Streamable HTTP。
 //
-//   whale-memory-mcp --data <数据根目录> [--owner true] [--imagined true] [--readonly true] [--similar-check false]
+//   then-later-mcp --data <数据根目录> [--owner true] [--imagined true] [--readonly true] [--similar-check false]
 //
 // 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给优先沿用已有的 ./data/plugin-data，否则用 ~/.whale-memory/data。
 //
@@ -62,7 +62,7 @@ function normalizeLang(value, fallback) {
 
 export const KNOWN_FLAGS = new Set(['data', 'owner', 'imagined', 'readonly', 'similar-check', 'profile', 'lang', 'http', 'token-file'])
 
-export function parseArgs(argv, defaultData, { known = KNOWN_FLAGS, program = 'whale-memory-mcp' } = {}) {
+export function parseArgs(argv, defaultData, { known = KNOWN_FLAGS, program = 'then-later-mcp' } = {}) {
   return parseDataOptions(checkArgShape(argv, known, program), defaultData)
 }
 
@@ -126,7 +126,7 @@ export const IMAGINED_OFF_RESULT = Object.freeze({
   ok: false,
   code: 'IMAGINED_OFF',
   warning: 'Test feature, off by default. Nothing was stored.（测试功能，默认关闭。什么都没有存。）',
-  enable: 'Whoever runs this server starts whale-memory-mcp with --owner true --imagined true (the local REST service whale-memory-serve does not provide it yet), after making sure the host keeps every call to this tool out of summaries, fact extraction, experiences and the next turn\'s context (docs/host-boundary-zh.md, section 4).（由运行服务器的人给 whale-memory-mcp 加 --owner true --imagined true 启动（本机 REST 服务 whale-memory-serve 暂不提供）；打开之前，宿主要先做到调用这个工具的那一整次对话不进摘要、抽事实、写经历和下一轮的上下文（docs/host-boundary-zh.md 第四节）。）'
+  enable: 'Whoever runs this server starts then-later-mcp with --owner true --imagined true (the local REST service then-later-serve does not provide it yet), after making sure the host keeps every call to this tool out of summaries, fact extraction, experiences and the next turn\'s context (docs/host-boundary-zh.md, section 4).（由运行服务器的人给 then-later-mcp 加 --owner true --imagined true 启动（本机 REST 服务 then-later-serve 暂不提供）；打开之前，宿主要先做到调用这个工具的那一整次对话不进摘要、抽事实、写经历和下一轮的上下文（docs/host-boundary-zh.md 第四节）。）'
 })
 // 只有关着的抽屉有固定的公开提示，不能把任意失败结果里的附加字段传出去。
 export function toolFailure(result) {
@@ -681,9 +681,9 @@ export function startHttp(cfg, token) {
 }
 
 export const USAGE = [
-  'whale-memory-mcp ' + VERSION + ' —— MCP 服务（默认 stdio，可选本机 HTTP）',
+  'then-later-mcp ' + VERSION + ' —— MCP 服务（默认 stdio，可选本机 HTTP）',
   '',
-  '  whale-memory-mcp [--data <数据根目录>] [--owner true] [--imagined true] [--readonly true]',
+  '  then-later-mcp [--data <数据根目录>] [--owner true] [--imagined true] [--readonly true]',
   '                   [--similar-check false] [--profile full|compact] [--lang zh|en]',
   '                   [--http [主机:]端口] [--token-file <文件>]',
   '',
@@ -711,11 +711,11 @@ export async function main(argv) {
     fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 })
   } catch (e) {
     // 参数不对就别启动：宁可什么都不给，也不能拿错档位悄悄跑起来
-    process.stderr.write('whale-memory-mcp: ' + String(e && e.message ? e.message : e) + '\n')
+    process.stderr.write('then-later-mcp: ' + String(e && e.message ? e.message : e) + '\n')
     process.exitCode = 2
     return
   }
-  process.stderr.write('whale-memory-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + (cfg.profile === 'full' ? meaningNote() : '') + '\n')
+  process.stderr.write('then-later-mcp ' + VERSION + '：数据 ' + cfg.data + (cfg.profile === 'compact' ? '，精简工具集' : '') + (cfg.owner && cfg.profile === 'full' ? '，抽屉已打开' : '') + (cfg.profile === 'full' ? (cfg.owner && cfg.imagined ? '，想象抽屉已打开（测试功能）' : '，想象抽屉是测试功能、没打开（要 --owner true --imagined true）') : '') + (cfg.readonly ? '，只读' : '') + (cfg.profile === 'full' ? meaningNote() : '') + '\n')
   if (!cfg.http) return serve(cfg)
   try {
     const { token, file } = resolveToken(cfg.data, cfg.tokenFile)
@@ -726,7 +726,7 @@ export async function main(argv) {
     if (file) process.stderr.write('令牌文件 ' + path.resolve(file) + '\n')
     return server
   } catch (error) {
-    process.stderr.write('whale-memory-mcp: ' + error.message + '\n')
+    process.stderr.write('then-later-mcp: ' + error.message + '\n')
     process.exitCode = 2
   }
 }

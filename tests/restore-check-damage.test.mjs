@@ -214,7 +214,7 @@ test('旧版本打的包（清单没有自己的校验值）：照样能恢复�
   assert.match(r.verdict, /^可恢复（未提供原数据，未做一致性比对）.*清单本身没法核/)
   assert.match(check(r, '备份包完整').detail, /没法核/)
   assert.match(restoreCheck({ from: first.dir, data }).verdict, /^可恢复，且与原数据一致.*清单本身没法核/)
-  const cli = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), 'restore-check', '--from', first.dir], { encoding: 'utf8' })
+  const cli = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/cli.mjs'), 'restore-check', '--from', first.dir], { encoding: 'utf8' })
   assert.equal(cli.status, 0, cli.stdout)
   assert.equal(archive.importArchive(first.dir, path.join(tmp(t), 'mem')).ok, true)
   // 旧包里别的文件坏了，照旧查得出
@@ -386,7 +386,7 @@ test('末尾断了半行，宿主会先拒读的那几种：说得出，删掉�
 
 test('末尾断了半行，从命令行走一遍：备份、演练退出 2、导入退出 0；删掉再备份，演练退出 0', (t) => {
   const { data, mem, out } = seedAll(t)
-  const whale = (...args) => { const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), ...args], { encoding: 'utf8' }); return { status: r.status, out: JSON.parse(r.stdout) } }
+  const whale = (...args) => { const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/cli.mjs'), ...args], { encoding: 'utf8' }); return { status: r.status, out: JSON.parse(r.stdout) } }
   const file = path.join(mem, 'autobiography.jsonl')
   const { good } = tear(file, CUTS.行中间)
   const made = whale('backup', '--data', data, '--out', out)
@@ -587,7 +587,7 @@ test('演练用的临时目录里有全部正文：不管结论是什么，跑�
   spoil(path.join(packs.打好以后坏的, 'autobiography.jsonl'))
   for (const [how, from] of Object.entries(packs)) {
     const temp = tmp(t)
-    const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), 'restore-check', '--from', from, '--data', data], { encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp } })
+    const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/cli.mjs'), 'restore-check', '--from', from, '--data', data], { encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp } })
     assert.ok(JSON.parse(r.stdout).checks.length, how + r.stderr)
     assert.deepEqual(fs.readdirSync(temp, { recursive: true }), [], how)
   }
@@ -691,7 +691,7 @@ async function rawBackup(t, spoil = () => { }) {
   assert.ok((await backend.all()).some((r) => r.id === kept.id))
   await backend.close()
   spoil(mem)
-  const cli = path.join(root, 'packages/core/bin/whale-memory.mjs')
+  const cli = path.join(root, 'packages/core/bin/cli.mjs')
   const made = spawnSync(process.execPath, ['--no-experimental-sqlite', cli, 'backup', '--data', data, '--out', out], { encoding: 'utf8' })
   if (/bad option/i.test(made.stderr)) return t.skip('这个 Node 不认 --no-experimental-sqlite')
   const pkg = JSON.parse(made.stdout).dir

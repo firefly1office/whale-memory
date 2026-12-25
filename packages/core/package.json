@@ -1,16 +1,15 @@
 {
-  "name": "whale-memory-core",
+  "name": "then-later",
   "version": "0.47.0",
   "description": "Autobiographical memory for AI characters: what happened then and what she thinks later, append-only. MCP server, CLI and library.",
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
   "bin": {
-    "whale-memory-core": "bin/whale-memory-mcp.mjs",
-    "whale-memory": "bin/whale-memory.mjs",
-    "whale-memory-mcp": "bin/whale-memory-mcp.mjs",
-    "whale-memory-serve": "bin/whale-memory-serve.mjs",
-    "whale-demo": "bin/whale-demo.mjs"
+    "then-later": "bin/cli.mjs",
+    "then-later-mcp": "bin/mcp.mjs",
+    "then-later-serve": "bin/serve.mjs",
+    "then-later-demo": "bin/demo.mjs"
   },
   "exports": {
     ".": {
@@ -204,7 +203,7 @@
     "./storage/backend": "./lib/storage/backend.js",
     "./storage/file-backend": "./lib/storage/file-backend.js",
     "./storage/sqlite-backend": "./lib/storage/sqlite-backend.js",
-    "./serve": "./bin/whale-memory-serve.mjs"
+    "./serve": "./bin/serve.mjs"
   },
   "files": [
     "index.js",

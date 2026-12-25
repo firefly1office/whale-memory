@@ -7,8 +7,8 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
-import { buildTools, createServer, IMAGINED_OFF_RESULT, KNOWN_FLAGS as MCP_FLAGS, parseArgs, USAGE as MCP_USAGE } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { parseServeArgs, KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/whale-memory-serve.mjs'
+import { buildTools, createServer, IMAGINED_OFF_RESULT, KNOWN_FLAGS as MCP_FLAGS, parseArgs, USAGE as MCP_USAGE } from '../packages/core/bin/mcp.mjs'
+import { parseServeArgs, KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, validateArgs as servedValidateArgs } from '../packages/core/bin/serve.mjs'
 import { CLI_FLAGS, CLI_GLOBAL_FLAGS, validateArgs } from '../packages/core/lib/entry-input.js'
 
 const bin = (name) => fileURLToPath(new URL('../packages/core/bin/' + name, import.meta.url))
@@ -155,10 +155,10 @@ test('MCP：不认识的开关、单横线、少了横线、写了两次，都�
   const cwd = tmp(t)
   const data = path.join(cwd, 'data')
   for (const extra of [['--read-only', 'true'], ['-readonly', 'true'], ['readonly=true'], ['—readonly', 'true'], ['--readonly', 'false', '--readonly', 'true'], ['--port', '7411']]) {
-    const r = run('whale-memory-mcp.mjs', ['--data', data, ...extra], cwd)
+    const r = run('mcp.mjs', ['--data', data, ...extra], cwd)
     assert.equal(r.status, 2, extra.join(' ') + '：' + r.stderr)
     assert.equal(r.stdout, '')
-    assert.match(r.stderr, /^whale-memory-mcp: .*（/)
+    assert.match(r.stderr, /^then-later-mcp: .*（/)
   }
   assert.throws(() => parseArgs(['--read-only', 'true']), /Unknown option --read-only（.*--readonly/)
   assert.equal(fs.existsSync(data), false)
@@ -167,7 +167,7 @@ test('MCP：不认识的开关、单横线、少了横线、写了两次，都�
 test('--help：CLI、MCP 都打印帮助、退出码 0、不建目录，写在哪都行', (t) => {
   const cwd = tmp(t)
   for (const args of [['--help'], ['-h'], ['--data', path.join(cwd, 'data'), '--help']]) {
-    const r = run('whale-memory-mcp.mjs', args, cwd)
+    const r = run('mcp.mjs', args, cwd)
     assert.equal(r.status, 0, r.stderr)
     assert.equal(r.stdout, MCP_USAGE + '\n')
   }

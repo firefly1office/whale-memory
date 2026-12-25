@@ -1,4 +1,4 @@
-"""whale_memory_http 的自查（零第三方依赖）。
+"""then_later_http 的自查（零第三方依赖）。
 
 跑法::
 
@@ -9,7 +9,7 @@
 （不带令牌 401、空正文 400、封存不存在的 id 返回 ok:false）。
 不碰任何真实数据；临时目录是它自己 mkdtemp 出来的，跑完只删它自己建的那个。
 
-退出码：0 通过 / 1 有检查失败 / 2 环境不具备（没有 node，或找不到 whale-memory-serve.mjs）
+退出码：0 通过 / 1 有检查失败 / 2 环境不具备（没有 node，或找不到 serve.mjs）
 """
 
 import json
@@ -24,10 +24,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from whale_memory_http import WhaleMemoryHTTP, WhaleMemoryHTTPError  # noqa: E402
+from then_later_http import ThenLaterHTTP, ThenLaterHTTPError  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-ENTRY = REPO_ROOT / "packages" / "core" / "bin" / "whale-memory-serve.mjs"
+ENTRY = REPO_ROOT / "packages" / "core" / "bin" / "serve.mjs"
 
 FAILED = []
 CHECKS = []
@@ -76,7 +76,7 @@ def stop_process(proc):
 def main():
     node = find_node()
     if not node or not ENTRY.is_file():
-        print("环境不具备：找不到 node（WHALE_NODE / PATH）或 whale-memory-serve.mjs。自查未执行。")
+        print("环境不具备：找不到 node（WHALE_NODE / PATH）或 serve.mjs。自查未执行。")
         print("  node  ：" + str(node))
         print("  entry ：" + str(ENTRY))
         return 2
@@ -154,16 +154,16 @@ def main():
         if not check("读到令牌文件", bool(token_text), str(token_file)):
             return 1
 
-        client = WhaleMemoryHTTP(url, token_file=str(token_file))
+        client = ThenLaterHTTP(url, token_file=str(token_file))
 
         health = client.health()
         check("health() 返回 ok:true", health.get("ok") is True,
               json.dumps(health, ensure_ascii=False))
 
-        anon = WhaleMemoryHTTP(url, token="")
+        anon = ThenLaterHTTP(url, token="")
         try:
             anon.info()
-        except WhaleMemoryHTTPError as exc:
+        except ThenLaterHTTPError as exc:
             check("不带令牌请求被拒（401）", exc.status == 401,
                   "status=%r code=%r detail=%r" % (exc.status, exc.code, exc.detail))
         else:
@@ -200,9 +200,9 @@ def main():
             check("read(as_of=...) 映射成 asOf 且返回空列表",
                   past.get("items") == [] and past.get("asOf") == "2000-01-01",
                   json.dumps(past, ensure_ascii=False)[:300])
-        except WhaleMemoryHTTPError as exc:
+        except ThenLaterHTTPError as exc:
             check("read(as_of=...) 映射成 asOf 且返回空列表", False,
-                  "抛了 WhaleMemoryHTTPError：status=%r code=%r detail=%r"
+                  "抛了 ThenLaterHTTPError：status=%r code=%r detail=%r"
                   % (exc.status, exc.code, exc.detail))
 
         key = "smoke-http-idempotency-1"
@@ -226,9 +226,9 @@ def main():
 
         try:
             missing = client.seal("exp_根本没有这条", note="x")
-        except WhaleMemoryHTTPError as exc:
+        except ThenLaterHTTPError as exc:
             check("seal 不存在的 id 返回 ok:false（不抛）", False,
-                  "抛了 WhaleMemoryHTTPError：status=%r code=%r detail=%r"
+                  "抛了 ThenLaterHTTPError：status=%r code=%r detail=%r"
                   % (exc.status, exc.code, exc.detail))
         else:
             check("seal 不存在的 id 返回 ok:false（不抛）",
@@ -237,12 +237,12 @@ def main():
 
         try:
             client.write("   ")
-        except WhaleMemoryHTTPError as exc:
-            check("空正文 write 抛 WhaleMemoryHTTPError 且 status==400",
+        except ThenLaterHTTPError as exc:
+            check("空正文 write 抛 ThenLaterHTTPError 且 status==400",
                   exc.status == 400,
                   "status=%r code=%r detail=%r" % (exc.status, exc.code, exc.detail))
         else:
-            check("空正文 write 抛 WhaleMemoryHTTPError 且 status==400",
+            check("空正文 write 抛 ThenLaterHTTPError 且 status==400",
                   False, "没有抛错")
 
         try:
@@ -250,9 +250,9 @@ def main():
             check("doctor() 返回里有 report",
                   isinstance(report.get("report"), dict),
                   json.dumps(report, ensure_ascii=False)[:300])
-        except WhaleMemoryHTTPError as exc:
+        except ThenLaterHTTPError as exc:
             check("doctor() 返回里有 report", False,
-                  "抛了 WhaleMemoryHTTPError：status=%r code=%r detail=%r"
+                  "抛了 ThenLaterHTTPError：status=%r code=%r detail=%r"
                   % (exc.status, exc.code, exc.detail))
 
         metrics = client.metrics() or {}

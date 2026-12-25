@@ -33,7 +33,7 @@ When the same tool fails repeatedly with the same arguments, the third and subse
 
 ### Using a source archive
 
-Use `node` as the command and supply one argument, the full path to `packages/core/bin/whale-memory-mcp.mjs` inside the extracted folder. You can leave the working directory blank. In JSON, double each backslash, for example `"D:\\apps\\whale-memory\\packages\\core\\bin\\whale-memory-mcp.mjs"`.
+Use `node` as the command and supply one argument, the full path to `packages/core/bin/mcp.mjs` inside the extracted folder. You can leave the working directory blank. In JSON, double each backslash, for example `"D:\\apps\\whale-memory\\packages\\core\\bin\\mcp.mjs"`.
 
 ## Data location
 

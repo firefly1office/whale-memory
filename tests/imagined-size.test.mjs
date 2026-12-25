@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import * as imagined from '../packages/core/lib/imagined.js'
 import { runDoctor, renderReport } from '../packages/core/lib/ops/doctor.js'
-import { buildTools, parseArgs } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools, parseArgs } from '../packages/core/bin/mcp.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const CLI = path.join(root, 'packages/core/bin/memory-cli.mjs')

@@ -76,7 +76,7 @@ const T = lang === 'zh' ? {
 
 const line = (s = '') => process.stdout.write(s + '\n')
 line()
-line(dim('$ npx -p whale-memory-core whale-demo'))
+line(dim('$ npx then-later demo'))
 line()
 line(bold(T.intro))
 at('2026-11-14T20:14:00+08:00')

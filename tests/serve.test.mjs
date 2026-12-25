@@ -1,4 +1,4 @@
-// 本机服务（packages/core/bin/whale-memory-serve.mjs）：
+// 本机服务（packages/core/bin/serve.mjs）：
 // 令牌、回环、Origin/Host、参数校验、幂等键、错误分类、指标不带正文、真起一个进程走一遍。
 // 所有数据都在系统临时目录里造。
 import test from 'node:test'
@@ -14,12 +14,12 @@ import { safeRemove, tmpDir } from './_safety.mjs'
 import {
   createApp, listen, parseServeArgs, loadToken, validateArgs, asOfProblem, isLoopbackAddress,
   MAX_BODY_BYTES, MIN_TOKEN_LENGTH, IDEMPOTENT_TOOLS, DEFAULT_PORT, IDEMPOTENCY_MAX, HTTP_LIMITS, STRING_MAX_CHARS, MAX_CONNECTIONS
-} from '../packages/core/bin/whale-memory-serve.mjs'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+} from '../packages/core/bin/serve.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 import { LOCKED_MESSAGE, WRITE_LOCK, isLockTimeout, setWriteLockTimeout } from '../packages/core/lib/file-lock.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const ENTRY = path.join(root, 'packages', 'core', 'bin', 'whale-memory-serve.mjs')
+const ENTRY = path.join(root, 'packages', 'core', 'bin', 'serve.mjs')
 const TOKEN = 'test-token-' + 'x'.repeat(32)
 
 function tmp(t) {
@@ -690,7 +690,7 @@ test('复审 4.4：单横线、长破折号、全角、少了横线、多余参�
   const fine = parseServeArgs(['--data', dir, '--readonly', 'true', '--owner=false', '--port', '0', '--exit-on-stdin-close', 'false'], env)
   assert.deepEqual([fine.readonly, fine.owner, fine.port, fine.exitOnStdinClose], [true, false, 0, false])
 
-  const entry = path.join(root, 'packages', 'core', 'bin', 'whale-memory.mjs')
+  const entry = path.join(root, 'packages', 'core', 'bin', 'cli.mjs')
   for (const flag of ['-readonly', '—readonly']) {
     const res = spawnSync(process.execPath, [entry, 'serve', '--data', dir, '--port', '0', flag, 'true'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, WHALE_SERVE_TOKEN: TOKEN } })
     assert.equal(res.status, 2, flag + ': ' + res.stderr)
@@ -800,7 +800,7 @@ test('复审 4.8：没令牌却带着请求体的连接，回完 401 就断开�
 
 test('复审 4.9：argv[1] 指向不存在的路径时，import serve / mcp 模块不抛（嵌进别的宿主时）', (t) => {
   const dir = tmp(t)
-  for (const file of ['whale-memory-serve.mjs', 'whale-memory-mcp.mjs']) {
+  for (const file of ['serve.mjs', 'mcp.mjs']) {
     const url = pathToFileURL(path.join(root, 'packages', 'core', 'bin', file)).href
     const res = spawnSync(process.execPath, ['--input-type=module', '-e', 'await import(' + JSON.stringify(url) + "); process.stdout.write('imported')", 'no-such-file-' + file], { cwd: dir, encoding: 'utf8', timeout: 20000, env: { ...process.env, WHALE_SERVE_TOKEN: '' } })
     assert.equal(res.status, 0, file + ': ' + res.stderr)

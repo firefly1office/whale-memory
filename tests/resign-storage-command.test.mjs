@@ -25,7 +25,7 @@ const go = (args, { cwd, node = [], env = {} } = {}) => {
   const r = spawnSync(process.execPath, [...node, ...args], { cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, WHALE_DATA_DIR: '', ...env } })
   return { status: r.status, out: r.stdout, err: r.stderr }
 }
-const command = (args, opts) => go([path.join(root, 'packages/core/bin/whale-memory.mjs'), 'resign-storage', ...args], opts)
+const command = (args, opts) => go([path.join(root, 'packages/core/bin/cli.mjs'), 'resign-storage', ...args], opts)
 const tool = (args, opts) => go([path.join(root, 'tools/resign-storage.mjs'), ...args], opts)
 const ENTRIES = [['whale-memory resign-storage', command], ['node tools/resign-storage.mjs', tool]]
 
@@ -220,7 +220,7 @@ for (const [name, run] of ENTRIES) {
     const [from, again] = [...run([pkg]).err.matchAll(/--from "([^"]+)"/g)].map((m) => m[1])
     assert.equal(again, from, '中英两句给的是同一条命令')
     const fresh = path.join(base, '新的数据根')
-    const imported = go([path.join(root, 'packages/core/bin/whale-memory.mjs'), 'import', '--data', fresh, '--from', from])
+    const imported = go([path.join(root, 'packages/core/bin/cli.mjs'), 'import', '--data', fresh, '--from', from])
     assert.equal(imported.status, 0, imported.out + imported.err)
     const mem = path.join(fresh, 'plugin-data', 'biomimetic-memory')
     assert.equal(runDoctor(mem).ok, false, '导进来先报过期')
@@ -231,7 +231,7 @@ for (const [name, run] of ENTRIES) {
     const data = path.join(base, 'wal 根')
     fs.mkdirSync(path.join(data, 'plugin-data'), { recursive: true })
     copyDir(old, path.join(data, 'plugin-data', 'biomimetic-memory'))
-    const made = go([path.join(root, 'packages/core/bin/whale-memory.mjs'), 'backup', '--data', data, '--out', path.join(base, 'wal 包')], { node: ['--no-experimental-sqlite'] })
+    const made = go([path.join(root, 'packages/core/bin/cli.mjs'), 'backup', '--data', data, '--out', path.join(base, 'wal 包')], { node: ['--no-experimental-sqlite'] })
     if (/bad option/i.test(made.err)) return
     const walPkg = JSON.parse(made.out).dir
     assert.deepEqual([...fs.readFileSync(path.join(walPkg, 'memory.sqlite')).subarray(18, 20)], [2, 2])

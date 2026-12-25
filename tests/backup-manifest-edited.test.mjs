@@ -14,7 +14,7 @@ import * as archive from '../packages/core/lib/archive.js'
 import { eraseExperience } from '../packages/core/lib/erase.js'
 import { backup } from './_backup.mjs'
 
-const bin = fileURLToPath(new URL('../packages/core/bin/whale-memory.mjs', import.meta.url))
+const bin = fileURLToPath(new URL('../packages/core/bin/cli.mjs', import.meta.url))
 const MEM = path.join('plugin-data', 'biomimetic-memory')
 const DOUBT = (n) => '清单动过，列着的 ' + n + ' 个文件都没坏；清单里会不会少列了几个，没法保证'
 

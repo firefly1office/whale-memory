@@ -59,30 +59,30 @@ import * as exp from './packages/core/lib/self-experience.js'
 ## 4. Python（零第三方依赖的单文件封装）
 
 ```
-adapters/python/whale_memory.py
+adapters/python/then_later.py
 adapters/python/smoke.py
 ```
 
-`whale_memory.WhaleMemory(数据根)` 把每个动作转成一次 `node adapters/cli/memory-cli.mjs ...` 子进程，
+`then_later.ThenLater(数据根)` 把每个动作转成一次 `node adapters/cli/memory-cli.mjs ...` 子进程，
 结果解析成 dict；只用 CPython 标准库。自查：`python adapters/python/smoke.py`。
 想看一个完整的小故事，跑 [`examples/python-lighthouse/`](../examples/python-lighthouse/README.md)：写下当时的想法，添一条后记，再翻回写下那一刻。
 
 ```python
-from whale_memory import WhaleMemory
-mem = WhaleMemory('/path/to/data')          # 库在 <数据根>/plugin-data/biomimetic-memory
+from then_later import ThenLater
+mem = ThenLater('/path/to/data')          # 库在 <数据根>/plugin-data/biomimetic-memory
 made = mem.write('今天把柜子修好了', weight='important')
 hits = mem.recall('柜子', limit=3)
 mem.seal(made['id'], note='先不提这件事')
 ```
 
-走 HTTP 的版本在 `adapters/python/whale_memory_http.py`（同样零依赖，用 `urllib`）：不起子进程，对着本机服务说话；
+走 HTTP 的版本在 `adapters/python/then_later_http.py`（同样零依赖，用 `urllib`）：不起子进程，对着本机服务说话；
 自查：先不用起服务，`python adapters/python/smoke_http.py` 会自己起一个临时的。
 它总是直接连你给的地址：不走系统或环境变量里的代理，也不跟重定向，令牌和正文不会交给别人。
 
 ```python
 from uuid import uuid4
-from whale_memory_http import WhaleMemoryHTTP
-mem = WhaleMemoryHTTP('http://127.0.0.1:7411', token_file='/path/to/serve.token')
+from then_later_http import ThenLaterHTTP
+mem = ThenLaterHTTP('http://127.0.0.1:7411', token_file='/path/to/serve.token')
 key = uuid4().hex  # 每笔写入生成一次，超时重试时只重跑下一行，参数不变
 made = mem.write('今天把柜子修好了', idempotency_key=key)
 hits = mem.recall('柜子', limit=3)

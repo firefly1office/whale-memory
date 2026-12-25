@@ -438,7 +438,7 @@ test('代码审1-阻断5：撤回、想起、事实和 MCP refs 都先验证原�
     assert.throws(() => factKey.setFact(dir, { key: 'x.y', value: '不该写入', expId: id }), (e) => e.code === 'INVALID_EXPERIENCE_KEY')
   }
   assert.deepEqual(exp.loadAll(dir).map((r) => r.id), ['A'])
-  const { buildTools } = await import('../packages/core/bin/whale-memory-mcp.mjs')
+  const { buildTools } = await import('../packages/core/bin/mcp.mjs')
   const tools = buildTools({ mem: dir, data: dir, lang: 'zh', owner: false, imagined: false, similarCheck: false })
   const memoryWrite = tools.find((tool) => tool.name === 'memory_write')
   assert.throws(() => memoryWrite.run({ text: '不该写入', refs: [['A']] }), (e) => e.code === 'INVALID_EXPERIENCE_KEY')
@@ -458,7 +458,7 @@ test('代码审1-阻断3：共用弱键的两头（fix2）：撤回 A 回 ERASE_
 test('代码审1-阻断5：MCP 给合法数组 refs 和字符串 refs 都照常写入', async (t) => {
   const dir = dirOf(t)
   write(dir, 'self-experience.jsonl', [row('A', '甲'), row('B', '乙')])
-  const { buildTools } = await import('../packages/core/bin/whale-memory-mcp.mjs')
+  const { buildTools } = await import('../packages/core/bin/mcp.mjs')
   const tools = buildTools({ mem: dir, data: dir, lang: 'zh', owner: false, imagined: false, similarCheck: false })
   const memoryWrite = tools.find((tool) => tool.name === 'memory_write')
   const byArray = memoryWrite.run({ text: '从甲想到的', refs: ['A'] })

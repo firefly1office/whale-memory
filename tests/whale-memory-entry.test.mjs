@@ -1,4 +1,4 @@
-// 统一入口 whale-memory（packages/core/bin/whale-memory.mjs）与仓库里的薄包装。
+// 统一入口 whale-memory（packages/core/bin/cli.mjs）与仓库里的薄包装。
 // 只在系统临时目录里造数据；子进程不继承 WHALE_DATA_DIR，工作目录也放在临时目录里，
 // 这样哪条命令漏写了 --data 也只会落到临时目录，碰不到任何真实数据。
 import assert from 'node:assert/strict'
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { safeRemove, tmpDir } from './_safety.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const BIN = path.join(root, 'packages/core/bin/whale-memory.mjs')
+const BIN = path.join(root, 'packages/core/bin/cli.mjs')
 const IMPL_CLI = path.join(root, 'packages/core/bin/memory-cli.mjs')
 const WRAP_CLI = path.join(root, 'adapters/cli/memory-cli.mjs')
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(root, 'packages/core/package.json'), 'utf8')).version
@@ -189,10 +189,10 @@ test('whale-memory backup / restore-check：走包里的实现，输出与退出
   assert.equal(json(noFrom).verdict, '不可恢复')
 })
 
-test('whale-memory mcp：同 whale-memory-mcp（参数错退出码 2；握手能通）', async (t) => {
+test('whale-memory mcp：同 then-later-mcp（参数错退出码 2；握手能通）', async (t) => {
   const data = tmp(t)
   const bad = wm(['mcp', '--data', data, '--readonly'], data)
-  const badDirect = run(path.join(root, 'packages/core/bin/whale-memory-mcp.mjs'), ['--data', data, '--readonly'], data)
+  const badDirect = run(path.join(root, 'packages/core/bin/mcp.mjs'), ['--data', data, '--readonly'], data)
   assert.equal(bad.status, 2)
   assert.equal(badDirect.status, 2)
   assert.equal(bad.stderr, badDirect.stderr)
@@ -296,8 +296,8 @@ test('--data 写了却是空的：各个入口都报错，不悄悄换成默认�
     }
     assert.equal(lines(), 1, '没有写进默认库')
   }
-  const { parseArgs } = await import('../packages/core/bin/whale-memory-mcp.mjs')
-  const { parseServeArgs } = await import('../packages/core/bin/whale-memory-serve.mjs')
+  const { parseArgs } = await import('../packages/core/bin/mcp.mjs')
+  const { parseServeArgs } = await import('../packages/core/bin/serve.mjs')
   // 漏了值（--data 后面直接是下一个开关）和空值一样
   for (const argv of [['--data', ''], ['--data='], ['--data', '--readonly', 'true']]) {
     assert.throws(() => parseArgs(argv, path.join(cwd, 'data')), /--data is empty/)

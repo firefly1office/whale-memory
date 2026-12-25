@@ -1,10 +1,10 @@
-# whale-memory-mcp
+# then-later-mcp
 
 给 AI 角色用的自传体记忆，以 MCP 服务的形式接进你的客户端。她可以记下经历、事后补写想法、按需翻读和召回；当时写下的原话不会被改。
 
-这个包就是 [whale-memory-core](https://www.npmjs.com/package/whale-memory-core) 里的 MCP 服务，只是换了一个好记的名字，两个包的版本号保持一致。
+这个包就是 [then-later](https://www.npmjs.com/package/then-later) 里的 MCP 服务，只是换了一个好记的名字，两个包的版本号保持一致。
 
-Autobiographical memory for AI characters, as an MCP server. It is the MCP server from [whale-memory-core](https://www.npmjs.com/package/whale-memory-core) under the name MCP clients expect; both packages share the same version.
+Autobiographical memory for AI characters, as an MCP server. It is the MCP server from [then-later](https://www.npmjs.com/package/then-later) under the name MCP clients expect; both packages share the same version.
 
 ## 接到客户端
 
@@ -14,7 +14,7 @@ Autobiographical memory for AI characters, as an MCP server. It is the MCP serve
 | --- | --- |
 | 连接类型 | `Stdio` |
 | 启动命令 | `npx` |
-| 启动参数 | 第一行 `-y`，第二行 `whale-memory-mcp` |
+| 启动参数 | 第一行 `-y`，第二行 `then-later-mcp` |
 
 客户端用 JSON 配置时：
 
@@ -23,17 +23,17 @@ Autobiographical memory for AI characters, as an MCP server. It is the MCP serve
   "mcpServers": {
     "whale-memory": {
       "command": "npx",
-      "args": ["-y", "whale-memory-mcp"]
+      "args": ["-y", "then-later-mcp"]
     }
   }
 }
 ```
 
-Windows 客户端启动不了 `npx` 时，把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`whale-memory-mcp`。
+Windows 客户端启动不了 `npx` 时，把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`then-later-mcp`。
 
 ## 常用参数
 
-参数追加在 `whale-memory-mcp` 后面，和 whale-memory-core 完全相同。
+参数追加在 `then-later-mcp` 后面，和 then-later 完全相同。
 
 | 参数 | 作用 |
 | --- | --- |

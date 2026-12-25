@@ -8,7 +8,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const ENTRIES = ['packages/core/bin/whale-memory-mcp.mjs', 'adapters/mcp/whale-memory-mcp.mjs']
+const ENTRIES = ['packages/core/bin/mcp.mjs', 'adapters/mcp/mcp.mjs']
 
 function tmp(t) {
   const dir = tmpDir('whale-mcp-test-')

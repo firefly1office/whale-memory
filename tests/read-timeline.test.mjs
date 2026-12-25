@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { tmpDir, safeRemove } from './_safety.mjs'
 import { readTimeline } from '../packages/core/lib/self-experience.js'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 
 test('timeline intersects inclusive day bounds, asOf and id before taking the limit', t => {
   const root = tmpDir()
@@ -18,7 +18,7 @@ test('timeline intersects inclusive day bounds, asOf and id before taking the li
   fs.writeFileSync(path.join(dir,'self-experience.jsonl'), rows.map(r => JSON.stringify(r)).join('\n'))
   fs.writeFileSync(path.join(dir,'seal-events.jsonl'), JSON.stringify({ id: 'r0', action: 'seal', at: '2024-02-28T13:00:00Z', day: dates[0] }))
   const tool = buildTools({ mem: dir }).find(r => r.name === 'memory_read')
-  const cli = fileURLToPath(new URL('../packages/core/bin/whale-memory.mjs', import.meta.url))
+  const cli = fileURLToPath(new URL('../packages/core/bin/cli.mjs', import.meta.url))
   for (const [options, expected] of [
     [{}, ['r1','r2','r3']], [{ from: dates[1], to: dates[2] }, ['r1','r2']],
     [{ to: dates[2], limit: 1 }, ['r2']], [{ from: dates[1], asOf: dates[1] }, ['r1']],

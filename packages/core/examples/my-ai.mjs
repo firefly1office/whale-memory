@@ -45,8 +45,8 @@ const kindOf = (line) => /[?？吗][。.！!～~…]*$/.test(line) ? 'asked'
 // 三、记忆。存在这个文件旁边的 data 文件夹里，是能直接打开看的文字。
 const stop = (why) => { console.error(why); process.exit(1) }
 if (parseInt(process.versions.node) < 20) stop(`你的 Node 是 ${process.version}，太旧了，要 20 或更新的。去 nodejs.org 装 LTS 版，再开一个新窗口。`)
-const { selfExperience: memory, searchMemory } = await import('whale-memory-core')
-  .catch((e) => stop('记忆库没装好。在这个文件夹里跑 npm install --prefix . whale-memory-core（Windows 上 npm 写成 npm.cmd）\n' + e.message))
+const { selfExperience: memory, searchMemory } = await import('then-later')
+  .catch((e) => stop('记忆库没装好。在这个文件夹里跑 npm install --prefix . then-later（Windows 上 npm 写成 npm.cmd）\n' + e.message))
 
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
@@ -154,6 +154,6 @@ async function chat() {
 // 后面带了别的字，比如 backup、import，就交给记忆库自带的命令。
 if (process.argv.length > 2) {
   process.env.WHALE_DATA_DIR = DATA
-  const library = pathToFileURL(createRequire(import.meta.url).resolve('whale-memory-core'))
-  await (await import(new URL('bin/whale-memory.mjs', library))).main(process.argv.slice(2))
+  const library = pathToFileURL(createRequire(import.meta.url).resolve('then-later'))
+  await (await import(new URL('bin/cli.mjs', library))).main(process.argv.slice(2))
 } else await chat()

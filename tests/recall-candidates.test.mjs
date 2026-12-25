@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { explainRecall, recallWithCandidates, renderHitsForContext, selfExperience as exp } from '../packages/core/index.js'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 import { tmpDir, safeRemove } from './_safety.mjs'
 
 const row = (id, day, text) => ({ id, at: day + 'T12:00:00Z', day, weight: 'normal', then: { text, feeling: [] }, later: [] })

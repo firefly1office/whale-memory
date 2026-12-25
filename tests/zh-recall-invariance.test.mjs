@@ -101,7 +101,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const FIX = path.join(root, 'tests', 'fixtures', 'zh-invariance')
 const BASELINE = path.join(root, 'tests', 'fixtures', 'zh-invariance-baseline.json')
 const core = await import('../packages/core/index.js')
-const mcp = await import('../packages/core/bin/whale-memory-mcp.mjs')
+const mcp = await import('../packages/core/bin/mcp.mjs')
 const spec = JSON.parse(fs.readFileSync(path.join(FIX, 'queries.json'), 'utf8'))
 const MEASURE_KEYS = ['id', 'day', 'at', 'matched', 'cover', 'score', 'required', 'passes']
 const embed = (text) => Float64Array.from(vec(text))

@@ -1,4 +1,4 @@
-// whale-memory-core 的 npm 包真的带上了统一入口、记忆 CLI 和运维工具，而且解包后不靠仓库其余部分就能跑。
+// then-later 的 npm 包真的带上了统一入口、记忆 CLI 和运维工具，而且解包后不靠仓库其余部分就能跑。
 //
 // npm pack 一律加 --ignore-scripts：core 的 prepack 会把 docs/ 下的契约与 schema 复制回 packages/core，
 // 测试不该往仓库工作区里写东西（那两份是已提交的文件，打包内容不受影响）。tarball 只写到系统临时目录。
@@ -28,9 +28,9 @@ const { WHALE_DATA_DIR: _drop, ...baseEnv } = process.env
 const ENV = { ...baseEnv, WHALE_LANG: 'zh' }
 
 const MUST_SHIP = [
-  'bin/whale-memory.mjs',
+  'bin/cli.mjs',
   'bin/memory-cli.mjs',
-  'bin/whale-memory-mcp.mjs',
+  'bin/mcp.mjs',
   'lib/ops/doctor.js', 'lib/ops/doctor.d.ts',
   'lib/ops/backup.js', 'lib/ops/backup.d.ts',
   'lib/ops/restore-check.js', 'lib/ops/restore-check.d.ts',
@@ -80,9 +80,9 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与四个
   const files = new Set(info.files.map((f) => f.path.replace(/\\/g, '/')))
   for (const f of MUST_SHIP) assert.ok(files.has(f), '包里缺：' + f)
 
-  assert.equal(pkgJson.bin['whale-memory'], 'bin/whale-memory.mjs')
-  assert.equal(pkgJson.bin['whale-memory-core'], 'bin/whale-memory-mcp.mjs')
-  assert.equal(pkgJson.bin['whale-memory-mcp'], 'bin/whale-memory-mcp.mjs')
+  assert.equal(pkgJson.bin['then-later'], 'bin/cli.mjs')
+  assert.equal(pkgJson.bin['then-later-demo'], 'bin/demo.mjs')
+  assert.equal(pkgJson.bin['then-later-mcp'], 'bin/mcp.mjs')
   // bin 不带 ./ 前缀：带了 npm publish 会报"invalid and removed"（实际没删，但提示误导人）
   for (const [k, v] of Object.entries(pkgJson.bin)) assert.ok(!v.startsWith('./'), `bin[${k}] 别写 ./ 前缀：${v}`)
   const targets = [...Object.values(pkgJson.bin)]
@@ -95,7 +95,7 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与四个
     assert.ok(pkgJson.exports[sub] && pkgJson.exports[sub].types && pkgJson.exports[sub].default, 'exports 缺 ' + sub)
   }
   // 统一入口要带 shebang，npm 才能把它链成命令
-  assert.match(fs.readFileSync(path.join(pkgDir, 'bin/whale-memory.mjs'), 'utf8'), /^#!\/usr\/bin\/env node\r?\n/)
+  assert.match(fs.readFileSync(path.join(pkgDir, 'bin/cli.mjs'), 'utf8'), /^#!\/usr\/bin\/env node\r?\n/)
 })
 
 test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与 write / read 都能跑通', { skip: npmMissing }, (t) => {
@@ -118,12 +118,12 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
     for (const m of src.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.{1,2}\/[^']+)'/g)) {
       const target = path.resolve(path.dirname(file), m[1])
       assert.ok(target.startsWith(pkg + path.sep), path.relative(pkg, file) + ' 引到包外：' + m[1])
-      // bin/whale-memory-serve.mjs 由别处提供，没有时统一入口会说明并退出码 2
-      if (!m[1].endsWith('whale-memory-serve.mjs')) assert.ok(fs.existsSync(target), path.relative(pkg, file) + ' 引的文件不在包里：' + m[1])
+      // bin/serve.mjs 由别处提供，没有时统一入口会说明并退出码 2
+      if (!m[1].endsWith('serve.mjs')) assert.ok(fs.existsSync(target), path.relative(pkg, file) + ' 引的文件不在包里：' + m[1])
     }
   }
 
-  const bin = path.join(pkg, 'bin', 'whale-memory.mjs')
+  const bin = path.join(pkg, 'bin', 'cli.mjs')
   const data = path.join(tmp, 'data')
   fs.mkdirSync(data)
   const wm = (args) => spawnSync(process.execPath, [bin, ...args], { cwd: tmp, env: ENV, encoding: 'utf8', timeout: 60000 })
@@ -153,11 +153,11 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
 
   // 装进 node_modules 后按包名引子路径：exports 里登记的每一条都要真能 import（./serve 是起服务的脚本，不 import）
   const consumer = path.join(tmp, 'consumer')
-  fs.cpSync(pkg, path.join(consumer, 'node_modules', 'whale-memory-core'), { recursive: true })
+  fs.cpSync(pkg, path.join(consumer, 'node_modules', 'then-later'), { recursive: true })
   fs.writeFileSync(path.join(consumer, 'package.json'), '{"name":"consumer","private":true,"type":"module"}')
   fs.writeFileSync(path.join(consumer, 'probe.mjs'), [
     "const subs = JSON.parse(process.argv[2]); const out = {}",
-    "for (const s of subs) out[s] = Object.keys(await import(s === '.' ? 'whale-memory-core' : 'whale-memory-core/' + s.slice(2))).sort()",
+    "for (const s of subs) out[s] = Object.keys(await import(s === '.' ? 'then-later' : 'then-later/' + s.slice(2))).sort()",
     "console.log(JSON.stringify(out))"
   ].join('\n'))
   const subs = Object.keys(pkgJson.exports).filter((s) => s !== './serve')
@@ -173,7 +173,7 @@ test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与
 
   // 教程第 2 步：从装好的包里拷出小客户端，放在自己的文件夹里就能聊，记下的在旁边的 data 里
   for (const [file, line, quit] of [['my-ai.mjs', '灯塔亮了', '/退出'], ['my-ai.en.mjs', 'the lighthouse is on', '/quit']]) {
-    fs.copyFileSync(path.join(consumer, 'node_modules', 'whale-memory-core', 'examples', file), path.join(consumer, 'my-ai.mjs'))
+    fs.copyFileSync(path.join(consumer, 'node_modules', 'then-later', 'examples', file), path.join(consumer, 'my-ai.mjs'))
     const chat = spawnSync(process.execPath, ['my-ai.mjs'], { cwd: consumer, env: { ...ENV, MY_AI_URL: '' }, input: line + '\n' + quit + '\n', encoding: 'utf8', timeout: 60000 })
     assert.equal(chat.status, 0, chat.stdout + chat.stderr)
     assert.ok(fs.readFileSync(path.join(consumer, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl'), 'utf8').includes(line), chat.stdout + chat.stderr)

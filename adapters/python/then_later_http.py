@@ -7,7 +7,7 @@
 契约以 ``docs/contract-v1-zh.md``（1.0）为准。这个客户端只做"传话"，不自己发明语义：
 
 * 传输层失败（连不上、超时、响应不是 JSON），或服务端拒绝（非 2xx，比如 400 / 401 / 503）
-  -> 抛 :class:`WhaleMemoryHTTPError`，带 ``status`` / ``code`` / ``detail`` / ``retry_after``；
+  -> 抛 :class:`ThenLaterHTTPError`，带 ``status`` / ``code`` / ``detail`` / ``retry_after``；
 * 跑了、但库说不行（目标不存在等）是 **200 + ok:false** -> :meth:`call` 原样返回信封，
   便捷方法原样返回信封里的 ``result``，**不抛**——与已有 CLI 封装"调用方一律先看 ok"的口径一致；
 * 参数名与服务一致；Python 关键字参数用下划线，只有 ``as_of=`` 会转成服务里的 ``asOf``。
@@ -22,9 +22,9 @@
 
 用法::
 
-    from whale_memory_http import WhaleMemoryHTTP
+    from then_later_http import ThenLaterHTTP
 
-    mem = WhaleMemoryHTTP("http://127.0.0.1:7411", token_file="serve.token")
+    mem = ThenLaterHTTP("http://127.0.0.1:7411", token_file="serve.token")
     if not mem.health().get("ok"):
         raise SystemExit("服务没起来")
     made = mem.write("今天把柜子修好了", weight="important")
@@ -43,7 +43,7 @@ import urllib.request
 import uuid
 from typing import Any, Dict, Optional
 
-__all__ = ["WhaleMemoryHTTP", "WhaleMemoryHTTPError"]
+__all__ = ["ThenLaterHTTP", "ThenLaterHTTPError"]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -67,7 +67,7 @@ def _parse_retry_after(value: Any) -> Optional[int]:
         return None
 
 
-class WhaleMemoryHTTPError(RuntimeError):
+class ThenLaterHTTPError(RuntimeError):
     """传输层失败，或服务端拒绝（非 2xx）。
 
     ``status``：HTTP 状态码；连不上 / 超时时为 ``None``。
@@ -85,7 +85,7 @@ class WhaleMemoryHTTPError(RuntimeError):
         self.retry_after = retry_after
 
 
-class WhaleMemoryHTTP:
+class ThenLaterHTTP:
     """一个本机服务地址上的记忆库。只搬数据，不做缓存——每次调用都问一次服务。"""
 
     def __init__(self, base_url: str = "http://127.0.0.1:7411", token: Optional[str] = None,
@@ -94,7 +94,7 @@ class WhaleMemoryHTTP:
         self.timeout = None if timeout is None else float(timeout)
 
         if token is not None and token_file is not None:
-            raise WhaleMemoryHTTPError("token 与 token_file 只能给一个（二选一）")
+            raise ThenLaterHTTPError("token 与 token_file 只能给一个（二选一）")
         if token is not None:
             self.token = str(token)
         elif token_file is not None:
@@ -102,13 +102,13 @@ class WhaleMemoryHTTP:
                 with open(str(token_file), "r", encoding="utf-8-sig") as fh:
                     self.token = fh.read().strip()
             except (OSError, UnicodeError):
-                raise WhaleMemoryHTTPError(
+                raise ThenLaterHTTPError(
                     "Cannot read the UTF-8 token file.（无法读取 UTF-8 令牌文件。）"
                 ) from None
         else:
             env_token = os.environ.get("WHALE_SERVE_TOKEN")
             if env_token is None:
-                raise WhaleMemoryHTTPError(
+                raise ThenLaterHTTPError(
                     "必须提供令牌：token 参数、token_file 参数或环境变量 WHALE_SERVE_TOKEN"
                 )
             self.token = env_token.strip()
@@ -117,7 +117,7 @@ class WhaleMemoryHTTP:
 
     def _request(self, method: str, path: str, body: Any = None,
                  headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        """发一次请求，把 2xx 的 JSON 解析成 dict；其余情况抛 WhaleMemoryHTTPError。"""
+        """发一次请求，把 2xx 的 JSON 解析成 dict；其余情况抛 ThenLaterHTTPError。"""
         url = self.base_url + path
         req_headers = {
             "Authorization": "Bearer " + self.token,
@@ -164,7 +164,7 @@ class WhaleMemoryHTTP:
                 retry_after = _parse_retry_after(
                     exc.headers.get("Retry-After") if exc.headers is not None else None
                 )
-            raise WhaleMemoryHTTPError(
+            raise ThenLaterHTTPError(
                 message,
                 status=exc.code,
                 code=code,
@@ -173,7 +173,7 @@ class WhaleMemoryHTTP:
             ) from None
         except (urllib.error.URLError, OSError, http.client.HTTPException) as exc:
             reason = getattr(exc, "reason", exc)
-            raise WhaleMemoryHTTPError(
+            raise ThenLaterHTTPError(
                 "请求失败（%s %s）：%s" % (method, url, reason),
                 status=None,
                 detail=str(reason),
@@ -183,13 +183,13 @@ class WhaleMemoryHTTP:
             text = raw.decode("utf-8")
             parsed = json.loads(text)
         except (UnicodeDecodeError, ValueError) as exc:
-            raise WhaleMemoryHTTPError(
+            raise ThenLaterHTTPError(
                 "响应不是 UTF-8 JSON（%s %s）" % (method, url),
                 status=status,
                 detail=str(exc),
             ) from None
         if not isinstance(parsed, dict):
-            raise WhaleMemoryHTTPError(
+            raise ThenLaterHTTPError(
                 "响应 JSON 不是对象（%s %s）" % (method, url),
                 status=status,
                 detail=type(parsed).__name__,
@@ -260,7 +260,7 @@ class WhaleMemoryHTTP:
         return {}
 
     def write(self, text: str, *, idempotency_key: Any = None, **fields: Any) -> Dict[str, Any]:
-        """写一条经历。返回 result；参数非法（空正文等）由服务返回 400，抛 WhaleMemoryHTTPError。"""
+        """写一条经历。返回 result；参数非法（空正文等）由服务返回 400，抛 ThenLaterHTTPError。"""
         args = self._as_args(fields)
         args["text"] = text
         return self._result(self.call("memory_write", args, idempotency_key=idempotency_key))

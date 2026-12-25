@@ -1,4 +1,4 @@
-"""whale_memory 封装的自查（零第三方依赖）。
+"""then_later 封装的自查（零第三方依赖）。
 
 跑法::
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from whale_memory import WhaleMemory, WhaleMemoryError, available, default_cli_path  # noqa: E402
+from then_later import ThenLater, ThenLaterError, available, default_cli_path  # noqa: E402
 
 FAILED = []
 CHECKS = []
@@ -48,7 +48,7 @@ def main():
     root = Path(tempfile.mkdtemp(prefix="whale-py-smoke-")).resolve()
     print("临时数据根：" + str(root))
     try:
-        mem = WhaleMemory(root)
+        mem = ThenLater(root)
         check("memory_dir 指向 <数据根>/plugin-data/biomimetic-memory",
               mem.memory_dir == root / "plugin-data" / "biomimetic-memory", str(mem.memory_dir))
 
@@ -97,13 +97,13 @@ def main():
         bad_limit = mem.recall("x", limit=-1)
         check("负数 limit 返回 ok:false", bad_limit.get("ok") is False, json.dumps(bad_limit, ensure_ascii=False)[:200])
 
-        # 真·异常路径：CLI 文件不存在时，构造就抛 WhaleMemoryError
+        # 真·异常路径：CLI 文件不存在时，构造就抛 ThenLaterError
         try:
-            WhaleMemory(root, cli=str(root / "根本没有这个文件.mjs"))
-        except WhaleMemoryError:
-            check("CLI 不存在时抛 WhaleMemoryError", True)
+            ThenLater(root, cli=str(root / "根本没有这个文件.mjs"))
+        except ThenLaterError:
+            check("CLI 不存在时抛 ThenLaterError", True)
         else:
-            check("CLI 不存在时抛 WhaleMemoryError", False, "没有抛错")
+            check("CLI 不存在时抛 ThenLaterError", False, "没有抛错")
 
         doctor = mem.doctor()
         check("doctor 返回检查项", isinstance(doctor.get("checks"), list) and len(doctor["checks"]) > 0,

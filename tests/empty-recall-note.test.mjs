@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 import { addExperience } from '../packages/core/lib/self-experience.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 

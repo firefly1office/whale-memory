@@ -8,7 +8,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "adapters" / "python"))
 
-from whale_memory import WhaleMemory
+from then_later import ThenLater
 
 EXPERIENCE = "我看见灯塔里的灯亮了一整夜。"
 FIRST = "我以为守灯人怕黑。"
@@ -24,7 +24,7 @@ def require_ok(result):
 def main():
     # Always use a private, disposable store, never an existing memory library.
     with tempfile.TemporaryDirectory(prefix="whale-python-lighthouse-") as data:
-        mem = WhaleMemory(data)
+        mem = ThenLater(data)
         made = require_ok(mem.write(EXPERIENCE, thought=FIRST))
         experience_id, written_at = made["id"], made["at"]
 

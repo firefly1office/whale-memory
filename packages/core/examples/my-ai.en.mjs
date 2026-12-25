@@ -45,8 +45,8 @@ const kindOf = (line) => /[?？][.!~…]*$/.test(line) ? 'asked'
 // 3. The memory. It lives in the data folder next to this file, as text you can open.
 const stop = (why) => { console.error(why); process.exit(1) }
 if (parseInt(process.versions.node) < 20) stop(`Your Node is ${process.version}. That is too old; this needs 20 or newer. Install the LTS version from nodejs.org, then open a new window.`)
-const { selfExperience: memory, searchMemory } = await import('whale-memory-core')
-  .catch((e) => stop('The memory library is missing or incomplete. In this folder, run npm install --prefix . whale-memory-core (on Windows, npm.cmd instead of npm)\n' + e.message))
+const { selfExperience: memory, searchMemory } = await import('then-later')
+  .catch((e) => stop('The memory library is missing or incomplete. In this folder, run npm install --prefix . then-later (on Windows, npm.cmd instead of npm)\n' + e.message))
 
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
@@ -154,6 +154,6 @@ async function chat() {
 // Any extra words, such as backup or import, go to the commands that come with the memory library.
 if (process.argv.length > 2) {
   process.env.WHALE_DATA_DIR = DATA
-  const library = pathToFileURL(createRequire(import.meta.url).resolve('whale-memory-core'))
-  await (await import(new URL('bin/whale-memory.mjs', library))).main(process.argv.slice(2))
+  const library = pathToFileURL(createRequire(import.meta.url).resolve('then-later'))
+  await (await import(new URL('bin/cli.mjs', library))).main(process.argv.slice(2))
 } else await chat()

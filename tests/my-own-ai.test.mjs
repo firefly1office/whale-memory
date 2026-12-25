@@ -35,8 +35,8 @@ const commands = (doc, section) => boxes(doc, section, 'sh').join('').split('\n'
 // 教程第 2 步那行 cp：从装好的记忆库里拷哪个文件，拷过来叫什么
 function copyLine(doc) {
   const [, from, to] = commands(doc, 2).find((line) => line.startsWith('cp ')).split(' ')
-  assert.ok(from.startsWith('node_modules/whale-memory-core/'), from)
-  return { file: from.slice('node_modules/whale-memory-core/'.length), name: to === '.' ? path.basename(from) : to }
+  assert.ok(from.startsWith('node_modules/then-later/'), from)
+  return { file: from.slice('node_modules/then-later/'.length), name: to === '.' ? path.basename(from) : to }
 }
 
 // 一个临时的「自己的文件夹」。用返回的函数在里面建文件夹：装好记忆库，照教程拷好程序
@@ -47,7 +47,7 @@ function home(t, { doc }) {
   return (name = 'my-ai', { installed = true } = {}) => {
     const dir = path.join(base, name)
     fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true })
-    const link = path.join(dir, 'node_modules', 'whale-memory-core')
+    const link = path.join(dir, 'node_modules', 'then-later')
     if (installed) { fs.symlinkSync(core, link, 'junction'); links.push(link) }
     const { file, name: called } = copyLine(doc)
     fs.copyFileSync(path.join(core, file), path.join(dir, called))

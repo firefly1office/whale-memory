@@ -1,7 +1,7 @@
 // memory_read 点名找不到时的 note 跟着 lang 走：中文原样不变，英文给英文。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 import { addExperience } from '../packages/core/lib/self-experience.js'
 import { tmpDir, safeRemove } from './_safety.mjs'
 

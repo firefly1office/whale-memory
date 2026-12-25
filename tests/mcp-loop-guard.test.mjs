@@ -1,10 +1,10 @@
-// MCP 的失败循环保护（bin/whale-memory-mcp.mjs）：
+// MCP 的失败循环保护（bin/mcp.mjs）：
 // 同一个工具、一模一样的参数连续失败，第 3 次起回执里提醒换个参数或停下。只提醒，不拦。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { tmpDir, safeRemove } from './_safety.mjs'
-import { createServer, createLoopGuard, LOOP_HINT_AFTER } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { createServer, createLoopGuard, LOOP_HINT_AFTER } from '../packages/core/bin/mcp.mjs'
 
 function setup(t) {
   const data = tmpDir('whale-mcp-loop-')

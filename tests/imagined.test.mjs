@@ -24,12 +24,12 @@ import http from 'node:http'
 import { runDoctor } from '../packages/core/lib/ops/doctor.js'
 import { backup } from '../packages/core/lib/ops/backup.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
-import { buildTools, createServer, parseArgs, IMAGINED_TOOL_DESCRIPTION, IMAGINED_TEST_NOTE, IMAGINED_OFF_DESCRIPTION, withTestNote } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
+import { buildTools, createServer, parseArgs, IMAGINED_TOOL_DESCRIPTION, IMAGINED_TEST_NOTE, IMAGINED_OFF_DESCRIPTION, withTestNote } from '../packages/core/bin/mcp.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const CLI = path.join(root, 'packages/core/bin/memory-cli.mjs')
-const WHALE = path.join(root, 'packages/core/bin/whale-memory.mjs')
+const WHALE = path.join(root, 'packages/core/bin/cli.mjs')
 const OWNER = 'local:owner'
 const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null
 const sq = sqlite ? test : (name, fn) => test(name, { skip: '这个 Node 没有 node:sqlite' }, fn)

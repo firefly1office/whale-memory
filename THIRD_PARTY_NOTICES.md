@@ -123,9 +123,9 @@ SOFTWARE.
 
 | 项目 | 许可证 | 参考了什么 | 用在哪 |
 |---|---|---|---|
-| [SuperLocalMemory](https://github.com/qualixar/superlocalmemory) | AGPL-3.0-or-later | README 里的按客户端选择工具集 | `packages/core/bin/whale-memory-mcp.mjs` 精简档 |
+| [SuperLocalMemory](https://github.com/qualixar/superlocalmemory) | AGPL-3.0-or-later | README 里的按客户端选择工具集 | `packages/core/bin/mcp.mjs` 精简档 |
 | [Mnemosyne](https://github.com/mnemosyne-oss/mnemosyne) | MIT | README 里的变更前预览 | `packages/core/lib/self-experience.js`、`packages/core/lib/seal-events.js` 及 CLI、MCP 封存入口 |
-| [aiduMEI](https://github.com/monkey2jack/aiduMEI) | MIT | 同一个工具用同样的参数连续失败时，在回执里提醒。它的做法是拦下，这里只提醒。另参考 README 的最近宿主写入时间，在已认证 HTTP 指标中记录本实例的新增经历时间 | `packages/core/bin/whale-memory-mcp.mjs`、`packages/core/bin/whale-memory-serve.mjs` |
+| [aiduMEI](https://github.com/monkey2jack/aiduMEI) | MIT | 同一个工具用同样的参数连续失败时，在回执里提醒。它的做法是拦下，这里只提醒。另参考 README 的最近宿主写入时间，在已认证 HTTP 指标中记录本实例的新增经历时间 | `packages/core/bin/mcp.mjs`、`packages/core/bin/serve.mjs` |
 
 AGPL、自定义许可和没有许可证的项目：只借想法，一行代码都没有复制。
 

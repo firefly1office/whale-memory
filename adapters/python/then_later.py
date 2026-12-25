@@ -6,7 +6,7 @@ CLI 把结果以 JSON 打到 stdout，这里解析成 dict。
 
 契约以 `docs/contract-v1-zh.md`（1.0）为准。这个封装只做"传话"，不自己发明语义：
 
-* CLI 无法启动、超时或未返回对应命令的 JSON 回执时抛出 ``WhaleMemoryError``。
+* CLI 无法启动、超时或未返回对应命令的 JSON 回执时抛出 ``ThenLaterError``。
 * CLI 打出 ``{"ok": false, "error": "..."}`` 时**原样返回**、不抛——CLI 的顶层 catch 对参数错误也用这个形状
   （空正文、负数 ``--limit`` 都是 ``ok: false``），业务错误（目标不存在等）同样如此。
   调用方一律先看 ``ok``；
@@ -14,9 +14,9 @@ CLI 把结果以 JSON 打到 stdout，这里解析成 dict。
 
 用法::
 
-    from whale_memory import WhaleMemory
+    from then_later import ThenLater
 
-    mem = WhaleMemory('/path/to/data-root')   # 库在 <数据根>/plugin-data/biomimetic-memory
+    mem = ThenLater('/path/to/data-root')   # 库在 <数据根>/plugin-data/biomimetic-memory
     made = mem.write('今天把柜子修好了', weight='important')
     hits = mem.recall('柜子', limit=3)
     mem.revise(made['id'], '后来把手也装上了')
@@ -37,14 +37,14 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
-__all__ = ["WhaleMemory", "WhaleMemoryError", "default_cli_path", "available"]
+__all__ = ["ThenLater", "ThenLaterError", "default_cli_path", "available"]
 
 #: 本文件所在目录（adapters/python）往上两级就是仓库根
 _HERE = Path(__file__).resolve().parent
 _REPO_ROOT = _HERE.parent.parent
 
 
-class WhaleMemoryError(RuntimeError):
+class ThenLaterError(RuntimeError):
     """CLI 跑失败、或输出不是 JSON。不是"业务错误"——业务错误走返回值 ``{ok: false}``。"""
 
     def __init__(self, message: str, *, command: Sequence[str] = (), returncode: Optional[int] = None,
@@ -127,7 +127,7 @@ def _valid_receipt(command: str, reply: Any, status: int) -> bool:
     return len(reply) > 1
 
 
-class WhaleMemory:
+class ThenLater:
     """一个数据根上的记忆库。只搬数据，不做缓存——每次调用都问一次 CLI。"""
 
     def __init__(self, data_root: Optional[Union[str, "os.PathLike[str]"]] = None, *, node: Optional[str] = None,
@@ -140,10 +140,10 @@ class WhaleMemory:
         self.data_root = Path(data_root).expanduser().resolve()
         self.node = node or _default_node()
         if not self.node:
-            raise WhaleMemoryError("找不到 node 可执行文件：设 WHALE_NODE 或把 node 放进 PATH")
+            raise ThenLaterError("找不到 node 可执行文件：设 WHALE_NODE 或把 node 放进 PATH")
         cli_path = Path(cli).expanduser() if cli else default_cli_path()
         if not cli_path or not Path(cli_path).is_file():
-            raise WhaleMemoryError("找不到 memory-cli.mjs：设 WHALE_CLI 指到它（仓库里的 adapters/cli/memory-cli.mjs）")
+            raise ThenLaterError("找不到 memory-cli.mjs：设 WHALE_CLI 指到它（仓库里的 adapters/cli/memory-cli.mjs）")
         self.cli = Path(cli_path).resolve()
         self.lang = lang
         self.timeout = timeout
@@ -183,16 +183,16 @@ class WhaleMemory:
                 env=self._env,
             )
         except subprocess.TimeoutExpired:
-            raise WhaleMemoryError("memory-cli timed out.（memory-cli 执行超时。）") from None
+            raise ThenLaterError("memory-cli timed out.（memory-cli 执行超时。）") from None
         except (OSError, ValueError):
-            raise WhaleMemoryError("Could not start memory-cli.（无法启动 memory-cli。）") from None
+            raise ThenLaterError("Could not start memory-cli.（无法启动 memory-cli。）") from None
         try:
             parsed = json.loads(result.stdout.decode("utf-8"))
         except (UnicodeError, ValueError):
             parsed = None
         if not _valid_receipt(command, parsed, result.returncode):
             # 命令行、标准输出和错误输出都可能含正文。
-            raise WhaleMemoryError(
+            raise ThenLaterError(
                 "Invalid memory-cli JSON receipt（没有收到约定的 JSON 回执）",
                 returncode=result.returncode,
             )

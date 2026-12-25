@@ -41,7 +41,7 @@ The memory library is a ready-made set of programs that writes things down and f
 cd ~
 mkdir my-ai
 cd my-ai
-npm.cmd install --prefix . whale-memory-core
+npm.cmd install --prefix . then-later
 ```
 
 **macOS and Linux**
@@ -50,7 +50,7 @@ npm.cmd install --prefix . whale-memory-core
 cd ~
 mkdir my-ai
 cd my-ai
-npm install --prefix . whale-memory-core
+npm install --prefix . then-later
 ```
 
 The first line goes to your home folder (on Windows it is `C:\Users\your-name`). `~` is short for it; on most keyboards you type it with Shift and the key left of 1. The next two make a folder called `my-ai` there and go into it. The last one downloads the library. The dot in the middle means "right here", so don't leave it out.
@@ -70,7 +70,7 @@ To look at the folder, type `explorer .` on Windows, `open .` on macOS or `xdg-o
 The chat program came with the library. Copy it, then start the copy. The first line prints nothing when it works.
 
 ```sh
-cp node_modules/whale-memory-core/examples/my-ai.en.mjs my-ai.mjs
+cp node_modules/then-later/examples/my-ai.en.mjs my-ai.mjs
 node my-ai.mjs
 ```
 

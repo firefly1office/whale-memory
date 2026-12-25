@@ -20,9 +20,9 @@ import { surface } from '../packages/core/lib/injection.js'
 import { readLayers, visibleEvents } from '../packages/core/lib/memory-layers.js'
 import { searchMemory } from '../packages/core/lib/memory-search.js'
 import { generateStarMap } from '../tools/star-map.mjs'
-import { createServer, buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
-import { MEMORY_COMMANDS } from '../packages/core/bin/whale-memory.mjs'
+import { createServer, buildTools } from '../packages/core/bin/mcp.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
+import { MEMORY_COMMANDS } from '../packages/core/bin/cli.mjs'
 import { REGISTRY } from './read-gate-registry.mjs'
 
 const core = path.resolve(import.meta.dirname, '../packages/core')
@@ -216,7 +216,7 @@ test('审23-阻断5 命令行：分发表里的每个命令 / 子命令都显式
   assert.ok(seenCli.has('cli:chapter list') && seenCli.has('cli:doctor'), '分发表清点要真的读到 memory-cli.mjs 的分支')
 })
 
-const SERVE_SOURCE = fs.readFileSync(path.join(core, 'bin', 'whale-memory-serve.mjs'), 'utf8')
+const SERVE_SOURCE = fs.readFileSync(path.join(core, 'bin', 'serve.mjs'), 'utf8')
 const API_VERSION_IN_SOURCE = /(?:export )?const API_VERSION = '([^']+)'/.exec(SERVE_SOURCE)?.[1] || ''
 const HTTP_FOUND = new Set()
 for (const m of SERVE_SOURCE.matchAll(/pathname === '([^']+)'(?!\s*\+)/g)) HTTP_FOUND.add(m[1])
@@ -275,7 +275,7 @@ register('script:tools/star-map.mjs:buildGraph', '纯函数')
 register('script:tools/star-map.mjs:layoutGraph', '纯函数')
 register('script:tools/star-map.mjs:resolveMemoryDir', '不读记忆')
 const adaptersDir = path.resolve(core, '../../adapters')
-const ADAPTER_WRAPPERS = new Set(['cli/memory-cli.mjs', 'mcp/whale-memory-mcp.mjs', 'python/whale_memory.py', 'python/whale_memory_http.py'])
+const ADAPTER_WRAPPERS = new Set(['cli/memory-cli.mjs', 'mcp/mcp.mjs', 'python/then_later.py', 'python/then_later_http.py'])
 const ADAPTER_OPS = new Set(['python/smoke.py', 'python/smoke_http.py'])
 const adapterFiles = []
 const walkAdapters = (relative = '') => {

@@ -15,8 +15,8 @@ import { tmpDir, safeRemove } from './_safety.mjs'
 import { addExperience, addExperienceChecked, loadAll, setSealed } from '../packages/core/lib/self-experience.js'
 import { textSimilarity, pickSimilar, SIMILAR_DEFAULTS } from '../packages/core/lib/similar-write.js'
 import * as sealEvents from '../packages/core/lib/seal-events.js'
-import { createServer } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
+import { createServer } from '../packages/core/bin/mcp.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
 
 const HAS_SQLITE = typeof process.getBuiltinModule === 'function' && Boolean(process.getBuiltinModule('node:sqlite'))
 const sq = HAS_SQLITE ? test : (name, fn) => test(name, { skip: '这个 Node 没有 node:sqlite' }, fn)
@@ -249,7 +249,7 @@ test('HTTP 服务默认不比（调用方常是只看 ok 的程序）；--simila
 })
 
 test('HTTP 命令行：--similar-check 认得，不给就是关', async () => {
-  const { parseServeArgs } = await import('../packages/core/bin/whale-memory-serve.mjs')
+  const { parseServeArgs } = await import('../packages/core/bin/serve.mjs')
   const env = { WHALE_SERVE_TOKEN: TOKEN }
   const dir = path.resolve('不存在的数据根-只解析参数')
   assert.equal(parseServeArgs(['--data', dir], env).similarCheck, false)

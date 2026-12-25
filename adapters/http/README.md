@@ -16,7 +16,7 @@
 npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
 
 # 或者在仓库里直接跑
-node packages/core/bin/whale-memory-serve.mjs --data /path/to/data --token-file /path/to/serve.token
+node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serve.token
 ```
 
 `--data` 是下面有 `plugin-data/` 的数据根目录，和 CLI 一样。不给就用 `WHALE_DATA_DIR`，再不给就用 `./data`。

@@ -7,8 +7,8 @@
 刚学编程的，照[教程](../../docs/tutorial.md)从一个空文件夹走一遍。已经会用 npm 的，新建一个文件夹，在里面跑：
 
 ```sh
-npm install --prefix . whale-memory-core    # Windows 的 PowerShell 里写 npm.cmd
-cp node_modules/whale-memory-core/examples/my-ai.mjs .
+npm install --prefix . then-later    # Windows 的 PowerShell 里写 npm.cmd
+cp node_modules/then-later/examples/my-ai.mjs .
 node my-ai.mjs
 ```
 
@@ -50,7 +50,7 @@ print("你刚说：" + messages[-1]["content"])  # 这一行换成你的模型
 想把记忆接进自己的程序，不用经过这个小客户端：
 
 ```js
-import { selfExperience as memory, searchMemory, waking } from 'whale-memory-core'
+import { selfExperience as memory, searchMemory, waking } from 'then-later'
 
 const root = './xiaozhou'                                   // 数据根目录
 const dir = './xiaozhou/plugin-data/biomimetic-memory'      // 记忆目录
@@ -77,8 +77,8 @@ A chat program that remembers yesterday, in one file. You chat in the terminal. 
 New to programming? Follow the [tutorial](../../docs/en/tutorial.md) from an empty folder. If you already know npm, make a new folder and run this there:
 
 ```sh
-npm install --prefix . whale-memory-core    # in PowerShell on Windows, write npm.cmd
-cp node_modules/whale-memory-core/examples/my-ai.en.mjs my-ai.mjs
+npm install --prefix . then-later    # in PowerShell on Windows, write npm.cmd
+cp node_modules/then-later/examples/my-ai.en.mjs my-ai.mjs
 node my-ai.mjs
 ```
 
@@ -114,7 +114,7 @@ After changing the program, copy `my-ai.test.mjs` next to it and run `node my-ai
 To put the memory into your own program, you do not need this client. Import the library directly:
 
 ```js
-import { selfExperience as memory, searchMemory, waking } from 'whale-memory-core'
+import { selfExperience as memory, searchMemory, waking } from 'then-later'
 
 const root = './xiaozhou'                                   // data root
 const dir = './xiaozhou/plugin-data/biomimetic-memory'      // memory directory

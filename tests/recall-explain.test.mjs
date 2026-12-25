@@ -43,7 +43,7 @@ test('literal accounting names the gate and limit, CLI explain stays read-only',
   assert.deepEqual(trace.nearMisses.map(m => m.reason), ['cut-by-limit','below-cover'])
   const missed = explainRecall(dir, '铜铃刺绣', { mode: 'loose', minOverlap: 2 }).trace.nearMisses
   assert.equal(missed[0].reason, 'below-overlap')
-  const cli = fileURLToPath(new URL('../packages/core/bin/whale-memory.mjs', import.meta.url))
+  const cli = fileURLToPath(new URL('../packages/core/bin/cli.mjs', import.meta.url))
   const result = execFileSync(process.execPath, [cli,'recall','--data',root,'--query','铜铃刺绣','--limit','1','--mark','true','--explain','true'])
   assert.deepEqual(JSON.parse(result).trace, trace)
   assert.deepEqual(fs.readdirSync(dir), ['self-experience.jsonl'])

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { buildTools, createServer, SEARCH_MAX_CHARS, SEARCH_TOOL_DESCRIPTION } from '../packages/core/bin/whale-memory-mcp.mjs'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
+import { buildTools, createServer, SEARCH_MAX_CHARS, SEARCH_TOOL_DESCRIPTION } from '../packages/core/bin/mcp.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
 import { SEARCH_ERROR_MESSAGES, searchError } from '../packages/core/lib/memory-search.js'
 import { COMMON, HZ, iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
 import fs from 'node:fs'
@@ -156,7 +156,7 @@ test('MCP 报错：库坏了、SQLite 库都只给 code 和固定说明，走现
 
 // ---------------------------------------------------------------- stdio：compact 没有，full 调得到
 function client(t, args, env = process.env) {
-  const child = spawn(process.execPath, [path.join(root, 'packages/core/bin/whale-memory-mcp.mjs'), ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn(process.execPath, [path.join(root, 'packages/core/bin/mcp.mjs'), ...args], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   t.after(() => child.kill())
   const waiting = new Map()
   let buf = ''

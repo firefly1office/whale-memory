@@ -1,12 +1,12 @@
 {
-  "name": "whale-memory-mcp",
+  "name": "then-later-mcp",
   "version": "0.47.0",
   "mcpName": "io.github.firefly1office/whale-memory",
   "type": "module",
-  "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as whale-memory-core, under the name MCP clients expect.",
+  "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as then-later, under the name MCP clients expect.",
   "license": "MIT",
   "bin": {
-    "whale-memory-mcp": "bin/whale-memory-mcp.mjs"
+    "then-later-mcp": "bin/mcp.mjs"
   },
   "files": [
     "bin",
@@ -14,7 +14,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "whale-memory-core": "0.47.0"
+    "then-later": "0.47.0"
   },
   "keywords": [
     "mcp",

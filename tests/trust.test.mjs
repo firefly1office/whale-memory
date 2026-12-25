@@ -157,7 +157,7 @@ test('坏输入 fail closed：分数、档位、状态、里程碑不合规都�
 })
 
 // 默认关的意思是「没人调用就不起作用」：包入口不 re-export，库里别的模块也不 import。
-// 子路径导出只让使用者能按包名显式引入（whale-memory-core/ledger、/trust），不会替谁打开什么。
+// 子路径导出只让使用者能按包名显式引入（then-later/ledger、/trust），不会替谁打开什么。
 test('默认关：包入口不登记这两个模块；只能按子路径显式引入', () => {
   const root = new URL('../', import.meta.url)
   const index = fs.readFileSync(new URL('packages/core/index.js', root), 'utf8')

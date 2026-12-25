@@ -26,7 +26,7 @@ import { surface } from '../packages/core/lib/injection.js'
 import { readIdentityTable } from '../packages/core/lib/record-identity.js'
 import { isGroupScope, isPrivateScope } from '../packages/core/lib/scope-key.js'
 import { pickPersonCard } from '../packages/core/lib/person-card.js'
-import { createServer } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { createServer } from '../packages/core/bin/mcp.mjs'
 
 import { generateStarMap } from '../tools/star-map.mjs'
 import { recallLocal } from '../packages/core/lib/local-recall.js'

@@ -210,7 +210,7 @@ test('命令行和 MCP 的 read：不点名也看得到 refsUpdated，没有更�
     check(JSON.parse(res.stdout).items, script)
   }
   const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'memory_read', arguments: {} } }
-  const res = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory-mcp.mjs'), '--data', data], { encoding: 'utf8', input: JSON.stringify(call) + '\n' })
+  const res = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/mcp.mjs'), '--data', data], { encoding: 'utf8', input: JSON.stringify(call) + '\n' })
   const line = res.stdout.trim().split('\n').map((l) => JSON.parse(l)).find((m) => m.id === 1)
   check(JSON.parse(line.result.content[0].text).items, 'mcp')
 })

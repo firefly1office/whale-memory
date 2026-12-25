@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { parseArgs, startHttp } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { parseArgs, startHttp } from '../packages/core/bin/mcp.mjs'
 import { resolveToken } from '../packages/core/bin/mcp-http.mjs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 

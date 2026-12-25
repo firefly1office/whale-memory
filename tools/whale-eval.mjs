@@ -36,7 +36,7 @@ const thresholds = JSON.parse(fs.readFileSync(path.join(root, 'eval/thresholds.j
 const asJson = process.argv.includes('--json')
 const check = process.argv.includes('--check')
 const CLI = path.join(root, 'adapters/cli/memory-cli.mjs')
-const MCP = path.join(root, 'packages/core/bin/whale-memory-mcp.mjs')
+const MCP = path.join(root, 'packages/core/bin/mcp.mjs')
 
 // ── 准备：虚构语料写进临时目录 ───────────────────────────────────────────
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-eval-'))

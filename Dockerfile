@@ -16,4 +16,4 @@ RUN mkdir -p /data && chown node:node /data
 USER node
 VOLUME ["/data"]
 
-ENTRYPOINT ["node", "/app/packages/core/bin/whale-memory-mcp.mjs", "--data", "/data"]
+ENTRYPOINT ["node", "/app/packages/core/bin/mcp.mjs", "--data", "/data"]

@@ -31,7 +31,7 @@ const NOTES = {
 // 向量也用上了，就说「按字面和意思」。render 和 createBudget 都从 noteOf 取，两边的字数账才对得上
 const BY_MEANING = { zh: ['按字面找到', '按字面和意思找到'], en: ['found by wording', 'found by wording and meaning'] }
 const noteOf = (rank, lang, variant) => rank.vectors?.used ? NOTES[lang][variant].replace(...BY_MEANING[lang]) : NOTES[lang][variant]
-// 原文复制自 packages/core/bin/whale-memory-mcp.mjs 的 EMPTY_RECALL_NOTE；MCP 文件不改。
+// 原文复制自 packages/core/bin/mcp.mjs 的 EMPTY_RECALL_NOTE；MCP 文件不改。
 const EMPTY_RECALL_NOTE = {
   en: "This search found no matching experiences. You can say you're unsure or ask for more context. Don't invent details.",
   zh: '这次没有找到相关的经历。可以说不确定，或者请对方补充，但不要编造。'

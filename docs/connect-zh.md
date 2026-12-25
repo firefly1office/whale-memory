@@ -43,10 +43,10 @@ Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，
 
 ### 已经下载了源码压缩包
 
-解压后，你可以在同一张 Stdio 表单里把启动命令填为 `node`，启动参数只填一行，把 `packages/core/bin/whale-memory-mcp.mjs` 的**完整路径**贴进去。例如，你把源码解压到了 `D:\apps\whale-memory`，就填：
+解压后，你可以在同一张 Stdio 表单里把启动命令填为 `node`，启动参数只填一行，把 `packages/core/bin/mcp.mjs` 的**完整路径**贴进去。例如，你把源码解压到了 `D:\apps\whale-memory`，就填：
 
 ```text
-D:\apps\whale-memory\packages\core\bin\whale-memory-mcp.mjs
+D:\apps\whale-memory\packages\core\bin\mcp.mjs
 ```
 
 在 JSON 字符串里，每个反斜杠写成 `\\`。使用完整路径时可以把工作目录留空。

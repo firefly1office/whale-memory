@@ -137,7 +137,7 @@ Here `dir` points directly to the memory directory. Each run adds a new example.
 
 To check that the installed package works, run `npx -y -p whale-memory-core whale-memory selftest`.
 
-[Tutorial](docs/en/tutorial.md) · [Reference host](examples/reference-host/host.mjs) · [Local service](docs/en/service.md) · [Python client](adapters/python/whale_memory_http.py) · [Python lighthouse example](examples/python-lighthouse/README.md) · [Host integration](docs/integrate-zh.md)
+[Tutorial](docs/en/tutorial.md) · [Reference host](examples/reference-host/host.mjs) · [Local service](docs/en/service.md) · [Python client](adapters/python/then_later_http.py) · [Python lighthouse example](examples/python-lighthouse/README.md) · [Host integration](docs/integrate-zh.md)
 
 ## Search past conversations
 

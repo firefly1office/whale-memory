@@ -7,9 +7,9 @@ import http from 'node:http'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { buildTools } from '../packages/core/bin/whale-memory-mcp.mjs'
+import { buildTools } from '../packages/core/bin/mcp.mjs'
 import { localEmbedder } from '../packages/core/lib/dual-recall.js'
-import { createApp } from '../packages/core/bin/whale-memory-serve.mjs'
+import { createApp } from '../packages/core/bin/serve.mjs'
 import { iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
 import { PROBE } from '../packages/core/lib/vector-file.js'
 import { fakeEmbed, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
@@ -157,7 +157,7 @@ function start(t, file, args, variables) {
 test('stdio：正文里也写着用没用上；关了 stdin，后台没补完也马上停、存好、退出', { timeout: 60000 }, async (t) => {
   const data = days(t, 400), model = await service(t)
   model.slow = 1000
-  const mcp = start(t, 'whale-memory-mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
+  const mcp = start(t, 'mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
   const { content, structuredContent } = await mcp.search('第7天')
   assert.deepEqual(structuredContent.vectors, { used: false, reason: 'missing', missing: 368 })
   assert.deepEqual(JSON.parse(content[0].text), structuredContent)
@@ -172,7 +172,7 @@ test('stdio：正文里也写着用没用上；关了 stdin，后台没补完也
 test('stdio：服务挂住不答，头一问最多多等两秒，下一问不再等；关了 stdin 也不陪着它挂', { timeout: 60000 }, async (t) => {
   const data = store(t, ROWS), model = await service(t)
   model.mode = 'hang'
-  const mcp = start(t, 'whale-memory-mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
+  const mcp = start(t, 'mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
   await mcp.search('') // 参数不对，不去问服务；只为等进程起来
   let began = Date.now()
   const first = await mcp.search('灯塔')
@@ -188,7 +188,7 @@ test('stdio：服务挂住不答，头一问最多多等两秒，下一问不再
 
 test('stdio：只设了一个变量照样起得来，启动日志说一声', { timeout: 60000 }, async (t) => {
   const data = store(t, ROWS)
-  const mcp = start(t, 'whale-memory-mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: '', WHALE_EMBED_MODEL: 'bge-m3' })
+  const mcp = start(t, 'mcp.mjs', ['--data', data], { WHALE_EMBED_PORT: '', WHALE_EMBED_MODEL: 'bge-m3' })
   assert.deepEqual(Object.keys((await mcp.search('灯塔')).structuredContent), ['ok', 'status', 'text'])
   await mcp.leave()
   assert.match(mcp.stderr, /memory_search 只按字面找（WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL 要一起设，端口要对）/)
@@ -197,7 +197,7 @@ test('stdio：只设了一个变量照样起得来，启动日志说一声', { t
 test('本机 HTTP 服务：停的时候后台没补完，也照常退出', { timeout: 60000 }, async (t) => {
   const data = days(t, 400), model = await service(t)
   model.slow = 1000
-  const serve = start(t, 'whale-memory-serve.mjs', ['--data', data, '--port', '0', '--exit-on-stdin-close', 'true'], { WHALE_SERVE_TOKEN: TOKEN, WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
+  const serve = start(t, 'serve.mjs', ['--data', data, '--port', '0', '--exit-on-stdin-close', 'true'], { WHALE_SERVE_TOKEN: TOKEN, WHALE_EMBED_PORT: model.port, WHALE_EMBED_MODEL: 'm1' })
   // 等它起来；自己先退了就马上报错，不然会一直等下去
   for (; !serve.lines.length; await new Promise((resolve) => setTimeout(resolve, 20))) assert.equal(serve.child.exitCode, null, serve.stderr)
   const response = await fetch(serve.lines[0].url + '/v1/tools/memory_search', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: '第7天' }) })
