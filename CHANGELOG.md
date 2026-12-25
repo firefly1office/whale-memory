@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Changed — `memory_recall` 说清自己常常什么都不给，要回答以前的事请用 `memory_search`
+
+- 两个工具都能查以前的事。`memory_recall` 是聊天时顺着想起用的，门槛高，库里有也常常不给；以前它的说明没提这一点，小一些的模型常常先叫它，查空了就答「没记过」，不再找。现在说明的头一句写明了，查空那句后面也多半句：「要查以前的事，再用 memory_search 找一遍。」
+- 召回本身没变，`items` 跟以前一样。**拿 `note` 整句比对的要改**：原来那句没动，现在成了开头的一段。`compact` 档和 SQLite 库用不了 `memory_search`，说明和查空那句照旧。
+- 把工具说明、`note` 原样交给自己模型的宿主：请把 `memory_search` 也交给它，不然这半句指的是一个它没有的工具。
+- 拿命令行版 Claude 试过，每题只跑一遍：Claude Haiku 4.5 在记录里有答案的 25 题上，答对从 5 题变成 17 题，没有一题变差；该说没有的、说过别再提的 16 题，前后都答对 15 题；花费按标价多 27%。Claude Sonnet 5.6 本来就先叫 `memory_search`。别的模型和客户端没试。
+- **管不到的**：改后 Haiku 还有三分之一的题先叫 `memory_recall`。找到的东西多了，也可能看错：有一题找到「最后一个夜班」，就当成已经辞职了。
+- English: `memory_recall` is strict and often returns nothing even when the experience is stored. Its description now says so and points to `memory_search` for questions about earlier events, and the note on an empty result suggests searching again with `memory_search`. Recall results are unchanged. The old note text is now a prefix of the new one, so update any exact string comparison. Nothing changes in the `compact` profile or with a SQLite store, where `memory_search` is unavailable. In a small test with Claude Code as the client, Claude Haiku 4.5 answered 17 of 25 answerable questions correctly instead of 5.
+
 ### Changed — 中文 `memory_search` 另按单个的字算一份分，换个说法也可能找得到
 
 - 以前中文只认连着两三个字一样的地方。问「小猫生病那回去哪看的」，记的是「猫不吃饭，抱去看了医生，说是病毒」，一处都对不上，就找不到。现在每个汉字再按单字算一份分，加进每组的总分；「的」「了」「那」这类虚字不算，「什么」「觉得」「知道」这类常用词先从问句里拿掉，也不算。原来一个词都没对上的一组，对上至少三个不同的字才放进来。

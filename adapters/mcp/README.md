@@ -34,7 +34,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 
 | 工具 | 读 / 写 | 做什么 |
 | --- | --- | --- |
-| `memory_recall` | 读 | 按字面回想经历。提供同一会话的上轮话题 `context` 时默认用 hybrid。可显式选择实验模式 `ranker: "verified"`，在返回的 `items[].evidence` 中查看匹配原文。只查未封存的经历 |
+| `memory_recall` | 读 | 按字面回想经历，聊天时顺着想起用的：门槛高，常常什么都不给，库里有也可能不给。要回答以前的事，用 `memory_search`。提供同一会话的上轮话题 `context` 时默认用 hybrid。可显式选择实验模式 `ranker: "verified"`，在返回的 `items[].evidence` 中查看匹配原文。只查未封存的经历 |
 | `memory_detail` | 读 | 核对具体细节。supported 提供有依据的值，related 给出相关经历原文，ambiguous 列出多条候选，unmatched 表示本次未查到。追问“后来怎么样了？”时，可用 `context` 传入同一会话的上轮话题 |
 | `memory_recall_local` | 读 | 实验工具。完整档下宿主设置 `WHALE_LOCAL_RECALL_PORT` 后才会列出，将最多五条可见候选发送给本机推理进程。返回相关记录与原文片段 |
 | `memory_recall_dual` | 读 | 主人模式且设置本机模型端口时可用。按层查原文，一般事件优先用已有核对路径，查空后用词面和向量补查。 |
@@ -78,7 +78,7 @@ claude mcp add whale-memory -- npx -y whale-memory-mcp
 
 - `ok`：相关的组都整组放下了；
 - `partial`：有组或组里的记录没放下（文字里会写「这组还有 N 条没放下」「另有 N 组相关但没放下」）。还需要更多时，把 `maxChars` 调大再查一次，最多 64000；
-- `none`：这次没找到，文字和 `memory_recall` 查空时一样：可以说不确定，但不要编。
+- `none`：这次没找到：可以说不确定，但不要编。`memory_recall` 查空时是同一句，后面多半句，请它再用 `memory_search` 找一遍；`compact` 档和 SQLite 库用不上 `memory_search`，就没有这半句。
 
 **怎么算对得上**：英文按整词。中文按相邻的两三个字，再按单个的字另算一份分，两份加起来排先后；「的」「了」「那」这类虚字、「什么」「觉得」这类常用词不算。只靠单字对上的一组，至少要有三个不同的字，不够就找不到；而且只有对上的字最多的那条先放，别的等各组对上的都放完再补。整个库里没有一组对上这样的两三个字或者英文词，就是 `none`，单字对上再多也不算找到。繁体和简体写法不同的字对不上（「貓」和「猫」），字形一样的字照样对得上。
 

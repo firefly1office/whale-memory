@@ -44,6 +44,7 @@ import { inputError, writeFailure } from '../lib/write-receipt.js'
 import { jsonText } from '../lib/stored-lines.js'
 import { refsUpdatedOf } from '../lib/refs-updated.js'
 import { searchError, searchMemory } from '../lib/memory-search.js'
+import { DB_FILE } from '../lib/sqlite-store.js'
 import { BLANK_DATA, checkArgShape, decodeUtf8, eachLine, NOT_UTF8, validateArgs, withoutNulls } from '../lib/entry-input.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -150,6 +151,12 @@ export const EMPTY_RECALL_NOTE = Object.freeze({
   en: "This search found no matching experiences. You can say you're unsure or ask for more context. Don't invent details.",
   zh: '这次没有找到相关的经历。可以说不确定，或者请对方补充，但不要编造。'
 })
+// 接在查空那句后面的半句：memory_recall 门槛高，查空不等于库里没有。memory_search 用得上时才接。
+// 改它要同时改测试（tests/empty-recall-note.test.mjs）
+export const TRY_SEARCH_NOTE = Object.freeze({
+  en: ' To look up earlier events, search again with memory_search.',
+  zh: '要查以前的事，再用 memory_search 找一遍。'
+})
 // 没有正式命中、只有字面相关的候选时：先核对候选原文，别把候选当成确认过的经历
 export const CANDIDATES_ONLY_NOTE = Object.freeze({
   en: "This search found no confirmed matches. The candidates only share wording; check their sources before using them. Don't invent details.",
@@ -204,6 +211,12 @@ function searchTool(cfg) {
 
 export function buildTools(cfg) {
   const M = cfg.mem
+  // memory_search 只在 full 档，也读不了 SQLite 库。用不上它时，memory_recall 的说明和查空那句都不提它
+  const canSearch = () => cfg.profile !== 'compact' && !(M && fs.existsSync(path.join(M, DB_FILE)))
+  const recallIs = canSearch()
+    ? { en: 'Recall your own experiences, for things that come to mind as you chat. It is strict and often returns nothing even when the experience is there: to answer a question about earlier events, use memory_search.',
+        zh: '从自己的经历里回想，聊天时顺着想起用的。门槛高，常常什么都不给，库里有也可能不给：要回答以前的事，用 memory_search。' }
+    : { en: 'Recall your own experiences.', zh: '从自己的经历里回想。' }
   const tools = [
     {
       name: 'memory_detail', title: '回想一件事的细节', annotations: READ,
@@ -213,7 +226,7 @@ export function buildTools(cfg) {
     },
     {
       name: 'memory_recall', title: '想起', annotations: READ,
-      description: 'Recall your own experiences. For paraphrases choose hybrid. For follow-ups supply the previous topic as context. An empty result means this search found nothing: you can say you are unsure or ask for more context, but do not invent details. Sealed experiences are never recalled. Empty queries list recent experiences only with the literal ranker. Optional candidates are unconfirmed textual matches; read their sources before using them.（从自己的经历里回想。换说法可用 hybrid，追问可带上一轮的话题。查空只说明这次没找到：可以说不确定或请对方补充，但不要编。封存的经历不召回。字面检索时空查询列出最近几条。可选候选只表示字面相关，使用前请翻原文核实。）',
+      description: recallIs.en + ' For paraphrases choose hybrid. For follow-ups supply the previous topic as context. An empty result means this search found nothing: you can say you are unsure or ask for more context, but do not invent details. Sealed experiences are never recalled. Empty queries list recent experiences only with the literal ranker. Optional candidates are unconfirmed textual matches; read their sources before using them.（' + recallIs.zh + '换说法可用 hybrid，追问可带上一轮的话题。查空只说明这次没找到：可以说不确定或请对方补充，但不要编。封存的经历不召回。字面检索时空查询列出最近几条。可选候选只表示字面相关，使用前请翻原文核实。）',
       inputSchema: S({
         query: str('想找什么，一句话'), candidates: { type: 'boolean', description: '附上字面相关、尚待查证的记录' }, excerptChars: { type: 'integer', minimum: 80, description: '每段原文的节选字数' }, limit: num('最多几条，默认 3'),
         mode: { type: 'string', enum: ['strict', 'loose'], description: '字面检索的门槛，默认 strict' },
@@ -241,7 +254,7 @@ export function buildTools(cfg) {
         // 只回一个空列表时，作答模型可能自己编出一段经历（LongMemEval 端到端实验里抽查到过）。
         // limit: 0 是调用方要零条，不是没找到，不带 note；没有正式命中但有候选时，提示先核对候选原文。
         const lang = cfg.lang === 'en' ? 'en' : 'zh'
-        const note = n === 0 || rows.length ? null : (candidates.length ? CANDIDATES_ONLY_NOTE : EMPTY_RECALL_NOTE)[lang]
+        const note = n === 0 || rows.length ? null : candidates.length ? CANDIDATES_ONLY_NOTE[lang] : EMPTY_RECALL_NOTE[lang] + (canSearch() ? TRY_SEARCH_NOTE[lang] : '')
         return { ok: true, ...(a.asOf ? { asOf: a.asOf } : {}), items: rows.map((r) => ({
           id: r.id, day: r.day, weight: r.weight, ...(r.hybridEvidence ? { evidence: r.hybridEvidence } : {}),
           text: exp.renderTwoPart(r, { lang: cfg.lang, excerpt: a.excerptChars === undefined ? undefined : { query: a.query || '', maxChars: a.excerptChars } })
