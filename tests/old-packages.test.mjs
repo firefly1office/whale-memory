@@ -8,7 +8,7 @@ import test, { after, before } from 'node:test'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { oldPackages } from '../tools/old-packages.mjs'
-import { safeRemove, tmpDir } from './_safety.mjs'
+import { registerTmpRoot, safeRemove, tmpDir } from './_safety.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
@@ -89,7 +89,7 @@ const type = (command, args, input = '') => shell([path.join(app, 'node_modules'
 
 before(() => {
   if (npmMissing) return
-  box = fs.realpathSync.native(tmpDir('old-packages-'))
+  box = registerTmpRoot(fs.realpathSync.native(tmpDir('old-packages-')))
   app = path.join(box, 'app')
   for (const dir of [app, path.join(box, 'home'), path.join(box, 'tgz')]) fs.mkdirSync(dir)
   const packed = shell(['npm', 'pack', '--json', '--ignore-scripts', '--pack-destination', path.join(box, 'tgz'), ...['core', 'mcp', 'whale-memory-core', 'whale-memory-mcp'].map((dir) => './packages/' + dir)], { cwd: root })

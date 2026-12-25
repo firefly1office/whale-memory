@@ -18,7 +18,7 @@ import { meaningNote, parseArgs } from '../packages/core/bin/mcp.mjs'
 import { resolveToken } from '../packages/core/bin/mcp-http.mjs'
 import { createApp, loadToken, parseServeArgs } from '../packages/core/bin/serve.mjs'
 import { main as evalE2e } from '../tools/eval-e2e.mjs'
-import { safeRemove, tmpDir } from './_safety.mjs'
+import { registerTmpRoot, safeRemove, tmpDir } from './_safety.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const bin = (name) => path.join(root, 'packages', 'core', 'bin', name)
@@ -28,7 +28,7 @@ const OURS = /^(?:THEN_LATER|WHALE)_/i
 const clean = Object.fromEntries(Object.entries(process.env).filter(([name]) => !OURS.test(name)))
 
 function tmp(t) {
-  const dir = fs.realpathSync.native(tmpDir('old-names-')) // Windows 上临时目录可能是短名，先换成全名，后面好比
+  const dir = registerTmpRoot(fs.realpathSync.native(tmpDir('old-names-'))) // Windows 上临时目录可能是短名，先换成全名，后面好比；全名也要登记，收尾才删得掉
   t.after(() => safeRemove(dir))
   return dir
 }
