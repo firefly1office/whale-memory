@@ -58,6 +58,7 @@ const EVENT_FILES = [
   { name: 'fact-events.jsonl', keys: ['expId'], valid: factValid },
   // 夜间整理的建议：summary 里抄着后记和原话，撤回时不删就等于没撤干净。
   // ids 是这条建议涉及的全部经历；一条归并建议只要涉及被撤回的那条，整条删，别的经历原文都还在。
+  // 按意思找的向量：一段字一行，id 是哪一条的。
   // derived：算出来的东西，坏行不拦撤回，说不清抄了谁就一起删（见 DERIVED_OWNERS）。
   ...DERIVED_OWNERS.map((spec) => ({ ...spec, derived: true }))
 ]
@@ -205,7 +206,7 @@ function clearTemps(dir, current, gone) {
     const file = path.join(dir, e.name)
     try {
       inodes.push(fs.statSync(file, { bigint: true }).ino)
-      // 夜间整理的建议是算出来的，丢了重算就有，不用核
+      // 算出来的东西丢了重算就有，不用核
       if (!spec.derived && !accounted(spec.name, fs.readFileSync(file, 'utf8'), current, gone, (stock ??= stockOf(current)))) stuck.push(e.name)
       else fs.rmSync(file, { force: true })
     } catch { stuck.push(e.name) }
@@ -269,7 +270,7 @@ function rollbackFiles(dir, journal) {
   return failures
 }
 
-// 派生文件（夜间整理的建议）：牵涉到这些键的和说不清的坏行都删。返回各删了几行。
+// 派生文件（夜间整理的建议、按意思找的向量）：牵涉到这些键的和说不清的坏行都删。返回各删了几行。
 function rewriteDerived(dir, file, ids, journal) {
   const bad = file.bad
   const touched = file.lines.filter((line) => file.valid(line.row) && eventIdsOf(line.row, file.keys).some((x) => ids.has(x))).length
@@ -378,6 +379,7 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     eraseStoreConflicts(dir, deleteKeys, { recordIds: [key], aliasIds: deleteKeys.filter((k) => k !== key) })
 
     const journal = []
+    let derived = 0
     // 6) 墓碑先于任何删除落盘；有弱旧 id 的撤不了，所以 shared 总是空的。重撤不写第二条墓碑。
     if (!retired) {
       try {
@@ -395,8 +397,9 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
           removed[shortName(file.name)] = rewriteTracked(dir, file.name, file, (line) => !eventIdsOf(line.row, file.keys).some((x) => eventIds.has(x)), journal)
           continue
         }
-        // 没跑过夜间整理的目录，回执和以前一样：删到了才带字段
+        // 没有这些文件的目录，回执和以前一样：删到了才带字段
         const { touched, bad } = rewriteDerived(dir, file, eventIds, journal)
+        derived += touched + bad
         if (touched) removed[shortName(file.name)] = touched
         if (bad) removed[shortName(file.name) + 'Bad'] = bad
       }
@@ -426,8 +429,8 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
       }
       throw coded('擦除没有完成（改过的文件已按原样放回，墓碑保留）：' + String(error && error.message ? error.message : error), (error && error.code) || 'ERASE_FAILED', { cause: error })
     }
-    // 上一次早就删完了，这次什么都没动，或者只补清了夜间整理的建议：不多记一行账
-    if (done && countRemoved(removed) === (removed.consolidate || 0) + (removed.consolidateBad || 0)) return completed
+    // 上一次早就删完了，这次什么都没动，或者只补清了算出来的那几样：不多记一行账
+    if (done && countRemoved(removed) === derived) return completed
 
     // 审计在删除回滚区之外：SQLite 已提交后审计失败，不能把 JSONL 放回去造成两端分裂。
     try {
@@ -453,6 +456,6 @@ function parseOr(text, fallback) {
   try { return JSON.parse(text) } catch { return fallback }
 }
 
-const shortName = (file) => file.replace(/-events\.jsonl$/, '')
+const shortName = (file) => file.replace(/(-events)?\.jsonl$/, '')
 
 export const internals = { RECORDS, EVENT_FILES, EVENT_FILE_NAMES: EVENT_FILES.map((f) => f.name), beforeDelete: null, auditRecord: audit.record }

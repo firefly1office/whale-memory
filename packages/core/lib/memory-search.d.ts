@@ -6,6 +6,7 @@ export type SearchErrorCode =
   | 'SEARCH_ALLOWS_INVALID'
   | 'SEARCH_STORE_UNREADABLE'
   | 'SEARCH_STORE_BUSY'
+  | 'SEARCH_EMBED_FAILED'
   | 'SEARCH_INTERNAL'
 
 /** 交给宿主 allows 的那一份：每行一份全新的拷贝，整份深冻结。 */
@@ -33,6 +34,9 @@ export interface SearchMemoryOptions {
 
 export const SEARCH_ERROR_MESSAGES: Readonly<Record<SearchErrorCode, string>>
 export function searchError(code: SearchErrorCode): Error & { code: SearchErrorCode }
+
+/** 要算向量的字：现在没封存、没撤回、出处也看得见的每一条，一段一个。哪个会话的都在里面。 */
+export function searchablePassages(dir: string): Array<{ id: string; text: string }>
 
 /** 实验层：随时可能改名、改参数。出错时抛带 code（SearchErrorCode）的 Error。 */
 export function searchMemory(dir: string, query: string, options?: SearchMemoryOptions): SearchRowsResult

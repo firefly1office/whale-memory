@@ -1,0 +1,62 @@
+// 按意思找要用的向量，存在记忆目录的 vectors.jsonl：一段字一行，8 位整数；头一行是拿来认模型的一句固定的话。
+// 都是从经历算出来的，丢了能重算，所以不进备份。撤回一条经历时，它的那几行在同一把写锁里一起删（withdrawal-plan.js 的 DERIVED_OWNERS）。
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import { isVectorLine } from './withdrawal-plan.js'
+
+export const VECTORS_FILE = 'vectors.jsonl'
+
+/** 一段字的键：哪一条的、写的是什么。经历写下就不改，只会添后记，所以字对得上，向量就还能用 */
+export const keyOf = (id, text) => id + '\n' + crypto.createHash('sha256').update(text, 'utf8').digest('hex')
+
+/** 每个向量按自己最大的那一维放到 ±127。余弦只看方向，放大了多少倍不用记。不是一串数、全是 0 的，抛错 */
+export function packVector(values) {
+  const list = Array.from(values)
+  let top = 0
+  for (const x of list) top = Math.max(top, Math.abs(x)) // 有一个不是数，top 就是 NaN
+  if (!(top > 0 && top < Infinity)) throw Error('invalid embedding')
+  return Buffer.from(Int8Array.from(list, (x) => Math.round(x * 127 / top)).buffer).toString('base64')
+}
+
+export function unpackVector(text) {
+  const bytes = Buffer.from(text, 'base64')
+  return new Int8Array(bytes.buffer, bytes.byteOffset, bytes.length)
+}
+
+/** 归一；全是 0 的、大得溢出的归不了，给 null */
+export function unit(values) {
+  const out = Float32Array.from(values)
+  const length = Math.sqrt(out.reduce((sum, x) => sum + x * x, 0))
+  return length > 0 && length < Infinity ? out.map((x) => x / length) : null
+}
+
+/**
+ * 读出 model 这个名字底下的：{ probe, lines, texts, tidy }。
+ * probe 是认模型那句话的向量，没有就是 null；lines 是 键 → { line, vector }。
+ * texts 是除了认模型的行，一共有几行；tidy 为 false 说明有用不上的行：坏的、重复的、别的模型的，或者最后一行没写完。
+ */
+export function readVectors(dir, model) {
+  let raw = ''
+  try { raw = fs.readFileSync(path.join(dir, VECTORS_FILE), 'utf8') } catch (error) { if (error?.code !== 'ENOENT') throw error }
+  const lines = new Map()
+  let probe = null
+  let texts = 0
+  let strange = raw !== '' && !raw.endsWith('\n')
+  for (const line of raw.split('\n')) {
+    if (!line) continue
+    let row = null
+    try { row = JSON.parse(line) } catch { }
+    const valid = isVectorLine(row)
+    const isProbe = valid && row.type === 'probe'
+    if (!isProbe) texts++
+    if (!valid || row.model !== model) strange = true
+    else if (isProbe) probe = unpackVector(row.vector)
+    else lines.set(row.id + '\n' + row.hash, { line, vector: unpackVector(row.vector) })
+  }
+  // 长短跟认模型那句的不一样，或者全是 0：坏了，当作没有
+  for (const [key, { vector }] of lines) {
+    if ((probe && vector.length !== probe.length) || !vector.some(Boolean)) lines.delete(key)
+  }
+  return { probe, lines, texts, tidy: !strange && lines.size === texts }
+}

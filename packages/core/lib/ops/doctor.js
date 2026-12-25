@@ -40,7 +40,7 @@ import { DB_FILE } from '../sqlite-store.js'
 import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
 import { inventory, formatBytes, eventsWithoutRecords, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
-import { isLeftoverCopy } from '../storage-files.js'
+import { isLeftoverCopy, KNOWN_FILES } from '../storage-files.js'
 
 // 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
@@ -159,9 +159,10 @@ function checkLines(files, dirOk = true, orphaned = []) {
   return check('行数', true, '经历 ' + records.lines + ' 行 · 六类事件 ' + eventTotal + ' 行（' + shown + '；— = 还没出现）')
 }
 
-// 夜间整理的建议不算「七个文件」（多数目录没有它），但它有坏行时整理会停下，也要说出来
+// 夜间整理的建议不算「七个文件」（多数目录没有它），但它有坏行时整理会停下，也要说出来。
+// 按意思找的向量坏一行，只当那一段没算过，下次补算就好，不用报
 function derivedBad(dir) {
-  return DERIVED_OWNERS.map(({ name, valid }) => {
+  return DERIVED_OWNERS.filter(({ name }) => KNOWN_FILES[name].category !== 'runtime').map(({ name, valid }) => {
     let text = ''
     try { text = fs.readFileSync(path.join(dir, name), 'utf8') } catch (error) {
       return { name, bad: 0, error: error && error.code === 'ENOENT' ? null : String((error && (error.code || error.message)) || error) }

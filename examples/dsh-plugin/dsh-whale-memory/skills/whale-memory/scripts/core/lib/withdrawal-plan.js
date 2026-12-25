@@ -208,7 +208,15 @@ export const isConsolidateEvent = (row) => Boolean(row && typeof row === 'object
   && text(row.type) && row.type && text(row.id) && row.id
   && Array.isArray(row.ids) && row.ids.length && row.ids.every((id) => text(id) && id)
   && text(row.at) && !Number.isNaN(Date.parse(row.at)) && text(row.day) && row.day && text(row.summary) && text(row.reason))
-export const DERIVED_OWNERS = Object.freeze([{ name: 'consolidate-events.jsonl', keys: ['ids'], valid: isConsolidateEvent }])
+// 按意思找要用的向量（vector-file.js）：一行是一段字的，id 是它抄自哪一条；type 是 probe 的那行只用来认模型，谁的字都不是。
+// 从向量能猜出原文说的大概是什么，所以经历撤回了，它也得一起没
+export const isVectorLine = (row) => Boolean(row && typeof row === 'object' && row.v === 1
+  && text(row.model) && row.model && text(row.vector) && row.vector
+  && (row.type === 'probe' || (row.type === 'text' && text(row.id) && row.id && text(row.hash) && /^[0-9a-f]{64}$/.test(row.hash))))
+export const DERIVED_OWNERS = Object.freeze([
+  { name: 'consolidate-events.jsonl', keys: ['ids'], valid: isConsolidateEvent },
+  { name: 'vectors.jsonl', keys: ['id'], valid: isVectorLine }
+])
 
 /** 一行事件指向的经历 id（按这个文件自己的字段；字段是数组时每一项都算） */
 export function ownersOf(row, keys) {

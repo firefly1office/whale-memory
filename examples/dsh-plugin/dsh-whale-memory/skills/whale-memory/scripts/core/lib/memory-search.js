@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseAsOf } from './as-of.js'
 import { sourcedVisibleRows } from './memory-layers.js'
-import { laterNoteHasContent, projectRecord, searchRows } from './search-core.js'
+import { laterNoteHasContent, passagesOf, projectRecord, searchRows } from './search-core.js'
 import { DB_FILE } from './sqlite-store.js'
 import { notesSince } from './refs-updated.js'
 
@@ -17,6 +17,7 @@ export const SEARCH_ERROR_MESSAGES = Object.freeze({
   SEARCH_ALLOWS_INVALID: 'The visibility check (allows) must return true or false synchronously.（可见性判断 allows 要同步返回 true 或 false。）',
   SEARCH_STORE_UNREADABLE: 'The memory store could not be read, so nothing is returned.（记忆库读不出来，这次什么都不交出。）',
   SEARCH_STORE_BUSY: 'The memory store changed while it was being read; search again shortly.（读的过程中记忆库变了，稍后再查。）',
+  SEARCH_EMBED_FAILED: 'The embedding function did not return usable vectors.（向量服务没给出能用的向量。）',
   SEARCH_INTERNAL: 'Internal error in search.（查询内部出错。）'
 })
 
@@ -138,6 +139,30 @@ function projectRow(row, lang, byId) {
   }
 }
 
+// 现在看得见、出处也都看得见的行。marker 认得出是 allows 自己抛的那一个
+function visibleRows(dir, { asOf = null, allows } = {}, marker = null) {
+  if (fs.existsSync(path.join(dir, DB_FILE))) throw searchError('SEARCH_BACKEND_UNSUPPORTED')
+  try {
+    return sourcedVisibleRows(dir, { asOf, backend: 'file', allows, keep: eligible })
+  } catch (error) {
+    if (marker?.has(error)) throw searchError('SEARCH_ALLOWS_INVALID')
+    if (error?.code === 'MEMORY_CHANGED') throw searchError('SEARCH_STORE_BUSY')
+    throw searchError('SEARCH_STORE_UNREADABLE')
+  }
+}
+
+const idsOf = (rows) => new Map(rows.map((row) => [row.id, row]))
+
+/**
+ * 要算向量的字（refresh-vectors.js 用）：现在没封存、没撤回、出处也看得见的每一条，一段一个 { id, text }。
+ * 哪个会话的都在里面：向量整个库共用一份，谁能看见谁，查的时候 allows 再挡。
+ */
+export function searchablePassages(dir) {
+  const rows = visibleRows(dir)
+  const byId = idsOf(rows)
+  return rows.flatMap((row) => passagesOf(projectRecord(projectRow(row, 'zh', byId))).map(({ text }) => ({ id: row.id, text })))
+}
+
 /**
  * searchMemory(dir, query, options) → searchRows 的完整结果 { status, text, moreGroups, items }。
  * options：allows（必填，宿主的可见性判断，同步返回 true / false）、limit（1–20，默认 10）、
@@ -146,20 +171,11 @@ function projectRow(row, lang, byId) {
 export function searchMemory(dir, query, options = {}) {
   const args = readOptions(dir, query, options)
   if (!args) throw searchError('SEARCH_ARG_INVALID')
-  if (fs.existsSync(path.join(dir, DB_FILE))) throw searchError('SEARCH_BACKEND_UNSUPPORTED')
   const marker = new WeakSet()
-  const allows = guardAllows(args.allows, marker)
-  let rows
-  try {
-    rows = sourcedVisibleRows(dir, { asOf: args.asOf, backend: 'file', allows, keep: eligible })
-  } catch (error) {
-    if (marker.has(error)) throw searchError('SEARCH_ALLOWS_INVALID')
-    if (error?.code === 'MEMORY_CHANGED') throw searchError('SEARCH_STORE_BUSY')
-    throw searchError('SEARCH_STORE_UNREADABLE')
-  }
+  const rows = visibleRows(dir, { asOf: args.asOf, allows: guardAllows(args.allows, marker) }, marker)
   try {
     const { limit, maxChars, lang } = args
-    const byId = new Map(rows.map((row) => [row.id, row]))
+    const byId = idsOf(rows)
     return searchRows(rows.map((row) => projectRow(row, lang, byId)), query, {
       limit, maxChars, lang,
       ...(lang === 'en' ? { noteVariant: 'N1', packing: 'top1whole' } : { noteVariant: 'A', later: true })
