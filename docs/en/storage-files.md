@@ -110,8 +110,8 @@ Use `--json` alone with `backup` and `restore-check`, and `--dry-run` alone with
 
 Check the verdict when `ok` is `false`. An unrestorable backup gives exit code 1. A restorable backup with a warning, such as `STORAGE_STALE`, gives exit code 2.
 
-- **Not restorable**: the package itself is damaged (one bad byte in any file counts, the manifest included), experiences, events or other written memories contain damaged bytes that the original does not have, the restored data cannot be read, the package has no experiences at all while events point to experiences that were never withdrawn (they were already gone when it was made), there are bad lines the original does not have, or the database is broken (any record or event row that cannot be parsed counts, unless the original's database cannot be read either and the package holds an exact byte-for-byte copy of it).
-- **Restorable, with something to note** (exit code 2): `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; the original has the same bad lines or damaged bytes and the package preserved them; there is damage in the audit trail, settings, fact cards or prompt files; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
+- **Not restorable**: the package itself is damaged (one bad byte in a file the manifest lists, or a listed file missing; also a manifest that cannot be read, or extra files next to an unchanged manifest), experiences, events or other written memories contain damaged bytes that the original does not have, the restored data cannot be read, the package has no experiences at all while events point to experiences that were never withdrawn (they were already gone when it was made), there are bad lines the original does not have, or the database is broken (any record or event row that cannot be parsed counts, unless the original's database cannot be read either and the package holds an exact byte-for-byte copy of it).
+- **Restorable, with something to note** (exit code 2): [only the manifest was changed](#backups-with-only-the-manifest-changed) and the files it lists are all intact; `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; the original has the same bad lines or damaged bytes and the package preserved them; there is damage in the audit trail, settings, fact cards or prompt files; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
 - When the database does not match its JSONL, **do not simply migrate again**: migration rebuilds from JSONL, and experiences and events written only to the database would be lost. Try re-signing as described in step 3 under Moving. If it fails, [compare copies](#if-re-signing-fails).
 - **Expected differences**: withdrawn experiences removed according to tombstones during the import are listed separately under `expected` and do not count as the backup differing. This only applies when the package's copy before removal is identical to the original; any other difference in the same file is still reported.
 
@@ -129,11 +129,19 @@ When this happens, keep the older backups and look for those lines there.
 
 Two things go unnoticed: a byte that happens to turn into another valid character, which only a comparison with an earlier backup can show; and files of your own in the memory directory, because the drill cannot know what they should look like.
 
+### Backups with only the manifest changed
+
+If an editor saved `manifest.json` again, or one character in its backup time went bad, the manifest no longer matches its own checksum, yet not one byte of the memory is damaged. The drill then says `清单动过，列着的 N 个文件都没坏；清单里会不会少列了几个，没法保证` (the manifest was changed; the N files it lists are intact; whether it should list more cannot be guaranteed) and exits with code 2. `import` stops first. To import the package anyway, add `--force true` to the same command. It still verifies every listed file, and the receipt says `manifestMismatch: true`. If the target directory already has data, that data is renamed and kept next to it.
+
+After importing, run the health check, look at the counts, and make a new backup. The changed package will keep giving this warning, and `backup` never rotates it away.
+
+- Files in the package that the manifest does not list are named by both the drill and the import, and are left out. If even `self-experience.jsonl` is not listed, the package is not restorable.
+- If one listed file does not match, the package is still not restorable, and `--force true` does not import it.
+- A manifest that is no longer valid JSON, or that does not list the experiences file, is refused even with `--force true`. The other files in the package are plain copies: if you have no other backup, copy everything except the manifest into a new memory directory and run the health check.
+
 ### Backups made by older versions
 
 In packages made by 0.46.0 and earlier, the manifest has no checksum of its own. They still restore and import, and every file inside is still verified. Only damage to the manifest's own notes, such as the backup time and the counts, goes unnoticed. The verdict ends with `清单本身没法核` (the manifest itself cannot be verified) and the exit code stays the same. Older versions can import packages made by newer ones.
-
-If the manifest is damaged but every file it lists still matches, the error says so. Keep that package: the data is still there.
 
 A package is not damaged either if the error says that `memory.sqlite-shm` and `memory.sqlite-wal` are not in the manifest. Version 0.46.0 and earlier opened the database inside the package while checking it, which leaves these two files behind when the database is a raw copy (packages made on Node older than 22.5). Move the two files out and the package restores as usual. Current versions check a copy and leave the package alone.
 

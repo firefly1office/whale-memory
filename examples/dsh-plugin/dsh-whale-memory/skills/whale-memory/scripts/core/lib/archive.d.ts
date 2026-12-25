@@ -20,10 +20,41 @@ export interface ArchiveManifest {
 }
 
 export function exportArchive(memDir: string, outDir: string, opts?: { name?: string }): { ok: true; dir: string; files: number; bytes: number; counts: Record<string, number> }
-/** 整包校验，清单自己也核；不对就抛错并说清是哪个文件。旧包的清单没有自己的校验值，只核文件 */
+/** 只有清单自己对不上、列着的文件都没坏时，verifyArchive 和没给 force 的 importArchive 抛的错 */
+export interface ArchiveManifestMismatch extends Error {
+  code: 'ARCHIVE_MANIFEST_MISMATCH'
+  /** 动过的那份清单；列着的文件都核过 */
+  manifest: ArchiveManifest
+  /** 清单的文件名：manifest.json 或 whale-memory-export.json */
+  manifestName: string
+  /** 包里有、清单没列的文件 */
+  unlisted: string[]
+}
+
+export interface ImportReceipt {
+  ok: true
+  files: number
+  restoreTo: string
+  /** 目标目录里原有的数据挪到了哪；原来没有就是空串 */
+  backup: string
+  counts: { experiences: number }
+  /** 下面三项只在「清单对不上、给了 force」时有 */
+  manifestMismatch?: true
+  /** 包里有、清单没列的文件，没有导入 */
+  unlisted?: string[]
+  warning?: string
+}
+
+/**
+ * 整包校验，清单自己也核；不对就抛错并说清是哪个文件。旧包的清单没有自己的校验值，只核文件。
+ * 只有清单自己对不上、列着的文件都没坏时，抛的是 ArchiveManifestMismatch。
+ */
 export function verifyArchive(fromDir: string): ArchiveManifest
-/** 先校验并暂存完整副本，再替换；force 保留旧目录备份，替换报错时尝试还原。源与目标不得互相包含。 */
-export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean }): { ok: true; files: number; restoreTo: string; backup: string; counts: { experiences: number } }
+/**
+ * 先校验并暂存完整副本，再替换；force 保留旧目录备份，替换报错时尝试还原。源与目标不得互相包含。
+ * 只有清单自己对不上、列着的文件都没坏的包，也要给 force 才收，回执带 manifestMismatch 和 warning。
+ */
+export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean }): ImportReceipt
 
 /** 导入日志的路径：和目标目录同级，名字带 .import-journal.json */
 export function importJournalPath(memDir: string): string

@@ -1,7 +1,8 @@
 // 坏掉的备份，恢复演练不能说「可恢复」就完了：要查得出来、说得出是哪个文件。全部用临时目录和虚构数据。
 //
 // 分两种坏法：
-//   · 打好以后坏的：包里每个文件，头、中、尾各翻一个字节，都判「不可恢复」；清单自己也算（它有自己的校验值）；
+//   · 打好以后坏的：包里每个文件，头、中、尾各翻一个字节，都判「不可恢复」。清单也有自己的校验值，坏一个字节都看得出来；
+//     只有清单动过、列着的文件都没坏的，不判「不可恢复」，怎么说、怎么拿回来见 backup-manifest-edited.test.mjs；
 //   · 打之前就坏的：校验和照着坏的样子算，对得上；平常读取把坏字节换成「�」，JSON 照样合法。演练逐行看原始字节才看得出来。
 // 好的备份、旧版本打的备份不许误报。
 import test from 'node:test'
@@ -30,7 +31,7 @@ import { leaveNote } from '../packages/core/lib/waking.js'
 import { KNOWN_FILES } from '../packages/core/lib/storage-files.js'
 import { openBackend } from '../packages/core/lib/storage/backend.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
-import { backup } from '../packages/core/lib/ops/backup.js'
+import { backup } from './_backup.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sqlite = typeof process.getBuiltinModule === 'function' ? process.getBuiltinModule('node:sqlite') : null
@@ -99,7 +100,18 @@ function spoil(file) {
   return buf
 }
 
-test('打好以后坏的：包里每个文件头、中、尾各翻一个字节，都判不可恢复、点出文件名；导入也拒绝，目标不动', (t) => {
+// 清单还读得成、列着的文件照它一个个都对得上：坏的只是清单
+function onlyManifest(pkg) {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(pkg, 'manifest.json'), 'utf8'))
+    return m.format === archive.FORMAT && m.files.every(({ name, bytes, sha256 }) => {
+      const buf = fs.readFileSync(path.join(pkg, name))
+      return buf.length === bytes && archive.sha256(buf) === sha256
+    })
+  } catch { return false }
+}
+
+test('打好以后坏的：包里每个文件头、中、尾各翻一个字节，都查得出、点出文件名；导入也拒绝，目标不动', (t) => {
   const { mem, out } = seedAll(t)
   const pkg = archive.exportArchive(mem, out, { name: 'pkg' }).dir
   assert.equal(restoreCheck({ from: pkg }).ok, true, brief(restoreCheck({ from: pkg })))
@@ -116,7 +128,8 @@ test('打好以后坏的：包里每个文件头、中、尾各翻一个字节�
         fs.writeFileSync(file, bad)
         const r = restoreCheck({ from: pkg })
         const label = name + ' ' + where + ' 0x' + mask.toString(16) + '：' + brief(r)
-        assert.equal(r.verdict, '不可恢复', label)
+        assert.equal(r.ok, false, label)
+        assert.equal(r.verdict === '不可恢复', !(name === 'manifest.json' && onlyManifest(pkg)), label)
         assert.ok(named(r, name), label)
         assert.throws(() => archive.importArchive(pkg, target), undefined, label)
         assert.equal(fs.existsSync(target), false, label)
@@ -133,15 +146,20 @@ test('清单自己：每一个字节翻了都看得出来；旧清单看不出�
   const pkg = archive.exportArchive(mem, out, { name: 'pkg' }).dir
   const file = path.join(pkg, 'manifest.json')
   const good = fs.readFileSync(file)
+  const said = { true: 0, false: 0 }
   for (let at = 0; at < good.length; at += 1) {
     const bad = Buffer.from(good)
     bad[at] ^= good[at] === 10 ? 0x2a : 0x01   // 换行变成空格，JSON 照样读得成
     fs.writeFileSync(file, bad)
-    assert.throws(() => archive.verifyArchive(pkg), undefined, '第 ' + at + ' 个字节：' + JSON.stringify(good.subarray(Math.max(0, at - 12), at + 12).toString()))
+    const only = onlyManifest(pkg)
+    said[only] += 1
+    assert.throws(() => archive.verifyArchive(pkg), (e) => (e.code === 'ARCHIVE_MANIFEST_MISMATCH') === only,
+      '第 ' + at + ' 个字节：' + JSON.stringify(good.subarray(Math.max(0, at - 12), at + 12).toString()))
   }
-  // 条数改了、文件一个没动：说是清单坏了，也说文件都还对得上，别让人把这一份扔了
+  assert.ok(said.true > 100 && said.false > 100, '两种都要碰到：' + JSON.stringify(said))
+  // 条数改了、文件一个没动：说是清单坏了，也说列着的文件都没坏，别让人把这一份扔了
   fs.writeFileSync(file, good.toString('utf8').replace('"experiences": 1', '"experiences": 7'))
-  assert.throws(() => archive.verifyArchive(pkg), (e) => /Checksum mismatch: manifest[.]json/.test(e.message) && /清单里列的文件都还对得上/.test(e.message))
+  assert.throws(() => archive.verifyArchive(pkg), (e) => /Checksum mismatch: manifest[.]json/.test(e.message) && /列着的 1 个文件都没坏/.test(e.message))
   // 校验值整行没了：新版本打的包一定有，不能当成旧包放过
   const m = JSON.parse(good)
   assert.equal(m.version, 2)

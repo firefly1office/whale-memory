@@ -2,6 +2,7 @@
 // 导出包 = 记忆目录里每个文件的原样副本 + manifest.json（每个文件的大小与 SHA-256，最后一项是清单自己的 SHA-256）
 // 记忆目录里自己就有一个 manifest.json 时，它按原名原样打进包里，包的清单改叫 whale-memory-export.json
 // 导入前先校验全部文件，坏一个就一个字节都不写；路径越界（正反斜杠、绝对路径、盘符、..）一律拒绝
+// 只有清单自己对不上、列着的文件都没坏时，加了 force 才收，回执里写明（见 verifyArchive）
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -11,7 +12,7 @@ import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
 export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
-import { DB_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
+import { DB_FILE, RECORDS_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
 import * as tombstones from './tombstones.js'
 import { planJoint, readStoreEntries, readStoreEventLines, purgeStore, storeLeftovers, visibilityOf, newlyVisible, EVENT_OWNERS, DERIVED_OWNERS, ownersOf, tombKeys } from './withdrawal-plan.js'
 import * as sealEvents from './seal-events.js'
@@ -34,7 +35,8 @@ function readJson(file) {
   let raw = null
   try {
     raw = fs.readFileSync(file)
-    return { raw, json: JSON.parse(raw.toString('utf8')) }
+    // 旧的记事本存 UTF-8 会在开头加 BOM：读得成 JSON，只是和自己的校验值对不上了
+    return { raw, json: JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, '')) }
   } catch (error) { return { raw, error } }
 }
 
@@ -586,23 +588,44 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   return { ok: true, dir: target, files: manifestFiles.length, bytes, counts: manifest.counts }
 }
 
+const some = (names, sep) => names.slice(0, 5).join(sep) + (names.length > 5 ? ' …' : '')
+
+// 清单动过、列着的文件一个没坏：数据多半都在，只是说不准清单里少没少列。报错和导入的回执共用这两句
+const DOUBT = {
+  zh: (n, extra) => '清单动过，列着的 ' + n + ' 个文件都没坏；清单里会不会少列了几个，没法保证。' + (extra.length ? '包里有 ' + extra.length + ' 个文件清单没列：' + some(extra, '、') + '。' : ''),
+  en: (n, extra) => 'The files it lists (' + n + ') are all intact; whether it should list more cannot be verified.' + (extra.length ? ' ' + extra.length + ' file(s) in the package are not in the manifest: ' + some(extra, ', ') + '.' : '')
+}
+
 // 校验导出包：清单读得出、格式对、和自己的校验值对得上，每个文件都在且 SHA-256 一致；不对就抛错，说清是哪一个。
 // 清单平常是 manifest.json；记忆目录里原有 manifest.json 的包，清单是 whale-memory-export.json（见 findManifest）
+// 只有清单自己对不上、列着的文件都没坏时（打包时间坏了一个字、用编辑器存过），抛出的错误带 code ARCHIVE_MANIFEST_MISMATCH、
+// 那份清单和包里没列的文件：恢复演练照着它接着核，导入要人写明 force 才收。
 export function verifyArchive(fromDir) {
   const src = path.resolve(fromDir)
   const { name: manifestName, manifest, raw } = findManifest(src)
+  const edited = ownSumMatches(raw, manifest) === false
   let problem = null
-  try { verifyFiles(src, manifestName, manifest) } catch (error) { problem = error }
-  // 清单坏了，按它对出来的毛病就不一定是文件的毛病：先说清单，再把对出来的话带上
-  if (ownSumMatches(raw, manifest) === false) {
-    throw new Error('Checksum mismatch: ' + manifestName + '. This is the package manifest, and it was damaged or edited after the backup was made.（文件校验不通过：' + manifestName + '。它是备份包的清单，打好以后坏了，或者被改过）'
-      + (problem ? ' ' + String(problem.message || problem) : ' Every file it lists still matches, so keep this package.（清单里列的文件都还对得上，这一份先别删）'))
+  let extra = []
+  try { verifyListed(src, manifest); extra = unlistedFiles(src, manifestName, manifest) } catch (error) { problem = error }
+  // 反过来也核：包里实际有、清单里却没有的文件（清单被改过、或者有人往包里放了东西）。
+  // 导入只按清单拷，这些文件会被悄悄丢掉；所以宁可校验不通过，也不放过。
+  // 清单自己动过的，点出名来让人定；可要是连经历主文件都没列，照它导进来一条经历都没有，还是不通过。
+  if (extra.length && (!edited || extra.includes(RECORDS_FILE))) {
+    problem = new Error('Files in the export that are not in ' + manifestName + ': ' + some(extra, ', ') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + some(extra, '、') + '。导入只按清单拷，它们会被丢掉）')
   }
-  if (problem) throw problem
-  return manifest
+  if (!edited) {
+    if (problem) throw problem
+    return manifest
+  }
+  // 清单坏了，按它对出来的毛病就不一定是文件的毛病：先说清单，再把对出来的话带上
+  const why = 'Checksum mismatch: ' + manifestName + '. This is the package manifest, and it was damaged or edited after the backup was made.（文件校验不通过：' + manifestName + '。它是备份包的清单，打好以后坏了，或者被改过）'
+  if (problem) throw new Error(why + ' ' + String(problem.message || problem))
+  const n = manifest.files.length
+  throw Object.assign(new Error(why + ' ' + DOUBT.en(n, extra) + '（' + DOUBT.zh(n, extra) + '）'),
+    { code: 'ARCHIVE_MANIFEST_MISMATCH', publicMessage: true, manifest, manifestName, unlisted: extra })
 }
 
-function verifyFiles(src, manifestName, manifest) {
+function verifyListed(src, manifest) {
   for (const f of manifest.files) {
     const n = String(f.name || '')
     const abs = safeJoin(src, n)
@@ -612,9 +635,11 @@ function verifyFiles(src, manifestName, manifest) {
     if (sha256(buf) !== f.sha256) throw new Error('Checksum mismatch: ' + n + '（文件校验不通过：' + n + '）')
     if (buf.length !== f.bytes) throw new Error('File size mismatch: ' + n + '（文件大小校验不通过）')
   }
-  // 反过来也核：包里实际有、清单里却没有的文件（清单被改过、或者有人往包里放了东西）。
-  // 导入只按清单拷，这些文件会被悄悄丢掉；所以宁可校验不通过，也不放过。
-  // 按原名逐项对账，不折叠大小写：不同的磁盘文件（比如 K.txt 和开尔文符号 K.txt）不能被当成同一个
+}
+
+// 包里实际有、清单里却没有的文件。
+// 按原名逐项对账，不折叠大小写：不同的磁盘文件（比如 K.txt 和开尔文符号 K.txt）不能被当成同一个
+function unlistedFiles(src, manifestName, manifest) {
   const listed = new Set(manifest.files.map((f) => String(f.name || '')))
   const extra = []
   const walk = (dir, rel) => {
@@ -626,9 +651,7 @@ function verifyFiles(src, manifestName, manifest) {
     }
   }
   walk(src, '')
-  if (extra.length) {
-    throw new Error('Files in the export that are not in ' + manifestName + ': ' + extra.slice(0, 5).join(', ') + (extra.length > 5 ? ' …' : '') + '（导出目录里有 ' + extra.length + ' 个文件不在清单里：' + extra.slice(0, 5).join('、') + '。导入只按清单拷，它们会被丢掉）')
-  }
+  return extra
 }
 
 // 剔前剔后的可见性核对用：JSONL 这一侧的经历行、五类事件行和封存日志
@@ -699,8 +722,21 @@ function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
   if (recoveryNeedsAttention(recovery)) throw manualRecoveryError(recovery)
   const src = path.resolve(fromDir)
   if (inside(src, target) || inside(target, src)) throw new Error('Import source and target directories must not overlap（导入源与目标目录不能互相包含）')
-  const manifest = verifyArchive(src)
   const exists = fs.existsSync(target) && fs.readdirSync(target).length > 0
+  let manifest
+  let doubt = null   // 只有清单自己对不上、列着的文件都没坏：写明了 force 才收，回执里照实说
+  try { manifest = verifyArchive(src) } catch (error) {
+    if (error.code !== 'ARCHIVE_MANIFEST_MISMATCH') throw error
+    if (!force) {
+      error.message += ' To import it anyway, run the same command again with --force true' + (error.unlisted.length ? ' (files that are not in the manifest are left out)' : '') + '.'
+        + (exists ? ' ' + memDir + ' already has data: it is kept next to it, renamed to *.pre-import-*, not deleted.' : '')
+        + '（还要导入，就在同一条命令后面加 --force true' + (error.unlisted.length ? '，清单没列的文件不会带上' : '') + '。'
+        + (exists ? '目标目录 ' + memDir + ' 里已经有数据：会先整个改名成 *.pre-import-* 留在旁边，不会删。' : '') + '）'
+      throw error
+    }
+    doubt = error.unlisted
+    manifest = error.manifest
+  }
   if (exists && !force) throw new Error('Target already has data: ' + memDir + '. To overwrite, add --force true (the existing data is backed up first).（目标已有数据：' + memDir + '。确认覆盖请加 --force true（会先备份））')
   // 安装前，现有目录与备份两边都必须能证明封存历史没有分叉。
   assertImportStorage(target)
@@ -913,7 +949,13 @@ function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
       purged,
       removedIds,
       recovered: recovery.recovered,
-      recoveredFrom: recovery.recovered ? recovery.action : ''
+      recoveredFrom: recovery.recovered ? recovery.action : '',
+      ...(doubt ? {
+        manifestMismatch: true,
+        unlisted: doubt,
+        warning: '这一份是在清单对不上的情况下导入的：' + DOUBT.zh(manifest.files.length, doubt) + (doubt.length ? '没列的没有导入。' : '') + '跑一次体检看看条数，再重新打一份备份。'
+          + ' Imported although the package manifest does not match its own checksum. ' + DOUBT.en(manifest.files.length, doubt) + (doubt.length ? ' Those were not imported.' : '') + ' Run the health check, look at the counts, and make a new backup.'
+      } : {})
     }
   } catch (error) {
     // 只要还没装好新目录，就把旧目录滚回去。日志第二次写盘失败也走这里，

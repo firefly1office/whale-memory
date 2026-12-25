@@ -73,6 +73,9 @@ const firstDrawer = drawer.ok ? drawer.items[0]?.kind : drawer.error
 const spokenRes = drawerLeft.ok && !drawerLeft.noop ? unsaid.markUnsaidSpoken('/tmp/whale', { chatKey: 'local:owner', id: drawerLeft.id }) : drawerLeft
 const pack = archive.exportArchive('/tmp/whale', '/tmp/out')
 const mf = archive.verifyArchive(pack.dir)
+const brought = archive.importArchive(pack.dir, '/tmp/whale-2', { force: true })
+const broughtNote: string | undefined = brought.manifestMismatch ? brought.warning : brought.unlisted?.join('、')
+console.log(broughtNote)
 console.log(firstDrawer, spokenRes.ok, unsaid.badLines('/tmp/whale'), mf.files.length, archive.inside('/a/b', '/a'))
 
 // 0.40：想象的抽屉（只在一对一里开；结果顶层和每一条都带 imagined: true）

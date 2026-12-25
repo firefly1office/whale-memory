@@ -2,7 +2,8 @@
 // 实现在包里（whale-memory-core/ops/restore-check）；仓库里的 tools/restore-check.mjs 是薄包装。
 // 用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]
 //       node tools/restore-check.mjs --from <备份包目录> [--data <原数据根目录>]
-//   1. 校验整包：manifest 合法、和自己的校验值对得上，每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复
+//   1. 校验整包：manifest 合法、和自己的校验值对得上，每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复。
+//      例外：只有清单自己对不上、列着的文件都没坏 → 照样往下演练，在结论里说清楚
 //   2. 逐行看包里的文件有没有坏字节：打包之前就坏了的，校验和照着坏的样子算，对得上，第 1 步看不出来
 //   3. 导入到临时目录，确认能读出来、事件文件没有坏行、出处都在
 //   4. 备份里有 memory.sqlite 时，按 sqlite 后端、和正常读取一样严格地再读一遍（只写进库的经历 JSONL 里没有）
@@ -286,13 +287,24 @@ export function restoreCheck({ from, data = '' }) {
   const check = (name, ok, detail, { fatal = true } = {}) => report.checks.push({ name, ok: Boolean(ok), detail, ...(fatal ? {} : { fatal: false }) })
 
   let manifest
+  let edited = ''   // 只有清单动过（打包时间坏了一个字、用编辑器存过）：数据没坏，不判「不可恢复」，但要说清哪一点没法保证
   try { manifest = archive.verifyArchive(from) } catch (e) {
-    check('备份包完整', false, String(e.message || e))
-    return report
+    if (e.code !== 'ARCHIVE_MANIFEST_MISMATCH') {
+      check('备份包完整', false, String(e.message || e))
+      return report
+    }
+    manifest = e.manifest
+    edited = '清单动过，列着的 ' + manifest.files.length + ' 个文件都没坏；清单里会不会少列了几个，没法保证'
+    if (e.unlisted.length) report.unlisted = e.unlisted
+    check('备份包完整', false, edited + '。清单就是包里的 ' + e.manifestName + '，打好以后坏了，或者被改过。'
+      + (e.unlisted.length ? '包里有 ' + e.unlisted.length + ' 个文件清单没列，导入时不带上：' + e.unlisted.slice(0, 20).join('、') + (e.unlisted.length > 20 ? ' …' : '') + '。' : '')
+      + '要从这一份恢复，导入时加 --force true：whale-memory import --data <数据根目录> --from <备份包目录> --force true。那里已经有数据的话，会先整个改名留在旁边。'
+      + ' The package manifest (' + e.manifestName + ') was damaged or edited after the backup was made. The files it lists (' + manifest.files.length + ') are all intact; whether it should list more cannot be verified. To restore from this package, add --force true to the import; data already there is renamed and kept next to it.',
+    { fatal: false })
   }
   // 0.46.0 和更早打的包，清单没有自己的校验值：文件都核过了，照样能恢复，但清单本身没法核，要说清
-  const manifestUnchecked = manifest.manifestSha256 === undefined
-  check('备份包完整', true, manifest.files.length + ' 个文件，SHA-256 全部一致' + (manifestUnchecked ? '；清单没有自己的校验值（旧版本打的包），打包时间、条数这些没法核' : ''))
+  const manifestUnchecked = !edited && manifest.manifestSha256 === undefined
+  if (!edited) check('备份包完整', true, manifest.files.length + ' 个文件，SHA-256 全部一致' + (manifestUnchecked ? '；清单没有自己的校验值（旧版本打的包），打包时间、条数这些没法核' : ''))
 
   const origMem = data ? path.join(path.resolve(data), 'plugin-data', 'biomimetic-memory') : ''
   const hasOrig = Boolean(origMem) && fs.existsSync(origMem)
@@ -313,7 +325,7 @@ export function restoreCheck({ from, data = '' }) {
     // 看包里的，不看恢复出来的：导入按墓碑剔行时会把文件重写一遍，坏字节在那一步就变成合法的「�」了
     checkContent('文件内容', damagedLines(from), () => damagedLines(origMem))
     const restored = path.join(tmp, 'plugin-data', 'biomimetic-memory')
-    const imported = archive.importArchive(from, restored)
+    const imported = archive.importArchive(from, restored, { force: Boolean(edited) })
     const purged = (imported && imported.purged) || {}
     // 撤回过的：墓碑里的 id，加上导入按墓碑确认后剔掉的经历的当前 id（只靠旧 id 撤回的，墓碑里没有当前 id）
     const withdrawn = withdrawnIds(tombstones.readAll(restored).rows)
@@ -536,7 +548,7 @@ export function restoreCheck({ from, data = '' }) {
   }
   report.ok = report.checks.every((c) => c.ok)
   const fatalOk = report.checks.filter((c) => c.name !== '与原数据一致' && c.fatal !== false).every((c) => c.ok)
-  const caution = report.checks.filter((c) => c.fatal === false && !c.ok).map((c) => c.name)
+  const caution = report.checks.filter((c) => c.fatal === false && !c.ok && c.name !== '备份包完整').map((c) => c.name)
   const compareCheck = report.checks.find((c) => c.name === '与原数据一致')
   // 没给原目录时只说"演练通过"，不能声称"与原数据一致"——那需要真的比过。
   let verdict = !fatalOk
@@ -549,6 +561,7 @@ export function restoreCheck({ from, data = '' }) {
           ? '可恢复（未提供原数据，未做一致性比对；封存日志有坏行，展示前须修复）'
           : '可恢复（未提供原数据，未做一致性比对）')
   if (verdict !== '不可恢复' && caution.length) verdict += '；要注意：' + caution.join('、') + '（见 checks）'
+  if (verdict !== '不可恢复' && edited) verdict += '；' + edited + '（见 checks）'
   if (verdict !== '不可恢复' && manifestUnchecked) verdict += '；清单没有自己的校验值（旧版本打的包），清单本身没法核'
   report.verdict = verdict
   return report
