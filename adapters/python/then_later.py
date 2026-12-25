@@ -1,4 +1,4 @@
-"""whale-memory 的最小 Python 封装（单文件、零第三方依赖）。
+"""then-later 的最小 Python 封装（单文件、零第三方依赖）。
 
 它**不重写库**：每个动作都变成一次
 `node adapters/cli/memory-cli.mjs <命令> ... --data <数据根>` 子进程，
@@ -22,8 +22,8 @@ CLI 把结果以 JSON 打到 stdout，这里解析成 dict。
     mem.revise(made['id'], '后来把手也装上了')
     mem.seal(made['id'], note='先不提这件事')
 
-环境变量（都可选）：``WHALE_CLI`` 指到 ``memory-cli.mjs``；``WHALE_NODE`` 指到 node 可执行文件；
-``WHALE_LANG`` 给 ``zh`` / ``en``（只影响标签，不改数据）。
+环境变量（都可选）：``THEN_LATER_CLI`` 指到 ``memory-cli.mjs``；``THEN_LATER_NODE`` 指到 node 可执行文件；
+``THEN_LATER_LANG`` 给 ``zh`` / ``en``（只影响标签，不改数据）。
 
 只依赖 CPython 3.8+ 标准库（subprocess / json / shutil / os / pathlib / typing）。
 """
@@ -75,7 +75,7 @@ def _env_data_dir(env: Optional[Dict[str, str]] = None) -> Optional[str]:
 
 
 def default_cli_path() -> Optional[Path]:
-    """找 CLI：环境变量 WHALE_CLI 优先，其次按本文件位置推（仓库里的 adapters/cli）。"""
+    """找 CLI：环境变量 THEN_LATER_CLI 优先，其次按本文件位置推（仓库里的 adapters/cli）。"""
     env = _read_env("CLI")
     if env:
         return Path(env).expanduser()
@@ -158,10 +158,10 @@ class ThenLater:
         self.data_root = Path(data_root).expanduser().resolve()
         self.node = node or _default_node()
         if not self.node:
-            raise ThenLaterError("找不到 node 可执行文件：设 WHALE_NODE 或把 node 放进 PATH")
+            raise ThenLaterError("找不到 node 可执行文件：设 THEN_LATER_NODE 或把 node 放进 PATH")
         cli_path = Path(cli).expanduser() if cli else default_cli_path()
         if not cli_path or not Path(cli_path).is_file():
-            raise ThenLaterError("找不到 memory-cli.mjs：设 WHALE_CLI 指到它（仓库里的 adapters/cli/memory-cli.mjs）")
+            raise ThenLaterError("找不到 memory-cli.mjs：设 THEN_LATER_CLI 指到它（仓库里的 adapters/cli/memory-cli.mjs）")
         self.cli = Path(cli_path).resolve()
         self.lang = lang
         self.timeout = timeout

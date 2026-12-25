@@ -61,9 +61,9 @@ overlay 会注入所有会话，每一轮都生效。
 
 ## 8. 装之前先核对版本
 
-- 核心包是 `whale-memory-core`；情绪采集是 `whale-emotion-intake`，稿本是 `whale-drafts`，三个包各自发版。
-- 装之前先看 `npm view whale-memory-core dist-tags`——缓存和镜像偶尔会给旧版本。
-- 本机服务 `whale-memory-serve` 和统一入口 `whale-memory`（体检、备份、恢复演练、重签 `memory.sqlite` 与全部记忆命令）都在 `whale-memory-core` 包里；Python HTTP 客户端和运维演练 `tools/ops-drill.mjs` 只在仓库里。
+- 核心包是 `then-later`；情绪采集是 `whale-emotion-intake`，稿本是 `whale-drafts`，三个包各自发版。
+- 装之前先看 `npm view then-later dist-tags`——缓存和镜像偶尔会给旧版本。
+- 本机服务 `then-later-serve` 和统一入口 `then-later`（体检、备份、恢复演练、重签 `memory.sqlite` 与全部记忆命令）都在 `then-later` 包里；Python HTTP 客户端和运维演练 `tools/ops-drill.mjs` 只在仓库里。
 - MCP 入口的最新说明以仓库里的 [adapters/mcp/README.md](../adapters/mcp/README.md) 为准。
 
 ## 9. 已知没修的
@@ -88,7 +88,7 @@ overlay 会注入所有会话，每一轮都生效。
 
 ## 12. 想象抽屉太大
 
-一条想象最多 1000 字，正常写很多年，`imagined-events.jsonl` 也到不了几十 MB。体检（`whale-memory doctor <记忆目录>`）在它超过 64 MB 时提醒一句（只给大小，不判失败）。真到了这么大，多半是有循环或脚本在一直写。
+一条想象最多 1000 字，正常写很多年，`imagined-events.jsonl` 也到不了几十 MB。体检（`then-later doctor <记忆目录>`）在它超过 64 MB 时提醒一句（只给大小，不判失败）。真到了这么大，多半是有循环或脚本在一直写。
 
 现在的行为（0.41 起）：
 
@@ -99,10 +99,10 @@ overlay 会注入所有会话，每一轮都生效。
 怎么办：
 
 1. 先找到是谁在循环写，停掉它。不停的话，下面做完还会再满。
-2. 停掉所有用这个记忆目录的进程（MCP、`whale-memory-serve`、宿主），免得做到一半有人写进来。
-3. 先整库备份一次：`whale-memory backup --data <数据根目录> --out <备份目录>`（数据根目录是下面有 `plugin-data/` 的那一层；备份目录不能放在数据根里面）。
+2. 停掉所有用这个记忆目录的进程（MCP、`then-later-serve`、宿主），免得做到一半有人写进来。
+3. 先整库备份一次：`then-later backup --data <数据根目录> --out <备份目录>`（数据根目录是下面有 `plugin-data/` 的那一层；备份目录不能放在数据根里面）。
 4. 把 `imagined-events.jsonl` 改个名留档，比如 `imagined-events.jsonl.20261212.bak`。改名以后抽屉从空开始，能照常写。改了名的文件库不再读它，也不会自己去删它（整库 `purge` 删整个记忆目录时会连它一起删）：体检把它列在「认不出」里，整库备份照样带着它。不想让以后的每份备份都带着它，就在备份过之后把它挪出记忆目录，另外保管。
-5. 想留下其中一部分：按要留的那几条的 id，把留档文件里这个 id 的**每一行**都原样拷进新的 `imagined-events.jsonl`，一行不改，顺序照旧（「写下」在前，「放下」在后）。只拷了「写下」、漏了后面的「放下」，体检照样通过，但那一条会重新显示成还想着的。拷完跑一次体检：`whale-memory doctor <数据根目录>/plugin-data/biomimetic-memory`，「坏行」那一项要通过。
+5. 想留下其中一部分：按要留的那几条的 id，把留档文件里这个 id 的**每一行**都原样拷进新的 `imagined-events.jsonl`，一行不改，顺序照旧（「写下」在前，「放下」在后）。只拷了「写下」、漏了后面的「放下」，体检照样通过，但那一条会重新显示成还想着的。拷完跑一次体检：`then-later doctor <数据根目录>/plugin-data/biomimetic-memory`，「坏行」那一项要通过。
 6. 不管用什么办法手改过 `imagined-events.jsonl`，都顺手把旁边库写的 `imagined-index.json` 删掉（有的话；第一行以 `{"about":"Index of imagined-events.jsonl` 开头的才是库写的，别的是你自己的文件，别删）。换成另一个文件、截短、改了最后一行它自己认得出来；在原处改写了前面的内容（包括截短以后又写回去），最后一行的位置和内容又都没变，它认不出来。
 
 要修的已知问题，见 [threat-model.md](archive/threat-model.md)。

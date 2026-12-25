@@ -24,8 +24,8 @@ const npmMissing = (() => {
   return r.status === 0 ? false : '当前环境跑不了 npm（npm --version 退出码 ' + r.status + '），跳过打包检查'
 })()
 
-const { WHALE_DATA_DIR: _drop, ...baseEnv } = process.env
-const ENV = { ...baseEnv, WHALE_LANG: 'zh' }
+const { THEN_LATER_DATA_DIR: _drop, WHALE_DATA_DIR: _before, ...baseEnv } = process.env
+const ENV = { ...baseEnv, THEN_LATER_LANG: 'zh' }
 
 const MUST_SHIP = [
   'bin/cli.mjs',
@@ -98,7 +98,7 @@ test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与四个
   assert.match(fs.readFileSync(path.join(pkgDir, 'bin/cli.mjs'), 'utf8'), /^#!\/usr\/bin\/env node\r?\n/)
 })
 
-test('解包后的包目录：不靠仓库其余部分，whale-memory doctor 与 write / read 都能跑通', { skip: npmMissing }, (t) => {
+test('解包后的包目录：不靠仓库其余部分，then-later doctor 与 write / read 都能跑通', { skip: npmMissing }, (t) => {
   const tmp = tmpDir('whale-core-pack-')
   t.after(() => safeRemove(tmp))
   const info = packJson(['--pack-destination', tmp])

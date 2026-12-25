@@ -13,19 +13,19 @@ This is not a service with an SLA. It is one process, synchronous, one request a
 
 ```sh
 # from the npm package (0.33.0 and later)
-npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
+npx -y then-later serve --data /path/to/data --token-file /path/to/serve.token
 
 # or directly in the repository
 node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serve.token
 ```
 
-`--data` is the data root that contains `plugin-data/`, same as the CLI. If omitted, it uses `WHALE_DATA_DIR`; if that is also omitted, it uses `./data`.
+`--data` is the data root that contains `plugin-data/`, same as the CLI. If omitted, it uses `THEN_LATER_DATA_DIR`; if that is also omitted, it uses `./data`.
 
 | Option | Effect |
 | --- | --- |
-| `--data` | Data root. It contains `plugin-data/`. Falls back to `WHALE_DATA_DIR`, then `./data` |
-| `--token-file` | Token file. If it does not exist, a random token is generated and written there. If it exists, the file wins. If both this and `WHALE_SERVE_TOKEN` are given, the file wins. **It must be outside the data root** (inside it, the service refuses to start: backups and exports would carry the token away) |
-| `WHALE_SERVE_TOKEN` | Another token source. If neither this nor `--token-file` is present, the service does not start |
+| `--data` | Data root. It contains `plugin-data/`. Falls back to `THEN_LATER_DATA_DIR`, then `./data` |
+| `--token-file` | Token file. If it does not exist, a random token is generated and written there. If it exists, the file wins. If both this and `THEN_LATER_SERVE_TOKEN` are given, the file wins. **It must be outside the data root** (inside it, the service refuses to start: backups and exports would carry the token away) |
+| `THEN_LATER_SERVE_TOKEN` | Another token source. If neither this nor `--token-file` is present, the service does not start |
 | `--port` | Port, default `7411`. `0` lets the system pick a free port; the actual port is in the first stdout JSON line |
 | `--host` | Accepts only `127.0.0.1` / `::1` / `localhost`. Default `127.0.0.1`. `localhost` always listens on `127.0.0.1` (it is not left to the system resolver); after listening, the actual address is checked again, and a non-loopback address closes the server with exit code 2 |
 | `--readonly true` | Read tools only. Write tools are not exposed; calling one gives `unknown_tool` |
@@ -34,7 +34,7 @@ node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serv
 | `--similar-check true` | Turn on the similar-write check for `memory_write` (0.42): if something similar was written in the last 10 minutes, this call is not written and returns `ok: true, written: false` with that entry; call again with `confirm: true` to write it. **Off by default here**: a program that only checks `ok` would treat an unwritten call as written. Turn it on when a model calls this service directly |
 | `--exit-on-stdin-close true` | Stop gracefully when stdin reaches its end (see “Stopping” below). The parent must give the service a pipe as stdin; if stdin is not a pipe, the service does not start |
 
-Unknown options are rejected; they are never silently ignored. Options must start with two ASCII hyphens (`--name value` or `--name=value`): a single hyphen (`-readonly`), an em dash (`—readonly`), full-width hyphens (`－－readonly`), a missing prefix (`readonly=true`), extra arguments, and repeating an option all fail with exit code 2. The same holds when forwarded through `whale-memory serve …`. Boolean switches need an explicit `true` or `false`.
+Unknown options are rejected; they are never silently ignored. Options must start with two ASCII hyphens (`--name value` or `--name=value`): a single hyphen (`-readonly`), an em dash (`—readonly`), full-width hyphens (`－－readonly`), a missing prefix (`readonly=true`), extra arguments, and repeating an option all fail with exit code 2. The same holds when forwarded through `then-later serve …`. Boolean switches need an explicit `true` or `false`.
 
 The first stdout line is JSON for the parent process. It never contains the token.
 
@@ -55,10 +55,10 @@ Startup messages go to stderr. If the token file was just generated, stderr also
 A token is required. Without one, the service does not start.
 
 - `--token-file` points to a file. If it does not exist, 32 random bytes are written there. It is create-only and does not overwrite.
-- Or set `WHALE_SERVE_TOKEN`.
+- Or set `THEN_LATER_SERVE_TOKEN`.
 - The token must be at least 24 characters and contain no whitespace.
 - Requests use `Authorization: Bearer <token>`.
-- The token file must be outside the data root, for example `%APPDATA%\whale-memory\serve.token` or `~/.config/whale-memory/serve.token`. Inside the data root, the service refuses to start.
+- The token file must be outside the data root, for example `%APPDATA%\then-later\serve.token` or `~/.config/then-later/serve.token`. Inside the data root, the service refuses to start.
 - On POSIX, a newly created token file is `0600`. When reading an existing file, any group or other permission (`mode & 077` not zero) makes the service refuse to start; run `chmod 600` first.
 - On Windows, `0600` does not apply and a new file inherits the directory permissions (for example, every signed-in user may modify files under `D:\`). When the service creates the token file, it runs `icacls` to remove inheritance and grant full control to the current account. When running as an elevated administrator, explicit entries for SYSTEM and the Administrators group stay (they can take over any file anyway; Windows OpenSSH accepts the same two for private keys); no other account keeps any access. If that fails (for example, `icacls` cannot run), startup continues and stderr says so. **An existing token file is not checked on Windows** (this cannot be judged reliably): if you create or copy a token file yourself, keep it in a directory only you can read.
 - Do not commit the token file.
@@ -84,7 +84,7 @@ For tool descriptions see [`../../adapters/mcp/README.md`](../../adapters/mcp/RE
 
 `memory_detail`, `memory_recall`, `memory_search`, `memory_read`, `memory_recap`, `memory_chapters`, `memory_book`, `memory_waking`, `memory_write`, `memory_revise`, `memory_unfinished`, `memory_seal`, `memory_link`, `memory_chapter`, `memory_imagined` (disabled).
 
-`--owner true` adds `memory_unsaid`, limited to `list` in read-only mode. See below for local model tools. Check `GET /v1/tools` for the active list. With `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` set before starting, `memory_search` also [searches by meaning](connect.md#searching-by-meaning).
+`--owner true` adds `memory_unsaid`, limited to `list` in read-only mode. See below for local model tools. Check `GET /v1/tools` for the active list. With `THEN_LATER_EMBED_PORT` and `THEN_LATER_EMBED_MODEL` set before starting, `memory_search` also [searches by meaning](connect.md#searching-by-meaning).
 
 ## curl example
 
@@ -238,9 +238,9 @@ For multiple roles, start multiple processes, each with its own port and token. 
 `createApp(cfg, deps)` is a pure function and does not touch a socket. `listen(cfg, deps)` starts listening.
 
 ```js
-import { createApp } from 'whale-memory-core/serve'
+import { createApp } from 'then-later/serve'
 
-const token = process.env.WHALE_SERVE_TOKEN
+const token = process.env.THEN_LATER_SERVE_TOKEN
 const app = createApp({ data: '/path/to/data', owner: false, readonly: false, token })
 const res = app.handle({
   method: 'GET', url: '/v1/info',
@@ -249,13 +249,13 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention` (all require `WHALE_LOCAL_RECALL_PORT`, and the last two also require `--owner true`), plus `memory_search` when `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` are set. They wait for a local model and return a Promise. Writing `await app.handle(…)` everywhere also works. `memory_search` may keep filling in vectors after it has answered; to stop that, pass `createApp` a `signal` (an `AbortSignal`) and abort it when you shut down.
+`handle()` returns synchronously. The exceptions are `memory_recall_local`, `memory_recall_dual` and `memory_attention` (all require `THEN_LATER_LOCAL_RECALL_PORT`, and the last two also require `--owner true`), plus `memory_search` when `THEN_LATER_EMBED_PORT` and `THEN_LATER_EMBED_MODEL` are set. They wait for a local model and return a Promise. Writing `await app.handle(…)` everywhere also works. `memory_search` may keep filling in vectors after it has answered; to stop that, pass `createApp` a `signal` (an `AbortSignal`) and abort it when you shut down.
 
 ```js
-import { listen } from 'whale-memory-core/serve'
+import { listen } from 'then-later/serve'
 
 const running = await listen(
-  { data: '/path/to/data', host: '127.0.0.1', port: 7411, token: process.env.WHALE_SERVE_TOKEN },
+  { data: '/path/to/data', host: '127.0.0.1', port: 7411, token: process.env.THEN_LATER_SERVE_TOKEN },
   { log: (line) => console.error(line) }
 )
 console.error(running.url)
@@ -264,7 +264,7 @@ await running.close()
 
 `createApp` / `listen` accept a `doctor` dependency in `deps`. Without it, `/v1/doctor` returns `501 not_available`. They also accept `logError(line)` for the raw messages of 500-class errors; without it they go to stderr.
 
-Embedding does not change the process-wide lock wait (the library default is 30 seconds). To wait only 3 seconds like the command line, call `setWriteLockTimeout(3000)` (`whale-memory-core/file-lock`) yourself.
+Embedding does not change the process-wide lock wait (the library default is 30 seconds). To wait only 3 seconds like the command line, call `setWriteLockTimeout(3000)` (`then-later/file-lock`) yourself.
 
 ## Not included
 

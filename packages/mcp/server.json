@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.firefly1office/whale-memory",
-  "title": "whale-memory",
+  "name": "io.github.firefly1office/then-later",
+  "title": "then-later",
   "description": "Autobiographical memory for AI characters: what happened then, and what she thinks later.",
   "repository": {
-    "url": "https://github.com/firefly1office/whale-memory",
+    "url": "https://github.com/firefly1office/then-later",
     "source": "github",
     "subfolder": "packages/mcp"
   },
@@ -19,13 +19,13 @@
       },
       "environmentVariables": [
         {
-          "name": "WHALE_DATA_DIR",
-          "description": "Data directory. Defaults to ~/.whale-memory/data.",
+          "name": "THEN_LATER_DATA_DIR",
+          "description": "Data directory. Defaults to ~/.then-later/data.",
           "isRequired": false,
           "format": "filepath"
         },
         {
-          "name": "WHALE_LANG",
+          "name": "THEN_LATER_LANG",
           "description": "Language of the text shown to the model: zh or en. Follows the system locale by default.",
           "isRequired": false,
           "format": "string",

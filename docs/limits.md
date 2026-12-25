@@ -169,4 +169,4 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 - 需要合规级加密与单条删除（GDPR 那类）
 - 需要开箱即用的聊天记忆中间件
 
-这些场景请用专门的记忆基础设施；whale-memory 只做“人格层”那一小块。不够用不是 bug，是边界。
+这些场景请用专门的记忆基础设施；then-later 只做“人格层”那一小块。不够用不是 bug，是边界。

@@ -9,7 +9,7 @@
 它不在包入口里，按子路径引入：
 
 ```js
-import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
+import { decideManners, renderMannersHint } from 'then-later/manners'
 ```
 
 ## 什么时候用
@@ -23,7 +23,7 @@ import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
 ## 最小例子
 
 ```js
-import { decideManners, renderMannersHint } from 'whale-memory-core/manners'
+import { decideManners, renderMannersHint } from 'then-later/manners'
 
 const d = decideManners({
   enabled: true,              // 不传就是关

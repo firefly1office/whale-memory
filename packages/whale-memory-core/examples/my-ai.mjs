@@ -1,5 +1,5 @@
 // 一个记得昨天的聊天程序，就这一个文件。MIT 许可：可以拿走，可以改，可以放进你自己的项目。
-// 从空文件夹开始的教程：https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md
+// 从空文件夹开始的教程：https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'
@@ -137,6 +137,7 @@ async function chat() {
     try {
       if (command) console.log(COMMANDS[command](line.slice(command.length).trim()))
       else if (line.startsWith('/')) console.log(HELP)
+      else if (line.length > memory.LIMITS.text) console.log(`（太长了，这句没记下：有 ${line.length} 个字，一次最多 ${memory.LIMITS.text} 个，分几次说吧。）`) // 先看长短，别让人白等模型
       else if (line) {
         process.stdout.write(NAME + '：')
         const dots = setInterval(() => process.stdout.write('.'), 5000) // 模型慢的时候，看得出它还在想

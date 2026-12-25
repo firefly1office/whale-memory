@@ -1,6 +1,6 @@
 # 数据目录里的文件：备份、搬家、能删什么
 
-一个库的全部数据都在**记忆目录**里，也就是 `<数据根>/plugin-data/biomimetic-memory/`。数据根在哪，取决于你怎么启动服务：MCP 服务新装时默认用 `~/.whale-memory/data`（Windows 上是 `%USERPROFILE%\.whale-memory\data`），工作目录下已有 `data/plugin-data/` 时会沿用那里；本机 HTTP 服务（`whale-memory serve`）默认用工作目录下的 `data`。`--data` 和 `WHALE_DATA_DIR` 可以改。MCP 服务启动时会把实际路径写进日志，见[接入说明](connect-zh.md#记忆存在哪里)。
+一个库的全部数据都在**记忆目录**里，也就是 `<数据根>/plugin-data/biomimetic-memory/`。数据根在哪，取决于你怎么启动服务：MCP 服务新装时默认用 `~/.then-later/data`（Windows 上是 `%USERPROFILE%\.then-later\data`），工作目录下已有 `data/plugin-data/` 时会沿用那里；本机 HTTP 服务（`then-later serve`）默认用工作目录下的 `data`。`--data` 和 `THEN_LATER_DATA_DIR` 可以改。MCP 服务启动时会把实际路径写进日志，见[接入说明](connect-zh.md#记忆存在哪里)。
 
 目录里的文件按「丢了会怎样」分成四类：
 
@@ -16,7 +16,7 @@
 想看自己的目录里有哪些文件、各属于哪一类，跑一次体检：
 
 ```bash
-npx -y -p whale-memory-core whale-memory doctor <记忆目录>
+npx -y then-later doctor <记忆目录>
 ```
 
 最后一项「文件分类」会逐个列出文件、类别和大小，列的是体检开始那一刻（SQLite 检查之前）的目录。认不出的文件单独列出，体检不会删也不会改它们。
@@ -89,8 +89,8 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 先停掉所有在写的进程：MCP 服务、HTTP 服务、宿主；用 `sqlite` 后端时也关掉所有打开库的连接。然后：
 
 ```bash
-npx -y -p whale-memory-core whale-memory backup --data <数据根> --out <备份目录> [--keep 7]
-npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> --data <数据根>
+npx -y then-later backup --data <数据根> --out <备份目录> [--keep 7]
+npx -y then-later restore-check --from <备份包目录> --data <数据根>
 ```
 
 `backup`、`restore-check` 的 `--json` 和 `migrate-later-events`、`migrate-recall-events` 的 `--dry-run` 都只写开关名。用空格或等号加值都会停下，前两条命令退出 1，后两条退出 2。
@@ -100,7 +100,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 - 拷之前和拷之后各看一遍每个文件的大小和修改时间。拷的过程中有文件变了、或者不见了，就整个重来；试了三次还在变，就报错退出。这是尽力检测，不是锁：写的进程恰好在两次查看之间停住，它看不出来。所以还是要先停掉写入。
 - `memory.sqlite` 用 SQLite 自己的 `VACUUM INTO` 打成一份一致的单文件，`-wal`、`-shm` 不再单独拷。下面几种情况不走这条路，原样拷库文件和它的旁文件，坏掉的库也原样留下来：这台机器拿不到 `node:sqlite`；库打不开；库是 0 字节；库或它的 `-wal`、`-journal` 是链接。
 - 只跳过库自己产生的锁、临时文件和 `-shm`，规则和体检同一套；`prompt-overlay/` 里也只跳过库自己写的那几个位置。你自己放进记忆目录的文件，不管叫什么、放在哪一层，都会打进包里。
-- 记忆目录第一层有一个你自己的 `manifest.json`（不分大小写；比如宿主插件自己的快照清单，或者以前把备份包整个拷回记忆目录时留下的旧清单）时，它按原名原样打进包里，备份包的清单改叫 `whale-memory-export.json`，谁也不覆盖谁；`import`、`restore-check` 两种包都认。记忆目录里同时还有一个 `whale-memory-export.json` 时，清单没有名字可用，备份会报错；记忆目录里有一个本身就是 whale-memory 包清单的 `whale-memory-export.json` 时，它会被当成包的清单，备份也会报错。先把它改名或挪走。
+- 记忆目录第一层有一个你自己的 `manifest.json`（不分大小写；比如宿主插件自己的快照清单，或者以前把备份包整个拷回记忆目录时留下的旧清单）时，它按原名原样打进包里，备份包的清单改叫 `whale-memory-export.json`，谁也不覆盖谁；`import`、`restore-check` 两种包都认。记忆目录里同时还有一个 `whale-memory-export.json` 时，清单没有名字可用，备份会报错；记忆目录里有一个本身就是 then-later 包清单的 `whale-memory-export.json` 时，它会被当成包的清单，备份也会报错。先把它改名或挪走。
 - `--keep N` 轮换旧备份时，只碰名字一个字不差是 `memory-backup-<时间>` 格式（比如 `memory-backup-2026-12-07T15-24-21-561Z`）、而且整包校验通过的目录；刚打的这一份永远留着。你手工起的别的名字、往备份目录里放了自己东西的，都不会被删。但手工起成一模一样格式的名字，没法和这个命令建的区分开，会被一起轮换：自己的归档别放进这个备份目录，或者换个名字。
 - 一条经历都没有（主文件不见了或是空的）、却有事件指着没撤回过的经历时，照样打包，回执多一个 `warning`，这一轮不删任何旧备份。先停掉写入，再从更早的备份里把它找回来。
 - 轮换到某一份旧备份时，先逐条核对：旧包里每条没撤回的经历，新包里都得读得出、正文相同，追加后记不影响轮换。封存日志要接得上，旧包里封着的经历也得仍然封着，后来解封或撤回的除外。正文或封存对不上、缺了哪一条、哪边的经历有坏编码或坏行，或者核不清，就留着这份旧的，回执带 `warning`。你自己换过记忆目录的内容（比如导入了另一份）也会这样，确认没丢以后手动删旧的。
@@ -179,18 +179,18 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 先停掉所有用这个目录的进程，再选一种搬法：
 
 - **复制整个数据根目录**（库自己的锁目录不拷）。这样数据根里的其它东西也一起搬走了，比如迁移工具放在 `<数据根>/backups/` 下的迁移前备份。
-- **用备份包**：在旧位置 `backup`，在新位置 `whale-memory import --data <新数据根> --from <备份包目录>`。备份包只有记忆目录，数据根里的其它东西（迁移前备份、导入时留下的 `.pre-import-*`）要自己另外拷。
+- **用备份包**：在旧位置 `backup`，在新位置 `then-later import --data <新数据根> --from <备份包目录>`。备份包只有记忆目录，数据根里的其它东西（迁移前备份、导入时留下的 `.pre-import-*`）要自己另外拷。
 
 然后：
 
-1. 在客户端配置里改 `--data`，或者改 `WHALE_DATA_DIR`。
-2. 对新位置跑一次 `whale-memory doctor <新的记忆目录>`，确认全部通过、条数和搬家前一样。
-3. 用 `sqlite` 后端的，复制或恢复后文件身份会变，读库报 `STORAGE_STALE`。跑 `whale-memory resign-storage <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；不加 `--write` 只核对，核的是拷到临时目录里的那份库（跑完就删），记忆目录里不多一个文件；中途被打断的，系统临时目录里会留下 `whale-resign-storage-*`，里面有全部正文，自己删掉就好。**别指到备份包**：改了包里的库，整包就和清单对不上，再也导不进去。认出是备份包，它会停下、退出 1，一个字节都不动；先 `import` 到新目录，再对新目录重签。真要签时，动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。0.46.0 和更早的 npm 包里没有这条命令，从同版本的仓库根目录跑 `node tools/resign-storage.mjs <新的记忆目录> --write`，记忆目录写绝对路径。
+1. 在客户端配置里改 `--data`，或者改 `THEN_LATER_DATA_DIR`。
+2. 对新位置跑一次 `then-later doctor <新的记忆目录>`，确认全部通过、条数和搬家前一样。
+3. 用 `sqlite` 后端的，复制或恢复后文件身份会变，读库报 `STORAGE_STALE`。跑 `then-later resign-storage <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；不加 `--write` 只核对，核的是拷到临时目录里的那份库（跑完就删），记忆目录里不多一个文件；中途被打断的，系统临时目录里会留下 `then-later-resign-storage-*`，里面有全部正文，自己删掉就好。**别指到备份包**：改了包里的库，整包就和清单对不上，再也导不进去。认出是备份包，它会停下、退出 1，一个字节都不动；先 `import` 到新目录，再对新目录重签。真要签时，动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。0.46.0 和更早的 npm 包里没有这条命令，从同版本的仓库根目录跑 `node tools/resign-storage.mjs <新的记忆目录> --write`，记忆目录写绝对路径。
 
 令牌文件：
 
-- MCP 服务开 HTTP（`whale-memory-mcp --http`）时，默认令牌文件是数据根上一级的 `mcp-token`；用 `--token-file` 指定过的，就在你指定的位置；只用 `WHALE_MCP_TOKEN` 时没有令牌文件。
-- 本机 HTTP 服务（`whale-memory serve`）用 `--token-file` 指定的文件（必须在数据根外面）或 `WHALE_SERVE_TOKEN`，没有默认文件。
+- MCP 服务开 HTTP（`then-later-mcp --http`）时，默认令牌文件是数据根上一级的 `mcp-token`；用 `--token-file` 指定过的，就在你指定的位置；只用 `THEN_LATER_MCP_TOKEN` 时没有令牌文件。
+- 本机 HTTP 服务（`then-later serve`）用 `--token-file` 指定的文件（必须在数据根外面）或 `THEN_LATER_SERVE_TOKEN`，没有默认文件。
 
 按你实际的配置把令牌一起带走；要是在新位置重新生成了令牌，记得同时更新客户端里的令牌。
 

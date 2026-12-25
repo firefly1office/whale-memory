@@ -2,7 +2,7 @@
 
 > [English](en/eval.md) · 中文（本页）
 
-用 whale-memory 之前，你大概想知道三件事：角色想不起来的时候会不会编，封存的事会不会被翻出来，写下的话会不会被改。这一页回答这些，也说清检索的上限，以及你该怎么自己复跑评测。
+用 then-later 之前，你大概想知道三件事：角色想不起来的时候会不会编，封存的事会不会被翻出来，写下的话会不会被改。这一页回答这些，也说清检索的上限，以及你该怎么自己复跑评测。
 
 ## 它能保证什么
 
@@ -43,7 +43,7 @@ node tools/eval-v2.mjs --check        # 检安全边界与指标回归线
 npm run eval:small                    # 小回归集
 npm run eval:acceptance               # 实验检索 verified 当前未达标，退出 1，差距见 failures
 node tools/eval-local-recall.mjs --port=8081 --split=v3 --review=grounded --check   # 本机模型
-node tools/eval-dual-recall.mjs v3    # 双通道回想（先设置 WHALE_LOCAL_RECALL_PORT）
+node tools/eval-dual-recall.mjs v3    # 双通道回想（先设置 THEN_LATER_LOCAL_RECALL_PORT）
 ```
 
 `npm run check` 会把其中不需要模型的几项一起跑。

@@ -1,5 +1,5 @@
 // 可运行示例：不需要任何宿主，node demo.mjs
-// Runnable example, no host needed: node demo.mjs   (--lang en | zh; default follows WHALE_LANG, then your system locale)
+// Runnable example, no host needed: node demo.mjs   (--lang en | zh; default follows THEN_LATER_LANG, then your system locale)
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,7 +27,7 @@ const S = lang === 'zh' ? {
   p1: ['Keep it short. If you cannot remember, say so.', 'first version'], p2: ['Keep it short. If you cannot remember, say so. Being slow when tired is not a failure.', 'one more line']
 }
 
-const DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'whale-demo-')), 'data')
+const DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-demo-')), 'data')
 const dir = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 fs.mkdirSync(dir, { recursive: true })
 

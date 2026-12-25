@@ -2,7 +2,7 @@
 
 > 中文（本页）· [English](ROADMAP.en.md)
 
-whale-memory 想证明的是：一个 AI 可以拥有自己的经历，回头看时，还能看见自己是怎么变的。
+then-later 想证明的是：一个 AI 可以拥有自己的经历，回头看时，还能看见自己是怎么变的。
 
 **可以从这里接手**　[音乐会没有开，乐谱却改了](docs/continuity-zh.md)。用虚构排练复查夜间整理的边界，或交一个能分清想象、经历和后来改意的反例。无需模型密钥。长期学习效果未做验证。
 
@@ -10,7 +10,7 @@ whale-memory 想证明的是：一个 AI 可以拥有自己的经历，回头看
 
 这一页公开三件事：我们正在证明什么，已经证到哪一步，还有哪些问题没人做。数字都是实测，出处在链接的报告里；没做的就写「没做」。
 
-**想接一条：** 到下面每条写着的 issue 里留言，说说你打算怎么证。不用等我们回复，直接开始就行。想提新问题，就新开一个 issue。第一次参与，可以先从 [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue) 开始，比如翻译文档、在 mac 上试装。要改代码的，请先读[贡献指南](CONTRIBUTING.md)。
+**想接一条：** 到下面每条写着的 issue 里留言，说说你打算怎么证。不用等我们回复，直接开始就行。想提新问题，就新开一个 issue。第一次参与，可以先从 [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue) 开始，比如翻译文档、在 mac 上试装。要改代码的，请先读[贡献指南](CONTRIBUTING.md)。
 
 **证明的规矩**（我们自己也照这个做）：
 
@@ -72,7 +72,7 @@ O3 已经有了第一版，还差收尾；其余的没人在做，欢迎直接�
 
 ### O1　中文口语问句：既要找得到，也要敢说没有
 
-- **认领**：[#4](https://github.com/firefly1office/whale-memory/issues/4)
+- **认领**：[#4](https://github.com/firefly1office/then-later/issues/4)
 - **现状**：在中文事实召回的 4 份冻结留出集上（[报告](docs/reports/pa-mem-bench-zh.md)），带防编造门禁的两种排序：
   - `literal` 正确拒答率 0.99，召回（recall_any@5）只有 0.10；
   - `hybrid` 正确拒答率 0.95，召回只有 0.28；
@@ -84,13 +84,13 @@ O3 已经有了第一版，还差收尾；其余的没人在做，欢迎直接�
 
 ### O2　中文端到端对照
 
-- **认领**：[#5](https://github.com/firefly1office/whale-memory/issues/5)
+- **认领**：[#5](https://github.com/firefly1office/then-later/issues/5)
 - **现状**：README 里的端到端数字只有英文，中文在同样条件下的对照还没做。
 - **可以开始了**：以前卡在没有合适的中文评测集，现在有了[流年](https://github.com/zyssnhai/qi-liunian)（见 O3）。工具 `tools/eval-e2e.mjs` 目前只读 LongMemEval 和 LoCoMo，要先给它加一个读流年的入口。
 
 ### O3　一套时间真实的中文长期对话评测集
 
-- **认领**：[#6](https://github.com/firefly1office/whale-memory/issues/6)，[@zyssnhai](https://github.com/zyssnhai) 已做出第一版
+- **认领**：[#6](https://github.com/firefly1office/then-later/issues/6)，[@zyssnhai](https://github.com/zyssnhai) 已做出第一版
 - **现状**：我们用过的中文数据里，有的大部分事实都标着同一个时间，「谁先谁后」这类指标在上面量不准。LongMemEval-CN 没有聊天记录，量不了会话召回。
 - **目标**：做一套虚构的、或者许可证允许使用的中文多轮对话，里面要有真实的时间、改主意的过程，还要有该拒答的题。数据集放在你自己的仓库里，这里只接适配器。
 - **进展**：[栖 · 流年](https://github.com/zyssnhai/qi-liunian) v1.0.0 已公开（数据 CC BY 4.0，代码 MIT）。四个虚构故事，从 2025 年写到 2034 年，共 1,000 场对话、10,000 条发言、1,000 道题，其中 200 道在提问那天还证据不足。每句话都有时间，有些问题会在不同日期再问一遍。
@@ -101,25 +101,25 @@ O3 已经有了第一版，还差收尾；其余的没人在做，欢迎直接�
 
 ### O4　该拒答的题
 
-- **认领**：[#7](https://github.com/firefly1office/whale-memory/issues/7)
+- **认领**：[#7](https://github.com/firefly1office/then-later/issues/7)
 - **现状**：在英文端到端对照的 15 道拒答题上，主动查询平均答对 12.25 道，BM25 取前 10 段平均答对 13.75 道（各跑 4 遍；[复现说明](docs/reports/e2e-qa-zh.md)）。题少，差距还不稳。
 - **目标**：先弄清少答对的那几道是材料给少了，还是给的材料把模型带偏了，再提改进。改进要在留出数据上证明。
 
 ### O5　十万条以上：能重建的旁路索引
 
-- **认领**：[#8](https://github.com/firefly1office/whale-memory/issues/8)
+- **认领**：[#8](https://github.com/firefly1office/then-later/issues/8)
 - **现状**：每次召回都会全量扫描。一万条以内，一次召回在百毫秒以内；到十万级，这个实现就不合适了（[规模上限](docs/limits.md)）。本库故意不内置索引。
 - **目标**：在 `examples/` 下做一个宿主侧示例：写入时顺带生成索引（全文检索或向量都行），索引删掉后能从原文重建。出现「索引里有、原文里没有」的情况，就算缺陷。
 
 ### O6　书桌：真实模型会不会自己隔天接着做
 
-- **认领**：[#9](https://github.com/firefly1office/whale-memory/issues/9)
+- **认领**：[#9](https://github.com/firefly1office/then-later/issues/9)
 - **现状**：whale-desk 0.2.x 的验收用的都是合成身份、虚构作品和合成模型，真实模型会不会自主隔天接着做，目前没有证据（[包说明](packages/desk/README.md)）。一键接入包也没在 mac 真机上测过。
 - **目标**：用虚构角色和真实模型设计一个跨日实验：第一天留下一件没做完的作品，第二天给它一段空闲时间，看它会不会回来接着做、怎么接。「什么都不做」也是合法的结果，不能算失败。
 
 ### O7　从模型内部看「记忆推动选择」
 
-- **认领**：[#10](https://github.com/firefly1office/whale-memory/issues/10)
+- **认领**：[#10](https://github.com/firefly1office/then-later/issues/10)
 - **现状**：P2 只能看到模型的输出。Anthropic 2026 年的论文 *Emotion Concepts and their Function in a Large Language Model*（arXiv:2604.07729）在一个模型内部找到了情绪概念的表征，并发现它们会影响行为。
 - **目标**：二选一，或者都做。
   - 在更多模型上复现 P2。四家测过了，只有一家也看得到；为什么有的测得出、有的测不出，还不知道。要换一道不用推理也该改主意的正对照；

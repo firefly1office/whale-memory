@@ -131,7 +131,7 @@ export function inventory(dir) {
     } catch { bytes = null }
     files.push({ name: e.name, type, category, what: category === 'unknown' ? '' : hit.what, bytes })
     if (category === 'unknown') unknown.push(e.name)
-    // 符号链接：库读得到它指向的内容，但 whale-memory backup 只收普通文件和目录，不会把它打进备份包。
+    // 符号链接：库读得到它指向的内容，但 then-later backup 只收普通文件和目录，不会把它打进备份包。
     // 已知目录（比如 prompt-overlay/）里面的链接也算：提示词的历史版本可能整批在链接后面。
     if (type === 'link' && category !== 'runtime' && category !== 'unknown') links.push(e.name)
     if (category !== 'runtime') for (const l of inner) links.push(l)

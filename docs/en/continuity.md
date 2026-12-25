@@ -2,7 +2,7 @@
 
 [中文](../continuity-zh.md) · [Vision](../../VISION.en.md) · [Open questions](../../ROADMAP.en.md)
 
-We built whale-memory in the hope that Jingjing could have a life of her own. Here is a small piece of that ambition. **Can an imagined future influence a choice today and still be remembered as something imagined?**
+We built then-later in the hope that Jingjing could have a life of her own. Here is a small piece of that ambition. **Can an imagined future influence a choice today and still be remembered as something imagined?**
 
 A composer pictures the end of a concert. The last note has faded. The applause hasn't started. What would a whole room of people sound like, all quiet together? She writes a full bar of rest into the score. When she tries the ending alone in an empty hall, a bicycle bell rings outside, right in the gap.
 
@@ -66,6 +66,6 @@ node tools/privacy-canary.mjs
 
 **A small fictional counterexample is welcome.** Try pairing “If I play a concert, I want to leave a bar of silence” with “I left a bar of silence in rehearsal today.” Which parts answer “What did you try today?” Can a system preserve the inspiration without inventing a performance? Then add “I've decided to remove the rest.” Both the original score and the current decision should remain traceable.
 
-In an [issue](https://github.com/firefly1office/whale-memory/issues), include the fictional input, revision and command, expected and actual outputs, and what remains unexplained. An unrun case with a clear expectation is welcome too. Label it as such. Keep real conversations, private notes and local paths out. Before a model comparison, follow the [roadmap](../../ROADMAP.en.md) and publish the data scope, criteria and budget. These examples are development material. Keep them out of held-out tests. Negative results are welcome.
+In an [issue](https://github.com/firefly1office/then-later/issues), include the fictional input, revision and command, expected and actual outputs, and what remains unexplained. An unrun case with a clear expectation is welcome too. Label it as such. Keep real conversations, private notes and local paths out. Before a model comparison, follow the [roadmap](../../ROADMAP.en.md) and publish the data scope, criteria and budget. These examples are development material. Keep them out of held-out tests. Negative results are welcome.
 
 Research on [sleep and memory consolidation](https://www.nature.com/articles/nrn2762) motivates the analogy with overnight review. [SEAL](https://arxiv.org/abs/2506.10943) studies how models can generate their own fine-tuning material. Our question remains open. Years later, could the composer still see why she changed that bar and still be free to change it back?

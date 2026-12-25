@@ -1,9 +1,9 @@
-# whale-memory/core
+# then-later/core
 
 **自传层**内核：只管"她自己的经历"这一层，不是完整的记忆系统。纯 ESM、只用 Node 内置模块。
 
 ```js
-import * as exp from 'whale-memory-core/self-experience'
+import * as exp from 'then-later/self-experience'
 ```
 
 npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文件格式和错误形状列在[随包分发的 v1 契约 §0.1](./contract-v1-zh.md)。`exports` 列出可导入的路径，兼容承诺以契约点名的接口为准。
@@ -16,9 +16,9 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 | --- | --- | --- |
 | `stable` | 根入口的 `selfExperience`、`book`、`archive`、`eraseExperience`、`exportMemory`；子路径 `/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 契约点名的函数 1.x 内不破坏：`addExperience`、`loadAll`、`recall`、`setSealed`、`reviseExperience`（`currentView` 只承诺契约 §3.2-4 的 `backend` 参数和报错），`book.renderBook`，`archive.exportArchive`、`archive.importArchive`，`eraseExperience`、`exportMemory`。同一模块里的其它函数按实验层对待 |
 | `ops` | `/ops/*`、`/storage/*`、`/serve`、`/tombstones`、`/audit`、`/file-lock` | 小版本里可能改，改了一定写进 CHANGELOG |
-| `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本，比如 `"whale-memory-core": "0.38.0"` |
+| `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本，比如 `"then-later": "0.38.0"` |
 
-完整清单见包里的 `api-tiers.json`（装好后在 `node_modules/whale-memory-core/api-tiers.json`）。其中 `functions` 是函数级覆盖表：原始日志读写、`openBackend`、存储后端、doctor、admin 都是 `ops`。**`ops` 是原始存储与运维接口，不得拿去展示，也不得拼进提示词；需要展示时使用默认视图的展示读取。**
+完整清单见包里的 `api-tiers.json`（装好后在 `node_modules/then-later/api-tiers.json`）。其中 `functions` 是函数级覆盖表：原始日志读写、`openBackend`、存储后端、doctor、admin 都是 `ops`。**`ops` 是原始存储与运维接口，不得拿去展示，也不得拼进提示词；需要展示时使用默认视图的展示读取。**
 
 ## 包含什么、不包含什么
 
@@ -35,9 +35,9 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 - vault 存储与索引、evidence-policy 取证、consolidator 合并、注入预算
 - 跨会话可见性判断、宿主工具注册（分层读取可传 `allows(row)` 由宿主过滤）
 
-如果你要的是"一个 agent 的自传记忆"，这个包够用；如果你要的是"完整记忆系统"，看 [`docs/archive/architecture.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/architecture.md) 与 [`docs/archive/porting.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/porting.md)。
+如果你要的是"一个 agent 的自传记忆"，这个包够用；如果你要的是"完整记忆系统"，看 [`docs/archive/architecture.md`](https://github.com/firefly1office/then-later/blob/main/docs/archive/architecture.md) 与 [`docs/archive/porting.md`](https://github.com/firefly1office/then-later/blob/main/docs/archive/porting.md)。
 
-包名 `whale-memory-core`，入口：`whale-memory-core`（命名导出），以及 `package.json` `exports` 里列出的子路径。哪些能放心依赖，见上面的分层表。
+包名 `then-later`，入口：`then-later`（命名导出），以及 `package.json` `exports` 里列出的子路径。哪些能放心依赖，见上面的分层表。
 
 | 模块 | 作用 |
 |---|---|
@@ -54,50 +54,50 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 ## 安装
 
 ```sh
-npm install whale-memory-core
+npm install then-later
 ```
 
-已发布在 npm：`whale-memory-core`（[npmjs.com](https://www.npmjs.com/package/whale-memory-core)，最新版本以 npm 为准）。也可以从仓库本地安装：`npm install ./packages/core`。
+已发布在 npm：`then-later`（[npmjs.com](https://www.npmjs.com/package/then-later)，最新版本以 npm 为准）。也可以从仓库本地安装：`npm install ./packages/core`。
 
-> 包名带 `-core`。npm 上不带 `-core` 的 `whale-memory` 是别人的包，和本项目无关，别装错。
+> 包名带 `-core`。npm 上不带 `-core` 的 `then-later` 是别人的包，和本项目无关，别装错。
 
-第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md)：做一个记得昨天的聊天程序，刚学编程也能走完。教程用的小客户端就在包里，一个文件：中文是 `examples/my-ai.mjs`，英文是 `examples/my-ai.en.mjs`，拷出来就能跑、能改。
+第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md)：做一个记得昨天的聊天程序，刚学编程也能走完。教程用的小客户端就在包里，一个文件：中文是 `examples/my-ai.mjs`，英文是 `examples/my-ai.en.mjs`，拷出来就能跑、能改。
 
 ## 当 MCP 服务用
 
 包里带一个 MCP 服务（默认 stdio，可用 `--http 7777` 开启本机 Streamable HTTP，零依赖），接到 Claude Desktop、Claude Code、Cursor 等客户端：
 
 ```sh
-npx -y -p whale-memory-core whale-memory-mcp --data /path/to/data
+npx -y then-later mcp --data /path/to/data
 ```
 
-没说出口的抽屉默认不开（`--owner true` 才开）；想象的抽屉（0.40 起，测试功能）还要再加 `--imagined true`；没加时工具表里列的是关着的一版，调用只返回打开方法。`--readonly true` 只给读的工具。工具表与配置写法见仓库里的 [adapters/mcp/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/mcp/README.md)。
+没说出口的抽屉默认不开（`--owner true` 才开）；想象的抽屉（0.40 起，测试功能）还要再加 `--imagined true`；没加时工具表里列的是关着的一版，调用只返回打开方法。`--readonly true` 只给读的工具。工具表与配置写法见仓库里的 [adapters/mcp/README.md](https://github.com/firefly1office/then-later/blob/main/adapters/mcp/README.md)。
 
 ## 体检、备份和本机服务（0.33.0 起）
 
-统一入口 `whale-memory` 把记忆命令和运维工具收在一起，装了包不用克隆仓库：
+统一入口 `then-later` 把记忆命令和运维工具收在一起，装了包不用克隆仓库：
 
 ```sh
-npx -y -p whale-memory-core whale-memory doctor /path/to/data/plugin-data/biomimetic-memory --json   # 八项体检，不改数据
-npx -y -p whale-memory-core whale-memory backup --data /path/to/data --out /path/to/backups
-npx -y -p whale-memory-core whale-memory restore-check --from /path/to/backups/<备份包>
-npx -y -p whale-memory-core whale-memory resign-storage /path/to/data/plugin-data/biomimetic-memory   # 搬家、恢复备份后 memory.sqlite 报 STORAGE_STALE 时用；加 --write 才重签
+npx -y then-later doctor /path/to/data/plugin-data/biomimetic-memory --json   # 八项体检，不改数据
+npx -y then-later backup --data /path/to/data --out /path/to/backups
+npx -y then-later restore-check --from /path/to/backups/<备份包>
+npx -y then-later resign-storage /path/to/data/plugin-data/biomimetic-memory   # 搬家、恢复备份后 memory.sqlite 报 STORAGE_STALE 时用；加 --write 才重签
 ```
 
 常驻进程（比如 Python）可以走本机 HTTP 服务：只听回环、必须带令牌，工具基于 MCP 完整档，不提供导入、导出、删除。令牌文件要放在数据根之外：
 
 ```sh
-npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/outside/data/serve.token
+npx -y then-later serve --data /path/to/data --token-file /path/outside/data/serve.token
 ```
 
-参数与安全边界见仓库里的 [adapters/http/README.md](https://github.com/firefly1office/whale-memory/blob/main/adapters/http/README.md)。
+参数与安全边界见仓库里的 [adapters/http/README.md](https://github.com/firefly1office/then-later/blob/main/adapters/http/README.md)。
 
 ## 运行示例
 
 在安装了包的项目根目录运行（在源码仓库里用 `node packages/core/demo.mjs`）：
 
 ```bash
-node node_modules/whale-memory-core/demo.mjs
+node node_modules/then-later/demo.mjs
 ```
 
 不需要配置文件、不需要 API key、不联网。演示会在临时目录里建一份数据，结束时会输出目录位置，方便检查记录。
@@ -115,9 +115,9 @@ node node_modules/whale-memory-core/demo.mjs
 
 ## 数据
 
-一条经历一行 JSON，格式见 [`docs/archive/schema.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/schema.md)。三条虚构样本在 [`examples/samples/`](https://github.com/firefly1office/whale-memory/tree/main/examples/samples)。
+一条经历一行 JSON，格式见 [`docs/archive/schema.md`](https://github.com/firefly1office/then-later/blob/main/docs/archive/schema.md)。三条虚构样本在 [`examples/samples/`](https://github.com/firefly1office/then-later/tree/main/examples/samples)。
 
-移植说明见仓库根目录 [`docs/archive/porting.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/archive/porting.md)。
+移植说明见仓库根目录 [`docs/archive/porting.md`](https://github.com/firefly1office/then-later/blob/main/docs/archive/porting.md)。
 | 模块 | 作用 |
 |---|---|
 | `self-experience.js` | 经历两层（then / later）、重要度、两段式回想 |

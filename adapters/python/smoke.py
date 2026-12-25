@@ -39,7 +39,7 @@ def check(label, condition, detail=""):
 
 def main():
     if not available():
-        print("环境不具备：找不到 node（WHALE_NODE / PATH）或 memory-cli.mjs（WHALE_CLI）。自查未执行。")
+        print("环境不具备：找不到 node（THEN_LATER_NODE / PATH）或 memory-cli.mjs（THEN_LATER_CLI）。自查未执行。")
         print("  node：" + str(shutil.which("node")))
         print("  cli ：" + str(default_cli_path()))
         return 2

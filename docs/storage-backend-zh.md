@@ -62,7 +62,7 @@ node tools/migrate-storage.mjs <memory-dir> --verify-only # 已有的库和源�
 ## 读：`backend` 选项
 
 ```js
-import { loadAll, recall } from 'whale-memory-core/self-experience'
+import { loadAll, recall } from 'then-later/self-experience'
 
 loadAll(dir)                          // 默认 file
 loadAll(dir, { backend: 'sqlite' })   // 读 memory.sqlite
@@ -120,8 +120,8 @@ recall(dir, '码头', { backend: 'sqlite', mark: true })                        
 node tools/check-seal-storage.mjs <memory-dir>                 # 只核对，不写
 node tools/repair-seal-events.mjs <memory-dir>                 # 演练：报可补几行
 node tools/repair-seal-events.mjs <memory-dir> --write         # 先备份，再补连续尾巴
-whale-memory resign-storage <memory-dir>                       # 演练：逐行核对
-whale-memory resign-storage <memory-dir> --write               # 先留一份库副本，再无损重签 sources；成功就删掉副本
+then-later resign-storage <memory-dir>                       # 演练：逐行核对
+then-later resign-storage <memory-dir> --write               # 先留一份库副本，再无损重签 sources；成功就删掉副本
 ```
 
 `resign-storage` 装了 npm 包就有（0.46.0 和更早的没有），在仓库里也可以跑 `node tools/resign-storage.mjs`。它只签你在用的记忆目录，指到备份包会停下，什么都不动。另外两个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
@@ -145,7 +145,7 @@ whale-memory resign-storage <memory-dir> --write               # 先留一份库
 如果你要直接操作后端，用 `openBackend`：
 
 ```js
-import { openBackend } from 'whale-memory-core/storage/backend'
+import { openBackend } from 'then-later/storage/backend'
 const db = await openBackend({ kind: 'sqlite', dir: memoryDir })
 await db.append(record)
 const rows = await db.all()

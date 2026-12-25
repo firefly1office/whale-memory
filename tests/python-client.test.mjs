@@ -30,7 +30,7 @@ function py(code, { args = [], env = {} } = {}) {
   const clean = { ...process.env }
   for (const key of Object.keys(clean)) if (/_proxy$|^(?:THEN_LATER|WHALE)_/i.test(key)) delete clean[key]
   const child = spawn(PYTHON, ['-X', 'utf8', '-B', '-c', 'import sys; sys.path.insert(0, sys.argv[1])\n' + code, ADAPTER, ...args],
-    { env: { ...clean, WHALE_LANG: 'zh', ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    { env: { ...clean, THEN_LATER_LANG: 'zh', ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const out = [], err = []
   child.stdout.on('data', (d) => out.push(d))
   child.stderr.on('data', (d) => err.push(d))
@@ -192,6 +192,6 @@ for root in ['', '   ', chr(9)]:
     except ValueError as e: assert '（' in str(e)
     else: raise AssertionError('空目录被接受')
 assert ThenLater().data_root == Path(sys.argv[2]).resolve()
-`, { args: [dir], env: { WHALE_DATA_DIR: dir } })
+`, { args: [dir], env: { THEN_LATER_DATA_DIR: dir } })
   assert.equal(r.status, 0, r.err)
 })

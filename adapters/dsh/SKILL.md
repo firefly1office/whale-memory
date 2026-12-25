@@ -1,20 +1,20 @@
-# SKILL: whale-memory（她自己的记忆）
+# SKILL: then-later（她自己的记忆）
 
 给 DSH 或其他能执行命令的 agent 用。不需要 QQ Agent，不需要插件 API。
 
 ## 安装
 
-1. 把整个 `whale-memory` 仓库放到你的工作目录（或子目录）
+1. 把整个 `then-later` 仓库放到你的工作目录（或子目录）
 2. 设一个数据目录：
 
 ```sh
-export WHALE_DATA_DIR=/path/to/data
+export THEN_LATER_DATA_DIR=/path/to/data
 ```
 
 Windows PowerShell：
 
 ```powershell
-$env:WHALE_DATA_DIR = "$env:LOCALAPPDATA/whale-memory-demo"
+$env:THEN_LATER_DATA_DIR = "$env:LOCALAPPDATA/whale-memory-demo"
 ```
 
 3. 所有命令都通过：

@@ -1,6 +1,6 @@
 // 恢复演练：这份备份真的能恢复成同一份记忆吗？
-// 实现在包里（whale-memory-core/ops/restore-check）；仓库里的 tools/restore-check.mjs 是薄包装。
-// 用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]
+// 实现在包里（then-later/ops/restore-check）；仓库里的 tools/restore-check.mjs 是薄包装。
+// 用法：then-later restore-check --from <备份包目录> [--data <原数据根目录>]
 //       node tools/restore-check.mjs --from <备份包目录> [--data <原数据根目录>]
 //   1. 校验整包：manifest 合法、和自己的校验值对得上，每个文件都在、SHA-256 一致；任何一处不对 → 不可恢复。
 //      例外：只有清单自己对不上、列着的文件都没坏 → 照样往下演练，在结论里说清楚
@@ -188,7 +188,7 @@ export function restoreCheck({ from, data = '' }) {
     if (e.unlisted.length) report.unlisted = e.unlisted
     check('备份包完整', false, edited + '。清单就是包里的 ' + e.manifestName + '，打好以后坏了，或者被改过。'
       + (e.unlisted.length ? '包里有 ' + e.unlisted.length + ' 个文件清单没列，导入时不带上：' + e.unlisted.slice(0, 20).join('、') + (e.unlisted.length > 20 ? ' …' : '') + '。' : '')
-      + '要从这一份恢复，导入时加 --force true：whale-memory import --data <数据根目录> --from <备份包目录> --force true。那里已经有数据的话，会先整个改名留在旁边。'
+      + '要从这一份恢复，导入时加 --force true：then-later import --data <数据根目录> --from <备份包目录> --force true。那里已经有数据的话，会先整个改名留在旁边。'
       + ' The package manifest (' + e.manifestName + ') was damaged or edited after the backup was made. The files it lists (' + manifest.files.length + ') are all intact; whether it should list more cannot be verified. To restore from this package, add --force true to the import; data already there is renamed and kept next to it.',
     { fatal: false })
   }
@@ -210,7 +210,7 @@ export function restoreCheck({ from, data = '' }) {
     { fatal: fresh.some((d) => d.fatal) })
   }
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-restore-check-'))
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-restore-check-'))
   try {
     // 看包里的，不看恢复出来的：导入按墓碑剔行时会把文件重写一遍，坏字节在那一步就变成合法的「�」，断了的半行也补上了换行
     let torn = tornTails(from)
@@ -322,7 +322,7 @@ export function restoreCheck({ from, data = '' }) {
           // （可能备份时有人在写，也可能原库后来重新迁移过），所以照实写出来，不下结论。
           const orig = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) ? readStoreStrict(origMem) : null
           check('库能读', false, DB_FILE + ' 和 JSONL 对不上（STORAGE_STALE）' + (orig ? (orig.ok ? '；原目录里的库现在读得通（可能备份时有人在写，也可能原库后来重新迁移过，停掉写入再备份一次更稳妥）' : '，原目录里也一样') : '')
-            + '。备份包不用动，也别对着它重签：先 import 到新目录，再对新目录跑 whale-memory resign-storage <新的记忆目录> --write（在仓库里是 node tools/resign-storage.mjs），逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。Leave the package as it is and do not re-sign it: import it into a new directory first, then run whale-memory resign-storage <new-memory-dir> --write there (in a repository checkout: node tools/resign-storage.mjs); it re-signs matching data only. If refused, save and compare the database before rebuilding.', { fatal: false })
+            + '。备份包不用动，也别对着它重签：先 import 到新目录，再对新目录跑 then-later resign-storage <新的记忆目录> --write（在仓库里是 node tools/resign-storage.mjs），逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。Leave the package as it is and do not re-sign it: import it into a new directory first, then run then-later resign-storage <new-memory-dir> --write there (in a repository checkout: node tools/resign-storage.mjs); it re-signs matching data only. If refused, save and compare the database before rebuilding.', { fatal: false })
         } else {
           // 原库也读不了、而且库文件逐字节相同：备份如实带上了坏现场，不是备份坏了——但库本身要修
           const same = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) && !readStoreStrict(origMem).ok && sameDbBytes(origMem, restored)
@@ -502,7 +502,7 @@ export function main(argv) {
   try {
     const args = parseFlags(argv, { values: ['from', 'data'], switches: ['json'] })   // 输出本来就是 JSON，写不写 --json 都一样
     if (args.help) {
-      console.log('用法：whale-memory restore-check --from <备份包目录> [--data <原数据根目录>]')
+      console.log('用法：then-later restore-check --from <备份包目录> [--data <原数据根目录>]')
       return 0
     }
     const r = restoreCheck({ from: args.from, data: args.data })

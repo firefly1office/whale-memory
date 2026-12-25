@@ -61,9 +61,9 @@ The evaluation set in the repository was written by the authors and the sample i
 
 ## 8. Check the version before installing
 
-- The core package is `whale-memory-core`; emotion intake is `whale-emotion-intake` and the draft manuscripts are `whale-drafts`; the three packages are released separately.
-- Before installing, check `npm view whale-memory-core dist-tags`: caches and mirrors occasionally serve an old version.
-- The local service `whale-memory-serve` and the unified entry `whale-memory` (health check, backup, restore drill, re-signing `memory.sqlite` and all memory commands) are inside the `whale-memory-core` package; the Python HTTP client and the ops drill `tools/ops-drill.mjs` are only in the repository.
+- The core package is `then-later`; emotion intake is `whale-emotion-intake` and the draft manuscripts are `whale-drafts`; the three packages are released separately.
+- Before installing, check `npm view then-later dist-tags`: caches and mirrors occasionally serve an old version.
+- The local service `then-later-serve` and the unified entry `then-later` (health check, backup, restore drill, re-signing `memory.sqlite` and all memory commands) are inside the `then-later` package; the Python HTTP client and the ops drill `tools/ops-drill.mjs` are only in the repository.
 - For the latest MCP notes, follow [adapters/mcp/README.md](../../adapters/mcp/README.md) in the repository.
 
 ## 9. Known and unfixed
@@ -88,7 +88,7 @@ These are not problems in the library itself; they show up after wiring it into 
 
 ## 12. The imagined drawer has grown too large
 
-One imagining is at most 1000 characters; years of normal use keep `imagined-events.jsonl` well under tens of MB. The health check (`whale-memory doctor <memory-dir>`) adds a notice once it is over 64 MB (size only; the check still passes). A file that large almost always means a loop or a script keeps writing to it.
+One imagining is at most 1000 characters; years of normal use keep `imagined-events.jsonl` well under tens of MB. The health check (`then-later doctor <memory-dir>`) adds a notice once it is over 64 MB (size only; the check still passes). A file that large almost always means a loop or a script keeps writing to it.
 
 What happens now (0.41+):
 
@@ -99,10 +99,10 @@ What happens now (0.41+):
 What to do:
 
 1. Find whatever keeps writing and stop it first, or the drawer fills up again.
-2. Stop every process that uses this memory directory (MCP, `whale-memory-serve`, the host), so nothing writes halfway through.
-3. Take a whole-library backup: `whale-memory backup --data <data root> --out <backup directory>` (the data root is the level that has `plugin-data/` under it; the backup directory must not be inside the data root).
+2. Stop every process that uses this memory directory (MCP, `then-later-serve`, the host), so nothing writes halfway through.
+3. Take a whole-library backup: `then-later backup --data <data root> --out <backup directory>` (the data root is the level that has `plugin-data/` under it; the backup directory must not be inside the data root).
 4. Rename `imagined-events.jsonl` to keep it, e.g. `imagined-events.jsonl.20261212.bak`. After the rename the drawer starts empty and accepts writes as usual. The library no longer reads the renamed file and does not delete it on its own (a whole-library `purge` removes the whole memory directory, this file included): the health check lists it as unrecognized, and whole-library backups still carry it. If you do not want every future backup to carry it, move it out of the memory directory after the backup and keep it elsewhere.
-5. To keep part of it: for each item you want to keep, copy **every** line with its id from the renamed file into a new `imagined-events.jsonl`, byte for byte and in the original order (the "leave" line first, then the "let go" line). If you copy the "leave" line but miss the "let go" line after it, the health check still passes, but that item shows up again as still open. Then run the health check, `whale-memory doctor <data root>/plugin-data/biomimetic-memory`; the "坏行" (bad lines) item must pass.
+5. To keep part of it: for each item you want to keep, copy **every** line with its id from the renamed file into a new `imagined-events.jsonl`, byte for byte and in the original order (the "leave" line first, then the "let go" line). If you copy the "leave" line but miss the "let go" line after it, the health check still passes, but that item shows up again as still open. Then run the health check, `then-later doctor <data root>/plugin-data/biomimetic-memory`; the "坏行" (bad lines) item must pass.
 6. Whenever you edit `imagined-events.jsonl` by hand, however you do it, also delete the library's `imagined-index.json` next to it (if there is one; only a file whose first line starts with `{"about":"Index of imagined-events.jsonl` is the library's, anything else is your own file, so leave it). A file replaced by another file, a shortened file, or a changed last line is detected on its own; an in-place rewrite of earlier content (including truncating and writing it back) that leaves the last line's position and bytes as they were is not.
 
 For the known issues that remain to be fixed, see [threat-model.md](../archive/en/threat-model.md).

@@ -24,7 +24,7 @@ llama-server -m Qwen3-4B-Q4_K_M.gguf --alias recall-judge \
 
 注意：
 
-- 只监听 `127.0.0.1`。whale-memory 只会连 IPv4 回环地址，不跟随重定向。
+- 只监听 `127.0.0.1`。then-later 只会连 IPv4 回环地址，不跟随重定向。
 - 每个推理槽（`-np`）要装得下整个请求。输入超过上下文窗口时，服务会报错，调用方收到 HTTP 状态码，不含模型服务的错误正文。
 - 如果一个端口后面挂了多个模型（llama-swap，或 `llama-server` 自带的路由模式），路由必须把 chat 请求里的 `grammar`、`logprobs` / `top_logprobs` 和 JSON 结构输出（`response_format`）原样转给 `llama-server`。丢掉其中任何一个，核对结果都会不可靠。
 
@@ -32,17 +32,17 @@ llama-server -m Qwen3-4B-Q4_K_M.gguf --alias recall-judge \
 
 | 环境变量 | 含义 |
 | --- | --- |
-| `WHALE_LOCAL_RECALL_PORT` | 模型服务的端口。设置后，MCP 完整档会多出 `memory_recall_local` 工具；CLI 的 `--port` 默认取它 |
-| `WHALE_LOCAL_RECALL_MODEL` | 请求里带的模型名（路由配置里的名称或别名）。单模型服务可以留空 |
-| `WHALE_LOCAL_RECALL_TOKEN` | 服务要求的 Bearer 令牌，只填令牌本身 |
+| `THEN_LATER_LOCAL_RECALL_PORT` | 模型服务的端口。设置后，MCP 完整档会多出 `memory_recall_local` 工具；CLI 的 `--port` 默认取它 |
+| `THEN_LATER_LOCAL_RECALL_MODEL` | 请求里带的模型名（路由配置里的名称或别名）。单模型服务可以留空 |
+| `THEN_LATER_LOCAL_RECALL_TOKEN` | 服务要求的 Bearer 令牌，只填令牌本身 |
 
-令牌**只会发给 `WHALE_LOCAL_RECALL_PORT` 指定的那个端口**。如果你在命令行用 `--port` 指向别的端口，请求里不会带令牌，这样令牌不会误发给另一个服务。
+令牌**只会发给 `THEN_LATER_LOCAL_RECALL_PORT` 指定的那个端口**。如果你在命令行用 `--port` 指向别的端口，请求里不会带令牌，这样令牌不会误发给另一个服务。
 
 ## 命令行
 
 ```sh
-export WHALE_LOCAL_RECALL_PORT=8081
-whale-memory recall-local --data ./demo --query "阿秋把叮当作响的小玩意留在了哪里？"
+export THEN_LATER_LOCAL_RECALL_PORT=8081
+then-later recall-local --data ./demo --query "阿秋把叮当作响的小玩意留在了哪里？"
 ```
 
 常用参数：
@@ -80,21 +80,21 @@ whale-memory recall-local --data ./demo --query "阿秋把叮当作响的小玩�
 `recall-dual` 在这之上再加一路：同一批原文既按词面（BM25）检索，也按向量检索，两路融合后交给本机模型核对。它还能按「当时怎么想 / 后来怎么想」分层查找，见[分层记忆与双通道回想](layered-recall-zh.md)。
 
 ```sh
-whale-memory recall-dual --data ./demo --query "展馆那盏灯还要做什么？" --layer working
+then-later recall-dual --data ./demo --query "展馆那盏灯还要做什么？" --layer working
 ```
 
 与 `recall-local` 共用 `--port`、`--model`、`--query`、`--context` 和 `--as-of`，不接受 `--review`、`--limit`。另有 `--layer`（`all`、`working`、`episodic`、`reflective`、`then`、`later`）、`--embed-port` 和 `--embed-model`。后两个指向你自己的 `/v1/embeddings` 服务；不配向量服务就用记忆库自己的词共现统计生成向量。核对候选仍会请求本机模型。
 
 ## 在 MCP 里用
 
-设置了 `WHALE_LOCAL_RECALL_PORT` 之后，MCP 完整档会出现只读工具 `memory_recall_local`，参数是 `query`、`context`、`limit`、`review`（`grounded`、`contrast`、`premise`、`event`）和 `asOf`。以主人身份启动（`--owner true`）时，还会出现 `memory_recall_dual` 和 `memory_attention`，说明见[分层记忆与双通道回想](layered-recall-zh.md)。
+设置了 `THEN_LATER_LOCAL_RECALL_PORT` 之后，MCP 完整档会出现只读工具 `memory_recall_local`，参数是 `query`、`context`、`limit`、`review`（`grounded`、`contrast`、`premise`、`event`）和 `asOf`。以主人身份启动（`--owner true`）时，还会出现 `memory_recall_dual` 和 `memory_attention`，说明见[分层记忆与双通道回想](layered-recall-zh.md)。
 
 stdio 方式在客户端的环境变量表单里填这些变量；HTTP 方式在启动记忆服务的终端里设置。完整的接入步骤见[接到你的客户端](connect-zh.md)。
 
 ## 用在代码里
 
 ```js
-import { recallLocal } from 'whale-memory-core'
+import { recallLocal } from 'then-later'
 
 const memoryDir = './demo/plugin-data/biomimetic-memory'
 const result = await recallLocal(memoryDir, '阿秋把小玩意留在了哪里？', {
@@ -125,7 +125,7 @@ const result = await recallLocal(memoryDir, '阿秋把小玩意留在了哪里�
 
 ## 隐私
 
-**查询、你传入的上轮话题，以及候选经历的原文片段，都会发给你指定端口上的本机进程。**请只指向你信任的本机服务。令牌只发给 `WHALE_LOCAL_RECALL_PORT` 指定的端口。项目不打包任何模型权重。
+**查询、你传入的上轮话题，以及候选经历的原文片段，都会发给你指定端口上的本机进程。**请只指向你信任的本机服务。令牌只发给 `THEN_LATER_LOCAL_RECALL_PORT` 指定的端口。项目不打包任何模型权重。
 
 ## 复跑评测
 

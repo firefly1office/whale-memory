@@ -528,7 +528,7 @@ function renderHtml(model, { width, height, title, now, stats }) {
   out.push('<head>')
   out.push('<meta charset="utf-8">')
   out.push('<meta name="viewport" content="width=device-width,initial-scale=1">')
-  out.push('<meta name="generator" content="whale-memory tools/star-map.mjs">')
+  out.push('<meta name="generator" content="then-later tools/star-map.mjs">')
   out.push('<title>' + esc(title) + '</title>')
   out.push('<style>\n' + CSS + '\n</style>')
   out.push('</head>')

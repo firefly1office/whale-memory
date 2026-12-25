@@ -90,4 +90,4 @@ We ran into one more thing while writing this page. The composer's later note co
 
 Replace “Play it again” at the mixing desk with “Go back to just before the knock.” Keep her reason for listening. Then try the reverse. Keep “Play it again,” but have someone checking the left and right headphone channels. **Can an association survive a change of wording? Can identical words point to unrelated events?**
 
-You're welcome to [open an issue](https://github.com/firefly1office/whale-memory/issues) with a fictional pair, the associations you see and the conclusions that still lack evidence. Label unrun examples as such. These are development examples. See the [roadmap](../../ROADMAP.en.md) before planning a formal comparison. Leave out real conversations and private notes.
+You're welcome to [open an issue](https://github.com/firefly1office/then-later/issues) with a fictional pair, the associations you see and the conclusions that still lack evidence. Label unrun examples as such. These are development examples. See the [roadmap](../../ROADMAP.en.md) before planning a formal comparison. Leave out real conversations and private notes.

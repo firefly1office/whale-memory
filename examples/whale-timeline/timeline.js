@@ -115,10 +115,10 @@ function selectDay(i) {
 function translate() {
   const t = copy[language]
   document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en'
-  document.title = t.title + ' · whale-memory'
+  document.title = t.title + ' · then-later'
   byId('lang').textContent = language === 'zh' ? 'English' : '中文'
   byId('lang').lang = language === 'zh' ? 'en' : 'zh-CN'
-  byId('guide').href = 'https://github.com/firefly1office/whale-memory/blob/main/' + t.guide
+  byId('guide').href = 'https://github.com/firefly1office/then-later/blob/main/' + t.guide
   for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t[el.dataset.i18n]
   byId('ticks').replaceChildren()
   t.days.forEach((date, i) => {

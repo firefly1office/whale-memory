@@ -1,7 +1,7 @@
 // 无损重签：复制、恢复过的 memory.sqlite 文件身份变了，读的时候报 STORAGE_STALE。库里和 JSONL 逐行一致，
 // 就只更新库里登记的文件身份（sources），记录和事件一个字节不改，不用重新迁移。
-// 实现在包里（whale-memory-core/ops/resign-storage）；仓库里的 tools/resign-storage.mjs 是薄包装。
-// 用法：whale-memory resign-storage <记忆目录> [--write]
+// 实现在包里（then-later/ops/resign-storage）；仓库里的 tools/resign-storage.mjs 是薄包装。
+// 用法：then-later resign-storage <记忆目录> [--write]
 //       node tools/resign-storage.mjs <记忆目录> [--write]
 //   - 先停掉所有在用这个目录的程序
 //   - 不加 --write 只核对，加了才重签；对不上就拒绝，库保持原样
@@ -72,9 +72,9 @@ function refusePackage(dir) {
   const pack = packageAround(dir) || packageAround(path.dirname(fs.realpathSync(file)))
   if (!pack) return
   throw Object.assign(new Error('这个库在备份包里（' + pack.root + '），没有重签，一个字节都没动：改了它，就和包的清单对不上，这份备份再也导不进去。'
-    + '先把包导进一个新目录：whale-memory import --data <新的数据根目录> --from "' + pack.root + '"；再对新目录重签：whale-memory resign-storage <新的数据根目录>/plugin-data/biomimetic-memory --write。'
+    + '先把包导进一个新目录：then-later import --data <新的数据根目录> --from "' + pack.root + '"；再对新目录重签：then-later resign-storage <新的数据根目录>/plugin-data/biomimetic-memory --write。'
     + '要是这就是你正在用的记忆目录，只是以前把整个备份包拷了进来，就把里面的 ' + pack.manifestName + ' 挪到别处，再跑一次。'
-    + '（This database is inside a backup package; nothing was changed. Re-signing would alter it, and the package could never be imported again. Import the package into a new data root first: whale-memory import --data <new-data-root> --from "' + pack.root + '". Then re-sign the new directory: whale-memory resign-storage <new-data-root>/plugin-data/biomimetic-memory --write. If this is the memory directory you are using and a whole package was once copied into it, move its ' + pack.manifestName + ' elsewhere and run this again.）'),
+    + '（This database is inside a backup package; nothing was changed. Re-signing would alter it, and the package could never be imported again. Import the package into a new data root first: then-later import --data <new-data-root> --from "' + pack.root + '". Then re-sign the new directory: then-later resign-storage <new-data-root>/plugin-data/biomimetic-memory --write. If this is the memory directory you are using and a whole package was once copied into it, move its ' + pack.manifestName + ' elsewhere and run this again.）'),
   { code: 'RESIGN_IN_PACKAGE' })
 }
 
@@ -86,7 +86,7 @@ function withCopy(dir, fn) {
   const real = fs.realpathSync(file)
   const from = (tail) => fs.existsSync(file + tail) ? file + tail : real + tail
   const tails = ['', '-wal', '-journal']
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-resign-storage-'))
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-resign-storage-'))
   try {
     const states = () => tails.map((tail) => {
       const st = fs.statSync(from(tail), { bigint: true, throwIfNoEntry: false })
@@ -157,14 +157,14 @@ export async function resignStorage(dir, { write = false } = {}) {
   }
 }
 
-const USAGE = `用法：whale-memory resign-storage <记忆目录> [--write]
+const USAGE = `用法：then-later resign-storage <记忆目录> [--write]
       在仓库里也可以：node tools/resign-storage.mjs <记忆目录> [--write]
 用 sqlite 后端的，搬家、恢复备份以后读库报 STORAGE_STALE 时用它，不必重新迁移。先停掉所有在用这个目录的程序。
 <记忆目录> 是你在用的那一份（通常是 <数据根目录>/plugin-data/biomimetic-memory），不是备份包。指到备份包会停下：先 import 到新目录，再对新目录重签。
 不加 --write 只核对，什么都不改；库里和 JSONL 逐行一致，加了 --write 才重签。
 退出码：0 一致（加了 --write 就是已经重签好）；1 没做成，看报错；2 用法不对，什么都没做。
 
-Usage: whale-memory resign-storage <memory-dir> [--write]
+Usage: then-later resign-storage <memory-dir> [--write]
 For the sqlite backend: use it when a copied or restored database reports STORAGE_STALE. Stop every program that uses the directory first.
 <memory-dir> is the directory in use (usually <data-root>/plugin-data/biomimetic-memory), not a backup package. It stops at a package: import that into a new directory first, then re-sign the new directory.
 Without --write it only compares the database with the JSONL files. With --write it re-signs the database if they match row by row.

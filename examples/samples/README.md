@@ -26,11 +26,11 @@ node tools/nightly-consolidate.mjs examples/samples/replay --json
 
 ```sh
 # 复制到自己的数据目录看一眼
-mkdir -p /tmp/whale-demo/plugin-data/biomimetic-memory
+mkdir -p /tmp/then-later-demo/plugin-data/biomimetic-memory
 cp examples/samples/sample-experiences.jsonl \
-   /tmp/whale-demo/plugin-data/biomimetic-memory/self-experience.jsonl
+   /tmp/then-later-demo/plugin-data/biomimetic-memory/self-experience.jsonl
 
-WHALE_DATA_DIR=/tmp/whale-demo node adapters/cli/memory-cli.mjs recall --query "灯塔" --limit 2
+THEN_LATER_DATA_DIR=/tmp/then-later-demo node adapters/cli/memory-cli.mjs recall --query "灯塔" --limit 2
 ```
 
 三条记录分别演示：

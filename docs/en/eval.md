@@ -2,7 +2,7 @@
 
 > Translated from the Chinese original ([中文](../eval.md)). If they disagree, the Chinese version is authoritative.
 
-Before using whale-memory you probably want to know three things: whether the character makes things up when she cannot remember, whether sealed things get dragged back out, and whether what she wrote gets altered. This page answers those, states the ceiling of literal retrieval, and shows how to re-run the evaluation yourself.
+Before using then-later you probably want to know three things: whether the character makes things up when she cannot remember, whether sealed things get dragged back out, and whether what she wrote gets altered. This page answers those, states the ceiling of literal retrieval, and shows how to re-run the evaluation yourself.
 
 ## What it guarantees
 
@@ -43,7 +43,7 @@ node tools/eval-v2.mjs --check        # safety boundaries and metric regression 
 npm run eval:small                    # small regression set
 npm run eval:acceptance               # experimental verified retrieval currently misses its targets (exit 1). See failures.
 node tools/eval-local-recall.mjs --port=8081 --split=v3 --review=grounded --check   # local model
-node tools/eval-dual-recall.mjs v3    # dual-channel recall (set WHALE_LOCAL_RECALL_PORT first)
+node tools/eval-dual-recall.mjs v3    # dual-channel recall (set THEN_LATER_LOCAL_RECALL_PORT first)
 ```
 
 `npm run check` runs the ones that need no model.

@@ -13,19 +13,19 @@
 
 ```sh
 # npm 包里带着它（0.33.0 起）
-npx -y -p whale-memory-core whale-memory-serve --data /path/to/data --token-file /path/to/serve.token
+npx -y then-later serve --data /path/to/data --token-file /path/to/serve.token
 
 # 或者在仓库里直接跑
 node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serve.token
 ```
 
-`--data` 是下面有 `plugin-data/` 的数据根目录，和 CLI 一样。不给就用 `WHALE_DATA_DIR`，再不给就用 `./data`。
+`--data` 是下面有 `plugin-data/` 的数据根目录，和 CLI 一样。不给就用 `THEN_LATER_DATA_DIR`，再不给就用 `./data`。
 
 | 参数 | 作用 |
 | --- | --- |
-| `--data` | 数据根目录。下面有 `plugin-data/`。不给用 `WHALE_DATA_DIR`，再不给用 `./data` |
-| `--token-file` | 令牌文件。不存在就生成一个随机的写进去；文件存在就以文件为准。和 `WHALE_SERVE_TOKEN` 同时给时，以文件为准。**必须在数据根之外**（放在里面拒绝启动：备份和导出会把它一起带走） |
-| `WHALE_SERVE_TOKEN` | 令牌的另一种来源。和 `--token-file` 都没有就不启动 |
+| `--data` | 数据根目录。下面有 `plugin-data/`。不给用 `THEN_LATER_DATA_DIR`，再不给用 `./data` |
+| `--token-file` | 令牌文件。不存在就生成一个随机的写进去；文件存在就以文件为准。和 `THEN_LATER_SERVE_TOKEN` 同时给时，以文件为准。**必须在数据根之外**（放在里面拒绝启动：备份和导出会把它一起带走） |
+| `THEN_LATER_SERVE_TOKEN` | 令牌的另一种来源。和 `--token-file` 都没有就不启动 |
 | `--port` | 端口，默认 `7411`。`0` = 让系统挑一个空闲端口；实际端口看 stdout 第一行 JSON |
 | `--host` | 只接受 `127.0.0.1` / `::1` / `localhost`，默认 `127.0.0.1`。`localhost` 一律按 `127.0.0.1` 监听（不交给系统解析）；监听后再核对实际地址，不是回环就关掉、退出码 2 |
 | `--readonly true` | 只给读的工具；写工具不会出现，调用会得到 `unknown_tool` |
@@ -34,7 +34,7 @@ node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serv
 | `--exit-on-stdin-close true` | stdin 读到结尾就优雅停止（见下面「停止」）。要求父进程用管道接 stdin，不是管道就不启动 |
 | `--similar-check true` | 打开 `memory_write` 的写前比相近（0.42）：最近 10 分钟记过相近的一条时，这次不写，回 `ok: true, written: false` 和那一条；带 `confirm: true` 再调才写。**这里默认关**：调用方是程序、只看 `ok` 时，会把没写当成写了。由模型直接调本服务时再打开。详见 [MCP 说明](../mcp/README.md#一件事记一次) |
 
-不认识的开关直接报错，不会悄悄忽略。开关只认两个半角减号开头（`--name value` 或 `--name=value`）：单横线（`-readonly`）、长破折号（`—readonly`）、全角减号（`－－readonly`）、少了横线（`readonly=true`）、多出来的参数、同一个开关写两次，都报错退出（退出码 2）。`whale-memory serve …` 转发时一样。布尔开关要写清楚 `true` 或 `false`。
+不认识的开关直接报错，不会悄悄忽略。开关只认两个半角减号开头（`--name value` 或 `--name=value`）：单横线（`-readonly`）、长破折号（`—readonly`）、全角减号（`－－readonly`）、少了横线（`readonly=true`）、多出来的参数、同一个开关写两次，都报错退出（退出码 2）。`then-later serve …` 转发时一样。布尔开关要写清楚 `true` 或 `false`。
 
 启动后 stdout 第一行是给上级进程解析的 JSON。它永不含令牌。
 
@@ -55,10 +55,10 @@ node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serv
 必须有令牌，没有就不启动。
 
 - `--token-file` 指到一个文件；不存在会生成 32 字节随机数写进去，只建不覆盖。
-- 也可以用环境变量 `WHALE_SERVE_TOKEN`。
+- 也可以用环境变量 `THEN_LATER_SERVE_TOKEN`。
 - 令牌至少 24 个字符，不能有空白。
 - 请求带 `Authorization: Bearer <令牌>`。
-- 令牌文件必须在数据根之外，比如 `%APPDATA%\whale-memory\serve.token` 或 `~/.config/whale-memory/serve.token`。放在数据根里面拒绝启动。
+- 令牌文件必须在数据根之外，比如 `%APPDATA%\then-later\serve.token` 或 `~/.config/then-later/serve.token`。放在数据根里面拒绝启动。
 - POSIX 上新建的令牌文件是 `0600`。读已有文件时，组或其他人有任何权限（`mode & 077` 不为 0）就拒绝启动，先 `chmod 600`。
 - Windows 上 `0600` 不起作用，新文件会继承目录的权限（比如 `D:\` 下所有登录用户可改）。新建令牌文件时用 `icacls` 去掉继承、只给当前账户完全控制。以提权的管理员身份运行时，系统账户（SYSTEM）和 Administrators 组的显式权限会留下（它们本来就能接管任何文件，Windows 版 OpenSSH 对私钥也放行这两类），其他账户一条都没有；没收紧成（比如 `icacls` 跑不了）不阻止启动，但 stderr 会说明。**已有的令牌文件在 Windows 上不检查权限**（做不到可靠判断）：自己生成或拷进来的令牌文件，请放进只有你能读的目录。
 - 别把令牌文件提交进仓库。
@@ -84,7 +84,7 @@ node packages/core/bin/serve.mjs --data /path/to/data --token-file /path/to/serv
 
 `memory_detail`、`memory_recall`、`memory_search`、`memory_read`、`memory_recap`、`memory_chapters`、`memory_book`、`memory_waking`、`memory_write`、`memory_revise`、`memory_unfinished`、`memory_seal`、`memory_link`、`memory_chapter`、`memory_imagined`（未开启）。
 
-`--owner true` 增加 `memory_unsaid`，只读时只允许 `list`。本机模型工具见下文，以 `GET /v1/tools` 为准。启动前设了 `WHALE_EMBED_PORT` 和 `WHALE_EMBED_MODEL` 的，`memory_search` [也按意思找](../mcp/README.md#也按意思找)。
+`--owner true` 增加 `memory_unsaid`，只读时只允许 `list`。本机模型工具见下文，以 `GET /v1/tools` 为准。启动前设了 `THEN_LATER_EMBED_PORT` 和 `THEN_LATER_EMBED_MODEL` 的，`memory_search` [也按意思找](../mcp/README.md#也按意思找)。
 
 ## curl 例子
 
@@ -238,9 +238,9 @@ curl -sS http://127.0.0.1:7411/v1/tools/memory_read \
 `createApp(cfg, deps)` 是不碰 socket 的纯函数。`listen(cfg, deps)` 起监听。
 
 ```js
-import { createApp } from 'whale-memory-core/serve'
+import { createApp } from 'then-later/serve'
 
-const token = process.env.WHALE_SERVE_TOKEN
+const token = process.env.THEN_LATER_SERVE_TOKEN
 const app = createApp({ data: '/path/to/data', owner: false, readonly: false, token })   // 记忆目录按 <data>/plugin-data/biomimetic-memory 补上；也可以直接给 mem
 const res = app.handle({
   method: 'GET', url: '/v1/info',
@@ -249,13 +249,13 @@ const res = app.handle({
 console.log(res.status, res.body)
 ```
 
-`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（需设置 `WHALE_LOCAL_RECALL_PORT`，后两项还需 `--owner true`），以及设了 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 时的 `memory_search`，它们返回 Promise；统一写成 `await app.handle(…)` 也可以。`memory_search` 回话以后可能还在后台补向量，要叫停，就给 `createApp` 传一个 `signal`（`AbortSignal`），停的时候中止它。
+`handle()` 同步返回。例外是要等本机模型的 `memory_recall_local`、`memory_recall_dual`、`memory_attention`（需设置 `THEN_LATER_LOCAL_RECALL_PORT`，后两项还需 `--owner true`），以及设了 `THEN_LATER_EMBED_PORT`、`THEN_LATER_EMBED_MODEL` 时的 `memory_search`，它们返回 Promise；统一写成 `await app.handle(…)` 也可以。`memory_search` 回话以后可能还在后台补向量，要叫停，就给 `createApp` 传一个 `signal`（`AbortSignal`），停的时候中止它。
 
 ```js
-import { listen } from 'whale-memory-core/serve'
+import { listen } from 'then-later/serve'
 
 const running = await listen(
-  { data: '/path/to/data', host: '127.0.0.1', port: 7411, token: process.env.WHALE_SERVE_TOKEN },
+  { data: '/path/to/data', host: '127.0.0.1', port: 7411, token: process.env.THEN_LATER_SERVE_TOKEN },
   { log: (line) => console.error(line) }
 )
 console.error(running.url)
@@ -264,7 +264,7 @@ await running.close()
 
 `createApp` / `listen` 的 `deps` 可传 `doctor`。不传时 `/v1/doctor` 回 `501 not_available`。可传 `logError(line)` 接 500 类错误的原始消息，不传写 stderr。
 
-嵌进来时不改进程级的等锁时长（库默认 30 秒）；要和命令行一样只等 3 秒，自己调 `setWriteLockTimeout(3000)`（`whale-memory-core/file-lock`）。
+嵌进来时不改进程级的等锁时长（库默认 30 秒）；要和命令行一样只等 3 秒，自己调 `setWriteLockTimeout(3000)`（`then-later/file-lock`）。
 
 ## 没做的
 

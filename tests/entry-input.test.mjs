@@ -12,8 +12,8 @@ import { parseServeArgs, KNOWN_FLAGS as SERVE_FLAGS, USAGE as SERVE_USAGE, valid
 import { CLI_FLAGS, CLI_GLOBAL_FLAGS, validateArgs } from '../packages/core/lib/entry-input.js'
 
 const bin = (name) => fileURLToPath(new URL('../packages/core/bin/' + name, import.meta.url))
-const ENV = { ...process.env, WHALE_LANG: 'zh' }
-delete ENV.WHALE_DATA_DIR
+const ENV = { ...process.env, THEN_LATER_LANG: 'zh' }
+delete ENV.THEN_LATER_DATA_DIR; delete ENV.WHALE_DATA_DIR
 const run = (file, args, cwd) => spawnSync(process.execPath, [bin(file), ...args], { cwd, env: ENV, encoding: 'utf8', input: '', timeout: 60000 })
 
 function tmp(t) {
@@ -261,7 +261,7 @@ test('CLI：开关冲突、布尔值写错时不删、不封、不写；相同�
   assert.equal(JSON.parse(cli('purge', '--yes=true').stdout).removed, 1, '清库要写明 true')
 })
 
-for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(40) })]]) {
+for (const [name, parse] of [['MCP', parseArgs], ['HTTP', (argv) => parseServeArgs(argv, { THEN_LATER_SERVE_TOKEN: 'x'.repeat(40) })]]) {
   test(name + '：语言或路径不能吞掉写错的只读开关', (t) => {
     const data = tmp(t)
     for (const flag of ['readonly=true', '-readonly', '—readonly=true', '－－readonly', 'owner=true']) {

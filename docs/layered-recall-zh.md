@@ -5,8 +5,8 @@
 这些功能按需启用。入口是：
 
 - CLI：`memory-layers`、`recall-dual`
-- MCP（完整档，`--owner true`，设置 `WHALE_LOCAL_RECALL_PORT`）：`memory_recall_dual`、`memory_attention`
-- 库：`import { memoryLayers, dualRecall, activeMemory } from 'whale-memory-core'`
+- MCP（完整档，`--owner true`，设置 `THEN_LATER_LOCAL_RECALL_PORT`）：`memory_recall_dual`、`memory_attention`
+- 库：`import { memoryLayers, dualRecall, activeMemory } from 'then-later'`
 
 `recall-dual` 需要一个本机模型服务来核对来源，怎么起见[用本机模型核对召回](local-recall-zh.md)。
 
@@ -33,15 +33,15 @@
 在独立的虚构数据目录里试一试：
 
 ```sh
-whale-memory write --data ./demo --text "我在展馆收了那盏灯。" --unfinished "量一下底座"
-whale-memory memory-layers --data ./demo --layer working
-whale-memory recall-dual --data ./demo --port 8081 --query "展馆那盏灯还要做什么？" --layer working
-whale-memory seal --data ./demo --id <上一步写入的事件 ID>
+then-later write --data ./demo --text "我在展馆收了那盏灯。" --unfinished "量一下底座"
+then-later memory-layers --data ./demo --layer working
+then-later recall-dual --data ./demo --port 8081 --query "展馆那盏灯还要做什么？" --layer working
+then-later seal --data ./demo --id <上一步写入的事件 ID>
 ```
 
-- `--port` 指向本机复核模型。要带令牌、指定模型名，设置 `WHALE_LOCAL_RECALL_PORT`、`WHALE_LOCAL_RECALL_MODEL`、`WHALE_LOCAL_RECALL_TOKEN`，见[用本机模型核对召回](local-recall-zh.md)。
+- `--port` 指向本机复核模型。要带令牌、指定模型名，设置 `THEN_LATER_LOCAL_RECALL_PORT`、`THEN_LATER_LOCAL_RECALL_MODEL`、`THEN_LATER_LOCAL_RECALL_TOKEN`，见[用本机模型核对召回](local-recall-zh.md)。
 - `--layer` 取 `all`、`working`、`episodic`、`reflective`、`then`、`later`。不给就是 `all`。
-- 想用预训练的向量模型，用 `--embed-port` 与 `--embed-model` 成对配置，或设置 `WHALE_EMBED_PORT` 与 `WHALE_EMBED_MODEL`。向量服务要兼容 `/v1/embeddings`，只访问 IPv4 回环地址，拒绝重定向、残缺批次和维度变化。每批最多八段，语料很大时重算向量会慢。0.48 起，这两个环境变量也会让 [`memory_search` 按意思找](../adapters/mcp/README.md#也按意思找)，记忆目录里多一个 `meaning-vectors.v1.jsonl`。
+- 想用预训练的向量模型，用 `--embed-port` 与 `--embed-model` 成对配置，或设置 `THEN_LATER_EMBED_PORT` 与 `THEN_LATER_EMBED_MODEL`。向量服务要兼容 `/v1/embeddings`，只访问 IPv4 回环地址，拒绝重定向、残缺批次和维度变化。每批最多八段，语料很大时重算向量会慢。0.48 起，这两个环境变量也会让 [`memory_search` 按意思找](../adapters/mcp/README.md#也按意思找)，记忆目录里多一个 `meaning-vectors.v1.jsonl`。
 
 返回 `status`（`related` 或 `unmatched`）和 `items`。每条带来源字段、逐字引文和 `layer`；`route` 说明是哪条路径找到的（`event` 或 `fusion`）。
 
@@ -72,7 +72,7 @@ whale-memory seal --data ./demo --id <上一步写入的事件 ID>
 宿主在自己的入站消息和唤醒事件上调用同一个回合函数。每个主人会话创建一个实例，`allows` 应复用宿主的身份与人格可见性判断。返回的 `block` 只供这一回合的上下文使用：
 
 ```js
-import { activeMemory } from 'whale-memory-core'
+import { activeMemory } from 'then-later'
 
 const onEvent = activeMemory.createActiveMemory(memoryDir, {
   chatKey: ownerChatKey,
@@ -85,9 +85,9 @@ if (hint.block) contextBlocks.push(hint.block)
 
 `turn` 要递增；`trigger` 是 `'wake'` 或 `'message'`；可选 `context` 传上一轮话题。`hint.block` 为空表示这一轮保持安静，`hint.reason` 说明原因。
 
-用 MCP 时，主人服务器绑定一个独立数据目录，设置 `WHALE_LOCAL_RECALL_PORT` 并以 `--owner true` 启动。宿主在唤醒或入站时调用 `memory_attention`，传入递增的回合号，返回内容怎么投递由宿主决定。宿主需要把这两个事件接好，主动记忆才会自动运行。
+用 MCP 时，主人服务器绑定一个独立数据目录，设置 `THEN_LATER_LOCAL_RECALL_PORT` 并以 `--owner true` 启动。宿主在唤醒或入站时调用 `memory_attention`，传入递增的回合号，返回内容怎么投递由宿主决定。宿主需要把这两个事件接好，主动记忆才会自动运行。
 
-先设置 `WHALE_LOCAL_RECALL_PORT`。如果按上面的示例封存了唯一的未完事项，先用 `whale-memory unseal --data ./demo --id <写入时的 ID>` 解封。再运行参考宿主：`node examples/reference-host/host.mjs --active --data ./demo`。启动时触发唤醒，之后每条普通输入触发一个消息回合，已提醒过的事项在 24 小时内不会重复出现。输入 `/quit` 退出。
+先设置 `THEN_LATER_LOCAL_RECALL_PORT`。如果按上面的示例封存了唯一的未完事项，先用 `then-later unseal --data ./demo --id <写入时的 ID>` 解封。再运行参考宿主：`node examples/reference-host/host.mjs --active --data ./demo`。启动时触发唤醒，之后每条普通输入触发一个消息回合，已提醒过的事项在 24 小时内不会重复出现。输入 `/quit` 退出。
 
 ## 局限与注意
 
@@ -99,19 +99,19 @@ if (hint.block) contextBlocks.push(hint.block)
 ## 复跑评测
 
 ```sh
-export WHALE_LOCAL_RECALL_PORT=8081
+export THEN_LATER_LOCAL_RECALL_PORT=8081
 node tools/eval-dual-recall.mjs v3
 ```
 
-末尾的题集名可以换成 `v4`、`smoke`、`layers` 或 `temporal`。脚本会核对题集摘要，逐题输出期望事件和实得事件；`WHALE_EVAL_WORKERS`（1 到 4）控制并发，应不超过你的服务的推理槽数。验收数字、逐题对照和设计来源见[开发记录](reports/layered-recall-zh.md)。
+末尾的题集名可以换成 `v4`、`smoke`、`layers` 或 `temporal`。脚本会核对题集摘要，逐题输出期望事件和实得事件；`THEN_LATER_EVAL_WORKERS`（1 到 4）控制并发，应不超过你的服务的推理槽数。验收数字、逐题对照和设计来源见[开发记录](reports/layered-recall-zh.md)。
 
 ## 排查漏召回与控制上下文字数
 
-你可以用 `whale-memory recall --query "海上灯塔" --explain true` 查看命中和轨迹。`visible` 是参与比较的可见记录数。字面检索会区分没有词重合、重合但未过门槛、通过后被条数限制截掉。混合检索和 `verified` 的命中来自各自的排序器，落选条目上的词和覆盖率来自单独的字面对照。轨迹只读，CLI 和库可用。
+你可以用 `then-later recall --query "海上灯塔" --explain true` 查看命中和轨迹。`visible` 是参与比较的可见记录数。字面检索会区分没有词重合、重合但未过门槛、通过后被条数限制截掉。混合检索和 `verified` 的命中来自各自的排序器，落选条目上的词和覆盖率来自单独的字面对照。轨迹只读，CLI 和库可用。
 
 在 MCP 的 `memory_recall` 或库的 `surface` 里传 `excerptChars`（至少 80），可以只摘录长原文里的相关片段。词只落在后记里时，长原文会显示开头。节选保留时间、当时的想法和后记，末行提示可按 id 翻全文。默认展示完整原文。
 
-自己拼上下文时，可以从 `whale-memory-core` 导入 `renderHitsForContext`，传入命中和 `{ query, budgetChars, excerptChars, lang }`。预算按 JavaScript 字符串长度计，包括标题和分隔符。超出时先缩短节选，整条仍放不下时，可以在 `omitted` 找到它的 id。把最近几轮消息传给 `surface` 的 `history`，它会跳过原文已完整出现的命中，返回 `in-history`。
+自己拼上下文时，可以从 `then-later` 导入 `renderHitsForContext`，传入命中和 `{ query, budgetChars, excerptChars, lang }`。预算按 JavaScript 字符串长度计，包括标题和分隔符。超出时先缩短节选，整条仍放不下时，可以在 `omitted` 找到它的 id。把最近几轮消息传给 `surface` 的 `history`，它会跳过原文已完整出现的命中，返回 `in-history`。
 
 ## 查找待核对的记录
 
@@ -133,4 +133,4 @@ node tools/eval-dual-recall.mjs v3
 
 ## 分词缓存
 
-混合检索会在进程内复用相同文本的分词结果。你可以用 `WHALE_TOKEN_CACHE_MAX` 调整最多保留的文本条数，默认 `20000`，设为 `0` 即关闭。改写文本或追加后记后，新内容会重新分词。退出进程即释放缓存。
+混合检索会在进程内复用相同文本的分词结果。你可以用 `THEN_LATER_TOKEN_CACHE_MAX` 调整最多保留的文本条数，默认 `20000`，设为 `0` 即关闭。改写文本或追加后记后，新内容会重新分词。退出进程即释放缓存。

@@ -57,7 +57,7 @@ for (const name of ['my-ai.mjs', 'my-ai.en.mjs']) {
     test(`${name}: ${second ? 'pretend model over HTTP' : 'built-in pretend model'}`, async (t) => {
       const data = fs.mkdtempSync(path.join(os.tmpdir(), 'my-ai-'))
       t.after(() => fs.rmSync(data, { recursive: true, force: true }))
-      const env = { WHALE_DATA_DIR: data, ...(second && { MY_AI_URL: await serve(t), MY_AI_MODEL: 'pretend' }) }
+      const env = { THEN_LATER_DATA_DIR: data, ...(second && { MY_AI_URL: await serve(t), MY_AI_MODEL: 'pretend' }) }
 
       // 第一次打开：还没告诉它，它说不出颜色；然后告诉它。First time: it cannot know the colour yet. Then tell it.
       const first = await chat(program, [ask, tell, quit], env)

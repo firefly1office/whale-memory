@@ -20,7 +20,7 @@
 三条路径读出来的每一条逐字段相同：出处、反向引用、联想、章节、封存、想起次数、结案状态、`asOf` 都一样。
 
 ```js
-import { loadAll, iterate, page } from 'whale-memory-core/self-experience'
+import { loadAll, iterate, page } from 'then-later/self-experience'
 
 const dir = './data/plugin-data/biomimetic-memory'
 const all = loadAll(dir)                     // 数组
@@ -79,7 +79,7 @@ node tools/bench-growth.mjs --json         # 机器可读；--out=growth.json �
 `metrics` 按子路径引入（实验层入口，见包里的 `api-tiers.json`，用的话请锁定版本）：
 
 ```js
-import * as metrics from 'whale-memory-core/metrics'
+import * as metrics from 'then-later/metrics'
 
 metrics.snapshot()   // 纯对象，可以直接 JSON.stringify 落盘
 metrics.reset()      // 换会话时清零
@@ -89,7 +89,7 @@ metrics.reset()      // 换会话时清零
 
 库内已经接好：`recall` 记一条召回，`addExperience` 记一条写入，`loadAll`、`iterate`、`page` 每次观测一次坏行数。要不要定期落盘、落到哪，由你决定。
 
-运行 `whale-memory serve` 时，你可以带令牌读取 `GET /v1/metrics`，查看 `http.lastMemoryWriteAt`。它记录本服务实例最近一次成功新增经历的 UTC 时间。启动后尚未观察到新增时为 `null`。补记、失败请求、幂等重放，以及来自其他进程的写入都不会刷新它。排查接线时，可以在隔离目录通过实际客户端写入一条测试经历，再核对这个时间。
+运行 `then-later serve` 时，你可以带令牌读取 `GET /v1/metrics`，查看 `http.lastMemoryWriteAt`。它记录本服务实例最近一次成功新增经历的 UTC 时间。启动后尚未观察到新增时为 `null`。补记、失败请求、幂等重放，以及来自其他进程的写入都不会刷新它。排查接线时，可以在隔离目录通过实际客户端写入一条测试经历，再核对这个时间。
 
 **隐私**：指标里没有任何正文、查询串或经历 id，后端也只是几个固定枚举。
 
@@ -102,12 +102,12 @@ metrics.reset()      // 换会话时清零
 ## 体检：`doctor`
 
 ```bash
-npx -y -p whale-memory-core whale-memory doctor <记忆目录>          # 中文人读版本
-npx -y -p whale-memory-core whale-memory doctor <记忆目录> --json   # 机器可读，给定时任务或监控用
+npx -y then-later doctor <记忆目录>          # 中文人读版本
+npx -y then-later doctor <记忆目录> --json   # 机器可读，给定时任务或监控用
 node tools/doctor.mjs <记忆目录> [--json]                           # 在仓库里等价
 ```
 
-`<记忆目录>` 是记忆目录本身（`self-experience.jsonl` 所在那一层，通常是 `<数据根>/plugin-data/biomimetic-memory`），必须写出来。不针对某个目录的能力自检是 `whale-memory selftest --data <数据根>`。
+`<记忆目录>` 是记忆目录本身（`self-experience.jsonl` 所在那一层，通常是 `<数据根>/plugin-data/biomimetic-memory`），必须写出来。不针对某个目录的能力自检是 `then-later selftest --data <数据根>`。
 
 「坏行」也校验审计哈希链。上链行被改动或接不上时，会指出首个校验失败的位置。
 
@@ -128,9 +128,9 @@ node tools/doctor.mjs <记忆目录> [--json]                           # 在仓
 先停掉所有在写这个目录的进程（MCP 服务、HTTP 服务、宿主；用 `sqlite` 后端时也关掉打开库的连接），再：
 
 ```bash
-npx -y -p whale-memory-core whale-memory backup --data <数据根> --out <备份目录> [--keep 7]
-npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> [--data <原数据根>]
-npx -y -p whale-memory-core whale-memory resign-storage <记忆目录> [--write]   # 用 sqlite 后端的才用得上
+npx -y then-later backup --data <数据根> --out <备份目录> [--keep 7]
+npx -y then-later restore-check --from <备份包目录> [--data <原数据根>]
+npx -y then-later resign-storage <记忆目录> [--write]   # 用 sqlite 后端的才用得上
 ```
 
 - `backup` 把整个记忆目录打成带 manifest 和 SHA-256 的备份包，打完立刻自检。`<数据根>` 是下面有 `plugin-data/` 的那一层；备份目录不能放在数据根里面。`--keep N` 只保留最近 N 份（刚打的这一份永远算在里面），只会清理名字一个字不差是 `memory-backup-<时间>` 格式、而且整包校验通过（包里没有清单外的文件）的目录——手工起成同样格式名字的会被一起轮换，自己的归档别放进这个目录；`--keep 0` 一份都不删，磁盘会一直涨。

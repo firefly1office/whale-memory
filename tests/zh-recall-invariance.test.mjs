@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 // ---- 确定性环境：时区、语言、时钟、随机数、本地模型和向量服务（桩，不联网）----
 process.env.TZ = 'Asia/Shanghai'
-process.env.WHALE_LANG = 'zh'
+process.env.THEN_LATER_LANG = 'zh'
 let clock = Date.parse('2026-10-01T02:00:00.000Z')
 const RealDate = Date
 class FrozenDate extends RealDate {
@@ -92,10 +92,10 @@ globalThis.fetch = async (url, init = {}) => {
   return new Response('not found', { status: 404 })
 }
 const PORT = 18999
-process.env.WHALE_LOCAL_RECALL_PORT = String(PORT)
-process.env.WHALE_EMBED_PORT = '18998'
-process.env.WHALE_EMBED_MODEL = 'guard-embed'
-process.env.WHALE_LOCAL_RECALL_MODEL = 'guard-model'
+process.env.THEN_LATER_LOCAL_RECALL_PORT = String(PORT)
+process.env.THEN_LATER_EMBED_PORT = '18998'
+process.env.THEN_LATER_EMBED_MODEL = 'guard-embed'
+process.env.THEN_LATER_LOCAL_RECALL_MODEL = 'guard-model'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const FIX = path.join(root, 'tests', 'fixtures', 'zh-invariance')

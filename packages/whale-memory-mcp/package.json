@@ -19,10 +19,10 @@
     "node": ">=20"
   },
   "license": "MIT",
-  "homepage": "https://github.com/firefly1office/whale-memory/blob/main/docs/en/renamed.md",
+  "homepage": "https://github.com/firefly1office/then-later/blob/main/docs/en/renamed.md",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/firefly1office/whale-memory.git",
+    "url": "git+https://github.com/firefly1office/then-later.git",
     "directory": "packages/whale-memory-mcp"
   }
 }

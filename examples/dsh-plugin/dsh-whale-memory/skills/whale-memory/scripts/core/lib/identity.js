@@ -8,7 +8,7 @@ const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.i
 const keysArray = (value) => Array.isArray(value) && value.every(isExperienceKey)
 const sorted = (set) => [...set].sort()
 // 原始 JSON 可以任意带 ok/cur/row 字段，内部分类结果只能靠不可落盘的 Symbol 辨认。
-const CLASSIFIED = Symbol('whale-memory.identity.classified')
+const CLASSIFIED = Symbol('then-later.identity.classified')
 
 export function isExperienceKey(value) {
   return typeof value === 'string' && value.length > 0 && KEY.test(value)

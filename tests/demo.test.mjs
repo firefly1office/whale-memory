@@ -26,5 +26,5 @@ test('demo --lang en：只会英文的人从头看到尾，输出里一个汉字
   assert.match(res.stdout, /You have recalled this 1 time/)
   assert.match(res.stdout, /Later you thought: /)
   assert.match(res.stdout, /\[Waking up\]/)
-  assert.doesNotMatch(res.stdout.replace(/^.*whale-demo-[^\n]*$/gm, ''), /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/, '英文模式不该出现中文字或全角标点')
+  assert.doesNotMatch(res.stdout.replace(/^.*then-later-demo-[^\n]*$/gm, ''), /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/, '英文模式不该出现中文字或全角标点')
 })

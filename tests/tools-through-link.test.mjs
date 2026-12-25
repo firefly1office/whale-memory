@@ -27,7 +27,7 @@ function lab(t) {
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   const row = exp.addExperience(mem, { text: '去看了海' })
   const go = (script, ...args) => {
-    const r = spawnSync(process.execPath, [path.join(link, 'tools', script), ...args], { encoding: 'utf8', env: { ...process.env, WHALE_DATA_DIR: '' } })
+    const r = spawnSync(process.execPath, [path.join(link, 'tools', script), ...args], { encoding: 'utf8', env: { ...process.env, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '' } })
     return { status: r.status, out: r.stdout, err: r.stderr }
   }
   return { base, link, data, mem, row, go }
@@ -110,7 +110,7 @@ test('迁移工具：--data B 和 --data=B 是一回事；开关认不出就停�
   for (const script of ['migrate-later-events.mjs', 'migrate-recall-events.mjs']) {
     const here = seed(script + '-here'), there = seed(script + '-there')
     const before = here.read()
-    const go = (...args) => spawnSync(process.execPath, [path.join(root, 'tools', script), ...args], { encoding: 'utf8', cwd: here.data, env: { ...process.env, WHALE_DATA_DIR: '' } })
+    const go = (...args) => spawnSync(process.execPath, [path.join(root, 'tools', script), ...args], { encoding: 'utf8', cwd: here.data, env: { ...process.env, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '' } })
     for (const args of [['--dta', there.data, '--apply'], ['--data', '--apply'], ['--data=', '--apply'], ['--apply', there.data], ['--data', there.data, '--data=' + here.data, '--apply'], ['--apply=true'], ['--data', there.data, '--apply', '--dry-run']]) {
       assert.equal(go(...args).status, 2, script + ' ' + args.join(' '))
     }

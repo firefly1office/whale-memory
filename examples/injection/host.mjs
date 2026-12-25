@@ -6,7 +6,7 @@ import path from 'node:path'
 import { addExperience, currentView } from '../../packages/core/lib/self-experience.js'
 import { surface } from './inject.mjs'
 
-const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-inject-'))
+const mem = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-inject-'))
 const row = addExperience(mem, {
   text: '夜里翻完灯塔那一章，守灯人整晚没睡',
   thought: '她是在等人',

@@ -1,5 +1,5 @@
 // A chat program that remembers yesterday, in one file. MIT licensed: take it, change it, put it in your own project.
-// Tutorial, starting from an empty folder: https://github.com/firefly1office/whale-memory/blob/main/docs/en/tutorial.md
+// Tutorial, starting from an empty folder: https://github.com/firefly1office/then-later/blob/main/docs/en/tutorial.md
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'

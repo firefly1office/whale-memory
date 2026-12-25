@@ -5,7 +5,7 @@
 **不要在公开 issue 里贴真实聊天记录、真人信息、会话编号、密钥。**
 
 - 一般隐私问题：开一个 issue，只描述结构（哪个文件、哪一类字段、什么操作之后出现），不要贴原文
-- 可能导致数据丢失或跨会话泄漏的问题：请用 GitHub 的 [私密安全报告](https://github.com/firefly1office/whale-memory/security/advisories/new)
+- 可能导致数据丢失或跨会话泄漏的问题：请用 GitHub 的 [私密安全报告](https://github.com/firefly1office/then-later/security/advisories/new)
 - 我们会尽量在 7 天内回复；不承诺赏金
 
 ## 这个项目认为什么是安全问题
@@ -13,7 +13,7 @@
 1. **跨会话可见**：日记或别人的私事出现在不该出现的会话里
 2. **数据被覆盖**：`then` 被改写、`later` 被删除
 3. **数据静默丢失**：坏行被悄悄丢掉、写入失败但返回成功
-4. **路径注入**：通过 `WHALE_DATA_DIR` 或 CLI 参数写到预期之外的位置
+4. **路径注入**：通过 `THEN_LATER_DATA_DIR` 或 CLI 参数写到预期之外的位置
 5. **冒充库自己的行**：存进去的话在渲染出来的文字里，多出一行看着像库写的标题、时间或者另一条记录
 
 以下不算安全问题，但欢迎提 issue：
@@ -33,7 +33,7 @@
 ## 数据在哪
 
 ```
-<WHALE_DATA_DIR>/plugin-data/biomimetic-memory/
+<THEN_LATER_DATA_DIR>/plugin-data/biomimetic-memory/
 ```
 
 删除这个目录等于删除她的经历。备份优先于排错。

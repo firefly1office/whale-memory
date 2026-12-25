@@ -20,6 +20,6 @@ console.log('测试文件：' + files.map((f) => path.basename(f)).join(', '))
 // 外面设过的旧名字（WHALE_*）先去掉：测试只清新名字，旧的还在的话会被认出来，跑到真的库里去
 const env = { ...process.env }
 for (const name of Object.keys(env)) if (/^WHALE_/i.test(name) && name !== 'WHALE_ZH_BASELINE_WRITE') delete env[name]
-env.WHALE_LANG = readEnv('LANG') || 'zh'
+env.THEN_LATER_LANG = readEnv('LANG') || 'zh'
 const res = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env })
 process.exit(res.status === null ? 1 : res.status)

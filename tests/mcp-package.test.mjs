@@ -21,7 +21,7 @@ const npmMissing = (() => {
   const r = npm(['--version'], root)
   return r.status === 0 ? false : '当前环境跑不了 npm（npm --version 退出码 ' + r.status + '），跳过打包检查'
 })()
-const { WHALE_DATA_DIR: _drop, ...ENV } = process.env
+const { THEN_LATER_DATA_DIR: _drop, WHALE_DATA_DIR: _before, ...ENV } = process.env
 
 test('版本和 core 锁在一起：包版本、依赖版本都等于 core 的版本（发版时三处一起改）', () => {
   assert.equal(mcpPkg.name, 'then-later-mcp')

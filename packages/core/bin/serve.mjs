@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// whale-memory 的本机服务：HTTP/JSON，只听回环地址，必须带令牌。不启动它，就一个端口都不开。
+// then-later 的本机服务：HTTP/JSON，只听回环地址，必须带令牌。不启动它，就一个端口都不开。
 //
 //   then-later-serve --data <数据根目录> --token-file <文件> [--port 7411] [--host 127.0.0.1]
 //                      [--owner true] [--readonly true] [--quiet true] [--exit-on-stdin-close true] [--similar-check true]
 //
-// 数据根目录下面有 plugin-data/（和 CLI、MCP 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给用 ./data。
+// 数据根目录下面有 plugin-data/（和 CLI、MCP 的 --data 一样）；不给就用 THEN_LATER_DATA_DIR，再不给用 ./data。
 // 令牌：--token-file 指到一个文件（不存在就生成一个随机的写进去；不能放在数据根里面），或者环境变量
-// WHALE_SERVE_TOKEN。两个都没有就不启动。
+// THEN_LATER_SERVE_TOKEN。两个都没有就不启动。
 //
 // 为什么有它：CLI 每个动作起一次进程，MCP 只走 stdio。常驻的宿主（尤其不是 Node 写的）需要一个
 // 不用反复冷启动、能探活、超时了敢重试的入口。它**不是新的一套接口**——工具表就是 MCP 那一张
@@ -117,10 +117,10 @@ export function parseServeArgs(argv, env = process.env) {
   if (given('token-file') && !tokenFile) throw new Error('--token-file needs a path（--token-file 后面要跟文件路径）')
   // 令牌文件放进数据根，备份 / 导出就会把它一起带走（导入别人的包还会把它换掉）
   if (tokenFile && inside(tokenFile, base.data)) {
-    throw new Error('--token-file must be outside the data root ' + base.data + ': backups and exports would carry the token away. Put it somewhere only you can read, e.g. %APPDATA%\\whale-memory\\serve.token or ~/.config/whale-memory/serve.token（令牌文件不能放在数据根 ' + base.data + ' 里面：备份和导出会把令牌一起带走。请放到数据根之外、只有你自己能读的地方）')
+    throw new Error('--token-file must be outside the data root ' + base.data + ': backups and exports would carry the token away. Put it somewhere only you can read, e.g. %APPDATA%\\then-later\\serve.token or ~/.config/then-later/serve.token（令牌文件不能放在数据根 ' + base.data + ' 里面：备份和导出会把令牌一起带走。请放到数据根之外、只有你自己能读的地方）')
   }
   if (!tokenFile && !String(readEnv('SERVE_TOKEN', env) || '').trim()) {
-    throw new Error('A token is required: pass --token-file <path> (created if missing) or set WHALE_SERVE_TOKEN（必须有令牌：用 --token-file <文件>（不存在会生成），或者设环境变量 WHALE_SERVE_TOKEN。没有令牌就不启动）')
+    throw new Error('A token is required: pass --token-file <path> (created if missing) or set THEN_LATER_SERVE_TOKEN（必须有令牌：用 --token-file <文件>（不存在会生成），或者设环境变量 THEN_LATER_SERVE_TOKEN。没有令牌就不启动）')
   }
   return { ...base, similarCheck: given('similar-check') ? base.similarCheck : false, host, port, quiet, tokenFile, exitOnStdinClose }
 }
@@ -276,8 +276,8 @@ function scrubReport(report) {
  *   deps.now() → 单调时钟（毫秒，默认 performance.now()），幂等键有效期与耗时用它，测试可注入；
  *   deps.logError(line) → 500 类错误的原始消息写到哪（默认 stderr）。
  * handle({ method, url, headers, body }) → { status, headers?, body, route }，同步返回；
- * 只有要等本机模型的几个工具（memory_recall_local / memory_recall_dual / memory_attention，设了 WHALE_EMBED_PORT 和
- * WHALE_EMBED_MODEL 时还有 memory_search）返回 Promise，等到的是同样的东西。
+ * 只有要等本机模型的几个工具（memory_recall_local / memory_recall_dual / memory_attention，设了 THEN_LATER_EMBED_PORT 和
+ * THEN_LATER_EMBED_MODEL 时还有 memory_search）返回 Promise，等到的是同样的东西。
  * cfg.signal：给了的话，中止时停掉 memory_search 还在后台补的向量。
  */
 export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now = () => performance.now(), logError = defaultLogError } = {}) {
@@ -625,9 +625,9 @@ export const USAGE = [
   '                     [--owner true] [--readonly true] [--quiet true] [--exit-on-stdin-close true]',
   '                     [--similar-check true] [--lang zh|en]',
   '',
-  '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给用 ./data',
+  '  --data        数据根目录（下面有 plugin-data/）；不给用 THEN_LATER_DATA_DIR，再不给用 ./data',
   '  --token-file  令牌文件；不存在就生成一个。必须在数据根之外（备份会带走数据根里的文件）。',
-  '                也可以改用环境变量 WHALE_SERVE_TOKEN。两个都没有不启动',
+  '                也可以改用环境变量 THEN_LATER_SERVE_TOKEN。两个都没有不启动',
   '  --port        端口，默认 ' + DEFAULT_PORT + '；0 = 让系统挑（启动后 stdout 第一行 JSON 里有实际地址）',
   '  --host        只接受 127.0.0.1 / ::1 / localhost（localhost 按 127.0.0.1 监听）',
   '  --readonly    true = 只给读的工具',
@@ -638,7 +638,7 @@ export const USAGE = [
   '                那里 SIGINT / SIGTERM 都是硬杀。要求父进程用管道接 stdin；stdin 不是管道就不启动',
   '  --similar-check',
   '                true = memory_write 发现最近记过相近的一条时先不写、请对方确认（这里默认关，见 http/README）',
-  '  --lang        给模型看的文字用中文还是英文；不给看 WHALE_LANG，再看系统语言',
+  '  --lang        给模型看的文字用中文还是英文；不给看 THEN_LATER_LANG，再看系统语言',
   '',
   '  开关只认两个半角减号开头（--name value 或 --name=value）；拼错、单横线、长破折号、全角减号、',
   '  多出来的参数、同一个开关写两次，都直接报错退出（退出码 2），不会悄悄忽略。',
@@ -653,7 +653,7 @@ export const USAGE = [
 
 const stdinIsPipe = () => { try { const s = process.stdin; return s instanceof net.Socket && !s.isTTY } catch { return false } }
 
-/** 命令行入口：then-later-serve ... / whale-memory serve ...。返回 listen() 的结果。 */
+/** 命令行入口：then-later-serve ... / then-later serve ...。返回 listen() 的结果。 */
 export async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--help') || argv.includes('-h')) { process.stdout.write(USAGE + '\n'); return null }
   let cfg

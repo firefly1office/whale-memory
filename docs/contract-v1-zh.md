@@ -39,7 +39,7 @@
 - 日志 / 报错文案的措辞、控制台输出、性能数字；
 - `internals` 这类带 `internals` 名字的导出（它们明确不是 API）。
 
-**入口分层（0.38 起）。**（`§0.2-2`）`package.json` 的 `exports` 里每个子路径、根入口 `whale-memory-core`
+**入口分层（0.38 起）。**（`§0.2-2`）`package.json` 的 `exports` 里每个子路径、根入口 `then-later`
 的每个导出名，都在随包分发的 `api-tiers.json` 里标了层，三层之一：
 
 | 层 | 是什么 | 改动规则 |

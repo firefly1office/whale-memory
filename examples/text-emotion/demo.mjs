@@ -5,7 +5,7 @@ import { evaluateEmotion, projectEmotion } from '../../packages/emotion/index.js
 import { context } from './cases.mjs'
 
 console.log('离线机制演示：候选判断预先写好，没有调用模型，不代表情感理解已通过评测。')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-emotion-demo-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-emotion-demo-'))
 function decision(input, kind, relation) {
   const basis = [{ source: 'current', quote: input.turn.text }]
   return { interpretations: [{ kind, certainty: 'high', meaning: '演示候选判断', emotions: [], basis }], selected: 0,

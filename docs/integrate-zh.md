@@ -1,21 +1,21 @@
 # 接入指南：把角色接到你自己的宿主
 
-> `whale-memory-core` 负责“经历过什么、后来怎么想”，`whale-emotion-intake` 负责“这句话是不是她的感受”。两者互相独立，也不绑定任何具体的聊天平台或宿主。
+> `then-later` 负责“经历过什么、后来怎么想”，`whale-emotion-intake` 负责“这句话是不是她的感受”。两者互相独立，也不绑定任何具体的聊天平台或宿主。
 >
 > 还没写过程序的，先走[从一个空文件夹开始的教程](tutorial.md)。
 
 ## 1. 安装
 
 ```sh
-npm i whale-memory-core whale-emotion-intake
+npm i then-later whale-emotion-intake
 ```
 
-Node.js 20+。两个包都是 ESM，无原生依赖。只用记忆、不管情绪，只装 `whale-memory-core` 即可。
+Node.js 20+。两个包都是 ESM，无原生依赖。只用记忆、不管情绪，只装 `then-later` 即可。
 
 ## 2. 最小可用：一条经历
 
 ```js
-import { selfExperience } from 'whale-memory-core'
+import { selfExperience } from 'then-later'
 
 const dir = './data'
 const text = '读到守灯人怕黑'

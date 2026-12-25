@@ -62,7 +62,7 @@ const NOW = new Date(FIXED_MS)
 
 // 工单明确允许运行时使用系统临时目录。每个用例一个唯一父目录，结束后整个删除。
 function tempRoot(t) {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-memory-contract-'))
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-contract-'))
   t.after(() => fs.rmSync(parent, { recursive: true, force: true }))
   const root = path.join(parent, 'case')
   fs.mkdirSync(root)
@@ -327,7 +327,7 @@ auxiliary('chapterEvents.chaptersOn', c => {
 })
 auxiliary('personCard.renderPersonCard', () => personCard.renderPersonCard({ 名字: '阿禾', 消息条数: 3, 首次出现: Date.parse(T1), 最后说话: Date.parse(T1), 常聊话题: ['灯塔'], 最近一句: '船期已经核对' }, { now: Date.parse(T2) }), { text: true })
 auxiliary('personCard.pickPersonCard', () => personCard.pickPersonCard([{ personId: 'p1', chatKey: PRIVATE, 名字: '阿禾' }], { personId: 'p1', chatKey: PRIVATE }))
-auxiliary('sessionCard.sessionCard', () => sessionCard.sessionCard({ enabled: true, name: '鲸', memoryDir: '/虚构/whale-memory', today: '2026-01-11', extra: '先核对原文' }), { text: true })
+auxiliary('sessionCard.sessionCard', () => sessionCard.sessionCard({ enabled: true, name: '鲸', memoryDir: '/虚构/then-later', today: '2026-01-11', extra: '先核对原文' }), { text: true })
 auxiliary('hybridRecall.buildIndex', () => hybridRecall.buildIndex(['灯塔故事 ⟦INDEX_A⟧', '灯塔书目 ⟦INDEX_B⟧']))
 auxiliary('hybridRecall.bm25Scores', () => {
   const index = hybridRecall.buildIndex(['灯塔故事 ⟦INDEX_A⟧', '灯塔书目 ⟦INDEX_B⟧'])

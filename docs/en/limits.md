@@ -156,4 +156,4 @@ Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The
 - You need compliance-grade encryption and single-entry deletion (GDPR and the like)
 - You need an out-of-the-box chat-memory middleware
 
-For these cases, use dedicated memory infrastructure; whale-memory only does the small piece of the "persona layer". Falling short is not a bug; it is the boundary.
+For these cases, use dedicated memory infrastructure; then-later only does the small piece of the "persona layer". Falling short is not a bug; it is the boundary.

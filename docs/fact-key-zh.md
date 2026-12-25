@@ -17,7 +17,7 @@
 ## 最小例子
 
 ```js
-import { factKey } from 'whale-memory-core'
+import { factKey } from 'then-later'
 
 const dir = './memory'   // 你的记忆目录（首次写入时创建）
 
@@ -84,7 +84,7 @@ factKey.derive(rows, { until })           // 纯函数：事件行 → 现行
 - **没有 undo API。** 撤销就是再写一次旧值。
 - **`value` 里抄的原话不会跟着清。** 如果你把记录原句写进 `value`，又让 `expId` 指另一条，撤回后按字节扫目录仍能搜到那句话。撤回前先用 `factsForExp(dir, id, { includeSealed: true, reason: 'erase-check' })` 看有哪些事实指向它（经历封存着时默认视图给的是空清单）。
 - **判坏的口径一样。** `erase` 和 `fact-key` 都按 `isValid` 判：事实文件里有一行不合格，`currentFacts` 会抛 `FACT_EVENTS_CORRUPT`，撤回也整次拒绝（`ERASE_EVENTS_CORRUPT`）。导入要剔行时事实文件有坏行，也拒绝导入（`IMPORT_FACTS_CORRUPT`）。
-- **坏行检查。** `whale-memory doctor <记忆目录>` 不检查 `fact-events.jsonl` 的坏行。用 `whale-memory selftest --data <数据根>` 检查。
+- **坏行检查。** `then-later doctor <记忆目录>` 不检查 `fact-events.jsonl` 的坏行。用 `then-later selftest --data <数据根>` 检查。
 - **并发。** `setFact` 和 `erase` 共用记忆目录的写锁，同一目录的写入会串行执行。
 - `value` 不做 trim：`'拿铁'` 和 `'  拿铁  '` 算两代。
 

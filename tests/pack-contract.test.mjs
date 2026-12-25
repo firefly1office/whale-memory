@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const pkgDir = path.join(root, 'packages/core')
 const docText = fs.readFileSync(path.join(root, 'docs/contract-v1-zh.md'), 'utf8')
 const packed = fs.readFileSync(path.join(pkgDir, 'contract-v1-zh.md'), 'utf8')
-const BLOB = 'https://github.com/firefly1office/whale-memory/blob/main/'
+const BLOB = 'https://github.com/firefly1office/then-later/blob/main/'
 const targets = (t) => [...t.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1])
 
 test('已提交的包内契约与 prepack 生成的一致（改了 docs/contract-v1-zh.md 要跑 node packages/core/prepack.mjs）', () => {

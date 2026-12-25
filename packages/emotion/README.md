@@ -41,7 +41,7 @@ const state = projectEmotion('./emotion-data', scope)
 
 `history` 每项为 `{characterId, scope, personId, id, role, at, text}`，role 只接受 user/assistant。`memories` 每项为 `{characterId, scope, personId, id, kind, at, text, visible:true}`，kind 是 concern/relationship/boundary/experience。三个范围字段必须与本轮一致。宿主应先核实可见性，再传入选中的记录；最多取当前时点前最近 12 条历史、8 条记忆，正文总预算 16000 字符。超预算报错，不截断后把残句当原文。
 
-可以把 whale-memory `selfExperience.currentView` 读出的、当前仍可见的经历或后记作为材料。`at` 必须使用这段材料实际写下的时间（后记不能冒用原经历的日期），`id` 应能追溯具体版本。`concern` 必须是角色已经表达过的关切，不能仅因为模型想生成感受就编一个愿望。封存、授权和材料失效检查由宿主负责；本接口不自动读取任何真实聊天或记忆目录。
+可以把 then-later `selfExperience.currentView` 读出的、当前仍可见的经历或后记作为材料。`at` 必须使用这段材料实际写下的时间（后记不能冒用原经历的日期），`id` 应能追溯具体版本。`concern` 必须是角色已经表达过的关切，不能仅因为模型想生成感受就编一个愿望。封存、授权和材料失效检查由宿主负责；本接口不自动读取任何真实聊天或记忆目录。
 
 ## 结算语义
 

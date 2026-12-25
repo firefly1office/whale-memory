@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 // 其余仓库文件改指 GitHub 上的绝对地址。docs/ 里的原件不动。
 const pkg = path.resolve(import.meta.dirname)                    // packages/core
 const root = path.resolve(pkg, '..', '..')                      // repo root
-const REPO_BLOB = 'https://github.com/firefly1office/whale-memory/blob/main/'
+const REPO_BLOB = 'https://github.com/firefly1office/then-later/blob/main/'
 const SHIPPED = ['schemas/record.v1.json']
 
 export function packContractText(text) {

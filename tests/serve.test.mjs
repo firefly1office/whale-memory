@@ -45,7 +45,7 @@ function client(app, { token = TOKEN, host = '127.0.0.1:7411' } = {}) {
 // ── 参数与令牌 ──────────────────────────────────────────────────────────
 test('参数：默认只绑 127.0.0.1；非回环地址、不认识的开关、裸布尔、没有令牌都拒绝启动', (t) => {
   const dir = tmp(t)
-  const env = { WHALE_SERVE_TOKEN: TOKEN }
+  const env = { THEN_LATER_SERVE_TOKEN: TOKEN }
   const cfg = parseServeArgs(['--data', dir], env)
   assert.equal(cfg.host, '127.0.0.1')
   assert.equal(cfg.port, DEFAULT_PORT)
@@ -78,8 +78,8 @@ test('令牌：文件不存在就生成（64 位十六进制，只建不覆盖�
   const weak = path.join(dir, 'weak.token')
   fs.writeFileSync(weak, 'short\n', { mode: 0o600 })   // 0600：POSIX 上权限太宽会先被拒，这里只测「太弱」
   assert.throws(() => loadToken({ tokenFile: weak }), /too weak/)
-  assert.throws(() => loadToken({ env: { WHALE_SERVE_TOKEN: 'has space ' + 'x'.repeat(MIN_TOKEN_LENGTH) } }), /too weak/)
-  assert.equal(loadToken({ env: { WHALE_SERVE_TOKEN: TOKEN } }).source, 'env')
+  assert.throws(() => loadToken({ env: { THEN_LATER_SERVE_TOKEN: 'has space ' + 'x'.repeat(MIN_TOKEN_LENGTH) } }), /too weak/)
+  assert.equal(loadToken({ env: { THEN_LATER_SERVE_TOKEN: TOKEN } }).source, 'env')
   assert.throws(() => createApp({ ...cfgFor(dir), token: 'short' }), /cfg\.token/)
 })
 
@@ -468,7 +468,7 @@ test('真起一个监听：请求体超限 413；没令牌的大请求不读体�
 
 // ── 进程入口 ────────────────────────────────────────────────────────────
 function start(t, args, env = {}) {
-  const child = spawn(process.execPath, [ENTRY, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WHALE_SERVE_TOKEN: '', ...env } })
+  const child = spawn(process.execPath, [ENTRY, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, THEN_LATER_SERVE_TOKEN: '', ...env } })
   t.after(() => child.kill())
   let out = ''
   let err = ''
@@ -511,17 +511,17 @@ test('进程：--port 0 起服务，stdout 第一行是地址（不含令牌）�
 
 test('进程：没有令牌、非回环地址、拼错开关都不启动（退出码 2，stdout 没有 ready）', (t) => {
   const dir = tmp(t)
-  const run = (args, env = {}) => spawnSync(process.execPath, [ENTRY, ...args], { encoding: 'utf8', timeout: 20000, env: { ...process.env, WHALE_SERVE_TOKEN: '', ...env } })
+  const run = (args, env = {}) => spawnSync(process.execPath, [ENTRY, ...args], { encoding: 'utf8', timeout: 20000, env: { ...process.env, THEN_LATER_SERVE_TOKEN: '', ...env } })
   const noToken = run(['--data', dir, '--port', '0'])
   assert.equal(noToken.status, 2)
   assert.match(noToken.stderr, /token is required/)
   assert.equal(noToken.stdout, '')
-  const remote = run(['--data', dir, '--port', '0', '--host', '0.0.0.0'], { WHALE_SERVE_TOKEN: TOKEN })
+  const remote = run(['--data', dir, '--port', '0', '--host', '0.0.0.0'], { THEN_LATER_SERVE_TOKEN: TOKEN })
   assert.equal(remote.status, 2)
   assert.match(remote.stderr, /loopback/)
-  const typo = run(['--data', dir, '--port', '0', '--read-only', 'true'], { WHALE_SERVE_TOKEN: TOKEN })
+  const typo = run(['--data', dir, '--port', '0', '--read-only', 'true'], { THEN_LATER_SERVE_TOKEN: TOKEN })
   assert.equal(typo.status, 2)
-  const weak = run(['--data', dir, '--port', '0'], { WHALE_SERVE_TOKEN: 'short' })
+  const weak = run(['--data', dir, '--port', '0'], { THEN_LATER_SERVE_TOKEN: 'short' })
   assert.equal(weak.status, 2)
   assert.match(weak.stderr, /too weak/)
   const help = run(['--help'])
@@ -623,7 +623,7 @@ test('复审 4.2：命令行起的服务等写锁最多约 3 秒就回 503；这
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   const { addExperience, loadAll } = await import('../packages/core/lib/self-experience.js')
   const first = addExperience(mem, { text: '锁之前写下的一条' })
-  const proc = start(t, ['--data', data, '--port', '0', '--quiet', 'true'], { WHALE_SERVE_TOKEN: TOKEN })
+  const proc = start(t, ['--data', data, '--port', '0', '--quiet', 'true'], { THEN_LATER_SERVE_TOKEN: TOKEN })
   const ready = await proc.ready
   const release = holdWriteLock(t, mem)
 
@@ -679,7 +679,7 @@ test('复审 4.3：字符串参数有上限（recall / detail 的 query 500 字�
 
 test('复审 4.4：单横线、长破折号、全角、少了横线、多余参数、同一开关写两次，都拒绝启动；统一入口转发也一样', (t) => {
   const dir = tmp(t)
-  const env = { WHALE_SERVE_TOKEN: TOKEN }
+  const env = { THEN_LATER_SERVE_TOKEN: TOKEN }
   const bad = [
     ['-readonly', 'true'], ['—readonly', 'true'], ['–readonly', 'true'], ['－－readonly', 'true'], ['readonly=true'],
     ['-owner', 'true'], ['--owner', '—true'], ['--readonly', 'false', '--readonly', 'true'], ['--readonly', 'true', 'extra'], ['--quiet=true', '--quiet', 'false']
@@ -692,7 +692,7 @@ test('复审 4.4：单横线、长破折号、全角、少了横线、多余参�
 
   const entry = path.join(root, 'packages', 'core', 'bin', 'cli.mjs')
   for (const flag of ['-readonly', '—readonly']) {
-    const res = spawnSync(process.execPath, [entry, 'serve', '--data', dir, '--port', '0', flag, 'true'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, WHALE_SERVE_TOKEN: TOKEN } })
+    const res = spawnSync(process.execPath, [entry, 'serve', '--data', dir, '--port', '0', flag, 'true'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, THEN_LATER_SERVE_TOKEN: TOKEN } })
     assert.equal(res.status, 2, flag + ': ' + res.stderr)
     assert.match(res.stderr, /two ASCII hyphens/)
     assert.equal(res.stdout, '', '没有 ready 行：没起来')
@@ -802,7 +802,7 @@ test('复审 4.9：argv[1] 指向不存在的路径时，import serve / mcp 模�
   const dir = tmp(t)
   for (const file of ['serve.mjs', 'mcp.mjs']) {
     const url = pathToFileURL(path.join(root, 'packages', 'core', 'bin', file)).href
-    const res = spawnSync(process.execPath, ['--input-type=module', '-e', 'await import(' + JSON.stringify(url) + "); process.stdout.write('imported')", 'no-such-file-' + file], { cwd: dir, encoding: 'utf8', timeout: 20000, env: { ...process.env, WHALE_SERVE_TOKEN: '' } })
+    const res = spawnSync(process.execPath, ['--input-type=module', '-e', 'await import(' + JSON.stringify(url) + "); process.stdout.write('imported')", 'no-such-file-' + file], { cwd: dir, encoding: 'utf8', timeout: 20000, env: { ...process.env, THEN_LATER_SERVE_TOKEN: '' } })
     assert.equal(res.status, 0, file + ': ' + res.stderr)
     assert.equal(res.stdout, 'imported')
   }
@@ -887,7 +887,7 @@ test('复审 4.11：500 类错误不把原始消息（本机路径）回给调�
 test('复审 4.12：--exit-on-stdin-close true——父进程关掉 stdin，服务优雅停止（在途请求回完，退出码 0）；stdin 不是管道就不启动', async (t) => {
   const base = tmp(t)
   const args = [ENTRY, '--data', path.join(base, 'data'), '--port', '0', '--quiet', 'true', '--exit-on-stdin-close', 'true']
-  const env = { ...process.env, WHALE_SERVE_TOKEN: TOKEN }
+  const env = { ...process.env, THEN_LATER_SERVE_TOKEN: TOKEN }
   const child = spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'pipe'], env })
   t.after(() => child.kill())
   let err = ''
@@ -1049,9 +1049,9 @@ test('请求体不是 UTF-8：400，什么都不写；截断的字也算；合�
 
 // ── 接了本机模型的几个工具：run 返回 Promise ─────────────────────────────
 function withModelPort(t, port) {
-  const before = process.env.WHALE_LOCAL_RECALL_PORT
-  process.env.WHALE_LOCAL_RECALL_PORT = String(port)
-  t.after(() => { if (before === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT; else process.env.WHALE_LOCAL_RECALL_PORT = before })
+  const before = process.env.THEN_LATER_LOCAL_RECALL_PORT
+  process.env.THEN_LATER_LOCAL_RECALL_PORT = String(port)
+  t.after(() => { if (before === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_PORT; else process.env.THEN_LATER_LOCAL_RECALL_PORT = before })
 }
 
 test('返回 Promise 的工具要等它做完：结果照实给、出错走正常的错误出口、耗时和计数照记；同步的工具照旧同步返回', async (t) => {

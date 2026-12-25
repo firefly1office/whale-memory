@@ -52,7 +52,7 @@ async function connect(t, entry, args, env) {
 
 test('本地语义 MCP 工具由宿主启用，异步只读查询返回完整协议回复', async t => {
   const c = await connect(t, ENTRIES[0], ['--data', tmp(t), '--readonly', 'true'],
-    { ...process.env, WHALE_LOCAL_RECALL_PORT: '18473' })
+    { ...process.env, THEN_LATER_LOCAL_RECALL_PORT: '18473' })
   const found = await c.call('memory_recall_local', { query: '空库里的铜铃' })
   assert.deepEqual(found.data, { status: 'unmatched', items: [] })
   const bad = await c.call('memory_recall_local', { query: '铜铃', limit: -2 })
@@ -79,7 +79,7 @@ for (const entry of ENTRIES) {
     const data = tmp(t)
     const c = await connect(t, entry, ['--data', data])
     assert.equal(c.init.result.protocolVersion, '2025-06-18')
-    assert.equal(c.init.result.serverInfo.name, 'whale-memory')
+    assert.equal(c.init.result.serverInfo.name, 'then-later')
     assert.match(c.init.result.instructions, /不要编/)
     assert.match(c.init.result.instructions, /do not make anything up/)
     for (const tool of (await c.request('tools/list')).result.tools) assert.match(tool.description, /^[A-Za-z][^\p{Script=Han}]*（.*\p{Script=Han}/u,tool.name + '：description 英文在前、中文在后')
@@ -273,7 +273,7 @@ for (const entry of ENTRIES) {
   test('MCP 数据目录优先级与启动日志 ' + entry, t => {
     const cwd = tmp(t)
     const home = path.join(cwd, 'home')
-    const env = { ...process.env, HOME: home, USERPROFILE: home, WHALE_DATA_DIR: '' }
+    const env = { ...process.env, HOME: home, USERPROFILE: home, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '' }
     const start = (expected, args = []) => {
       const result = spawnSync(process.execPath, [path.join(root, entry), ...args], { cwd, env, input: '', encoding: 'utf8' })
       assert.equal(result.status, 0, result.stderr)
@@ -285,8 +285,8 @@ for (const entry of ENTRIES) {
     start(path.join(home, '.then-later', 'data'))
     fs.mkdirSync(path.join(cwd, 'data', 'plugin-data'))
     start(path.join(cwd, 'data'))
-    env.WHALE_DATA_DIR = path.join(cwd, 'from-env')
-    start(env.WHALE_DATA_DIR)
+    env.THEN_LATER_DATA_DIR = path.join(cwd, 'from-env')
+    start(env.THEN_LATER_DATA_DIR)
     start(path.join(cwd, 'explicit'), ['--data', 'explicit'])
   })
 }
@@ -295,7 +295,7 @@ test('tool annotations describe owner, read-only and model-enabled tools', async
   const data = tmp(t)
   for (const readonly of [false, true]) {
     const c = await connect(t, ENTRIES[0], ['--data', data, '--owner', 'true', '--readonly', String(readonly)],
-      { ...process.env, WHALE_LOCAL_RECALL_PORT: '1' })
+      { ...process.env, THEN_LATER_LOCAL_RECALL_PORT: '1' })
     const { tools } = (await c.request('tools/list')).result
     const writes = new Set(['memory_write', 'memory_revise', 'memory_unfinished', 'memory_seal', 'memory_link', 'memory_chapter', 'memory_unsaid', 'memory_waking'])
     const repeatableWrites = new Set(['memory_unfinished', 'memory_seal', 'memory_link', 'memory_waking'])
@@ -315,7 +315,7 @@ test('tool annotations describe owner, read-only and model-enabled tools', async
 
 // 直接喂字节给 stdio 服务器：raw 是整段 stdin，回来的是每一行原文
 function pipe(data, raw, args = []) {
-  const r = spawnSync(process.execPath, [path.join(root, ENTRIES[0]), '--data', data, ...args], { input: raw, encoding: 'utf8', env: { ...process.env, WHALE_LANG: 'zh' } })
+  const r = spawnSync(process.execPath, [path.join(root, ENTRIES[0]), '--data', data, ...args], { input: raw, encoding: 'utf8', env: { ...process.env, THEN_LATER_LANG: 'zh' } })
   return r.stdout.split('\n').filter(Boolean)
 }
 const toolCall = (id, name, args = {}) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
@@ -366,7 +366,7 @@ test('想象抽屉关闭时 MCP 保留测试提示和打开方法', t => {
 
 test('英文存储错误有双语说明和体检建议，代码只出现一次，不带路径或正文', async t => {
   const data = tmp(t)
-  const c = await connect(t, ENTRIES[0], ['--data', data], { ...process.env, WHALE_LANG: 'en' })
+  const c = await connect(t, ENTRIES[0], ['--data', data], { ...process.env, THEN_LATER_LANG: 'en' })
   await c.call('memory_write', { text: '海边的灯塔' })
   const file = path.join(data, 'plugin-data', 'biomimetic-memory', 'seal-events.jsonl')
   fs.appendFileSync(file, '{不应回显的坏行')
@@ -375,7 +375,7 @@ test('英文存储错误有双语说明和体检建议，代码只出现一次�
   assert.match(failure.error, /1/)
   const { writeFailure } = await import('../packages/core/lib/write-receipt.js')
   for (const { code, error } of [failure, writeFailure(Object.assign(new Error(file), { code: 'EISDIR' }))]) {
-    assert.match(error, /^[A-Za-z].*whale-memory doctor.*[一-龥]/)
+    assert.match(error, /^[A-Za-z].*then-later doctor.*[一-龥]/)
     assert.equal(error.split(code).length, 2)
     assert.ok(!error.includes(data))
     assert.doesNotMatch(error, /不应回显|海边的灯塔/)

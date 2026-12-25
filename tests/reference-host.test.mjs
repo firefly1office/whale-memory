@@ -43,8 +43,8 @@ test('主动宿主：管道输入结束后，仍能处理完异步召回再退�
   t.after(() => server.close())
   const result = promisify(execFile)(process.execPath, [decodeURIComponent(host), '--active', '--data', data], {
     timeout: 15000,
-    env: { ...process.env, WHALE_LOCAL_RECALL_PORT: String(server.address().port),
-      WHALE_LOCAL_RECALL_TOKEN: '', WHALE_EMBED_PORT: '', WHALE_EMBED_MODEL: '' }
+    env: { ...process.env, THEN_LATER_LOCAL_RECALL_PORT: String(server.address().port),
+      THEN_LATER_LOCAL_RECALL_TOKEN: '', THEN_LATER_EMBED_PORT: '', THEN_LATER_EMBED_MODEL: '' }
   })
   result.child.stdin.end('灯塔的故事\n/quit\n')
   const { stdout, stderr } = await result

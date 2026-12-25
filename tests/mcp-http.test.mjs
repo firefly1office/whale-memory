@@ -16,7 +16,7 @@ test('MCP HTTP token sources, persistence and local binding', async t => {
   assert.match(generated.token, /^[a-f0-9]{64}$/)
   assert.deepEqual(resolveToken(data, '', {}), generated)
   if (process.platform !== 'win32') assert.equal(fs.statSync(generated.file).mode & 0o077, 0)
-  const env = { WHALE_MCP_TOKEN: 'from-env' }
+  const env = { THEN_LATER_MCP_TOKEN: 'from-env' }
   assert.equal(resolveToken(data, '', env).token, 'from-env')
   assert.deepEqual(resolveToken(data, generated.file, env), generated)
   assert.throws(() => parseArgs(['--http']), /port/)

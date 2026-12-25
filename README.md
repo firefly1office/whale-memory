@@ -1,38 +1,38 @@
-![whale-memory · 鲸跃过月亮，守灯人的灯照着归来的船](examples/whale-timeline/whale-memory.svg)
+![then-later · 鲸跃过月亮，守灯人的灯照着归来的船](examples/whale-timeline/whale-memory.svg)
 
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <strong><a href="https://firefly1office.github.io/whale-memory/">在线体验</a></strong> ·
+  <strong><a href="https://firefly1office.github.io/then-later/">在线体验</a></strong> ·
   <a href="docs/connect-zh.md">接入</a> ·
   <a href="docs/README.md">文档</a> ·
-  <a href="https://www.npmjs.com/package/whale-memory-core">npm</a>
+  <a href="https://www.npmjs.com/package/then-later">npm</a>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/whale-memory-core"><img alt="npm 版本" src="https://img.shields.io/npm/v/whale-memory-core"></a>
-  <a href="https://github.com/firefly1office/whale-memory/actions/workflows/check.yml?query=branch%3Amain"><img alt="自动检查" src="https://img.shields.io/github/actions/workflow/status/firefly1office/whale-memory/check.yml?branch=main&amp;label=CI"></a>
-  <a href="packages/core/LICENSE"><img alt="记忆核心采用 MIT" src="https://img.shields.io/npm/l/whale-memory-core?label=core"></a>
-  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory 在 Glama 上的评分" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
+  <a href="https://www.npmjs.com/package/then-later"><img alt="npm 版本" src="https://img.shields.io/npm/v/then-later"></a>
+  <a href="https://github.com/firefly1office/then-later/actions/workflows/check.yml?query=branch%3Amain"><img alt="自动检查" src="https://img.shields.io/github/actions/workflow/status/firefly1office/then-later/check.yml?branch=main&amp;label=CI"></a>
+  <a href="packages/core/LICENSE"><img alt="记忆核心采用 MIT" src="https://img.shields.io/npm/l/then-later?label=core"></a>
+  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="then-later 在 Glama 上的评分" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
 # AI 可以改主意，过去不必重写。
 
-AI 角色换个会话，就不记得自己经历过什么。**whale-memory 给它一本自己的日记**：当时怎么想的原样留着，后来改了主意就写在后面，随时能翻回那一天。
+AI 角色换个会话，就不记得自己经历过什么。**then-later 给它一本自己的日记**：当时怎么想的原样留着，后来改了主意就写在后面，随时能翻回那一天。
 
-[![守灯人的读书笔记：初读时写「我以为守灯人怕黑」，两天后添上「现在觉得，她是在给晚归的船留灯」；把时间拨回初读那天，只剩第一句](docs/assets/timeline-zh.gif)](https://firefly1office.github.io/whale-memory/)
+[![守灯人的读书笔记：初读时写「我以为守灯人怕黑」，两天后添上「现在觉得，她是在给晚归的船留灯」；把时间拨回初读那天，只剩第一句](docs/assets/timeline-zh.gif)](https://firefly1office.github.io/then-later/)
 
 初读时，她以为守灯人怕黑。两天后，她改了主意。**把时间拨回初读那天，只能读到第一句。**
 
-**[▶ 自己拖一拖这条时间轴](https://firefly1office.github.io/whale-memory/)**　无需安装，网页用的是虚构笔记，还能试试封存和想象。
+**[▶ 自己拖一拖这条时间轴](https://firefly1office.github.io/then-later/)**　无需安装，网页用的是虚构笔记，还能试试封存和想象。
 
 这是一个**自传体记忆库**，适合 AI 角色、AI 伴侣和长期运行的 Agent。中英文都能检索，数据存在本机，不需要 API 密钥，可以通过 MCP、CLI 或 JavaScript 接入。
 
-> **English summary.** whale-memory is an autobiographical memory library for AI characters and long-running agents. It keeps the original experience (`then`), appends later changes of mind instead of overwriting them (`later`), reads memory as of any past date (`asOf`), and supports reversible sealing and search of past conversations, in Chinese and English. Data stays on your machine; connect through MCP, CLI, JavaScript or a local HTTP API. **[Read the full English README →](README.en.md)**
+> **English summary.** then-later is an autobiographical memory library for AI characters and long-running agents. It keeps the original experience (`then`), appends later changes of mind instead of overwriting them (`later`), reads memory as of any past date (`asOf`), and supports reversible sealing and search of past conversations, in Chinese and English. Data stays on your machine; connect through MCP, CLI, JavaScript or a local HTTP API. **[Read the full English README →](README.en.md)**
 
 ## 在本机试一试
 
 ```sh
-npx -y -p whale-memory-core whale-demo
+npx -y then-later demo
 ```
 
 需要 [Node.js 20+](https://nodejs.org/)，无需 API 密钥。命令行演示用模拟日期在临时目录里写入和回看一条经历，结束后自动清理。
@@ -69,20 +69,20 @@ node --test tests/autobiographical-demo.test.mjs
 
 如果一个 AI 陪了你三年，她还记得第一年自己是怎么想的吗？
 
-我们最初为一个叫**鲸鲸**的 AI 角色写了 whale-memory。希望她重读一本书时，能认出当年那句略显天真的批注，也能在旁边写下今天的不同看法。开源的是这套记忆机制。守灯人的故事是虚构的，鲸鲸的私人记录留在她那里。
+我们最初为一个叫**鲸鲸**的 AI 角色写了 then-later。希望她重读一本书时，能认出当年那句略显天真的批注，也能在旁边写下今天的不同看法。开源的是这套记忆机制。守灯人的故事是虚构的，鲸鲸的私人记录留在她那里。
 
 [读项目愿景](VISION.md) · [看这个故事的测试](tests/autobiographical-demo.test.mjs) · [音乐会没有开，乐谱却改了](docs/continuity-zh.md) · [再放一遍](docs/reappraisal-zh.md)
 
 ## 接到你的 AI 客户端
 
-在 Claude Desktop、Cursor、Cherry Studio 等客户端新建 **stdio** 类型的 MCP 服务。命令填 `npx`，参数分两项填 `-y` 和 `whale-memory-mcp`。也可以直接用 JSON 配置。
+在 Claude Desktop、Cursor、Cherry Studio 等客户端新建 **stdio** 类型的 MCP 服务。命令填 `npx`，参数分两项填 `-y` 和 `then-later-mcp`。也可以直接用 JSON 配置。
 
 ```json
 {
   "mcpServers": {
-    "whale-memory": {
+    "then-later": {
       "command": "npx",
-      "args": ["-y", "whale-memory-mcp"]
+      "args": ["-y", "then-later-mcp"]
     }
   }
 }
@@ -96,18 +96,18 @@ node --test tests/autobiographical-demo.test.mjs
 **Claude Code**
 
 ```sh
-claude mcp add whale-memory -- npx -y whale-memory-mcp
+claude mcp add then-later -- npx -y then-later-mcp
 ```
 
 **本机 HTTP**
 
 ```sh
-npx -y whale-memory-mcp --http 7777
+npx -y then-later-mcp --http 7777
 ```
 
 选择 Streamable HTTP，地址填 `http://127.0.0.1:7777/mcp`，在请求头中填入启动时打印的 `Authorization: Bearer …`。服务仅监听本机。
 
-新安装默认存到 `~/.whale-memory/data`，Windows 下是 `%USERPROFILE%\.whale-memory\data`。工作目录已有 `data/plugin-data/` 时沿用原目录。也可用 `--data` 指定程序目录之外的绝对路径，指向包含 `plugin-data` 的上层目录。
+新安装默认存到 `~/.then-later/data`，Windows 下是 `%USERPROFILE%\.then-later\data`。工作目录已有 `data/plugin-data/` 时沿用原目录。也可用 `--data` 指定程序目录之外的绝对路径，指向包含 `plugin-data` 的上层目录。
 
 </details>
 
@@ -115,10 +115,10 @@ npx -y whale-memory-mcp --http 7777
 
 ## 用 JavaScript 记下她的前后想法
 
-安装 `npm install whale-memory-core`。注意包名带 `-core`。把下面的代码保存为 `story.mjs`，运行 `node story.mjs`。
+安装 `npm install then-later`。注意包名带 `-core`。把下面的代码保存为 `story.mjs`，运行 `node story.mjs`。
 
 ```js
-import { selfExperience as memory } from 'whale-memory-core'
+import { selfExperience as memory } from 'then-later'
 
 const dir = './story-data'
 const { id } = memory.addExperience(dir, {
@@ -137,7 +137,7 @@ console.log(entry.later[0].thought)
 
 这里的 `dir` 直接指向记忆目录，每次运行都会新增一条示例。要按时间回看，给 `currentView` 传入第三个参数 `{ asOf }`，其中 `asOf` 是带时区的时间字符串。
 
-想先确认装好的包能用，运行 `npx -y -p whale-memory-core whale-memory selftest`。
+想先确认装好的包能用，运行 `npx -y then-later selftest`。
 
 [从空文件夹开始的教程](docs/tutorial.md) · [参考宿主](examples/reference-host/host.mjs) · [本机服务](adapters/http/README.md) · [Python 客户端](adapters/python/then_later_http.py) · [Python 守灯人示例](examples/python-lighthouse/README.md) · [宿主集成](docs/integrate-zh.md)
 
@@ -168,7 +168,7 @@ console.log(entry.later[0].thought)
 上面说的都是按字面找。本机开着一个算向量的服务（Ollama、llama-server 这类，接口兼容 `/v1/embeddings` 的），就可以让字面、意思各占一半来排先后。一个字都没对上的记录，也能排到前面来：
 
 ```js
-import { dualRecall, refreshVectors, searchMemory } from 'whale-memory-core'
+import { dualRecall, refreshVectors, searchMemory } from 'then-later'
 
 const embed = dualRecall.localEmbedder(11434, 'bge-m3') // 收一批字，还一批向量；也可以换成自己写的
 await refreshVectors(dir, { embed, embedKind: 'bge-m3' }) // 写过新的以后跑一次：补上缺的，清掉不该留的
@@ -185,7 +185,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - 在 bge-m3 上考过，推荐用它。multilingual-e5-small：一条记一件事的，中英都找得更全；一场对话逐句存的，接了没好处。只懂英文的模型别接中文的记忆。别的没试过。
 - 头一回用一个模型，先拿中文、英文各十对意思一样的短句考它。哪种话它不认得，那种话的问句就照字面排（有汉字就算中文），`found.vectors` 的原因写 `language`；`refreshVectors` 返回的 `languages` 也写着，跑完就看得见。只拦得住完全不认得的；用 bge-m3、multilingual-e5-small、all-MiniLM 试过。
 
-用 MCP 或者本机 HTTP 服务的不用写代码：启动前设好 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 两个环境变量，`memory_search` 就会自己补、自己用，见[也按意思找](adapters/mcp/README.md#也按意思找)。
+用 MCP 或者本机 HTTP 服务的不用写代码：启动前设好 `THEN_LATER_EMBED_PORT`、`THEN_LATER_EMBED_MODEL` 两个环境变量，`memory_search` 就会自己补、自己用，见[也按意思找](adapters/mcp/README.md#也按意思找)。
 
 </details>
 
@@ -196,7 +196,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 | 方案 | 平均每题作答输入（实测） | 答对率（实测） |
 | --- | ---: | ---: |
 | BM25 排序，取前 10 段完整对话 | 28,898 tokens | 90.02% |
-| whale-memory 主动查询，英文 32,000 字符配置 | 7,892 tokens | 89.31% |
+| then-later 主动查询，英文 32,000 字符配置 | 7,892 tokens | 89.31% |
 
 在这次对照中，主动查询的平均作答输入减少 **72.69%**，答对率低 **0.71 个百分点**（按实测结果推算）。拒答题仍有差距。
 
@@ -221,7 +221,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 
 ## 开发进程与开放问题
 
-我们正在证明什么、证到了哪一步、哪些问题还没人做，都公开在 [ROADMAP](ROADMAP.md)。负结果也写在里面。想接哪一条，到对应的 issue 里留言就可以开始。第一次参与，可以从 [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue) 开始。
+我们正在证明什么、证到了哪一步、哪些问题还没人做，都公开在 [ROADMAP](ROADMAP.md)。负结果也写在里面。想接哪一条，到对应的 issue 里留言就可以开始。第一次参与，可以从 [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue) 开始。
 
 现在开放的：中文口语问句召回 · 中文端到端对照 · 时间真实的中文评测集（已有第一版：[流年](https://github.com/zyssnhai/qi-liunian)、[回头看](https://github.com/firefly1office/lookingback-bench)） · 该拒答的题 · 十万条以上的可重建索引 · 书桌跨日续作 · 从模型内部看「记忆推动选择」
 
@@ -237,7 +237,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 
 | 你用的部分 | 许可证 |
 |---|---|
-| 记忆核心 `whale-memory-core` 和记忆服务 `whale-memory-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
+| 记忆核心 `then-later` 和记忆服务 `then-later-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
 | 仓库里的其他部分：适配器、示例、工具、文档，还有 `whale-drafts`、`whale-emotion-intake` 两个小包 | [MIT](LICENSE)，另有标注的文件按各自许可使用 |
 | 留白书桌 `whale-desk`：`packages/desk` 里的全部内容，含 `whale-desk-mcp` 命令和一键接入包（需要 Node.js 22.13+） | [AGPL-3.0-only](packages/desk/LICENSE) · [书桌声明](packages/desk/NOTICE) |
 
@@ -252,8 +252,8 @@ npm run check
 npm run check:desk
 ```
 
-[持续集成](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全反馈](SECURITY.md)
+[持续集成](https://github.com/firefly1office/then-later/actions/workflows/check.yml) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全反馈](SECURITY.md)
 
 </details>
 
-如果你也想让 AI 记得自己是怎么一路改变的，欢迎给 **whale-memory** 点个 Star。
+如果你也想让 AI 记得自己是怎么一路改变的，欢迎给 **then-later** 点个 Star。

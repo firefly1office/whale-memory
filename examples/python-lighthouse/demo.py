@@ -1,4 +1,4 @@
-"""Run the fictional lighthouse story using whale-memory's Python CLI adapter."""
+"""Run the fictional lighthouse story using then-later's Python CLI adapter."""
 
 import sys
 import tempfile
@@ -23,7 +23,7 @@ def require_ok(result):
 
 def main():
     # Always use a private, disposable store, never an existing memory library.
-    with tempfile.TemporaryDirectory(prefix="whale-python-lighthouse-") as data:
+    with tempfile.TemporaryDirectory(prefix="then-later-python-lighthouse-") as data:
         mem = ThenLater(data)
         made = require_ok(mem.write(EXPERIENCE, thought=FIRST))
         experience_id, written_at = made["id"], made["at"]

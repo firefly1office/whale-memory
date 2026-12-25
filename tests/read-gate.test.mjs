@@ -144,12 +144,12 @@ function mcpProbe(tool, args, config) { return 'mcp:' + JSON.stringify(config) +
 function httpProbe(tool, args) { return 'http:' + tool.name + ':' + JSON.stringify(args) }
 for (const config of MCP_CONFIGS) {
   const cfgLabel = JSON.stringify(config)
-  const oldPort = process.env.WHALE_LOCAL_RECALL_PORT
-  if (config.local) process.env.WHALE_LOCAL_RECALL_PORT = '7419'
-  else delete process.env.WHALE_LOCAL_RECALL_PORT
+  const oldPort = process.env.THEN_LATER_LOCAL_RECALL_PORT
+  if (config.local) process.env.THEN_LATER_LOCAL_RECALL_PORT = '7419'
+  else delete process.env.THEN_LATER_LOCAL_RECALL_PORT
   const tools = buildTools({ mem: '', data: '', lang: 'zh', ...config })
-  if (oldPort === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT
-  else process.env.WHALE_LOCAL_RECALL_PORT = oldPort
+  if (oldPort === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_PORT
+  else process.env.THEN_LATER_LOCAL_RECALL_PORT = oldPort
   for (const tool of tools) {
     const baseArgs = tool.inputSchema.properties?.action ? { action: tool.inputSchema.properties.action.enum?.[0] } : {}
     const category = toolCategory(tool, baseArgs)
@@ -478,8 +478,8 @@ for (const key of new Set([...entries.values()].map((entry) => entry.probe).filt
     const { name, args } = parseMcpKey('mcp:' + rest.slice(cut + 1), 'mcp:')
     probe(key, async (w, degenerate) => {
       const run = async (port) => {
-        const old = process.env.WHALE_LOCAL_RECALL_PORT
-        if (port || name === 'memory_attention') process.env.WHALE_LOCAL_RECALL_PORT = String(port || 7419)
+        const old = process.env.THEN_LATER_LOCAL_RECALL_PORT
+        if (port || name === 'memory_attention') process.env.THEN_LATER_LOCAL_RECALL_PORT = String(port || 7419)
         try {
           // 每个 owner / profile / readonly / imagined / local 组合都实际执行，不只登记工具名。
           const handle = createServer({ data: w.data, mem: w.dir, lang: 'zh', ...config })
@@ -487,7 +487,7 @@ for (const key of new Set([...entries.values()].map((entry) => entry.probe).filt
           const result = reply.result.structuredContent
           if (result?.ok === false) throw Object.assign(new Error(result.error), { code: result.code })
           return result
-        } finally { if (old === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT; else process.env.WHALE_LOCAL_RECALL_PORT = old }
+        } finally { if (old === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_PORT; else process.env.THEN_LATER_LOCAL_RECALL_PORT = old }
       }
       return ['memory_recall_local', 'memory_recall_dual'].includes(name) || (name === 'memory_attention' && args.trigger === 'message') ? withFakeModel(run) : run(null)
     }, name === 'memory_chapters' ? { count: chapterCount } : name === 'memory_search' ? SEARCH_GATE : {})
@@ -497,8 +497,8 @@ for (const key of new Set([...entries.values()].map((entry) => entry.probe).filt
     const { name, args } = parseMcpKey(key, 'http:')
     probe(key, async (w, degenerate) => {
       const run = async (port) => {
-        const old = process.env.WHALE_LOCAL_RECALL_PORT
-        if (port || name === 'memory_attention') process.env.WHALE_LOCAL_RECALL_PORT = String(port || 7419)
+        const old = process.env.THEN_LATER_LOCAL_RECALL_PORT
+        if (port || name === 'memory_attention') process.env.THEN_LATER_LOCAL_RECALL_PORT = String(port || 7419)
         try {
           const token = 'read-gate-token-' + 'x'.repeat(32)
           const app = createApp({ data: w.data, mem: w.dir, owner: true, readonly: false, lang: 'zh', token }, { logError: () => {} })
@@ -507,7 +507,7 @@ for (const key of new Set([...entries.values()].map((entry) => entry.probe).filt
           const result = reply.body.result
           if (result?.ok === false) throw Object.assign(new Error(result.error), { code: result.code })
           return result
-        } finally { if (old === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT; else process.env.WHALE_LOCAL_RECALL_PORT = old }
+        } finally { if (old === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_PORT; else process.env.THEN_LATER_LOCAL_RECALL_PORT = old }
       }
       return ['memory_recall_local', 'memory_recall_dual'].includes(name) || (name === 'memory_attention' && args.trigger === 'message') ? withFakeModel(run) : run(null)
     }, name === 'memory_chapters' ? { count: chapterCount } : name === 'memory_search' ? SEARCH_GATE : {})

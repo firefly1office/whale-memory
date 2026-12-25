@@ -9,11 +9,11 @@
 //   score      从作答、判卷目录重算答对率、分题型、平均作答输入 token。不调模型。
 //
 // 模型接口（OpenAI 兼容 chat completions）只从环境变量读：
-//   WHALE_E2E_BASE_URL（如 https://api.deepseek.com，会拼上 /chat/completions）、WHALE_E2E_API_KEY、
-//   WHALE_E2E_ANSWER_MODEL、WHALE_E2E_JUDGE_MODEL（也可用 --answer-model、--judge-model 给）、
-//   WHALE_E2E_THINKING（disabled：请求带 thinking: {type: disabled}，默认；omit：不带）。
+//   THEN_LATER_E2E_BASE_URL（如 https://api.deepseek.com，会拼上 /chat/completions）、THEN_LATER_E2E_API_KEY、
+//   THEN_LATER_E2E_ANSWER_MODEL、THEN_LATER_E2E_JUDGE_MODEL（也可用 --answer-model、--judge-model 给）、
+//   THEN_LATER_E2E_THINKING（disabled：请求带 thinking: {type: disabled}，默认；omit：不带）。
 // 单价（美元 / 百万 token）：--price-input、--price-cached-input、--price-output，
-//   或 WHALE_E2E_PRICE_INPUT、WHALE_E2E_PRICE_CACHED_INPUT、WHALE_E2E_PRICE_OUTPUT。真跑必须给单价；
+//   或 THEN_LATER_E2E_PRICE_INPUT、THEN_LATER_E2E_PRICE_CACHED_INPUT、THEN_LATER_E2E_PRICE_OUTPUT。真跑必须给单价；
 //   花费上限 --max-usd 默认 3 美元（跟原脚本一样），按目录累计。
 // 开关只认下面列出的；拼错、不认识、该带值没带值、布尔开关带了 true/false 以外的值，一律报错退出（退出码 2）。
 // 退出码：0 完成；2 参数不对或拒绝真跑（比如没有密钥）；3 还有题没跑完（或计分时缺题）；4 拒绝续跑（配置或请求变了、目录被别的进程占着）；
@@ -132,8 +132,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, { fe
     const apiKey = readEnv('E2E_API_KEY', env) || null
     const givenPrices = prices(args, env)
     // 先挡住不能真跑的情况，再读数据
-    if (!dryRun && !apiKey) throw usageError('没有密钥（环境变量 WHALE_E2E_API_KEY），拒绝真跑；只看请求和估计请加 --dry-run')
-    if (!dryRun && !givenPrices) throw usageError('真跑要给单价（--price-input、--price-output，或 WHALE_E2E_PRICE_INPUT、WHALE_E2E_PRICE_OUTPUT），花费上限靠它算')
+    if (!dryRun && !apiKey) throw usageError('没有密钥（环境变量 THEN_LATER_E2E_API_KEY），拒绝真跑；只看请求和估计请加 --dry-run')
+    if (!dryRun && !givenPrices) throw usageError('真跑要给单价（--price-input、--price-output，或 THEN_LATER_E2E_PRICE_INPUT、THEN_LATER_E2E_PRICE_OUTPUT），花费上限靠它算')
     const r = await runQa({
       dataset: args.dataset, out: args.out, name: args.name, repeat, materialsFile: args.materials,
       questions: await questionsFor(args.dataset, args.data, args.materials), dataSha256: sha256File(args.data),

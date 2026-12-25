@@ -204,7 +204,7 @@ Apart from Node, nothing has to be downloaded again.
 **If something is wrong**
 
 - `File missing from export` or `Checksum mismatch`: the backup was not copied completely. The screen also says `WRITE_FAILED`, but it stopped before writing anything. Copy the backup again, then import it again.
-- `Not a whale-memory export directory`: what comes after `--from` has to end with the full name that starts with `memory-backup-`. If Tab does nothing, type `ls ../backups` (on the new computer, just `ls`) to see the name, then type it yourself.
+- `Not a then-later export directory`: what comes after `--from` has to end with the full name that starts with `memory-backup-`. If Tab does nothing, type `ls ../backups` (on the new computer, just `ls`) to see the name, then type it yourself.
 - `Target already has data`: there is already a memory in this folder. Use an empty one.
 - `The memory library is missing or incomplete`: `node_modules` was not copied completely. Copy it again.
 
@@ -294,7 +294,7 @@ So copy the whole folder and keep it somewhere safe, together with the Node inst
 | Hide everything about one thing | In the chat, `/hide`, a space and a word or two, such as `/hide stone`. It hides one line at a time, including its own answers that repeat it. Go on until it says `No line like that` |
 | See every line, hidden ones too | `node my-ai.mjs read --sealed true --limit 100` |
 | Make regular backups (it keeps the last 7) | `node my-ai.mjs backup --out ../backups` |
-| See the other commands | `node my-ai.mjs --help`. Where it says `whale-memory`, type `node my-ai.mjs` |
+| See the other commands | `node my-ai.mjs --help`. Where it says `then-later`, type `node my-ai.mjs` |
 
 - Use a different model, a Python program of your own, or the memory library inside your own program: [examples/my-own-ai](../../examples/my-own-ai/README.md#english)
 - Give a memory to an app you already use, such as Claude Desktop or Cursor: [connect your client](connect.md)

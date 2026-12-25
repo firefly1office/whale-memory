@@ -25,7 +25,7 @@
 ## 擦除 `eraseExperience`
 
 ```js
-import { eraseExperience } from 'whale-memory-core/erase'
+import { eraseExperience } from 'then-later/erase'
 
 eraseExperience('/path/to/memory-dir', {
   id: 'exp_xxx',          // 必须是这条经历的当前 id；旧 id 一律拒绝
@@ -74,7 +74,7 @@ eraseExperience('/path/to/memory-dir', {
    - 先查现用的 `tombstones.jsonl`，也查隔离副本里的墓碑。经历的当前 id、旧 id 或事件涉及的任一端碰到墓碑，都不补。比如撤甲中断后又撤了乙，临时文件里仍有乙，也不能补乙。
    - 再对照现用的经历文件、各类事件文件和 `memory.sqlite`（如有）。已迁走的（比如行内后记已搬到事件文件）、现用里已经有的、不完整或解析不了的都不补。一模一样的行要数份数：同一毫秒想起两次，就是两行一样的；临时文件里两行、现用的只有一行，可能就是少了一次。墓碑读不全、归属或先后顺序分不清，也不补。
 4. 用写入记录或可信备份逐条确认，**只补确实漏写的完整行**，按原顺序补到对应文件。没有证据就留在隔离副本里。回执还点名现用目录里的临时文件时，核清后用同一个 id 再撤一次。
-5. 跑 `whale-memory doctor <记忆目录>`，体检通过才恢复写入。
+5. 跑 `then-later doctor <记忆目录>`，体检通过才恢复写入。
 
 ### 删什么，留什么
 
@@ -152,7 +152,7 @@ eraseExperience('/path/to/memory-dir', {
 ## 审计 `audit.jsonl`
 
 ```js
-import * as audit from 'whale-memory-core/audit'
+import * as audit from 'then-later/audit'
 
 audit.noteRead(dir, { actor: 'self', ids: ['exp_a'] })                   // 读
 audit.noteRecall(dir, { actor: 'self', query: '灯塔', ids: ['exp_a'] })  // 召回：只留查询的 sha256
@@ -170,7 +170,7 @@ audit.read(dir, { since, until, action, actor })                         // 只�
 
 ### 核验审计链
 
-新行的 `prev` 指向上一条上链行的 `hash`。你可以运行 `whale-memory doctor`，在「坏行」项查看首次校验失败的位置（跳过空行）。旧行照常读取，校验只检查其格式。
+新行的 `prev` 指向上一条上链行的 `hash`。你可以运行 `then-later doctor`，在「坏行」项查看首次校验失败的位置（跳过空行）。旧行照常读取，校验只检查其格式。
 
 没有封印的行，链核不了。第一条上链行之后如果又出现这种行，可能是旧版本混写进来的，也可能是有人后插的伪造行，比如冒充某人写一条 `erase`。链分不出这两种情况，所以不判失败：`verifyChain` 的 `unchainedAfterChain` 会报出行数，`doctor` 也会在「坏行」项里写出来。如果你确定所有写者都已经升级，这个数应该是 0。
 
@@ -181,7 +181,7 @@ audit.read(dir, { since, until, action, actor })                         // 只�
 ## 导出 `exportMemory`
 
 ```js
-import { exportMemory } from 'whale-memory-core/export-memory'
+import { exportMemory } from 'then-later/export-memory'
 
 exportMemory(dir)                                           // 整份：封存内容也在，标 sealed: true
 exportMemory(dir, { includeSealed: false })                 // 完全排除封存内容

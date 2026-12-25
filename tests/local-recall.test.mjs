@@ -170,13 +170,13 @@ test('事件定位能引用还开着的待办；做完以后不再当证据', as
 })
 
 test('every chat request uses the per-call model, configured default, or no model field', async t => {
-  const previous = process.env.WHALE_LOCAL_RECALL_MODEL
+  const previous = process.env.THEN_LATER_LOCAL_RECALL_MODEL
   t.after(() => {
-    if (previous === undefined) delete process.env.WHALE_LOCAL_RECALL_MODEL
-    else process.env.WHALE_LOCAL_RECALL_MODEL = previous
+    if (previous === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_MODEL
+    else process.env.THEN_LATER_LOCAL_RECALL_MODEL = previous
   })
   for (const [configured, override, expected] of [['', undefined, undefined], ['route-a', undefined, 'route-a'], ['route-a', 'route-b', 'route-b']]) {
-    process.env.WHALE_LOCAL_RECALL_MODEL = configured
+    process.env.THEN_LATER_LOCAL_RECALL_MODEL = configured
     const f = await fixture(t)
     await recallLocal(f.dir, paraphrase, { port: f.port, model: override, review: 'contrast' })
     assert.equal(f.requests.length, 4)

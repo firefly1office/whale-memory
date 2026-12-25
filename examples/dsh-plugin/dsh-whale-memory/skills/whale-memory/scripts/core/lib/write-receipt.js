@@ -9,10 +9,10 @@ export function errorCode(error, fallback = 'WRITE_FAILED') {
   return typeof error?.code === 'string' && error.code ? error.code : fallback
 }
 
-export function publicErrorMessage(error, fallback = 'Operation failed. Run whale-memory doctor.（操作失败，请运行 whale-memory doctor。）') {
+export function publicErrorMessage(error, fallback = 'Operation failed. Run then-later doctor.（操作失败，请运行 then-later doctor。）') {
   const code = errorCode(error, '')
   const bad = Number.isSafeInteger(error?.bad) && error.bad >= 0 ? error.bad : null
-  if (bad !== null && /(?:CORRUPT|BAD_LINES)$/.test(code)) return 'Invalid data rows: ' + bad + '. Run whale-memory doctor.（数据有 ' + bad + ' 行无法解析或不合格，请运行 whale-memory doctor。） ' + code
+  if (bad !== null && /(?:CORRUPT|BAD_LINES)$/.test(code)) return 'Invalid data rows: ' + bad + '. Run then-later doctor.（数据有 ' + bad + ' 行无法解析或不合格，请运行 then-later doctor。） ' + code
   // 这两个库消息只含调用方亲手给的 token，不含候选、路径或存储正文。
   if (code === 'EXPERIENCE_NOT_FOUND' || code === 'EXPERIENCE_AMBIGUOUS' || code === 'ERASE_AMBIGUOUS_ID' || code.startsWith('INVALID_') || code === 'CHAPTER_NOT_FOUND') {
     return String(error?.message || fallback)

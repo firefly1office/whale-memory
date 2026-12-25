@@ -205,7 +205,7 @@ node my-ai.mjs import --from ../backups/
 **不对怎么办**
 
 - `File missing from export`（少文件）或 `Checksum mismatch`（内容对不上）：备份没拷全。虽然写着 `WRITE_FAILED`，其实还没动笔就停了。重新拷一遍，再装一次。
-- `Not a whale-memory export directory`：`--from` 后面要一直写到 `memory-backup-` 开头的那个名字。按 Tab 补不上，就打 `ls ../backups`（换电脑时是 `ls`）看看它叫什么，照着打。
+- `Not a then-later export directory`：`--from` 后面要一直写到 `memory-backup-` 开头的那个名字。按 Tab 补不上，就打 `ls ../backups`（换电脑时是 `ls`）看看它叫什么，照着打。
 - `Target already has data`：这个文件夹里已经有记忆了，换一个空的。
 - 「记忆库没装好」：`node_modules` 没拷全，重新拷一遍。
 
@@ -295,7 +295,7 @@ node my-ai.mjs
 | 把一件事收干净 | 聊天时打 `/收起`，空一格，写几个字，比如 `/收起 石头`。它一次收一句，你说的、它答话里念过的都算，打到它说「没有这样一句」为止 |
 | 看记下的每一句，连收起来的 | `node my-ai.mjs read --sealed true --limit 100` |
 | 平时留备份（只留最近 7 份） | `node my-ai.mjs backup --out ../backups` |
-| 看别的命令 | `node my-ai.mjs --help`，里面写的 `whale-memory` 换成 `node my-ai.mjs` |
+| 看别的命令 | `node my-ai.mjs --help`，里面写的 `then-later` 换成 `node my-ai.mjs` |
 
 - 想接上别的模型、自己的 Python 程序，或者想在自己的程序里直接用记忆库：[examples/my-own-ai](../examples/my-own-ai/README.md)
 - 已经在用 Claude Desktop、Cursor 这类软件，想给它们接上记忆：[接到你的客户端](connect-zh.md)

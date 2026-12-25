@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const dayScript = path.join(here, 'day.mjs')
 const keep = process.argv.includes('--keep') && process.argv[process.argv.indexOf('--keep') + 1] === 'true'
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-first-day-'))
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-first-day-'))
 
 function run(day) {
   const res = spawnSync(process.execPath, [dayScript, '--day=' + day, '--data=' + dataDir], {

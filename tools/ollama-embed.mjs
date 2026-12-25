@@ -34,7 +34,7 @@ export const DEFAULT_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434'
 export const DEFAULT_MODEL = process.env.OLLAMA_EMBED_MODEL || 'bge-m3'
 export const CACHE_VERSION = 1
 // 量维度用的一句固定短文本：只是为了问模型要一条向量，不参与任何检索
-export const PROBE_TEXT = 'whale-memory embedding dim probe'
+export const PROBE_TEXT = 'then-later embedding dim probe'
 
 const coded = (message, code, extra = {}) => Object.assign(new Error(message), { code }, extra)
 const keyOf = (model, text) => crypto.createHash('sha256').update(String(model) + '\n' + String(text || ''), 'utf8').digest('hex').slice(0, 32)

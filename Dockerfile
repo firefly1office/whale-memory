@@ -1,8 +1,8 @@
-# whale-memory MCP server (stdio), run straight from the repository source.
+# then-later MCP server (stdio), run straight from the repository source.
 # The core has no third-party dependencies, so the build installs nothing from the network.
 #
-#   docker build -t whale-memory .
-#   docker run -i --rm -v whale-memory-data:/data whale-memory
+#   docker build -t then-later .
+#   docker run -i --rm -v then-later-data:/data then-later
 #
 # Memory lives in /data (mount a volume to keep it). Extra arguments are passed to the server,
 # for example `--readonly true`.

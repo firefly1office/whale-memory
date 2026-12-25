@@ -250,7 +250,7 @@ test('HTTP 服务默认不比（调用方常是只看 ok 的程序）；--simila
 
 test('HTTP 命令行：--similar-check 认得，不给就是关', async () => {
   const { parseServeArgs } = await import('../packages/core/bin/serve.mjs')
-  const env = { WHALE_SERVE_TOKEN: TOKEN }
+  const env = { THEN_LATER_SERVE_TOKEN: TOKEN }
   const dir = path.resolve('不存在的数据根-只解析参数')
   assert.equal(parseServeArgs(['--data', dir], env).similarCheck, false)
   assert.equal(parseServeArgs(['--data', dir, '--similar-check', 'true'], env).similarCheck, true)

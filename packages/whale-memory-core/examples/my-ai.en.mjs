@@ -1,5 +1,5 @@
 // A chat program that remembers yesterday, in one file. MIT licensed: take it, change it, put it in your own project.
-// Tutorial, starting from an empty folder: https://github.com/firefly1office/whale-memory/blob/main/docs/en/tutorial.md
+// Tutorial, starting from an empty folder: https://github.com/firefly1office/then-later/blob/main/docs/en/tutorial.md
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'
@@ -137,6 +137,7 @@ async function chat() {
     try {
       if (command) console.log(COMMANDS[command](line.slice(command.length).trim()))
       else if (line.startsWith('/')) console.log(HELP)
+      else if (line.length > memory.LIMITS.text) console.log(`(Too long, so this line was not written down: it has ${line.length} characters, and ${memory.LIMITS.text} is the most at one time. Say it in parts.)`) // checked first, so nobody waits for the model in vain
       else if (line) {
         process.stdout.write(NAME + ': ')
         const dots = setInterval(() => process.stdout.write('.'), 5000) // when the model is slow, this shows it is still thinking

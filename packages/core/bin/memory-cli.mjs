@@ -163,7 +163,7 @@ function doDoctor() {
   })
 
   add('写入→读回（临时目录）', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-doctor-'))
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-doctor-'))
     try {
       const memDir = path.join(tmp, 'mem')
       const row = exp.addExperience(memDir, { text: '体检探针：读完灯塔那一章', unfinished: '想知道船回来没有', feeling: ['闷'] })
@@ -194,7 +194,7 @@ function doDoctor() {
   })
 
   add('导出→导入（临时目录）', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-doctor-'))
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-doctor-'))
     try {
       const memDir = path.join(tmp, 'mem')
       const row = exp.addExperience(memDir, { text: '体检探针：导出导入' })
@@ -215,7 +215,7 @@ function doDoctor() {
 
   // 没说出口的抽屉：只有私聊里的 list 能看到；召回、醒来、read、书都看不到，群聊拒绝
   add('抽屉不外露（临时目录）', () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-doctor-'))
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-doctor-'))
     try {
       const root = path.join(tmp, 'data')
       const memDir = path.join(root, 'plugin-data', 'biomimetic-memory')
@@ -244,7 +244,7 @@ function usage() {
     `recall-dual --port PORT [--model NAME] --query "..." [--embed-port PORT --embed-model NAME] [--layer all|${layers.join('|')}] [--context "..."] [--as-of YYYY-MM-DD]`,
     'recall-local --port PORT [--model NAME] --query "..." [--review grounded|contrast|premise|event] [--context "..."] [--limit 3] [--as-of YYYY-MM-DD]   experiment: use a local model to find related source material',
     'detail --query "那条围巾是什么颜色？" [--as-of YYYY-MM-DD] [--context "上一轮话题"]   check a detail, or locate an earlier topic for an outcome question（结果追问可带上轮话题，related 仅表示找到相关经历）',
-    'Global: --data <data-root>   data root that contains plugin-data/; if omitted, WHALE_DATA_DIR, then ./data; --lang zh|en; --help prints this page（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 WHALE_DATA_DIR，再不给用 ./data）；--lang 选中文或英文；--help 打印这一页）',
+    'Global: --data <data-root>   data root that contains plugin-data/; if omitted, THEN_LATER_DATA_DIR, then ./data; --lang zh|en; --help prints this page（全局：--data <数据根目录>（下面有 plugin-data/；不给就用 THEN_LATER_DATA_DIR，再不给用 ./data）；--lang 选中文或英文；--help 打印这一页）',
     'write --text "..." [--scene .. --feeling a,b --thought .. --unfinished .. --quote .. --source .. --weight important|normal|minor --kind 读书 --refs id1,id2]   --refs: which experiences this one grew out of; they must already be written（--refs：这条是从哪几件事想到的，必须是已写下的经历）',
     'recall --query "..." [--limit 3] [--mark true] [--explain true] [--mode strict|loose] [--ranker literal|hybrid|verified] [--context "上一轮的话题"] [--as-of 2026-11-15] [--sealed true]   Literal (default): empty query lists recent entries. Hybrid accepts context. Experimental verified checks additional BM25 candidates against visible passages.（verified 为实验选项，仅查未封存经历。）',
     'read [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit 8] [--id ...] [--as-of 2026-11-15] [--sealed true]   --as-of: look back at yourself on that day; --id: only this one, with the full then/now view; sealed ones are not listed by default（--as-of：翻回那天的自己；--id：只看这一条，附两段式全文；封存的默认不列）',
@@ -282,7 +282,7 @@ else try {
   // 0.40：想象抽屉里的东西不能写成经历。命令行按参数一个个取，带上抽屉才有的参数就直接拒绝
   if (cmd === 'write' && process.argv.some((a) => /^--(?:imagined|imagining)(?:=|$)/.test(a))) throw new Error(NOT_AN_EXPERIENCE)
   if (Object.hasOwn(CLI_FLAGS, cmd ?? '')) options = parseCliArgs(process.argv.slice(2), cmd)
-  // 数据根目录（下面有 plugin-data/）：--data 优先，其次 WHALE_DATA_DIR，最后是当前目录下的 data/
+  // 数据根目录（下面有 plugin-data/）：--data 优先，其次 THEN_LATER_DATA_DIR，最后是当前目录下的 data/
   const given = arg('data')
   if (given !== null && !given.trim()) throw new Error(BLANK_DATA)
   DATA = path.resolve(given || envDataDir() || path.join(process.cwd(), 'data'))
@@ -291,7 +291,7 @@ else try {
   if (dataRoot && !fs.existsSync(dataRoot)) {
     throw new Error('Data root not found: ' + DATA + '（数据根目录不存在：' + DATA + '）')
   }
-  // 输出语言（两段式、醒来块的标签）：--lang en|zh；不给就看 WHALE_LANG，再看系统语言
+  // 输出语言（两段式、醒来块的标签）：--lang en|zh；不给就看 THEN_LATER_LANG，再看系统语言
   LANG = (arg('lang', '') || readEnv('LANG') || (/^zh/i.test(String(process.env.LC_ALL || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale || '')) ? 'zh' : 'en')) === 'zh' ? 'zh' : 'en'
   MEM_DIR = path.join(DATA, 'plugin-data', 'biomimetic-memory')
   if (cmd === 'write') {

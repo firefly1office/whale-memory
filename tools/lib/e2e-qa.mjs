@@ -316,10 +316,10 @@ export async function runQa(opts) {
   const charsPerToken = givenCpt ?? DEFAULT_CHARS_PER_TOKEN[dataset]
   // 不能真跑的情况先挡住，挡住时不在目录里留任何东西
   if (!dryRun) {
-    if (!apiKey) throw Object.assign(new Error('没有密钥（WHALE_E2E_API_KEY），拒绝真跑；只看请求和估算请加 --dry-run'), { exitCode: 2 })
-    if (!baseUrl) throw Object.assign(new Error('没有接口地址（WHALE_E2E_BASE_URL），拒绝真跑'), { exitCode: 2 })
+    if (!apiKey) throw Object.assign(new Error('没有密钥（THEN_LATER_E2E_API_KEY），拒绝真跑；只看请求和估算请加 --dry-run'), { exitCode: 2 })
+    if (!baseUrl) throw Object.assign(new Error('没有接口地址（THEN_LATER_E2E_BASE_URL），拒绝真跑'), { exitCode: 2 })
     // 只作答也要给判卷模型：它在配置里，之后去掉 --answer-only 续跑判卷时配置才对得上
-    if (!answerModel || !judgeModel) throw Object.assign(new Error('没有作答模型或判卷模型（WHALE_E2E_ANSWER_MODEL、WHALE_E2E_JUDGE_MODEL），拒绝真跑'), { exitCode: 2 })
+    if (!answerModel || !judgeModel) throw Object.assign(new Error('没有作答模型或判卷模型（THEN_LATER_E2E_ANSWER_MODEL、THEN_LATER_E2E_JUDGE_MODEL），拒绝真跑'), { exitCode: 2 })
     if (!prices) throw Object.assign(new Error('真跑要给单价（--price-input、--price-output），花费上限靠它算'), { exitCode: 2 })
   }
   const prompts = loadPrompts(dataset)

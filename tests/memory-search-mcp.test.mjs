@@ -180,7 +180,7 @@ function client(t, args, env = process.env) {
   })
 }
 
-test('stdio：--lang 优先于 WHALE_LANG，地区和大小写变体使用对应语言的默认预算', async (t) => {
+test('stdio：--lang 优先于 THEN_LATER_LANG，地区和大小写变体使用对应语言的默认预算', async (t) => {
   const data = tmp(t)
   writeStore(memOf(data), { exp: [rec('long', 'lighthouse ' + 'context '.repeat(5000))] })
   for (const [args, envLang, lang] of [
@@ -193,7 +193,7 @@ test('stdio：--lang 优先于 WHALE_LANG，地区和大小写变体使用对应
     [['--lang', 'fr'], 'zh', 'en'],
     [[], 'fr', 'en']
   ]) {
-    const call = client(t, ['--data', data, ...args], { ...process.env, WHALE_LANG: envLang })
+    const call = client(t, ['--data', data, ...args], { ...process.env, THEN_LATER_LANG: envLang })
     await call('initialize', { protocolVersion: '2025-06-18' })
     const res = await call('tools/call', { name: 'memory_search', arguments: { query: 'lighthouse' } })
     const { text } = res.result.structuredContent

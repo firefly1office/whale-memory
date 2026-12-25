@@ -4,7 +4,7 @@
 > 状态：**1.0 冻结**（2026-11-27，随 0.28.0）。冻结之后只做加法（见第五节）。
 > 配套：[`schemas/record.v1.json`](./schemas/record.v1.json)、契约测试 `tests/contract-v1.test.mjs`、
 > 覆盖矩阵 `tests/contract-coverage.test.mjs`（从本文解析条款号，逐条要求有测试名带着它）、
-> 宿主那一侧的边界 [`host-boundary-zh.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/host-boundary-zh.md)。
+> 宿主那一侧的边界 [`host-boundary-zh.md`](https://github.com/firefly1office/then-later/blob/main/docs/host-boundary-zh.md)。
 
 **条款号怎么读**：从 1.0 起，每条承诺都带一个稳定编号，形如 `§3.2-1`（第几节 + 该节第几条）。
 编号一经发布**不改、不复用**：条款要改语义就换新号、老号在附录 A 里标成"已并入某号"。
@@ -39,7 +39,7 @@
 - 日志 / 报错文案的措辞、控制台输出、性能数字；
 - `internals` 这类带 `internals` 名字的导出（它们明确不是 API）。
 
-**入口分层（0.38 起）。**（`§0.2-2`）`package.json` 的 `exports` 里每个子路径、根入口 `whale-memory-core`
+**入口分层（0.38 起）。**（`§0.2-2`）`package.json` 的 `exports` 里每个子路径、根入口 `then-later`
 的每个导出名，都在随包分发的 `api-tiers.json` 里标了层，三层之一：
 
 | 层 | 是什么 | 改动规则 |
@@ -60,9 +60,9 @@
 ## 一、根原则
 
 1. **记录不可变。**（`§1-1`）一条经历写进去之后，那一行永远不改。改主意、封存、想起次数、没弄完后来怎么样了——全部是**独立事件**，追加到各自的事件文件。
-2. **一条记录可以被整条撤回（`erase`）。**（`§1-2`）撤回后，正文与关联事件一并删除，只保留墓碑：id、撤回时间、原因、删除前内容的哈希，新墓碑还有撤回那一刻的归属记录（`basis`）。撤回只认当前 id，拿不准归属就整次拒绝、一个字节都不改（见[擦除与审计](https://github.com/firefly1office/whale-memory/blob/main/docs/erase-audit-zh.md)）。
+2. **一条记录可以被整条撤回（`erase`）。**（`§1-2`）撤回后，正文与关联事件一并删除，只保留墓碑：id、撤回时间、原因、删除前内容的哈希，新墓碑还有撤回那一刻的归属记录（`basis`）。撤回只认当前 id，拿不准归属就整次拒绝、一个字节都不改（见[擦除与审计](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md)）。
 3. **墓碑不含正文，也不可用于恢复。**（`§1-3`）它只说明"这条存在过、被撤回了"。
-4. **封存不是删除。**（`§1-4`）封存只是"别再主动提起"；数据还在，可以解封。删除是另一件事——单条走 `erase`，整库走 `purge`（见第六节与[擦除与审计](https://github.com/firefly1office/whale-memory/blob/main/docs/erase-audit-zh.md)）。
+4. **封存不是删除。**（`§1-4`）封存只是"别再主动提起"；数据还在，可以解封。删除是另一件事——单条走 `erase`，整库走 `purge`（见第六节与[擦除与审计](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md)）。
 
 ## 二、数据契约
 
@@ -87,7 +87,7 @@
 
 （`§2.1-2`）解析方必须容忍**最后一行没有换行**，以及**坏行**——坏行要报出来，不能当空。
 
-（`§2.1-3`）可选（阶段 1 起）：`memory.sqlite`——同一份数据换一个容器（见 [存储后端](https://github.com/firefly1office/whale-memory/blob/main/docs/storage-backend-zh.md)）。
+（`§2.1-3`）可选（阶段 1 起）：`memory.sqlite`——同一份数据换一个容器（见 [存储后端](https://github.com/firefly1office/then-later/blob/main/docs/storage-backend-zh.md)）。
 
 （`§2.1-4`）`imagined-events.jsonl`（0.40 起，可选）：想象的抽屉，放写下的「以后」。**每一行都带 `imagined: true`**，写下的正文放在 `imagining.text` 里、不放顶层；没有这个标记的行算坏行。抽屉只追加、不进 SQLite，任何自动路径（召回、证据、醒来块、注入、回顾、书、数据导出 `exportMemory`）都不读它；整库备份（`archive`）按字节带上它。抽屉的门只判断是不是一对一会话，不判断是谁的，宿主负责（见宿主边界）。读取方按行读（0.41 起按块逐行读，文件多大都不整份读进内存）；一行超过 1 MiB（不算行尾的换行符）算坏行。打开看（`listImagined`）一次最多给 200 条、默认 50 条，给最近写下的，页内按写下的先后排，带总条数 `total`；`more` 为 true 时把 `next` 当 `before` 传回去拿更早的一页。抽屉文件大了以后，库在旁边存一份索引 `imagined-index.json`（0.41 起；每条的位置和状态，没有正文；归运行中的临时文件，删了自动重建，整库备份照样带上）：它不是数据，读取方不用理会它，按 `imagined-events.jsonl` 读就对。
 记录与事件的 JSON 形状和上面的 JSONL 逐条相同；**迁移是叠加，JSONL 不删、不改**。
@@ -209,7 +209,7 @@
 
 - （`§3.6-1`）导出是**只读**的；不得因为导出而修改任何数据文件。
 - （`§3.6-2`）**展示型**导出（`book` / 回顾）必须尊重封存：默认不把封存正文写进导出物。
-- （`§3.6-3`）**数据导出 `exportMemory` 是整份数据口径**（0.26 起）：封存内容默认也导出，只打 `sealed: true` 标记、不带封存理由；`includeSealed: false` 时完全排除。展示型导出（`book` / 回顾）仍按上一条默认不写封存正文。见[擦除与审计](https://github.com/firefly1office/whale-memory/blob/main/docs/erase-audit-zh.md)。
+- （`§3.6-3`）**数据导出 `exportMemory` 是整份数据口径**（0.26 起）：封存内容默认也导出，只打 `sealed: true` 标记、不带封存理由；`includeSealed: false` 时完全排除。展示型导出（`book` / 回顾）仍按上一条默认不写封存正文。见[擦除与审计](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md)。
 
 ## 四、错误契约
 
@@ -239,7 +239,7 @@
 
 ## 六、明确不承诺（v1）
 
-- （`§6-1`〔非承诺〕）**单条物理删除自 0.26 起提供**（`erase`，见[擦除与审计](https://github.com/firefly1office/whale-memory/blob/main/docs/erase-audit-zh.md)）；**备份 / 快照里的历史副本不追溯**。整库删除仍是 `purge`。
+- （`§6-1`〔非承诺〕）**单条物理删除自 0.26 起提供**（`erase`，见[擦除与审计](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md)）；**备份 / 快照里的历史副本不追溯**。整库删除仍是 `purge`。
 - （`§6-2`〔非承诺〕）**不承诺多写者**：同一目录多进程并发写会导致丢行；需要并发请在外层串行化。
 - （`§6-3`〔非承诺〕）**不承诺明文存储之外的加密**：数据是明文 JSONL，磁盘加密由宿主负责。
 - （`§6-4`〔非承诺〕）**不承诺可用性 / SLA**：这是库，不是服务。
@@ -248,7 +248,7 @@
 ## 七、给宿主的责任边界
 
 （`§7-1`〔非承诺〕）下表是**约定**，不是可断言行为：它说的是"出了问题该找谁"，不是"库会做什么"。
-完整版（含"不许宿主做的四件事"与出事后的算账）见 [`host-boundary-zh.md`](https://github.com/firefly1office/whale-memory/blob/main/docs/host-boundary-zh.md)。
+完整版（含"不许宿主做的四件事"与出事后的算账）见 [`host-boundary-zh.md`](https://github.com/firefly1office/then-later/blob/main/docs/host-boundary-zh.md)。
 
 | 宿主要负责 | 库负责 |
 | --- | --- |

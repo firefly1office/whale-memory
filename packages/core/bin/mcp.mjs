@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// whale-memory MCP 服务器，默认 stdio，可选本机 Streamable HTTP。
+// then-later MCP 服务器，默认 stdio，可选本机 Streamable HTTP。
 //
 //   then-later-mcp --data <数据根目录> [--owner true] [--imagined true] [--readonly true] [--similar-check false]
 //
-// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 WHALE_DATA_DIR，再不给就沿用已有的 ./data/plugin-data，否则用 ~/.then-later/data（改名以前的目录还在就接着用，见 lib/env.js）。
+// 数据根目录下面有 plugin-data/（和 CLI 的 --data 一样）；不给就用 THEN_LATER_DATA_DIR，再不给就沿用已有的 ./data/plugin-data，否则用 ~/.then-later/data（改名以前的目录还在就接着用，见 lib/env.js）。
 //
 // 守住的边界和 CLI 一样：
 //   - then 不可改：写下的只能追加后记（revise），不能改原文
@@ -178,7 +178,7 @@ export const searchAllows = (owner) => (row) => {
   return typeof key === 'string' && owner === true && recordInScope(key, OWNER_KEY)
 }
 
-// 设了 WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL，memory_search 就也按意思找。只设了一个、端口不对的当没设：
+// 设了 THEN_LATER_EMBED_PORT 和 THEN_LATER_EMBED_MODEL，memory_search 就也按意思找。只设了一个、端口不对的当没设：
 // 以前这样也起得来，不能让服务因为它起不来，启动那行日志里说一声就行
 function searchEmbedder() {
   try { return localEmbedder(Number(readEnv('EMBED_PORT')), readEnv('EMBED_MODEL')) } catch { return null }
@@ -186,7 +186,7 @@ function searchEmbedder() {
 export function meaningNote() {
   const embed = searchEmbedder()
   if (embed) return '，memory_search 也按意思找（127.0.0.1:' + readEnv('EMBED_PORT') + '，' + readEnv('EMBED_MODEL') + '）'
-  return embed === null ? '，memory_search 只按字面找（WHALE_EMBED_PORT 和 WHALE_EMBED_MODEL 要一起设，端口要对）' : ''
+  return embed === null ? '，memory_search 只按字面找（THEN_LATER_EMBED_PORT 和 THEN_LATER_EMBED_MODEL 要一起设，端口要对）' : ''
 }
 
 function searchTool(cfg) {
@@ -608,7 +608,7 @@ export function createServer(cfg) {
       return ok(id, {
         protocolVersion: PROTOCOLS.includes(want) ? want : PROTOCOLS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'whale-memory', title: 'whale-memory（自传体记忆）', version: VERSION },
+        serverInfo: { name: 'then-later', title: 'then-later（自传体记忆）', version: VERSION },
         instructions: INSTRUCTIONS
       })
     }
@@ -687,16 +687,16 @@ export const USAGE = [
   '                   [--similar-check false] [--profile full|compact] [--lang zh|en]',
   '                   [--http [主机:]端口] [--token-file <文件>]',
   '',
-  '  --data        数据根目录（下面有 plugin-data/）；不给用 WHALE_DATA_DIR，再不给沿用已有的 ./data，否则用 ~/.then-later/data',
+  '  --data        数据根目录（下面有 plugin-data/）；不给用 THEN_LATER_DATA_DIR，再不给沿用已有的 ./data，否则用 ~/.then-later/data',
   '  --readonly    true = 只给读的工具',
   '  --owner       true = 打开「没说出口的抽屉」（只有她自己在本机用时才开）',
   '  --imagined    true = 打开想象的抽屉（测试功能），要和 --owner true 一起用',
   '  --similar-check',
   '                false = memory_write 不先比最近记过的相近一条（默认比）',
   '  --profile     compact = 只给日常的几个工具；默认 full',
-  '  --lang        给模型看的文字用中文还是英文；不给看 WHALE_LANG，再看系统语言',
+  '  --lang        给模型看的文字用中文还是英文；不给看 THEN_LATER_LANG，再看系统语言',
   '  --http        改用本机 HTTP，比如 --http 7412；只接受回环地址',
-  '  --token-file  HTTP 方式的令牌文件；不存在就生成一个，也可以用环境变量 WHALE_MCP_TOKEN',
+  '  --token-file  HTTP 方式的令牌文件；不存在就生成一个，也可以用环境变量 THEN_LATER_MCP_TOKEN',
   '  --help, -h    打印这一页',
   '',
   '  开关只认两个半角减号开头（名字后面空一格写值，或者用等号）；拼错、单横线、长破折号、多出来的参数、',

@@ -17,7 +17,7 @@ const CLIS = [
 
 function makeRunner(dir, script) {
   return (args) => spawnSync(process.execPath, [path.join(root, script), ...args], {
-    cwd: dir, env: { ...process.env, WHALE_DATA_DIR: dir }, encoding: 'utf8'
+    cwd: dir, env: { ...process.env, THEN_LATER_DATA_DIR: dir }, encoding: 'utf8'
   })
 }
 

@@ -34,7 +34,7 @@ function at(iso) {
 }
 function restoreClock() { globalThis.Date = RealDate }
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-demo-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-demo-'))
 const T = lang === 'zh' ? {
   intro: '她写下一段经历（示例时间，不是现在）',
   wrote: '写：',
@@ -48,7 +48,7 @@ const T = lang === 'zh' ? {
   asOfNote: '（后来的想法还没发生）',
   footer1: '旧的没被删掉，只往后追加。',
   footer2: '演示数据只存在临时目录，结束就删掉；没有碰你的数据。',
-  footer3: '接到你自己的角色：https://github.com/firefly1office/whale-memory',
+  footer3: '接到你自己的角色：https://github.com/firefly1office/then-later',
   text: '读到守灯人一个人守着灯',
   scene: '晚上十一点多，屋里很静，书摊在桌上',
   t1: '我以为守灯人怕黑。',
@@ -67,7 +67,7 @@ const T = lang === 'zh' ? {
   asOfNote: '(the later thought has not happened yet)',
   footer1: 'Nothing was deleted; the later thought was appended.',
   footer2: 'Demo data lives in a temp directory and is removed on exit. Your data was not touched.',
-  footer3: 'Wire it into your own character: https://github.com/firefly1office/whale-memory',
+  footer3: 'Wire it into your own character: https://github.com/firefly1office/then-later',
   text: 'Read the passage where the lighthouse keeper sits alone with the lamp',
   scene: 'A bit after eleven at night, the room very quiet, the book open on the desk',
   t1: 'I assumed the keeper was afraid of the dark.',

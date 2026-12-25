@@ -26,7 +26,7 @@ const report = {
   files: Object.fromEntries(['cases.json', 'README.md', 'run.mjs', '../appraisal.mjs', '../deepseek.mjs'].map(n => [n, hash(read(n))])),
   requests: [], results: []
 }
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-next-day-'))
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-next-day-'))
 
 function prepare(item, condition) {
   const dir = fs.mkdtempSync(path.join(root, 'case-'))

@@ -57,7 +57,7 @@ function home(t, { doc }) {
 
 function run(dir, args, { lines = [], env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const clean = { ...process.env, WHALE_DATA_DIR: '', MY_AI_URL: '', MY_AI_MODEL: '', MY_AI_KEY: '', ...env }
+    const clean = { ...process.env, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '', MY_AI_URL: '', MY_AI_MODEL: '', MY_AI_KEY: '', ...env }
     delete clean.NODE_TEST_CONTEXT
     const child = spawn(process.execPath, args, { cwd: dir, env: clean })
     let screen = '', out = ''
@@ -188,7 +188,7 @@ for (const lang of LANGS) {
       assert.equal(status, 1, screen)
       assert.match(screen, why)
     }
-    await refused(restore.at(-1), /Not a whale-memory export directory/) // 没按 Tab 就回车
+    await refused(restore.at(-1), /Not a then-later export directory/) // 没按 Tab 就回车
     fs.cpSync(path.join(backups, name), path.join(there, 'half'), { recursive: true })
     fs.unlinkSync(path.join(there, 'half', 'later-events.jsonl'))
     await refused('half', /WRITE_FAILED[\s\S]*File missing from export/)

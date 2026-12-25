@@ -1,5 +1,5 @@
 // 一个记得昨天的聊天程序，就这一个文件。MIT 许可：可以拿走，可以改，可以放进你自己的项目。
-// 从空文件夹开始的教程：https://github.com/firefly1office/whale-memory/blob/main/docs/tutorial.md
+// 从空文件夹开始的教程：https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'

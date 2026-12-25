@@ -1,5 +1,5 @@
-// 统一入口 whale-memory（packages/core/bin/cli.mjs）与仓库里的薄包装。
-// 只在系统临时目录里造数据；子进程不继承 WHALE_DATA_DIR，工作目录也放在临时目录里，
+// 统一入口 then-later（packages/core/bin/cli.mjs）与仓库里的薄包装。
+// 只在系统临时目录里造数据；子进程不继承 THEN_LATER_DATA_DIR，工作目录也放在临时目录里，
 // 这样哪条命令漏写了 --data 也只会落到临时目录，碰不到任何真实数据。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -15,8 +15,8 @@ const IMPL_CLI = path.join(root, 'packages/core/bin/memory-cli.mjs')
 const WRAP_CLI = path.join(root, 'adapters/cli/memory-cli.mjs')
 const PKG_VERSION = JSON.parse(fs.readFileSync(path.join(root, 'packages/core/package.json'), 'utf8')).version
 
-const { WHALE_DATA_DIR: _drop, ...baseEnv } = process.env
-const ENV = { ...baseEnv, WHALE_LANG: 'zh' }
+const { THEN_LATER_DATA_DIR: _drop, WHALE_DATA_DIR: _before, ...baseEnv } = process.env
+const ENV = { ...baseEnv, THEN_LATER_LANG: 'zh' }
 
 function tmp(t, prefix = 'whale-entry-') {
   const dir = tmpDir(prefix)
@@ -29,7 +29,7 @@ const wm = (args, cwd) => run(BIN, args, cwd)
 const json = (r) => JSON.parse(r.stdout)
 const memDirOf = (data) => path.join(data, 'plugin-data', 'biomimetic-memory')
 
-test('whale-memory --version / -v：打印包版本', (t) => {
+test('then-later --version / -v：打印包版本', (t) => {
   const cwd = tmp(t)
   for (const flag of ['--version', '-v']) {
     const r = wm([flag], cwd)
@@ -38,7 +38,7 @@ test('whale-memory --version / -v：打印包版本', (t) => {
   }
 })
 
-test('whale-memory --help / 无参数：一页用法，写明两个 doctor 怎么分', (t) => {
+test('then-later --help / 无参数：一页用法，写明两个 doctor 怎么分', (t) => {
   const cwd = tmp(t)
   const help = wm(['--help'], cwd)
   assert.equal(help.status, 0, help.stderr)
@@ -52,7 +52,7 @@ test('whale-memory --help / 无参数：一页用法，写明两个 doctor 怎�
   }
 })
 
-test('whale-memory write → recall → read：记忆命令原样交给记忆 CLI', (t) => {
+test('then-later write → recall → read：记忆命令原样交给记忆 CLI', (t) => {
   const data = tmp(t)
   const w = wm(['write', '--data', data, '--text', '读完灯塔那一章', '--feeling', '闷'], data)
   assert.equal(w.status, 0, w.stderr)
@@ -73,7 +73,7 @@ test('whale-memory write → recall → read：记忆命令原样交给记忆 CL
   assert.deepEqual(items[0].feeling, ['闷'])
 })
 
-test('whale-memory doctor <记忆目录> --json：对那个目录做八项体检，和 tools/doctor.mjs 同一份报告', (t) => {
+test('then-later doctor <记忆目录> --json：对那个目录做八项体检，和 tools/doctor.mjs 同一份报告', (t) => {
   const data = tmp(t)
   assert.equal(wm(['write', '--data', data, '--text', '体检前写一条'], data).status, 0)
   const mem = memDirOf(data)
@@ -89,7 +89,7 @@ test('whale-memory doctor <记忆目录> --json：对那个目录做八项体检
   assert.equal(viaTool.status, 0, viaTool.stderr)
   const { at: _a, ...a } = report
   const { at: _b, ...b } = json(viaTool)
-  assert.deepEqual(a, b, 'whale-memory doctor 与 node tools/doctor.mjs 的报告应当一致（at 除外）')
+  assert.deepEqual(a, b, 'then-later doctor 与 node tools/doctor.mjs 的报告应当一致（at 除外）')
 
   // --data=<记忆目录> 的写法也认；人读版本带 ✓
   const human = wm(['doctor', '--data=' + mem], data)
@@ -102,7 +102,7 @@ test('两个 doctor：doctor 必须给目录；能力自检是 selftest（= cli 
   const data = tmp(t)
   assert.equal(wm(['write', '--data', data, '--text', '自检前写一条'], data).status, 0)
 
-  // 不给目录：不退回当前目录 / WHALE_DATA_DIR，直接说清楚、退出码 2，stdout 什么都不打
+  // 不给目录：不退回当前目录 / THEN_LATER_DATA_DIR，直接说清楚、退出码 2，stdout 什么都不打
   const bare = wm(['doctor'], data)
   assert.equal(bare.status, 2)
   assert.equal(bare.stdout, '')
@@ -129,10 +129,10 @@ test('两个 doctor：doctor 必须给目录；能力自检是 selftest（= cli 
   assert.ok(names.includes('写入→读回（临时目录）') && names.includes('抽屉不外露（临时目录）'), names.join(' / '))
   assert.equal(json(selftest).ok, true)
 
-  // doctor --help 走体检的用法，用法里写的是 whale-memory doctor；tools/doctor.mjs 的用法原样不变
+  // doctor --help 走体检的用法，用法里写的是 then-later doctor；tools/doctor.mjs 的用法原样不变
   const help = wm(['doctor', '--help'], data)
   assert.equal(help.status, 0)
-  assert.match(help.stdout, /whale-memory doctor <memory-dir>/)
+  assert.match(help.stdout, /then-later doctor <memory-dir>/)
   const toolHelp = run(path.join(root, 'tools/doctor.mjs'), ['--help'], data)
   assert.equal(toolHelp.status, 0)
   assert.match(toolHelp.stdout, /^用法：node tools\/doctor\.mjs <memory-dir> \[--json\]/)
@@ -144,7 +144,7 @@ test('未知情况：不认识的子命令、没给子命令、自己的用法�
     const r = wm(args, data)
     assert.equal(r.status, 2, JSON.stringify(args) + '：' + r.stdout + r.stderr)
     assert.equal(r.stdout, '', '用法错误只写 stderr')
-    assert.match(r.stderr, /^whale-memory: /)
+    assert.match(r.stderr, /^then-later: /)
   }
   // 记忆 CLI 自己的错误：退出码 1，stdout 和直接跑记忆 CLI 一模一样
   const missing = wm(['write', '--data', data], data)
@@ -161,7 +161,7 @@ test('未知情况：不认识的子命令、没给子命令、自己的用法�
   assert.ok(Array.isArray(json(raw).usage))
 })
 
-test('whale-memory backup / restore-check：走包里的实现，输出与退出码和 tools/ 下的一样', (t) => {
+test('then-later backup / restore-check：走包里的实现，输出与退出码和 tools/ 下的一样', (t) => {
   const data = tmp(t)
   const out = tmp(t, 'whale-entry-bk-')
   assert.equal(wm(['write', '--data', data, '--text', '备份前写一条'], data).status, 0)
@@ -189,7 +189,7 @@ test('whale-memory backup / restore-check：走包里的实现，输出与退出
   assert.equal(json(noFrom).verdict, '不可恢复')
 })
 
-test('whale-memory mcp：同 then-later-mcp（参数错退出码 2；握手能通）', async (t) => {
+test('then-later mcp：同 then-later-mcp（参数错退出码 2；握手能通）', async (t) => {
   const data = tmp(t)
   const bad = wm(['mcp', '--data', data, '--readonly'], data)
   const badDirect = run(path.join(root, 'packages/core/bin/mcp.mjs'), ['--data', data, '--readonly'], data)
@@ -212,7 +212,7 @@ test('whale-memory mcp：同 then-later-mcp（参数错退出码 2；握手能�
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } } }) + '\n')
     })
     assert.equal(reply.id, 1)
-    assert.equal(reply.result.serverInfo.name, 'whale-memory')
+    assert.equal(reply.result.serverInfo.name, 'then-later')
   } finally {
     // 先让子进程退出再清临时目录：Windows 上删不掉别的进程正当作工作目录的目录
     child.kill()
@@ -255,8 +255,8 @@ test('薄包装：adapters/cli/memory-cli.mjs 与 packages/core/bin/memory-cli.m
     assert.equal(a.stderr, b.stderr, JSON.stringify(args))
     // 统一入口转交的也一样（无参数那条在统一入口是 --help，用 cli 对照）
     const c = wm(args.length ? args : ['cli'], data)
-    assert.equal(c.status, b.status, 'whale-memory ' + JSON.stringify(args))
-    assert.equal(c.stdout, b.stdout, 'whale-memory ' + JSON.stringify(args))
+    assert.equal(c.status, b.status, 'then-later ' + JSON.stringify(args))
+    assert.equal(c.stdout, b.stdout, 'then-later ' + JSON.stringify(args))
   }
 })
 
@@ -301,7 +301,7 @@ test('--data 写了却是空的：各个入口都报错，不悄悄换成默认�
   // 漏了值（--data 后面直接是下一个开关）和空值一样
   for (const argv of [['--data', ''], ['--data='], ['--data', '--readonly', 'true']]) {
     assert.throws(() => parseArgs(argv, path.join(cwd, 'data')), /--data is empty/)
-    assert.throws(() => parseServeArgs(argv, { WHALE_SERVE_TOKEN: 'x'.repeat(32) }), /--data is empty/)
+    assert.throws(() => parseServeArgs(argv, { THEN_LATER_SERVE_TOKEN: 'x'.repeat(32) }), /--data is empty/)
   }
   // 整个不写 --data，照旧用默认位置
   assert.equal(json(wm(['read'], cwd)).items.length, 1)

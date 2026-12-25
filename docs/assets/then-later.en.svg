@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
-  <title id="title">whale-memory: One experience, two readings</title>
+  <title id="title">then-later: One experience, two readings</title>
   <desc id="desc">An original experience is preserved under Then. A later change of mind is appended under Now without overwriting the original memory.</desc>
   <style>
     .mono { font-family: "DejaVu Sans Mono", "Liberation Mono", Consolas, Menlo, monospace; }
@@ -11,7 +11,7 @@
     .later { fill: #6ea8ff; }
   </style>
   <rect width="1600" height="900" fill="#0b0d12"/>
-  <text x="70" y="76" class="mono" fill="#e8edf5" font-size="32">whale-memory</text>
+  <text x="70" y="76" class="mono" fill="#e8edf5" font-size="32">then-later</text>
   <text x="70" y="126" class="text muted" font-size="28">One experience, two readings</text>
   <rect x="71" y="169" width="699" height="609" rx="18" fill="#12161e" stroke="#2a3444" stroke-width="2"/>
   <rect x="831" y="169" width="699" height="609" rx="18" fill="#12161e" stroke="#2a3444" stroke-width="2"/>
@@ -42,7 +42,7 @@
   <g class="mono" font-size="24" xml:space="preserve">
     <text x="864" y="579" class="then">then  { ... }</text>
     <text x="864" y="618" class="later" font-size="21">later [ "he was protecting a friend" ]</text>
-    <text x="70" y="871" class="muted" font-size="20">github.com/firefly1office/whale-memory</text>
+    <text x="70" y="871" class="muted" font-size="20">github.com/firefly1office/then-later</text>
   </g>
   <text x="82" y="837" class="text muted" font-size="23">“That is all I kept from that day. What I didn’t keep, I don’t remember.”</text>
 </svg>

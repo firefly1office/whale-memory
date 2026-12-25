@@ -1,4 +1,4 @@
-// whale-memory resign-storage：复制、恢复过的 memory.sqlite 无损重签，装了包就能用；tools/resign-storage.mjs 是同一份实现的薄包装。
+// then-later resign-storage：复制、恢复过的 memory.sqlite 无损重签，装了包就能用；tools/resign-storage.mjs 是同一份实现的薄包装。
 // 守住：不加 --write 不动；用法不对什么都不做；对不上不签；两个入口一个样。
 // 「动没动」按整个目录的文件名、内容和修改时间比。
 import test from 'node:test'
@@ -22,12 +22,12 @@ const sq = HAS_SQLITE ? test : (name, fn) => test(name, { skip: '这个 Node 没
 const SECRET = '码头那天的风很大'
 
 const go = (args, { cwd, node = [], env = {} } = {}) => {
-  const r = spawnSync(process.execPath, [...node, ...args], { cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, WHALE_DATA_DIR: '', ...env } })
+  const r = spawnSync(process.execPath, [...node, ...args], { cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '', ...env } })
   return { status: r.status, out: r.stdout, err: r.stderr }
 }
 const command = (args, opts) => go([path.join(root, 'packages/core/bin/cli.mjs'), 'resign-storage', ...args], opts)
 const tool = (args, opts) => go([path.join(root, 'tools/resign-storage.mjs'), ...args], opts)
-const ENTRIES = [['whale-memory resign-storage', command], ['node tools/resign-storage.mjs', tool]]
+const ENTRIES = [['then-later resign-storage', command], ['node tools/resign-storage.mjs', tool]]
 
 // 一个文件一个文件地拷。不用 fs.cpSync：Node 22 在 Windows 上，目标路径里有中文就拷不对
 function copyDir(from, to, keep = () => true) {
@@ -89,7 +89,7 @@ for (const [name, run] of ENTRIES) {
       [[dir, '--write', 'false'], /One directory only.*Extra: false（只能给一个目录/],
       [[dir, old, '--write'], /One directory only/],
       [['--write', '--data', dir], /--data/],
-      [['--write'], /^用法：[^]*Usage: whale-memory resign-storage <memory-dir>/],
+      [['--write'], /^用法：[^]*Usage: then-later resign-storage <memory-dir>/],
       [['', '--write'], /^用法：/],
       [['  ', '--write'], /^用法：/]
     ]) {
@@ -99,8 +99,8 @@ for (const [name, run] of ENTRIES) {
     }
     const help = run([dir, '--write', '--help'])
     assert.equal(help.status, 0, help.err)
-    assert.match(help.out, /^用法：whale-memory resign-storage <记忆目录> \[--write\]/)
-    assert.match(help.out, /Usage: whale-memory resign-storage <memory-dir> \[--write\]/)
+    assert.match(help.out, /^用法：then-later resign-storage <记忆目录> \[--write\]/)
+    assert.match(help.out, /Usage: then-later resign-storage <memory-dir> \[--write\]/)
     assert.deepEqual([look(dir), look(old)], before)
   })
 }
@@ -347,7 +347,7 @@ fs.copyFileSync = (from, to, ...more) => {
 sq('搬完家读库的报错：先说 resign-storage，再说别的；照它做，新登记表和早先只有字节数的登记表都签得好', (t) => {
   const { dir } = moved(t)
   const message = () => { try { exp.loadAll(dir, { backend: 'sqlite' }); return '' } catch (error) { assert.equal(error.code, 'STORAGE_STALE'); return error.message } }
-  const inOrder = /先跑 whale-memory resign-storage <记忆目录> 核对.*加 --write.*拒签了先把库另存一份，再重新迁移.*run whale-memory resign-storage <memory-dir> first/
+  const inOrder = /先跑 then-later resign-storage <记忆目录> 核对.*加 --write.*拒签了先把库另存一份，再重新迁移.*run then-later resign-storage <memory-dir> first/
   assert.match(message(), inOrder)
   assert.equal(command([dir, '--write']).status, 0)
   assert.equal(message(), '')

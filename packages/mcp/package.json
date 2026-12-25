@@ -1,9 +1,9 @@
 {
   "name": "then-later-mcp",
   "version": "0.47.0",
-  "mcpName": "io.github.firefly1office/whale-memory",
+  "mcpName": "io.github.firefly1office/then-later",
   "type": "module",
-  "description": "MCP server for whale-memory: autobiographical memory for AI characters. The same server as then-later, under the name MCP clients expect.",
+  "description": "MCP server for then-later: autobiographical memory for AI characters. The same server as then-later, under the name MCP clients expect.",
   "license": "MIT",
   "bin": {
     "then-later-mcp": "bin/mcp.mjs"
@@ -28,10 +28,10 @@
   "engines": {
     "node": ">=20"
   },
-  "homepage": "https://github.com/firefly1office/whale-memory#readme",
+  "homepage": "https://github.com/firefly1office/then-later#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/firefly1office/whale-memory.git",
+    "url": "git+https://github.com/firefly1office/then-later.git",
     "directory": "packages/mcp"
   }
 }

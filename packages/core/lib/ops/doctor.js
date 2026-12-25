@@ -1,11 +1,11 @@
-// 体检：可定时跑、机器可读。实现在包里（whale-memory-core/ops/doctor），
-// 仓库里的 tools/doctor.mjs 是薄包装，装了包就用 whale-memory doctor。
+// 体检：可定时跑、机器可读。实现在包里（then-later/ops/doctor），
+// 仓库里的 tools/doctor.mjs 是薄包装，装了包就用 then-later doctor。
 //
 // 用法：
-//   whale-memory doctor <memory-dir> [--json]
+//   then-later doctor <memory-dir> [--json]
 //   node tools/doctor.mjs <memory-dir> [--json]
 //   node tools/doctor.mjs --data=<memory-dir> [--json]
-//   WHALE_DATA_DIR=<memory-dir> node tools/doctor.mjs --json
+//   THEN_LATER_DATA_DIR=<memory-dir> node tools/doctor.mjs --json
 //
 // <memory-dir> 是记忆目录本身（self-experience.jsonl 所在的那一层，通常是 <数据根>/plugin-data/biomimetic-memory），
 // 不是记忆 CLI 的 --data 数据根。
@@ -43,7 +43,7 @@ import { inventory, formatBytes, eventsWithoutRecords, CATEGORIES, CATEGORY_LABE
 import { isLeftoverCopy, KNOWN_FILES } from '../storage-files.js'
 import { envDataDir } from '../env.js'
 
-// 分类表和盘点也从这里给出去：装了包的人用 whale-memory-core/ops/doctor 就能拿到
+// 分类表和盘点也从这里给出去：装了包的人用 then-later/ops/doctor 就能拿到
 export { CATEGORIES, CATEGORY_LABELS, KNOWN_FILES, classifyName, classifyEntry, inventory } from './inventory.js'
 
 export const VERSION = 1
@@ -350,7 +350,7 @@ function checkIdentityUpgrade(dir) {
 
 // 为什么某个码会失败：直接说清要做什么，别只丢一个错误码
 const SQLITE_REASONS = {
-  STORAGE_STALE: 'Stop writers, then run whale-memory resign-storage <memory-dir> --write to re-sign matching data (in a repository checkout: node tools/resign-storage.mjs). If it refuses, save and compare the database before rebuilding.（文件身份或内容已变。先停掉写入，再跑 whale-memory resign-storage <记忆目录> --write，逐行一致才重签；在仓库里是 node tools/resign-storage.mjs。若拒签，先保留库并导出核对，不要直接重新迁移。）',
+  STORAGE_STALE: 'Stop writers, then run then-later resign-storage <memory-dir> --write to re-sign matching data (in a repository checkout: node tools/resign-storage.mjs). If it refuses, save and compare the database before rebuilding.（文件身份或内容已变。先停掉写入，再跑 then-later resign-storage <记忆目录> --write，逐行一致才重签；在仓库里是 node tools/resign-storage.mjs。若拒签，先保留库并导出核对，不要直接重新迁移。）',
   STORAGE_INCOMPLETE: '库缺表（多半是早期只搬了记录的库）；移走它重新迁移',
   STORAGE_NOT_MIGRATED: '还没迁移到 SQLite，但有 JSONL 数据；先跑 tools/migrate-storage.mjs，或继续用 file 后端',
   SQLITE_UNAVAILABLE: '这台机器的 Node 拿不到内置 node:sqlite（需要 >= 22.5），库打不开',
@@ -402,7 +402,7 @@ function checkInventory(inv) {
     if (inv.unknown.includes('manifest.json')) detail += '；manifest.json 是备份包里的清单，这个目录可能是一个备份包，不是记忆目录'
   }
   // 链接全列出来：每一个都要另外备份，少列一个就可能漏备
-  if (inv.links.length) detail += '；' + inv.links.length + ' 个是符号链接（' + inv.links.join('、') + '）：whale-memory backup 不会把链接指向的内容打进备份包，要另外备份'
+  if (inv.links.length) detail += '；' + inv.links.length + ' 个是符号链接（' + inv.links.join('、') + '）：then-later backup 不会把链接指向的内容打进备份包，要另外备份'
   return check('文件分类', true, detail)
 }
 
@@ -494,7 +494,7 @@ function parseArgs(argv) {
 
 const USAGE = '用法：node tools/doctor.mjs <memory-dir> [--json]\n'
   + '       node tools/doctor.mjs --data=<memory-dir> [--json]\n'
-  + '       WHALE_DATA_DIR=<memory-dir> node tools/doctor.mjs --json'
+  + '       THEN_LATER_DATA_DIR=<memory-dir> node tools/doctor.mjs --json'
 
 function run(argv, usage) {
   let opts
@@ -522,7 +522,7 @@ function run(argv, usage) {
 /**
  * 命令行入口：解析参数、打印、设置 process.exitCode（同时把退出码返回）。
  * 退出码：全部通过 0，任一项失败 1，用法错误 2。
- * opts.usage 只换掉用法说明那几行（统一入口 whale-memory doctor 用）；不传就是 tools/doctor.mjs 那一份，逐字不变。
+ * opts.usage 只换掉用法说明那几行（统一入口 then-later doctor 用）；不传就是 tools/doctor.mjs 那一份，逐字不变。
  */
 export function main(argv, { usage = USAGE } = {}) {
   const code = run(argv, usage)

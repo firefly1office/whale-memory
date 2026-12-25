@@ -1,4 +1,4 @@
-"""whale-memory 的 HTTP 客户端（单文件、零第三方依赖）。
+"""then-later 的 HTTP 客户端（单文件、零第三方依赖）。
 
 它**不重写库**：每个动作都变成一次
 `POST http://127.0.0.1:7411/v1/tools/<工具名>`，请求体是参数的 JSON；服务把结果包成
@@ -13,7 +13,7 @@
 * 参数名与服务一致；Python 关键字参数用下划线，只有 ``as_of=`` 会转成服务里的 ``asOf``。
   **只做这一个映射**：服务对不认识的字段直接 400，拼错不会被悄悄当成默认值。
 
-令牌来源：``token`` 参数 > ``token_file`` > 环境变量 ``WHALE_SERVE_TOKEN``。
+令牌来源：``token`` 参数 > ``token_file`` > 环境变量 ``THEN_LATER_SERVE_TOKEN``。
 ``token`` 与 ``token_file`` 二选一（同时给会抛错）；两者都没有时读环境变量，
 环境变量也没有就抛。``token_file`` 读出来去掉首尾空白。
 
@@ -116,7 +116,7 @@ class ThenLaterHTTP:
             env_token = _read_env("SERVE_TOKEN")
             if env_token is None:
                 raise ThenLaterHTTPError(
-                    "必须提供令牌：token 参数、token_file 参数或环境变量 WHALE_SERVE_TOKEN"
+                    "必须提供令牌：token 参数、token_file 参数或环境变量 THEN_LATER_SERVE_TOKEN"
                 )
             self.token = env_token.strip()
 

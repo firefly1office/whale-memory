@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 360" width="1440" height="360" role="img" aria-labelledby="title desc">
-  <title id="title">whale-memory</title>
+  <title id="title">then-later</title>
   <desc id="desc">Autobiographical memory for AI agents. A whale swims across the moon. A lighthouse guides a little sailboat home.</desc>
   <defs>
     <linearGradient id="sky" x2="1" y2=".25">
@@ -91,7 +91,7 @@
     <path fill="#081b35" d="M0 293Q151 304 221 326Q300 305 442 321T712 337Q850 319 962 338T1225 324L1440 301V360H0Z"/>
     <path d="M0 328Q100 308 280 333T657 345Q757 327 837 339M1047 350Q1103 325 1370 327" fill="none" stroke="rgb(48, 96, 128)" stroke-width="2"/>
     <g font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
-      <text x="65" y="173" font-size="85" font-weight="700" letter-spacing="-3.6" fill="#f8f7ea">whale-memory</text>
+      <text x="65" y="173" font-size="85" font-weight="700" letter-spacing="-3.6" fill="#f8f7ea">then-later</text>
       <text x="70" y="220" font-size="29" letter-spacing=".35" fill="#abdeda">Autobiographical memory for AI agents</text>
     </g>
   </g>

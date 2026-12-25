@@ -20,7 +20,7 @@ export interface Inventory {
   files: InventoryFile[]
   /** 认不出的名字（不删不动，留给人看） */
   unknown: string[]
-  /** 要备份的几类里是符号链接的条目（相对路径，已知目录里面的链接也算）：whale-memory backup 不会打包链接指向的内容 */
+  /** 要备份的几类里是符号链接的条目（相对路径，已知目录里面的链接也算）：then-later backup 不会打包链接指向的内容 */
   links: string[]
   /** bytes 只是数得出大小的那些之和；unmeasured 是这一类里数不出大小的条目数 */
   totals: Record<FileCategory | 'unknown', { count: number; bytes: number; unmeasured: number }>

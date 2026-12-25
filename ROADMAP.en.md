@@ -2,7 +2,7 @@
 
 > [中文](ROADMAP.md) · English (this page)
 
-whale-memory is trying to show that an AI can have experiences of its own and, looking back, still see how it changed.
+then-later is trying to show that an AI can have experiences of its own and, looking back, still see how it changed.
 
 **Start here** · [The concert never happened. The score changed anyway.](docs/en/continuity.md) Reproduce a limit of nightly review or contribute a fictional case that distinguishes an imagined future from an event and a later change of mind. No model key needed. Long-term learning remains untested here.
 
@@ -10,7 +10,7 @@ whale-memory is trying to show that an AI can have experiences of its own and, l
 
 This page makes three things public: what we are trying to prove, how far each claim has got, and which problems nobody is working on yet. Every number is measured, with the source linked. Anything not done is marked as not done. Most linked reports are in Chinese.
 
-**To take one on:** comment on the issue linked under each item and say how you plan to test it. You don't need to wait for a reply before starting. To propose a new problem, open a new issue. First time here? Start with a [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue), such as translating a document or trying the setup on a Mac. If you will change code, read the [contributing guide](CONTRIBUTING.md) first.
+**To take one on:** comment on the issue linked under each item and say how you plan to test it. You don't need to wait for a reply before starting. To propose a new problem, open a new issue. First time here? Start with a [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue), such as translating a document or trying the setup on a Mac. If you will change code, read the [contributing guide](CONTRIBUTING.md) first.
 
 **Rules for evidence** (we follow them too):
 
@@ -72,7 +72,7 @@ O3 has a first version and needs finishing. Nobody is working on the others. Tak
 
 ### O1　Colloquial Chinese queries: find the answer, and dare to say there is none
 
-- **Take it on**: [#4](https://github.com/firefly1office/whale-memory/issues/4)
+- **Take it on**: [#4](https://github.com/firefly1office/then-later/issues/4)
 - **Current state**: On the four frozen held-out sets of the Chinese fact-recall evaluation ([report](docs/reports/pa-mem-bench-zh.md), Chinese), the two rankers with an anti-fabrication gate do this:
   - `literal` declines correctly 0.99 of the time, but recall (recall_any@5) is only 0.10;
   - `hybrid` declines correctly 0.95 of the time, but recall is only 0.28;
@@ -84,13 +84,13 @@ O3 has a first version and needs finishing. Nobody is working on the others. Tak
 
 ### O2　A Chinese end-to-end comparison
 
-- **Take it on**: [#5](https://github.com/firefly1office/whale-memory/issues/5)
+- **Take it on**: [#5](https://github.com/firefly1office/then-later/issues/5)
 - **Current state**: The end-to-end numbers in the README are English only. A Chinese comparison under the same conditions has not been done.
 - **Ready to start**: This was blocked on a suitable Chinese benchmark. [Liunian](https://github.com/zyssnhai/qi-liunian) now provides one (see O3). `tools/eval-e2e.mjs` currently reads only LongMemEval and LoCoMo, so it first needs a loader for Liunian.
 
 ### O3　A Chinese long-conversation benchmark with real timestamps
 
-- **Take it on**: [#6](https://github.com/firefly1office/whale-memory/issues/6); [@zyssnhai](https://github.com/zyssnhai) has built a first version
+- **Take it on**: [#6](https://github.com/firefly1office/then-later/issues/6); [@zyssnhai](https://github.com/zyssnhai) has built a first version
 - **Current state**: In some of the Chinese data we have used, most facts carry the same timestamp, so anything about order in time cannot be measured on it. LongMemEval-CN has no chat logs, so session recall cannot be measured on it.
 - **Goal**: Fictional or suitably licensed Chinese multi-turn conversations with real timestamps, changes of mind, and questions that should be declined. Keep the dataset in your own repository; only the adapter comes here.
 - **Progress**: [Liunian (栖 · 流年)](https://github.com/zyssnhai/qi-liunian) v1.0.0 is public (data CC BY 4.0, code MIT). It has four fictional stories running from 2025 to 2034: 1,000 conversations, 10,000 messages and 1,000 questions, 200 of which lack sufficient evidence on the day they are asked. Every message is timestamped, and some questions are asked again on different dates.
@@ -101,25 +101,25 @@ O3 has a first version and needs finishing. Nobody is working on the others. Tak
 
 ### O4　Questions that should be declined
 
-- **Take it on**: [#7](https://github.com/firefly1office/whale-memory/issues/7)
+- **Take it on**: [#7](https://github.com/firefly1office/then-later/issues/7)
 - **Current state**: On the 15 abstention questions of the English end-to-end comparison, active search averaged 12.25 correct and BM25 with the top 10 sessions averaged 13.75 (4 runs each; [reproduction notes](docs/reports/e2e-qa-zh.md), Chinese). With this few questions, the gap is not yet stable.
 - **Goal**: First find out whether the missed questions got too little material or material that misled the model, then propose a fix. Show the fix on held-out data.
 
 ### O5　Beyond 100,000 records: a rebuildable side index
 
-- **Take it on**: [#8](https://github.com/firefly1office/whale-memory/issues/8)
+- **Take it on**: [#8](https://github.com/firefly1office/then-later/issues/8)
 - **Current state**: Every recall scans everything. Under 10,000 records a recall takes under a hundred milliseconds; at 100,000 this implementation is no longer suitable ([limits](docs/en/limits.md)). The library deliberately has no built-in index.
 - **Goal**: A host-side example under `examples/` that builds an index (full-text or vector) as records are written and can rebuild it from the original records after it is deleted. Anything that is in the index but not in the records counts as a bug.
 
 ### O6　The desk: does a real model come back to its work the next day?
 
-- **Take it on**: [#9](https://github.com/firefly1office/whale-memory/issues/9)
+- **Take it on**: [#9](https://github.com/firefly1office/then-later/issues/9)
 - **Current state**: whale-desk 0.2.x is accepted with synthetic identities, fictional works and a synthetic model. There is no evidence yet that a real model resumes work on its own the next day ([package notes](packages/desk/README.en.md)). The one-click setup package has not been tested on a real Mac.
 - **Goal**: A cross-day experiment with a fictional character and a real model. On day one it leaves a piece of work unfinished; on day two it gets some free time. Does it come back, and how? Doing nothing is a legitimate outcome and must not be counted as failure.
 
 ### O7　Looking inside a model at how memories push choices
 
-- **Take it on**: [#10](https://github.com/firefly1office/whale-memory/issues/10)
+- **Take it on**: [#10](https://github.com/firefly1office/then-later/issues/10)
 - **Current state**: P2 only sees the model's output. Anthropic's 2026 paper *Emotion Concepts and their Function in a Large Language Model* (arXiv:2604.07729) found representations of emotion concepts inside a model and showed that they influence behaviour.
 - **Goal**: Either or both of:
   - reproduce P2 on more models. Four have been tried and only one showed it; why it shows in some and not in others is unknown. This needs a positive control that should change the choice without any reasoning;

@@ -83,7 +83,7 @@ function findManifest(src) {
   if (mainOk && (!alt || main.json.files.some((f) => String((f && f.name) || '').toLowerCase() === ALT_MANIFEST))) {
     return { name: MANIFEST, manifest: main.json, raw: main.raw }
   }
-  if (!main && !alt) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
+  if (!main && !alt) throw new Error('Not a then-later export directory (manifest.json is missing): ' + src + '（不是 then-later 导出目录（缺 manifest.json）：' + src + '）')
   const bad = !main || (alt && (mainOk || ours(alt))) ? alt : main
   if (bad.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
   throw new Error(bad.name + ' is malformed: ' + bad.file + '（' + bad.name + ' 格式不对：' + bad.file + '）')
@@ -471,7 +471,7 @@ function manifestNameFor(files) {
   // 记忆目录里一个本身就是包清单的 whale-memory-export.json：校验时会被先认成这个包的清单，拒绝，说清楚
   for (const f of alt.filter((x) => !x.name.includes('/'))) {
     if (isPackManifest(readJson(f.abs).json)) {
-      throw new Error('The memory directory contains ' + f.name + ', which is itself a whale-memory export manifest and would be taken for the package manifest. Rename or move it, then export again.（记忆目录里的 ' + f.name + ' 本身就是一份 whale-memory 备份包的清单，校验时会被当成这个包的清单；先把它改名或挪走再备份）')
+      throw new Error('The memory directory contains ' + f.name + ', which is itself a then-later export manifest and would be taken for the package manifest. Rename or move it, then export again.（记忆目录里的 ' + f.name + ' 本身就是一份 then-later 备份包的清单，校验时会被当成这个包的清单；先把它改名或挪走再备份）')
     }
   }
   return MANIFEST

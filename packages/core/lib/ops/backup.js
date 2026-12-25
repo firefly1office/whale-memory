@@ -1,6 +1,6 @@
 // 一键备份：把她整个记忆目录打成一个带 manifest 与 SHA-256 的备份包，打完立刻自检
-// 实现在包里（whale-memory-core/ops/backup）；仓库里的 tools/backup.mjs 是薄包装。
-// 用法：whale-memory backup --data <数据根目录> --out <备份目录> [--keep 7]
+// 实现在包里（then-later/ops/backup）；仓库里的 tools/backup.mjs 是薄包装。
+// 用法：then-later backup --data <数据根目录> --out <备份目录> [--keep 7]
 //       node tools/backup.mjs --data <数据根目录> --out <备份目录> [--keep 7]
 //   - 数据根目录 = 下面有 plugin-data/ 的那一层
 //   - 备份目录不能放在数据根里面（否则备份会被当成她的数据一起导出、一起 purge）
@@ -174,8 +174,8 @@ export function backup({ data, out, keep = 7 }) {
       + '（Damaged before this backup was made: ' + places + '. All older backups were kept: look for intact copies there. Rotation resumes once this is repaired. If no backup and no database has a good copy, stop all writers, save that line elsewhere, and delete the whole line from the file; if a whole file such as the settings or the receipt is damaged, move it away. Do not delete bad lines from tombstones.jsonl or seal-events.jsonl: the library would forget what was withdrawn or sealed.）'
   }
   if (torn.length) {
-    warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是被截短了，从那一份找回来，别删；都没有，才是没存成。怎么处理，跑 whale-memory restore-check --from <这一份>，看「文件末尾」。'
-      + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. First look at this file in earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from there and do not delete anything. If neither, the line was never saved. Run whale-memory restore-check on this package and see its last entries.）'
+    warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是被截短了，从那一份找回来，别删；都没有，才是没存成。怎么处理，跑 then-later restore-check --from <这一份>，看「文件末尾」。'
+      + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. First look at this file in earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from there and do not delete anything. If neither, the line was never saved. Run then-later restore-check on this package and see its last entries.）'
   }
   if (sealWarning) warning += ' 封存状态或日志核不上，已保留相关旧备份。请核对 seal-events.jsonl 和库里的封存记录。（Seal history or state could not be verified. Affected backups were kept.）'
   return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning: warning.trim() } : {}) }
@@ -189,7 +189,7 @@ export function main(argv) {
   try {
     const args = parseFlags(argv, { values: ['data', 'out', 'keep'], switches: ['json'] })   // 输出本来就是 JSON，写不写 --json 都一样
     if (args.help) {
-      console.log('用法：whale-memory backup --data <数据根目录> --out <备份目录> [--keep 7]\n每次都会真打一份；超过 --keep 份的旧备份会删掉，--keep 0 一份都不删。')
+      console.log('用法：then-later backup --data <数据根目录> --out <备份目录> [--keep 7]\n每次都会真打一份；超过 --keep 份的旧备份会删掉，--keep 0 一份都不删。')
       return 0
     }
     console.log(JSON.stringify(backup({ data: args.data || envDataDir() || '', out: args.out, keep: Number(args.keep ?? 7) }), null, 2))

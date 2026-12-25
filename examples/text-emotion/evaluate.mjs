@@ -24,7 +24,7 @@ if (!providerPath) {
     corpusHash: createHash('sha256').update(JSON.stringify(cases)).digest('hex'),
     plannedRequests: cases.length * 2, semanticAccuracy: null, results: [] }
   fs.writeFileSync(output, JSON.stringify(report, null, 2), { flag: 'wx' })
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-emotion-eval-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-emotion-eval-'))
   try {
     for (let i = 0; i < cases.length; i++) {
       const item = cases[i]

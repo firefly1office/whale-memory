@@ -238,7 +238,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/firefly1office/whale-memory.git",
+    "url": "git+https://github.com/firefly1office/then-later.git",
     "directory": "packages/core"
   },
   "sideEffects": false

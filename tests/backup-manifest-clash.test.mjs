@@ -13,7 +13,7 @@ import { backup } from '../packages/core/lib/ops/backup.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 
 const ALT = 'whale-memory-export.json'
-// 插件自己的快照清单大概长这样（内容是编的）：不是 whale-memory 的包清单
+// 插件自己的快照清单大概长这样（内容是编的）：不是 then-later 的包清单
 const PLUGIN_MANIFEST = JSON.stringify({ fileCount: 1, totalBytes: 3, files: [{ path: 'x.json', bytes: 3, sha256: '0'.repeat(64) }] }, null, 2) + '\n'
 
 function tmp(t) {

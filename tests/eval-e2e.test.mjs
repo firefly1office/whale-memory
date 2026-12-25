@@ -103,7 +103,7 @@ async function fakeModel(t, { judgeReply = () => 'yes', failReader = () => false
   t.after(() => new Promise((r) => server.close(r)))
   return { requests, stats, baseUrl: `http://127.0.0.1:${server.address().port}/v1` }
 }
-const envFor = (baseUrl, extra = {}) => ({ WHALE_E2E_BASE_URL: baseUrl, WHALE_E2E_API_KEY: 'test-key-not-real', WHALE_E2E_ANSWER_MODEL: 'fake-answer', WHALE_E2E_JUDGE_MODEL: 'fake-judge', WHALE_E2E_PRICE_INPUT: '0.1', WHALE_E2E_PRICE_OUTPUT: '0.2', ...extra })
+const envFor = (baseUrl, extra = {}) => ({ THEN_LATER_E2E_BASE_URL: baseUrl, THEN_LATER_E2E_API_KEY: 'test-key-not-real', THEN_LATER_E2E_ANSWER_MODEL: 'fake-answer', THEN_LATER_E2E_JUDGE_MODEL: 'fake-judge', THEN_LATER_E2E_PRICE_INPUT: '0.1', THEN_LATER_E2E_PRICE_OUTPUT: '0.2', ...extra })
 const PRICES = { input: 0.1, cachedInput: 0.1, output: 0.2 }
 
 test('提示文件按 sha256 读进来；换行被改成 CRLF 就拒绝', (t) => {
@@ -234,11 +234,11 @@ test('run：没有密钥拒绝真跑，假服务一个请求也没收到；--dry
   await main(['materials', '--dataset=longmemeval', `--data=${lme}`, '--arm=bm25', `--out=${mat}`], {}, { log: quiet })
   const fake = await fakeModel(t)
   const args = ['run', '--dataset=longmemeval', `--data=${lme}`, `--materials=${mat}`, `--out=${path.join(dir, 'r1')}`, '--name=base', '--repeat=1']
-  await assert.rejects(main(args, envFor(fake.baseUrl, { WHALE_E2E_API_KEY: '' }), { log: quiet }), (e) => e.exitCode === 2 && /没有密钥/.test(e.message))
+  await assert.rejects(main(args, envFor(fake.baseUrl, { THEN_LATER_E2E_API_KEY: '' }), { log: quiet }), (e) => e.exitCode === 2 && /没有密钥/.test(e.message))
   assert.equal(fake.requests.length, 0)
   assert.ok(!fs.existsSync(path.join(dir, 'r1', 'config.json')))
   const logs = []
-  assert.equal(await main([...args, '--dry-run', '--price-input=0.5', '--price-output=2'], { WHALE_E2E_ANSWER_MODEL: 'fake-answer', WHALE_E2E_JUDGE_MODEL: 'fake-judge' }, { log: (s) => logs.push(s) }), 0)
+  assert.equal(await main([...args, '--dry-run', '--price-input=0.5', '--price-output=2'], { THEN_LATER_E2E_ANSWER_MODEL: 'fake-answer', THEN_LATER_E2E_JUDGE_MODEL: 'fake-judge' }, { log: (s) => logs.push(s) }), 0)
   assert.equal(fake.requests.length, 0)
   const summary = JSON.parse(fs.readFileSync(path.join(dir, 'r1', 'dry-run.json'), 'utf8'))
   assert.equal(summary.pendingAnswers, 3)
@@ -453,12 +453,12 @@ test('开关：带值的布尔开关按值认，拼错、不认识、缺值都�
   }
   await assert.rejects(main([...base, '--repeat=0', at('bad')], envFor(fake.baseUrl), { log: quiet }), (e) => e.exitCode === 2)
   await assert.rejects(main(['materials', '--dataset=longmemeval', `--data=${lme}`, '--arm=bm25', `--out=${path.join(dir, 'x.jsonl')}`, '--max-usd=1'], {}, { log: quiet }), (e) => e.exitCode === 2 && /不认识/.test(e.message))
-  await assert.rejects(main([...base, '--repeat=1', at('noprice')], envFor(fake.baseUrl, { WHALE_E2E_PRICE_INPUT: '', WHALE_E2E_PRICE_OUTPUT: '' }), { log: quiet }), (e) => e.exitCode === 2 && /单价/.test(e.message))
+  await assert.rejects(main([...base, '--repeat=1', at('noprice')], envFor(fake.baseUrl, { THEN_LATER_E2E_PRICE_INPUT: '', THEN_LATER_E2E_PRICE_OUTPUT: '' }), { log: quiet }), (e) => e.exitCode === 2 && /单价/.test(e.message))
   assert.equal(fake.requests.length, 0)
   assert.ok(!fs.existsSync(path.join(dir, 'bad')))
   assert.ok(!fs.existsSync(path.join(dir, 'noprice')))
   // 不给 --max-usd 时上限是 $3：输出单价 1e7 美元/百万时一次作答最坏 $8000，一个请求也不发
-  assert.equal(await main([...base, '--repeat=1', at('default-cap')], envFor(fake.baseUrl, { WHALE_E2E_PRICE_OUTPUT: '1e7' }), { log: quiet }), 3)
+  assert.equal(await main([...base, '--repeat=1', at('default-cap')], envFor(fake.baseUrl, { THEN_LATER_E2E_PRICE_OUTPUT: '1e7' }), { log: quiet }), 3)
   assert.equal(fake.requests.length, 0)
   assert.match(JSON.parse(fs.readFileSync(path.join(dir, 'default-cap', 'progress.json'), 'utf8')).stopReason, /上限 \$3/)
 })

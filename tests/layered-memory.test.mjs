@@ -295,8 +295,8 @@ test('selecting the named event with an empty time layer stops without borrowing
 
 test('MCP exposes dual search and on-turn hooks only on a configured owner server', t => {
   const dir = memory(t)
-  const previous = process.env.WHALE_LOCAL_RECALL_PORT
-  process.env.WHALE_LOCAL_RECALL_PORT = '18473'
+  const previous = process.env.THEN_LATER_LOCAL_RECALL_PORT
+  process.env.THEN_LATER_LOCAL_RECALL_PORT = '18473'
   try {
     const names = owner => buildTools({ mem: dir, data: dir, owner, readonly: true }).map(x => x.name)
     for (const name of ['memory_recall_dual', 'memory_attention']) {
@@ -304,7 +304,7 @@ test('MCP exposes dual search and on-turn hooks only on a configured owner serve
       assert.ok(!names(false).includes(name))
     }
   } finally {
-    if (previous === undefined) delete process.env.WHALE_LOCAL_RECALL_PORT
-    else process.env.WHALE_LOCAL_RECALL_PORT = previous
+    if (previous === undefined) delete process.env.THEN_LATER_LOCAL_RECALL_PORT
+    else process.env.THEN_LATER_LOCAL_RECALL_PORT = previous
   }
 })

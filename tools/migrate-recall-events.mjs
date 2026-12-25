@@ -196,7 +196,7 @@ if (isMainModule(import.meta.url)) {
     process.exit(2)
   }
   if (args.help) {
-    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 WHALE_DATA_DIR，再没有就用当前目录。')
+    console.log('用法：node tools/migrate-recall-events.mjs --data <数据根目录> [--apply] [--force] [--backup-dir <目录>]\n默认只看不写（写上 --dry-run 也一样），--apply 才写盘；不给 --data 就用 THEN_LATER_DATA_DIR，再没有就用当前目录。')
     process.exit(0)
   }
   try {

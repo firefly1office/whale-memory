@@ -7,8 +7,8 @@
 **默认关闭，也没有开关。** 这两个模块不会被任何其他模块调用，不读盘、不写盘、不生成提示词；你不 import 它们，它们就不存在。它们不在包入口里，要用就按子路径显式引入：
 
 ```js
-import * as ledger from 'whale-memory-core/ledger'
-import * as trust from 'whale-memory-core/trust'
+import * as ledger from 'then-later/ledger'
+import * as trust from 'then-later/trust'
 ```
 
 ## 什么时候用
@@ -22,7 +22,7 @@ import * as trust from 'whale-memory-core/trust'
 ## 最小例子
 
 ```js
-import * as ledger from 'whale-memory-core/ledger'
+import * as ledger from 'then-later/ledger'
 
 let events = []
 events = ledger.record(events, 'promise', 'made', {
@@ -48,7 +48,7 @@ ledger.summarize(snap)   // 四本账各自的计数；summarize().promise.weigh
 信任档位：
 
 ```js
-import * as trust from 'whale-memory-core/trust'
+import * as trust from 'then-later/trust'
 
 let state = trust.createTrustState()           // { level: 1, upStreak: 0, milestones: [] }
 for (const score of [40, 40, 40]) {

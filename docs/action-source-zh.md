@@ -2,7 +2,7 @@
 
 > 实验层入口（见包里的 `api-tiers.json`）：`/action-source` 可能在小版本里改名或改参数，用的话请锁定版本。
 
-`whale-memory-core/action-source` 回答一个问题：**这条动作，是别人要她做的，还是她自己做的？**
+`then-later/action-source` 回答一个问题：**这条动作，是别人要她做的，还是她自己做的？**
 
 它是纯函数：不含私有数据、不碰存储、不依赖宿主，只把一条动作落进三个桶：`asked`（被要求）、`self`（自己发起）、`unknown`（判不出）。
 
@@ -15,7 +15,7 @@
 ## 用法
 
 ```js
-import { classifySource, noExternalInput, describeSource } from 'whale-memory-core/action-source'
+import { classifySource, noExternalInput, describeSource } from 'then-later/action-source'
 
 classifySource({ action: 'draft_read', trigger: null })                       // 'self'
 classifySource({ action: 'draft_read', trigger: noExternalInput() })          // 'self'

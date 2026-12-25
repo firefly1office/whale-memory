@@ -2,7 +2,7 @@
 
 > 实验层入口（见包里的 `api-tiers.json`）：`/self-actions` 可能在小版本里改名或改参数，用的话请锁定版本。
 
-`whale-memory-core/self-actions` 是一份只追加的行动日志：每条记录"做了什么、谁发起的、结果如何"。它是"她有没有主动性"唯一可核对的来源。
+`then-later/self-actions` 是一份只追加的行动日志：每条记录"做了什么、谁发起的、结果如何"。它是"她有没有主动性"唯一可核对的来源。
 
 原则只有一条：**这里只存事实，不存判断。**"是不是她自己发起的"由你声明，库不推断、不打分。
 
@@ -17,7 +17,7 @@
 ## 最小例子
 
 ```js
-import { createSelfActionLog } from 'whale-memory-core/self-actions'
+import { createSelfActionLog } from 'then-later/self-actions'
 
 const dir = './data'
 const since = Date.now()

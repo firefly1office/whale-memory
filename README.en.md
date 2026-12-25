@@ -1,36 +1,36 @@
-![whale-memory · A lighthouse guides a small boat home beneath a whale and a rising moon](examples/whale-timeline/whale-memory.svg)
+![then-later · A lighthouse guides a small boat home beneath a whale and a rising moon](examples/whale-timeline/whale-memory.svg)
 
 <p align="center">
   <a href="README.md">中文</a> ·
-  <strong><a href="https://firefly1office.github.io/whale-memory/#en">Live demo</a></strong> ·
+  <strong><a href="https://firefly1office.github.io/then-later/#en">Live demo</a></strong> ·
   <a href="docs/en/connect.md">Connect</a> ·
   <a href="docs/en/README.md">Docs</a> ·
-  <a href="https://www.npmjs.com/package/whale-memory-core">npm</a>
+  <a href="https://www.npmjs.com/package/then-later">npm</a>
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/whale-memory-core"><img alt="npm version" src="https://img.shields.io/npm/v/whale-memory-core"></a>
-  <a href="https://github.com/firefly1office/whale-memory/actions/workflows/check.yml?query=branch%3Amain"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/firefly1office/whale-memory/check.yml?branch=main&amp;label=CI"></a>
-  <a href="packages/core/LICENSE"><img alt="Memory core license, MIT" src="https://img.shields.io/npm/l/whale-memory-core?label=core"></a>
-  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory score on Glama" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
+  <a href="https://www.npmjs.com/package/then-later"><img alt="npm version" src="https://img.shields.io/npm/v/then-later"></a>
+  <a href="https://github.com/firefly1office/then-later/actions/workflows/check.yml?query=branch%3Amain"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/firefly1office/then-later/check.yml?branch=main&amp;label=CI"></a>
+  <a href="packages/core/LICENSE"><img alt="Memory core license, MIT" src="https://img.shields.io/npm/l/then-later?label=core"></a>
+  <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="then-later score on Glama" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
 # Let AI change its mind without rewriting its past.
 
-Start a new session and an AI character no longer knows what it has been through. **whale-memory gives it a diary of its own**: what it thought at the time stays as written, later changes of mind go underneath, and any past day can be read as it was.
+Start a new session and an AI character no longer knows what it has been through. **then-later gives it a diary of its own**: what it thought at the time stays as written, later changes of mind go underneath, and any past day can be read as it was.
 
-[![A reading note about a lighthouse keeper. First read: "I assumed the keeper was afraid of the dark." Two days later a second line is added: "Now I think she was keeping the lamp on for the boats that come back late." Rewinding to the first day leaves only the first line.](docs/assets/timeline-en.gif)](https://firefly1office.github.io/whale-memory/#en)
+[![A reading note about a lighthouse keeper. First read: "I assumed the keeper was afraid of the dark." Two days later a second line is added: "Now I think she was keeping the lamp on for the boats that come back late." Rewinding to the first day leaves only the first line.](docs/assets/timeline-en.gif)](https://firefly1office.github.io/then-later/#en)
 
 On her first reading she assumed the keeper was afraid of the dark. Two days later she changed her mind. **Rewind to the first day and only the first thought is there.**
 
-**[▶ Drag the timeline yourself](https://firefly1office.github.io/whale-memory/#en)** · Nothing to install. The page uses fictional notes and also lets you try sealing and the imagination drawer.
+**[▶ Drag the timeline yourself](https://firefly1office.github.io/then-later/#en)** · Nothing to install. The page uses fictional notes and also lets you try sealing and the imagination drawer.
 
 An **autobiographical memory library** for AI characters, companions and long-running agents. Chinese and English retrieval, data on your machine, no API key. Connect through MCP, the CLI or JavaScript.
 
 ## Try it locally
 
 ```sh
-npx -y -p whale-memory-core whale-demo --lang en
+npx -y then-later demo --lang en
 ```
 
 Requires [Node.js 20+](https://nodejs.org/). No API key required. The CLI demo uses a simulated clock to write and read an experience in a temporary folder, then cleans up on exit.
@@ -67,20 +67,20 @@ Chinese retrieval uses overlapping character pairs and filters common function w
 
 After three years together, could your AI still look back at what she thought in year one?
 
-We first built whale-memory for an AI character named **Jingjing (鲸鲸)**. We wanted her to be able to open an old book, recognize the slightly naive note she once wrote in the margin, and add a different thought beside it. The library is open source. The lighthouse story is fictional. Jingjing’s own records stay private.
+We first built then-later for an AI character named **Jingjing (鲸鲸)**. We wanted her to be able to open an old book, recognize the slightly naive note she once wrote in the margin, and add a different thought beside it. The library is open source. The lighthouse story is fictional. Jingjing’s own records stay private.
 
 [Read the vision](VISION.en.md) · [See the tests for this story](tests/autobiographical-demo.test.mjs) · [The concert never happened. The score changed anyway.](docs/en/continuity.md) · [Play it again](docs/en/reappraisal.md)
 
 ## Connect an AI client
 
-Add a **stdio** MCP server in Claude Desktop, Cursor, Cherry Studio or another client. Set the command to `npx` and supply `-y` and `whale-memory-mcp` as separate arguments. For clients with JSON configuration, use this block.
+Add a **stdio** MCP server in Claude Desktop, Cursor, Cherry Studio or another client. Set the command to `npx` and supply `-y` and `then-later-mcp` as separate arguments. For clients with JSON configuration, use this block.
 
 ```json
 {
   "mcpServers": {
-    "whale-memory": {
+    "then-later": {
       "command": "npx",
-      "args": ["-y", "whale-memory-mcp"]
+      "args": ["-y", "then-later-mcp"]
     }
   }
 }
@@ -94,18 +94,18 @@ Look for `memory_read` in the tool list. A host can call `memory_write` to recor
 **Claude Code**
 
 ```sh
-claude mcp add whale-memory -- npx -y whale-memory-mcp
+claude mcp add then-later -- npx -y then-later-mcp
 ```
 
 **Local HTTP**
 
 ```sh
-npx -y whale-memory-mcp --http 7777
+npx -y then-later-mcp --http 7777
 ```
 
 Choose Streamable HTTP, enter `http://127.0.0.1:7777/mcp` and copy the `Authorization: Bearer …` header printed at startup. The server only listens on loopback.
 
-New installations use `~/.whale-memory/data` or `%USERPROFILE%\.whale-memory\data` on Windows. If the working directory already contains `data/plugin-data/`, the server reuses that data directory. Use `--data` to specify the absolute path of the parent of `plugin-data`, outside the program folder.
+New installations use `~/.then-later/data` or `%USERPROFILE%\.then-later\data` on Windows. If the working directory already contains `data/plugin-data/`, the server reuses that data directory. Use `--data` to specify the absolute path of the parent of `plugin-data`, outside the program folder.
 
 </details>
 
@@ -113,10 +113,10 @@ New installations use `~/.whale-memory/data` or `%USERPROFILE%\.whale-memory\dat
 
 ## Save a change of mind in JavaScript
 
-Run `npm install whale-memory-core`. Keep the `-core` suffix. Save this example as `story.mjs` and run `node story.mjs`.
+Run `npm install then-later`. Keep the `-core` suffix. Save this example as `story.mjs` and run `node story.mjs`.
 
 ```js
-import { selfExperience as memory } from 'whale-memory-core'
+import { selfExperience as memory } from 'then-later'
 
 const dir = './story-data'
 const { id } = memory.addExperience(dir, {
@@ -135,7 +135,7 @@ console.log(entry.later[0].thought)
 
 Here `dir` points directly to the memory directory. Each run adds a new example. To look back, pass `{ asOf }` as the third argument to `currentView`, where `asOf` is a timestamp with a time zone.
 
-To check that the installed package works, run `npx -y -p whale-memory-core whale-memory selftest`.
+To check that the installed package works, run `npx -y then-later selftest`.
 
 [Tutorial](docs/en/tutorial.md) · [Reference host](examples/reference-host/host.mjs) · [Local service](docs/en/service.md) · [Python client](adapters/python/then_later_http.py) · [Python lighthouse example](examples/python-lighthouse/README.md) · [Host integration](docs/integrate-zh.md)
 
@@ -166,7 +166,7 @@ For Chinese queries, once the usual results are packed and character budget is l
 Everything above matches wording. With an embedding service running on this machine (Ollama, llama-server or anything else that speaks `/v1/embeddings`), wording and meaning can each count for half of the ranking. A record that shares no words with the question can then still come out near the top:
 
 ```js
-import { dualRecall, refreshVectors, searchMemory } from 'whale-memory-core'
+import { dualRecall, refreshVectors, searchMemory } from 'then-later'
 
 const embed = dualRecall.localEmbedder(11434, 'bge-m3') // takes a batch of texts, returns a batch of vectors; or write your own
 await refreshVectors(dir, { embed, embedKind: 'bge-m3' }) // run it after writing: adds what is missing, removes what should not stay
@@ -183,7 +183,7 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - Tested with bge-m3, the one we recommend. multilingual-e5-small finds more in both Chinese and English when each record is one event; for conversations stored line by line it does not help. Do not use an English-only model on Chinese memories. Nothing else has been tried.
 - The first time you use a model, it is tested on ten pairs of short sentences per language that mean the same thing. If it does not know a language, questions in that language (any Chinese character makes a question Chinese) are ranked by wording alone, and `found.vectors` gives `language` as the reason. `refreshVectors` returns the outcome in `languages`, so you see it right away. This only catches models that do not know the language at all; it was tried with bge-m3, multilingual-e5-small and all-MiniLM.
 
-With the MCP server or the local HTTP service there is no code to write: set `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` before starting it, and `memory_search` fills in and uses the vectors by itself. See [Searching by meaning](docs/en/connect.md#searching-by-meaning).
+With the MCP server or the local HTTP service there is no code to write: set `THEN_LATER_EMBED_PORT` and `THEN_LATER_EMBED_MODEL` before starting it, and `memory_search` fills in and uses the vectors by itself. See [Searching by meaning](docs/en/connect.md#searching-by-meaning).
 
 </details>
 
@@ -194,7 +194,7 @@ With the MCP server or the local HTTP service there is no code to write: set `WH
 | Method | Mean input tokens per answer, measured | Accuracy, measured |
 | --- | ---: | ---: |
 | BM25, top 10 complete sessions | 28,898 | 90.02% |
-| whale-memory search, 32,000-character English configuration | 7,892 | 89.31% |
+| then-later search, 32,000-character English configuration | 7,892 | 89.31% |
 
 That works out to **72.69% fewer input tokens** per answer and **0.71 percentage points lower accuracy** in this comparison. Abstention remained a weakness.
 
@@ -219,7 +219,7 @@ The repository reports below measure retrieval of supporting evidence. The end-t
 
 ## Development progress and open problems
 
-What we are trying to prove, how far each claim has got, and which problems nobody is working on yet are all public in the [roadmap](ROADMAP.en.md). Negative results are listed too. To take one on, comment on its issue and start. First time here? Try a [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue).
+What we are trying to prove, how far each claim has got, and which problems nobody is working on yet are all public in the [roadmap](ROADMAP.en.md). Negative results are listed too. To take one on, comment on its issue and start. First time here? Try a [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue).
 
 Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chinese benchmark with real timestamps (first versions: [Liunian](https://github.com/zyssnhai/qi-liunian), [Looking Back](https://github.com/firefly1office/lookingback-bench)) · questions that should be declined · a rebuildable index beyond 100,000 records · whether a real model resumes desk work the next day · looking inside a model at how memories push choices
 
@@ -235,7 +235,7 @@ You can self-host the memory library, switch models and take your data with you.
 
 | What you use | License |
 |---|---|
-| The memory library `whale-memory-core` and the memory server `whale-memory-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
+| The memory library `then-later` and the memory server `then-later-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
 | Everything else in this repository: adapters, examples, tools, docs, and the small packages `whale-drafts` and `whale-emotion-intake` | [MIT](LICENSE), unless a file carries its own license notice |
 | The `whale-desk` workspace: everything in `packages/desk`, including the `whale-desk-mcp` command and the one-click setup archive (requires Node.js 22.13+) | [AGPL-3.0-only](packages/desk/LICENSE) · [Desk notice](packages/desk/NOTICE) |
 
@@ -250,8 +250,8 @@ npm run check
 npm run check:desk
 ```
 
-[CI](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
+[CI](https://github.com/firefly1office/then-later/actions/workflows/check.yml) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 </details>
 
-If you want AI characters to remember how their views changed, give **whale-memory** a star.
+If you want AI characters to remember how their views changed, give **then-later** a star.

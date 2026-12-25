@@ -17,7 +17,7 @@
 建一张表，传给 `surface`：
 
 ```js
-import { cueTable, selfExperience, injection } from 'whale-memory-core'
+import { cueTable, selfExperience, injection } from 'then-later'
 
 const dir = './memory'
 const userText = '你还记得灯塔那个守灯人吗'

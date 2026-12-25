@@ -240,7 +240,7 @@ test('要备份的文件是符号链接：照名字归类，另外提醒备份�
   assert.deepEqual(inv.files.map((f) => [f.name, f.type, f.category]), [['self-experience.jsonl', 'link', 'memory']])
   assert.deepEqual(inv.links, ['self-experience.jsonl'])
   const c = runDoctor(dir).checks.find((x) => x.name === '文件分类')
-  assert.match(c.detail, /1 个是符号链接（self-experience\.jsonl）：whale-memory backup 不会把链接指向的内容打进备份包，要另外备份/)
+  assert.match(c.detail, /1 个是符号链接（self-experience\.jsonl）：then-later backup 不会把链接指向的内容打进备份包，要另外备份/)
   assert.match(renderReport(runDoctor(dir)), /记忆本身：self-experience\.jsonl（链接） 大小未知/)
 })
 
@@ -324,7 +324,7 @@ test('数不出大小的不冒充 0 字节', (t) => {
   const c = runDoctor(dir).checks.find((x) => x.name === '文件分类')
   assert.match(c.detail, /设置 2 个（至少 2 B，另有 1 个大小未知）/)
   // 链接的提示：报个数、列全名字、提醒另外备份（Windows 上目录 junction 也走这一支，普通文件链接建不了时靠它覆盖）
-  assert.match(c.detail, /1 个是符号链接（prompt-overlay）：whale-memory backup 不会把链接指向的内容打进备份包，要另外备份/)
+  assert.match(c.detail, /1 个是符号链接（prompt-overlay）：then-later backup 不会把链接指向的内容打进备份包，要另外备份/)
   assert.match(renderReport(runDoctor(dir)), /设置：prompt-overlay（链接） 大小未知/)
 })
 

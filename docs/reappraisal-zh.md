@@ -90,4 +90,4 @@ node tools/nightly-consolidate.mjs examples/samples/replay --json
 
 把剪辑台上的「再放一遍」改成「往回倒到敲门以前」，保留她想多听一次的理由。再写一个反例，原话照旧，重放却只是为了检查耳机的左右声道。**去掉相同的词，还能想起相关的事吗？保留相同的词，能容许两件事毫无关系吗？**
 
-欢迎在 [issue](https://github.com/firefly1office/whale-memory/issues) 里贴出你写的虚构对照，分别写下可能联想到什么、哪些结论依然没有证据。没有跑过就标「未做」。这些例子只能作开发材料。若要做正式对照，先读[路线图](../ROADMAP.md)。请勿提交真人对话或私人笔记。
+欢迎在 [issue](https://github.com/firefly1office/then-later/issues) 里贴出你写的虚构对照，分别写下可能联想到什么、哪些结论依然没有证据。没有跑过就标「未做」。这些例子只能作开发材料。若要做正式对照，先读[路线图](../ROADMAP.md)。请勿提交真人对话或私人笔记。

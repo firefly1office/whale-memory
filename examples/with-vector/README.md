@@ -3,7 +3,7 @@
 这个例子演示**责任分离**：
 
 - 向量库（这里用本地字符对生成 64 维向量，不请求模型）负责「哪条可能相关」
-- whale-memory 负责「这条经历当时怎么想、后来怎么改」
+- then-later 负责「这条经历当时怎么想、后来怎么改」
 
 ```sh
 node examples/with-vector/host.mjs

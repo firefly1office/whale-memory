@@ -16,7 +16,7 @@
 `recall` 是同步 API，而取向量要走 HTTP（异步）。所以分两步：先**预热**，把文本的向量存进缓存文件；再用只查缓存的同步函数召回。
 
 ```js
-import { selfExperience } from 'whale-memory-core'
+import { selfExperience } from 'then-later'
 // 适配器在仓库的 tools/ 下，不随 npm 包发布；复制过去或按相对路径引用
 import { probe, warmEmbedCache, makeCachedEmbedder } from './tools/ollama-embed.mjs'
 

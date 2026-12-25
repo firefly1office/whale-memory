@@ -198,7 +198,7 @@ test('T4 行坏、顺序坏：badLines 数到；list 和写入都拒绝，只给
   }
   assert.equal(raw(mem), before, '有坏行时一个字节都不写')
 
-  // 体检（库、whale-memory doctor、/v1/doctor）报出个数，不给内容
+  // 体检（库、then-later doctor、/v1/doctor）报出个数，不给内容
   const report = runDoctor(mem)
   assert.equal(report.ok, false)
   const badCheck = report.checks.find((c) => c.name === '坏行')

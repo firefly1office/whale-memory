@@ -1,6 +1,6 @@
 # Files in the data directory: backup, moving, what you can delete
 
-All data for one library lives in the **memory directory**, `<data-root>/plugin-data/biomimetic-memory/`. Where the data root is depends on how you start the server: a fresh MCP install uses `~/.whale-memory/data` (`%USERPROFILE%\.whale-memory\data` on Windows), or `data/plugin-data/` under the working directory if that already exists; the local HTTP service (`whale-memory serve`) defaults to `data` under the working directory. `--data` and `WHALE_DATA_DIR` override these. The MCP server writes the actual path to its log on startup. See [Connect your client](connect.md).
+All data for one library lives in the **memory directory**, `<data-root>/plugin-data/biomimetic-memory/`. Where the data root is depends on how you start the server: a fresh MCP install uses `~/.then-later/data` (`%USERPROFILE%\.then-later\data` on Windows), or `data/plugin-data/` under the working directory if that already exists; the local HTTP service (`then-later serve`) defaults to `data` under the working directory. `--data` and `THEN_LATER_DATA_DIR` override these. The MCP server writes the actual path to its log on startup. See [Connect your client](connect.md).
 
 The files fall into four groups, by what happens if you lose them:
 
@@ -16,7 +16,7 @@ There is no separate "index" file today. `memory.sqlite` is not an index: it is 
 To see which files your directory has and which group each belongs to, run the health check:
 
 ```bash
-npx -y -p whale-memory-core whale-memory doctor <memory-dir>
+npx -y then-later doctor <memory-dir>
 ```
 
 The last item, "file categories" (`文件分类`), lists every file with its group and size, as the directory was when the check started (before the SQLite check). Files it does not recognize are listed separately; the check never deletes or changes them.
@@ -89,8 +89,8 @@ The health check only treats names and shapes the library actually produces as r
 First stop every process that writes: the MCP server, the HTTP service, the host; with the `sqlite` backend, also close every open database connection. Then:
 
 ```bash
-npx -y -p whale-memory-core whale-memory backup --data <data-root> --out <backup-dir> [--keep 7]
-npx -y -p whale-memory-core whale-memory restore-check --from <backup-package> --data <data-root>
+npx -y then-later backup --data <data-root> --out <backup-dir> [--keep 7]
+npx -y then-later restore-check --from <backup-package> --data <data-root>
 ```
 
 Use `--json` alone with `backup` and `restore-check`, and `--dry-run` alone with `migrate-later-events` and `migrate-recall-events`. A value after a space or `=` stops the command before it runs. The backup tools exit with code 1 and the migration tools with code 2.
@@ -100,7 +100,7 @@ Use `--json` alone with `backup` and `restore-check`, and `--dry-run` alone with
 - It records every file's size and modification time before and after copying. If anything changed or disappeared during the copy, it starts over; if it is still changing after three attempts, it stops with an error. This is a best-effort check, not a lock: a writer that happens to pause between the two looks goes unnoticed. So stop the writers first anyway.
 - `memory.sqlite` is written with SQLite's own `VACUUM INTO` as one consistent file; `-wal` and `-shm` are no longer copied separately. In these cases the database file and its side files are copied as they are instead, so even a broken database is preserved: `node:sqlite` is not available on this machine; the database cannot be opened; it is 0 bytes; it or its `-wal` or `-journal` is a link.
 - Only the library's own locks, temporary files and `-shm` are skipped, using the same rules as the health check; inside `prompt-overlay/`, only the exact places the library writes to are skipped. Files of your own in the memory directory are packed, whatever their names and wherever they are.
-- If the top level of the memory directory contains a `manifest.json` of your own (in any letter case; for example a host plugin's own snapshot manifest, or an old package manifest left behind when a backup was copied back into the memory directory), it is packed as is under its own name, and the package manifest is named `whale-memory-export.json` instead, so neither overwrites the other; `import` and `restore-check` accept both kinds of package. If the memory directory also contains a `whale-memory-export.json`, there is no free name for the manifest and the backup stops with an error; it also stops if the memory directory contains a `whale-memory-export.json` that is itself a whale-memory package manifest, since it would be taken for the package manifest. Rename or move it first.
+- If the top level of the memory directory contains a `manifest.json` of your own (in any letter case; for example a host plugin's own snapshot manifest, or an old package manifest left behind when a backup was copied back into the memory directory), it is packed as is under its own name, and the package manifest is named `whale-memory-export.json` instead, so neither overwrites the other; `import` and `restore-check` accept both kinds of package. If the memory directory also contains a `whale-memory-export.json`, there is no free name for the manifest and the backup stops with an error; it also stops if the memory directory contains a `whale-memory-export.json` that is itself a then-later package manifest, since it would be taken for the package manifest. Rename or move it first.
 - When `--keep N` rotates old backups, it only touches directories whose name matches the `memory-backup-<time>` format exactly (for example `memory-backup-2026-12-07T15-24-21-561Z`) and whose whole package verifies; the backup just made is always kept. A directory you named differently, or a backup directory you put your own files into, is never deleted. A name you chose in exactly the same format cannot be told apart from one this command created and will be rotated too: keep your own archives out of this backup directory, or name them differently.
 - When there are no experiences at all (the file is missing or empty) while events still point to experiences that were never withdrawn, it still packs the directory, adds a `warning` to the result, and removes no older backup in that run. Stop the writers, then recover the file from an earlier backup.
 - Before rotating an old backup away, it checks every experience in it: unless withdrawn, each must still be readable in the new package with the same original content. Adding later notes is fine. The seal log must continue the older history. Sealed experiences must stay sealed unless later unsealed or withdrawn. If content differs, a seal or an experience is missing, either package has malformed experience rows or invalid UTF-8, or the check is inconclusive, the old backup stays and the result carries a `warning`. Replacing the contents of the memory directory yourself (importing another copy, for example) triggers this too; delete the old ones by hand once you are sure nothing is lost.
@@ -179,20 +179,20 @@ If you copy by hand:
 Stop every process that uses the directory, then pick one way:
 
 - **Copy the whole data root** (without the library's lock directories). This also moves everything else in the data root, such as the pre-migration backups the migration tools keep under `<data-root>/backups/`.
-- **Use a backup package**: `backup` in the old place, then `whale-memory import --data <new-data-root> --from <backup-package>` in the new one. The package holds only the memory directory; copy anything else in the data root (pre-migration backups, `.pre-import-*` left by imports) yourself.
+- **Use a backup package**: `backup` in the old place, then `then-later import --data <new-data-root> --from <backup-package>` in the new one. The package holds only the memory directory; copy anything else in the data root (pre-migration backups, `.pre-import-*` left by imports) yourself.
 
 Then:
 
-1. Change `--data` (or `WHALE_DATA_DIR`) in your client configuration.
-2. Run `whale-memory doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
-3. If a copied or restored database reports `STORAGE_STALE`, run `whale-memory resign-storage <new-memory-dir> --write`. This updates file identities only if the records and events match line by line. Without `--write` it only compares; it works on a copy of the database in a temporary directory, deletes that copy at the end, and leaves no new file in the memory directory. If it is interrupted, a `whale-resign-storage-*` directory with the full text stays in the system temporary directory; delete it yourself. **Do not point it at a backup package**: changing the database inside would make the package fail its own manifest, and it could never be imported again. If it recognises a package it stops with exit code 1 and changes nothing; `import` the package into a new directory first, then re-sign that directory. When it does re-sign, it first makes a copy of the database, and deletes the copy once re-signing succeeds. If something goes wrong, the copy stays in the memory directory and the message names it. Run the check again. If re-signing fails, [compare copies](#if-re-signing-fails) before rebuilding anything. The npm package does not have this command in 0.46.0 and earlier: run `node tools/resign-storage.mjs <new-memory-dir> --write` from a checkout of the same version of the repository, with the absolute path of the memory directory.
+1. Change `--data` (or `THEN_LATER_DATA_DIR`) in your client configuration.
+2. Run `then-later doctor <new-memory-dir>` and confirm everything passes and the counts match what you had before.
+3. If a copied or restored database reports `STORAGE_STALE`, run `then-later resign-storage <new-memory-dir> --write`. This updates file identities only if the records and events match line by line. Without `--write` it only compares; it works on a copy of the database in a temporary directory, deletes that copy at the end, and leaves no new file in the memory directory. If it is interrupted, a `then-later-resign-storage-*` directory with the full text stays in the system temporary directory; delete it yourself. **Do not point it at a backup package**: changing the database inside would make the package fail its own manifest, and it could never be imported again. If it recognises a package it stops with exit code 1 and changes nothing; `import` the package into a new directory first, then re-sign that directory. When it does re-sign, it first makes a copy of the database, and deletes the copy once re-signing succeeds. If something goes wrong, the copy stays in the memory directory and the message names it. Run the check again. If re-signing fails, [compare copies](#if-re-signing-fails) before rebuilding anything. The npm package does not have this command in 0.46.0 and earlier: run `node tools/resign-storage.mjs <new-memory-dir> --write` from a checkout of the same version of the repository, with the absolute path of the memory directory.
 
 To check seal history, run `node tools/check-seal-storage.mjs <memory-dir>`. It checks the seal log even without SQLite. A missing or invalid directory gives exit code 2. Bad rows, divergent histories, extra database events or a failed check give code 1.
 
 Token files:
 
-- When the MCP server runs over HTTP (`whale-memory-mcp --http`), the default token file is `mcp-token` one level above the data root; if you passed `--token-file`, it is wherever you put it; with only `WHALE_MCP_TOKEN` there is no token file.
-- The local HTTP service (`whale-memory serve`) uses the file given with `--token-file` (which must be outside the data root) or `WHALE_SERVE_TOKEN`; it has no default file.
+- When the MCP server runs over HTTP (`then-later-mcp --http`), the default token file is `mcp-token` one level above the data root; if you passed `--token-file`, it is wherever you put it; with only `THEN_LATER_MCP_TOKEN` there is no token file.
+- The local HTTP service (`then-later serve`) uses the file given with `--token-file` (which must be outside the data root) or `THEN_LATER_SERVE_TOKEN`; it has no default file.
 
 Move the token according to your actual setup; if you create a new token in the new place, update it in your client too.
 
@@ -222,7 +222,7 @@ After a power cut, a JSONL file may end with half a line while the database stil
 2. Retry the withdrawal in the live directory with the same id. If it fails, stop and resolve the error before continuing.
 3. Check each saved row against `tombstones.jsonl` in both directories. Skip any match on a current or former id or either end of an event. A temporary file from withdrawing A may still contain B, even if B was later withdrawn.
 4. Compare against the live experience and event files and `memory.sqlite` if present. Skip migrated data (such as inline notes moved to events), rows the live files already have, incomplete or invalid rows, and anything uncertain. Count identical rows: two recalls in the same millisecond are two identical lines, so if the saved file has two and the live file one, a recall may be missing. If the tombstones are unreadable, restore nothing. Restore individual rows in their original order to the corresponding files only when a write log or trusted backup confirms a missed write. If the receipt still lists live temporary files, retry with the same id after checking them.
-5. Run `whale-memory doctor <memory-dir>`. Resume writes only after it passes.
+5. Run `then-later doctor <memory-dir>`. Resume writes only after it passes.
 
 ## Withdrawals and restoring backups
 

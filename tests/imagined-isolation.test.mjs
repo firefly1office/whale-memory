@@ -141,7 +141,7 @@ test('T6/T7 命令行：读命令都不打开抽屉、不吐金丝雀；owner �
 
 // 起一个 MCP 子进程，按顺序发请求，收齐回复
 async function mcpSession({ data, log, phase, port }, calls) {
-  const env = { ...process.env, WHALE_OPEN_LOG: log, WHALE_OPEN_PHASE: phase, WHALE_LOCAL_RECALL_PORT: String(port), WHALE_EMBED_PORT: String(port), WHALE_EMBED_MODEL: 'stub' }
+  const env = { ...process.env, WHALE_OPEN_LOG: log, WHALE_OPEN_PHASE: phase, THEN_LATER_LOCAL_RECALL_PORT: String(port), THEN_LATER_EMBED_PORT: String(port), THEN_LATER_EMBED_MODEL: 'stub' }
   const child = spawn(process.execPath, ['--import', MONITOR, MCP, '--data', data, '--owner', 'true', '--imagined', 'true'], { env, stdio: ['pipe', 'pipe', 'pipe'] })
   let stderr = ''
   child.stderr.on('data', (d) => { stderr += d })

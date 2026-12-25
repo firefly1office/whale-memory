@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/firefly1office/whale-memory/schemas/record.v1.json",
-  "title": "whale-memory 经历记录 v1",
+  "title": "then-later 经历记录 v1",
   "description": "self-experience.jsonl 里的一行。记录写入后不可变；封存、改主意、想起次数都是独立的事件，不写回这一行。",
   "type": "object",
   "additionalProperties": false,

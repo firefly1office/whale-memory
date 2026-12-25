@@ -4,7 +4,7 @@
 
 这个项目关心的是：一个角色能不能拥有自己的经历，并且回头看的时候，还能看见自己怎么变的。
 
-第一次参与，可以从标着 [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue) 的问题开始；想做大一点的，看 [ROADMAP](ROADMAP.md) 里的开放问题。
+第一次参与，可以从标着 [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue) 的问题开始；想做大一点的，看 [ROADMAP](ROADMAP.md) 里的开放问题。
 
 欢迎的贡献：
 
@@ -27,8 +27,8 @@
 - **第一次提交怎么做**：在 GitHub 上点 Fork，得到你自己的一份，再照下面打。只改了上面那个例子的，`npm test` 可以先换成 `node --test tests/my-own-ai.test.mjs`，快得多。Windows 的 PowerShell 说不让跑 `npm`，就打 `npm.cmd`。
 
 ```sh
-git clone https://github.com/你的用户名/whale-memory.git
-cd whale-memory
+git clone https://github.com/你的用户名/then-later.git
+cd then-later
 git switch -c my-first-change
 npm test                             # 改之前先跑一遍，都通过再动手；改完再跑一遍
 git add -A
@@ -73,7 +73,7 @@ node tools/privacy-canary.mjs
 
 | 包 | 目录 | 包名 | tag 前缀 |
 | --- | --- | --- | --- |
-| 核心 | `packages/core` | `whale-memory-core` | `core-v*` |
+| 核心 | `packages/core` | `then-later` | `core-v*` |
 | 情绪采集 | `packages/emotion-intake` | `whale-emotion-intake` | `emotion-v*` |
 | 作品稿本 | `packages/drafts` | `whale-drafts` | `drafts-v*` |
 
@@ -92,7 +92,7 @@ node tools/privacy-canary.mjs
 
 ## 跑不过怎么办
 
-先看 `npm test` 的具体失败项。数据相关的失败，**先备份 `WHALE_DATA_DIR` 再动手**——这个项目里，数据比代码重要。
+先看 `npm test` 的具体失败项。数据相关的失败，**先备份 `THEN_LATER_DATA_DIR` 再动手**——这个项目里，数据比代码重要。
 
 ---
 
@@ -100,7 +100,7 @@ node tools/privacy-canary.mjs
 
 Short version:
 
-- First time here? Start with an issue labelled [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue). For bigger problems, see the open problems in the [roadmap](ROADMAP.en.md).
+- First time here? Start with an issue labelled [good first issue](https://github.com/firefly1office/then-later/labels/good%20first%20issue). For bigger problems, see the open problems in the [roadmap](ROADMAP.en.md).
 - Where the interface is described: [index.d.ts](packages/core/index.d.ts) says what each function takes and returns, the [package README](packages/core/README.md) says which ones are stable, and the [v1 contract](docs/contract-v1-zh.md) says what the library guarantees (the last two are in Chinese).
 - The core package and the examples are [MIT licensed](LICENSE): take them, change them, put them in your own project. The shortest example is [examples/my-own-ai](examples/my-own-ai/README.md#english), one file and one test, both in `packages/core/examples`. (The desk in `packages/desk` is different: it is AGPL-3.0.)
 - Your first change: fork the repository on GitHub, clone your fork, make a branch with `git switch -c my-first-change`, change one thing, run `npm test`, commit, push, then open a pull request on GitHub. If you only touched that example, `node --test tests/my-own-ai.test.mjs` is much faster.
@@ -109,4 +109,4 @@ Short version:
 - Node.js 20+ (CI runs 20 and 22); no dependencies. Run `npm test` and `node tools/privacy-canary.mjs` before opening a PR.
 - Design rules: `then` is immutable, `later` is append-only; never fabricate when evidence is missing; keep diary content to one-to-one conversations; let the character decide what to remember.
 - One PR = one change, with tests and a short "what / why / how verified" note. Data-format changes must stay backward compatible and describe migration.
-- When tests fail on data, back up `WHALE_DATA_DIR` first. In this project, data matters more than code.
+- When tests fail on data, back up `THEN_LATER_DATA_DIR` first. In this project, data matters more than code.

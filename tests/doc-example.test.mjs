@@ -16,7 +16,7 @@ test('适配层 README：新目录里从写入到导出，照两种语言的教�
   const cli = fileURLToPath(new URL('../adapters/cli/memory-cli.mjs', import.meta.url))
   const run = (args) => {
     const res = spawnSync(process.execPath, [cli, ...args], {
-      cwd, encoding: 'utf8', env: { ...process.env, WHALE_DATA_DIR: path.join(cwd, 'demo') }
+      cwd, encoding: 'utf8', env: { ...process.env, THEN_LATER_DATA_DIR: path.join(cwd, 'demo') }
     })
     assert.equal(res.status, 0, res.stdout + res.stderr)
     return JSON.parse(res.stdout)

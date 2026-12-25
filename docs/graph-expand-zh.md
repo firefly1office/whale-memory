@@ -14,7 +14,7 @@
 ## 怎么打开
 
 ```js
-import { graphExpand, selfExperience } from 'whale-memory-core'
+import { graphExpand, selfExperience } from 'then-later'
 
 const dir = './memory'
 const a = selfExperience.addExperience(dir, { text: '夜里翻完灯塔那一章，守灯人整晚没睡', thought: '他是在等人' })

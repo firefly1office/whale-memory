@@ -228,7 +228,7 @@ for (const script of CLIS) {
     const cwd = tmp(t)
     const run = (args, env = {}) => {
       const res = spawnSync(process.execPath, [path.join(root, script), ...args], {
-        cwd, env: { ...process.env, WHALE_DATA_DIR: '', ...env }, encoding: 'utf8'
+        cwd, env: { ...process.env, THEN_LATER_DATA_DIR: '', WHALE_DATA_DIR: '', ...env }, encoding: 'utf8'
       })
       assert.equal(res.status, 0, res.stdout + res.stderr)
       return JSON.parse(res.stdout)
@@ -239,7 +239,7 @@ for (const script of CLIS) {
     assert.deepEqual(texts(run(['read', '--data=' + b, '--limit', '3'])), ['库B的标记'])
     assert.deepEqual(texts(run(['read', '--data', a, '--limit=3'])), ['库A的标记'])
     // --data 优先于环境变量
-    assert.deepEqual(texts(run(['read', '--data=' + b], { WHALE_DATA_DIR: a })), ['库B的标记'])
-    assert.deepEqual(texts(run(['read'], { WHALE_DATA_DIR: a })), ['库A的标记'])
+    assert.deepEqual(texts(run(['read', '--data=' + b], { THEN_LATER_DATA_DIR: a })), ['库B的标记'])
+    assert.deepEqual(texts(run(['read'], { THEN_LATER_DATA_DIR: a })), ['库A的标记'])
   })
 }
