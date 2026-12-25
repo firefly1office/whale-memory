@@ -10,6 +10,7 @@ import { laterNoteHasContent, passagesOf, projectRecord, searchRows } from './se
 import { DB_FILE } from './sqlite-store.js'
 import { notesSince } from './refs-updated.js'
 import { keyOf, readVectors, unit } from './vector-file.js'
+import { languageOf } from './embed-quiz.js'
 
 // 报错只用这几种。message 固定：不带路径、条数、原文，也不带 cause 和宿主的错误原文
 export const SEARCH_ERROR_MESSAGES = Object.freeze({
@@ -176,11 +177,13 @@ export function searchablePassages(dir) {
 }
 
 // 交给 searchRows 的 meaning。文件读不出来，当作还没算：照字面排，不挡这次查询
-function meaningOf(dir, { vector, embedKind }) {
+function meaningOf(dir, query, { vector, embedKind }) {
   let lines = new Map()
-  try { lines = readVectors(dir, embedKind).lines } catch { }
+  let languages = null
+  try { ({ lines, languages } = readVectors(dir, embedKind)) } catch { }
   return {
     query: vector,
+    known: !languages || languages[languageOf(query)],
     of: (id, text) => {
       const found = lines.get(keyOf(id, text))
       return found && unit(found.vector)
@@ -211,7 +214,7 @@ export function searchMemory(dir, query, options = {}) {
     const byId = idsOf(rows)
     return searchRows(rows.map((row) => projectRow(row, lang, byId)), query, {
       limit, maxChars, lang,
-      ...(args.vector ? { meaning: meaningOf(dir, args) } : {}),
+      ...(args.vector ? { meaning: meaningOf(dir, query, args) } : {}),
       ...(lang === 'en' ? { noteVariant: 'N1', packing: 'top1whole' } : { noteVariant: 'A', later: true })
     })
   } catch {

@@ -21,7 +21,10 @@ const add = (dir, text, more = {}) => exp.addExperience(dir, { text, ...more }).
 const later = (dir, id, thought) => assert.equal(exp.reviseExperience(dir, { id, thought }).ok, true)
 const seal = (dir, id, sealed = true) => assert.equal(exp.setSealed(dir, { id, sealed }).ok, true)
 const erase = (dir, id) => eraseExperience(dir, { id, actor: 'self', reason: '不想留' })
-const refresh = (dir, embed, more = {}) => refreshVectors(dir, { embed, embedKind: KIND, ...more })
+// 认不认得中文、英文在 embed-quiz.test.mjs，这里只看补了几段
+const counts = ({ languages, ...rest }) => rest
+const refresh = async (dir, embed, more = {}) => counts(await refreshVectors(dir, { embed, embedKind: KIND, ...more }))
+const fill = async (dir, embed, more = {}) => counts(await fillVectors(dir, { embed, embedKind: KIND, ...more }))
 const days = (dir, count) => writeStore(dir, { exp: Array.from({ length: count }, (_, i) => rec('exp_' + i, '第' + i + '天，下雨', { min: i })) })
 const failsWith = (code) => (error) => { assert.equal(error.code, code, error.stack); return true }
 
@@ -33,7 +36,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   assert.deepEqual(await refresh(dir, embed), { added: 3, removed: 0, failed: 0, missing: 0 })
   assert.deepEqual(embed.sent.slice(1), ['周三晚上 猫病了，带去看医生 有点慌', '后来好了', '书桌搬到窗边'])
   const [probe, ...lines] = vectorLines(dir)
-  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'vector'])
+  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'languages', 'vector'])
   assert.deepEqual(lines.map((line) => [line.type, line.id, line.model]), [['text', cat, KIND], ['text', cat, KIND], ['text', desk, KIND]])
   for (const words of ['猫病了', '周三', '后来好了', '窗边']) assert.ok(!filesWith(dir, words).includes('vectors.jsonl'), '里头没有原文：' + words)
 
@@ -95,7 +98,7 @@ test('正等着向量的时候撤回了、封存了：算出来的那几段不�
     const base = fakeEmbed()
     const embed = async (texts) => {
       const vectors = await base(texts)
-      if (texts.some((text) => text.includes('猫'))) stop(dir, cat)
+      if (texts.some((text) => text.includes('猫病了'))) stop(dir, cat)
       return vectors
     }
     assert.deepEqual(await refresh(dir, embed), { added: 1, removed: 0, failed: 0, missing: 0 })
@@ -227,9 +230,9 @@ test('有一段算不出：跳过它，同一批的别的照存；再补一次�
   const other = tmp(t), skip = new Set()
   add(other, long)
   add(other, '今天下雨')
-  assert.deepEqual(await fillVectors(other, { embed, embedKind: KIND, skip }), { added: 1, removed: 0, failed: 1, missing: 1 })
+  assert.deepEqual(await fill(other, embed, { skip }), { added: 1, removed: 0, failed: 1, missing: 1 })
   embed.sent = []
-  assert.deepEqual(await fillVectors(other, { embed, embedKind: KIND, skip }), { added: 0, removed: 0, failed: 0, missing: 1 })
+  assert.deepEqual(await fill(other, embed, { skip }), { added: 0, removed: 0, failed: 0, missing: 1 })
   assert.equal(embed.sent.length, 1, '只问了认模型的那句')
 })
 
@@ -247,17 +250,17 @@ test('向量服务不通：头一句就算不出，抛 SEARCH_EMBED_FAILED，什
 test('算到半路断了：算好的先存下，再抛错；断了的那几段不算「算不出」', async (t) => {
   const dir = tmp(t), base = fakeEmbed(), skip = new Set()
   days(dir, 40)
-  // 认模型的一次，再加一批，之后就断
-  let left = 2
+  // 认模型的一次、考题四次，再加一批，之后就断
+  let left = 6
   const embed = async (texts) => { if (left-- <= 0) throw Error('connection reset'); return base(texts) }
-  await assert.rejects(fillVectors(dir, { embed, embedKind: KIND, skip }), failsWith('SEARCH_EMBED_FAILED'))
+  await assert.rejects(fill(dir, embed, { skip }), failsWith('SEARCH_EMBED_FAILED'))
   assert.equal(vectorLines(dir).length, 1 + 16)
   assert.equal(skip.size, 0)
   // 一条一条试的时候断的，也一样
   const once = fakeEmbed({ refuse: (text) => text === '第20天，下雨' })
   let after = Infinity
   const dies = async (texts) => { if (after-- <= 0) throw Error('connection reset'); if (texts.includes('第18天，下雨') && texts.length === 1) after = 0; return once(texts) }
-  await assert.rejects(fillVectors(dir, { embed: dies, embedKind: KIND, skip }), failsWith('SEARCH_EMBED_FAILED'))
+  await assert.rejects(fill(dir, dies, { skip }), failsWith('SEARCH_EMBED_FAILED'))
   assert.equal(skip.size, 0)
   assert.deepEqual(await refresh(dir, base), { added: 24, removed: 0, failed: 0, missing: 0 })
 })
@@ -279,7 +282,7 @@ test('max：先补这么多，还差几段说出来；中止了就停在这一�
   assert.deepEqual(await refresh(dir, embed, { max: 5 }), { added: 5, removed: 0, failed: 0, missing: 35 })
   const stop = new AbortController()
   const once = async (texts) => { if (texts.length > 1) stop.abort(); return embed(texts) }
-  assert.deepEqual(await fillVectors(dir, { embed: once, embedKind: KIND, signal: stop.signal }), { added: 16, removed: 0, failed: 0, missing: 19 })
+  assert.deepEqual(await fill(dir, once, { signal: stop.signal }), { added: 16, removed: 0, failed: 0, missing: 19 })
 })
 
 test('段数多的，算一截存一截；两个一起补，不重也不丢', async (t) => {

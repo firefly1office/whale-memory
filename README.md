@@ -181,7 +181,8 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - 看得见的记录每一段都有向量才用。差一段，这一次就整个照字面排，`found.vectors` 说明为什么、差几段。有一段服务老是算不出来（比如太长，收不下），就一直用不上；`refreshVectors` 会在 `failed` 里报有几段。
 - 问句里没有一个词对得上时，还是「没有找到」，不拿意思相近的来凑。
 - 撤回一条经历，它的向量一起删。封存的不送去算，算过以后才封存的，下次 `refreshVectors` 时清掉。0.47 和更早的版本不认识这个文件，用它们撤回的，也要等下次 `refreshVectors` 才清。
-- 只在 bge-m3 上量过，换别的模型效果怎样还不知道。
+- 在 bge-m3 上考过，推荐用它。multilingual-e5-small：一条记一件事的，中英都找得更全；一场对话逐句存的，接了没好处。只懂英文的模型别接中文的记忆。别的没试过。
+- 头一回用一个模型，先拿中文、英文各十对意思一样的短句考它。哪种话它不认得，那种话的问句就照字面排（有汉字就算中文），`found.vectors` 的原因写 `language`；`refreshVectors` 返回的 `languages` 也写着，跑完就看得见。只拦得住完全不认得的。
 
 用 MCP 或者本机 HTTP 服务的不用写代码：启动前设好 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 两个环境变量，`memory_search` 就会自己补、自己用，见[也按意思找](adapters/mcp/README.md#也按意思找)。
 

@@ -22,7 +22,7 @@ const ROWS = ['灯塔的窗坏了', '守夜的人换了灯', '晚饭吃的面'].
 const store = (t, exp) => { const data = tmp(t); writeStore(memOf(data), { exp }); return data }
 const days = (t, count) => store(t, Array.from({ length: count }, (_, i) => alone('d' + i, '第' + i + '天，下雨', i)))
 
-// 本机向量服务的替身。mode：ok 照答，hang 收下不答，cut 断开；slow：头四次（问句、认模型的那句、32 段）以后，每次答之前等几毫秒
+// 本机向量服务的替身。mode：ok 照答，hang 收下不答，cut 断开；slow：头八次（问句、认模型的那句、考题四次、32 段）以后，每次答之前等几毫秒
 async function service(t, embed = fakeEmbed()) {
   const state = { embed, mode: 'ok', slow: 0, asked: [] }
   const server = http.createServer(async (req, res) => {
@@ -32,7 +32,7 @@ async function service(t, embed = fakeEmbed()) {
     state.asked.push({ url: req.url, model, count: input.length })
     if (state.mode === 'hang') return
     if (state.mode === 'cut') return req.socket.destroy()
-    if (state.slow && state.asked.length > 4) await new Promise((resolve) => setTimeout(resolve, state.slow))
+    if (state.slow && state.asked.length > 8) await new Promise((resolve) => setTimeout(resolve, state.slow))
     const vectors = await embed(input).catch(() => null)
     if (!vectors) return res.writeHead(500).end('{}')
     res.setHeader('Content-Type', 'application/json')
@@ -57,7 +57,7 @@ test('设了两个变量：结果多一个 vectors 说用上了，说明跟着�
   assert.deepEqual(Object.keys(result), ['ok', 'status', 'text', 'vectors'])
   assert.deepEqual([result.ok, result.status, result.vectors], [true, 'ok', { used: true }])
   assert.match(result.text, /按字面和意思找到/)
-  assert.deepEqual(model.asked.map((one) => one.count), [1, 1, 3])
+  assert.deepEqual(model.asked.map((one) => one.count), [1, 1, 10, 10, 10, 10, 3], '问句、认模型的那句、考题、三段')
   assert.ok(model.asked.every((one) => one.url === '/v1/embeddings' && one.model === 'bge-m3'))
   assert.equal(vectorLines(memOf(data)).length, 4)
   assert.match((await searchOf(cfgFor(data, { lang: 'en' })).run({ query: '灯塔' })).text, /found by wording and meaning/)

@@ -12,7 +12,7 @@ import { createMeaningSearch } from '../packages/core/lib/search-by-meaning.js'
 import * as exp from '../packages/core/lib/self-experience.js'
 import { DB_FILE } from '../packages/core/lib/sqlite-store.js'
 import { iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
-import { fakeEmbed, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
+import { fakeEmbed, isQuiz, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
 
 const KIND = 'm1'
 const all = { allows: () => true }
@@ -25,6 +25,7 @@ const alone = (id, text, min) => rec(id, text, { min, then: { state: { at: iso(m
 const SMALL = ['灯塔的窗坏了', '守夜的人换了灯', '晚饭吃的面'].map((text, i) => alone('v' + i, text, i))
 const days = (dir, count) => writeStore(dir, { exp: Array.from({ length: count }, (_, i) => alone('d' + i, '第' + i + '天，下雨', i)) })
 const open = (dir, embed, more = {}) => createMeaningSearch(dir, { embed, embedKind: KIND, ...more })
+const isBatch = (texts) => texts.length > 1 && !texts.some(isQuiz) // 成批补库里的，不是在考模型
 async function until(ok, what) {
   for (const end = Date.now() + 10000; !await ok();) {
     assert.ok(Date.now() < end, '一直没等到：' + what)
@@ -52,7 +53,7 @@ test('库大的：头一问补 32 段，照字面答，说出还差几段；剩�
   const dir = days(tmp(t), 100), base = fakeEmbed()
   let batches = 0, letGo
   const gate = new Promise((resolve) => { letGo = resolve })
-  const embed = async (texts) => { if (texts.length > 1 && ++batches > 2) await gate; return base(texts) }
+  const embed = async (texts) => { if (isBatch(texts) && ++batches > 2) await gate; return base(texts) }
   const search = open(dir, embed, { wait: 25000 }) // 要是去等后台那截，这条就超时
   const first = await search('第7天', all)
   assert.deepEqual(first.vectors, missing(68))
@@ -96,7 +97,7 @@ test('挂住不答：等到点就照字面答；来晚了的回音也算数，�
 
 test('补到半路断了：算好的存下，照字面答；一分钟以后接着补剩下的', async (t) => {
   const dir = days(tmp(t), 60), base = fakeEmbed()
-  let clock = 0, left = 3 // 问句、认模型的那句、头一批 16 段，再往后就断
+  let clock = 0, left = 7 // 问句、认模型的那句、考题四次、头一批 16 段，再往后就断
   const search = open(dir, async (texts) => { if (left-- <= 0) throw Error('connection reset'); return base(texts) }, { now: () => clock })
   assert.deepEqual((await search('第7天', all)).vectors, missing(44))
   assert.equal(vectorLines(dir).length, 17)
@@ -186,7 +187,7 @@ test('正等着向量的时候封存了：不交出来，也不算它缺', async
   const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed()
   let sealed = false
   const search = open(dir, async (texts) => {
-    if (texts.length > 1 && !sealed) sealed = exp.setSealed(dir, { id: 'v0', sealed: true }).ok
+    if (isBatch(texts) && !sealed) sealed = exp.setSealed(dir, { id: 'v0', sealed: true }).ok
     return base(texts)
   })
   const result = await search('灯塔 守夜', all)
@@ -199,7 +200,7 @@ test('正等着向量的时候封存了：不交出来，也不算它缺', async
 test('叫停了：后台补到手上这一批为止，存好，不再往下问', async (t) => {
   const dir = days(tmp(t), 100), base = fakeEmbed(), stop = new AbortController()
   let batches = 0
-  const embed = async (texts) => { if (texts.length > 1 && ++batches === 4) stop.abort(); return base(texts) }
+  const embed = async (texts) => { if (isBatch(texts) && ++batches === 4) stop.abort(); return base(texts) }
   await open(dir, embed, { signal: stop.signal })('第7天', all)
   await until(() => vectorLines(dir).length === 1 + 64, '停下、存好')
   await new Promise((resolve) => setTimeout(resolve, 30))

@@ -103,12 +103,12 @@ export interface SearchItem {
 /**
  * 按意思找用没用上。没用上的那次，结果跟不给向量时一样。
  * missing：看得见的记录里，还有 missing 段没有这个模型的向量；model：存的向量跟问句的长短不一样，多半换过模型；
- * no-hit：问句的词一处都没对上，照旧是没找到。
+ * language：这个模型不认得问句这种话（中文，或者英文）；no-hit：问句的词一处都没对上，照旧是没找到。
  */
 export type SearchVectorsState =
   | { used: true }
   | { used: false; reason: 'missing'; missing: number }
-  | { used: false; reason: 'model' | 'no-hit' }
+  | { used: false; reason: 'model' | 'language' | 'no-hit' }
 
 export interface SearchRowsResult {
   status: 'none' | 'ok' | 'partial'
@@ -124,6 +124,8 @@ export interface SearchRowsResult {
 export interface SearchMeaning {
   query: ArrayLike<number>
   of(id: string, text: string): ArrayLike<number> | undefined
+  /** 算向量的模型认不认得问句这种话；false 就照字面排。不给当认得。 */
+  known?: boolean
 }
 
 /** 附块用的 df 上限 K（每个具体词元最多出现在几组里才算数）。 */

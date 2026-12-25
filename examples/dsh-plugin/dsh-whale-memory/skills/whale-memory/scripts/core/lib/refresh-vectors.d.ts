@@ -19,6 +19,11 @@ export interface RefreshVectorsResult {
   failed: number
   /** 还差几段，算不出来的也在里面。是 0，按意思找才用得上 */
   missing: number
+  /**
+   * 这个模型认不认得中文、英文：头一回用它，每种拿十对意思一样的短句考，模型没换就不再考。
+   * 哪种是 false，那种话的问句就照字面排。只拦得住完全不认得的。
+   */
+  languages: { zh: boolean; en: boolean }
 }
 
 /**

@@ -1,4 +1,4 @@
-// 按意思找要用的向量，存在记忆目录的 vectors.jsonl：一段字一行，8 位整数；头一行是拿来认模型的一句固定的话。
+// 按意思找要用的向量，存在记忆目录的 vectors.jsonl：一段字一行，8 位整数；头一行是拿来认模型的一句固定的话，也记着这个模型认不认得中文、英文。
 // 都是从经历算出来的，丢了能重算，所以不进备份。撤回一条经历时，它的那几行在同一把写锁里一起删（withdrawal-plan.js 的 DERIVED_OWNERS）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -32,8 +32,9 @@ export function unit(values) {
 }
 
 /**
- * 读出 model 这个名字底下的：{ probe, lines, texts, tidy }。
- * probe 是认模型那句话的向量，没有就是 null；lines 是 键 → { line, vector }。
+ * 读出 model 这个名字底下的：{ probe, languages, lines, texts, tidy }。
+ * probe 是认模型那句话的向量，languages 是 { zh, en }，考过没过（embed-quiz.js）；没有那一行，两样都是 null，别的行也都当作没有。
+ * lines 是 键 → { line, vector }。
  * texts 是除了认模型的行，一共有几行；tidy 为 false 说明有用不上的行：坏的、重复的、别的模型的，或者最后一行没写完。
  */
 export function readVectors(dir, model) {
@@ -41,6 +42,7 @@ export function readVectors(dir, model) {
   try { raw = fs.readFileSync(path.join(dir, VECTORS_FILE), 'utf8') } catch (error) { if (error?.code !== 'ENOENT') throw error }
   const lines = new Map()
   let probe = null
+  let languages = null
   let texts = 0
   let strange = raw !== '' && !raw.endsWith('\n')
   for (const line of raw.split('\n')) {
@@ -51,12 +53,12 @@ export function readVectors(dir, model) {
     const isProbe = valid && row.type === 'probe'
     if (!isProbe) texts++
     if (!valid || row.model !== model) strange = true
-    else if (isProbe) probe = unpackVector(row.vector)
+    else if (isProbe) [probe, languages] = [unpackVector(row.vector), row.languages]
     else lines.set(row.id + '\n' + row.hash, { line, vector: unpackVector(row.vector) })
   }
   // 长短跟认模型那句的不一样，或者全是 0：坏了，当作没有
   for (const [key, { vector }] of lines) {
-    if ((probe && vector.length !== probe.length) || !vector.some(Boolean)) lines.delete(key)
+    if (vector.length !== probe?.length || !vector.some(Boolean)) lines.delete(key)
   }
-  return { probe, lines, texts, tidy: !strange && lines.size === texts }
+  return { probe, languages, lines, texts, tidy: !strange && lines.size === texts }
 }

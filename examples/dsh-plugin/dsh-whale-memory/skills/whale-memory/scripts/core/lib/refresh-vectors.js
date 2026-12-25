@@ -2,6 +2,7 @@
 // 向量要等人家算，所以这一步是异步的，跟查询分开：searchMemory 还是同步的，只读这里存好的。
 import fs from 'node:fs'
 import path from 'node:path'
+import { quiz } from './embed-quiz.js'
 import { isLockTimeout, withWriteLock, writeFileAtomic } from './file-lock.js'
 import { searchError, searchablePassages } from './memory-search.js'
 import { VECTORS_FILE, keyOf, packVector, readVectors, unit, unpackVector } from './vector-file.js'
@@ -58,9 +59,13 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     const old = readVectors(dir, embedKind)
     const same = sameModel(old.probe, unpackVector(probe))
     const kept = new Map(same ? [...old.lines].filter(([key]) => now.has(key)) : [])
-    return { kept, same, texts: old.texts, clean: same ? old.tidy && kept.size === old.texts : !old.texts && !old.probe }
+    return { kept, same, languages: old.languages, texts: old.texts, clean: same ? old.tidy && kept.size === old.texts : !old.texts && !old.probe }
   }
-  const done = { added: 0, removed: 0, failed: 0, missing: 0 }
+  const { kept, same, languages: known, clean } = look(planned)
+  // 头一回用这个模型，先考它认不认得中文、英文。考过的记在头一行，模型没换就不再考
+  const examine = async (texts) => (await compute(texts)).map((packed) => packed && unit(unpackVector(packed)))
+  const languages = same ? known : await quiz(examine).catch(() => { throw searchError('SEARCH_EMBED_FAILED') })
+  const done = { added: 0, removed: 0, failed: 0, missing: 0, languages }
   let fresh = new Map()
   // 等向量的时候库可能变了：写之前拿着写锁重新看一遍，这会儿封存了、撤回了的不写
   const save = () => {
@@ -74,7 +79,7 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
         })
         const file = path.join(dir, VECTORS_FILE)
         if (!clean || (add.length && !same)) {
-          const head = JSON.stringify({ v: 1, type: 'probe', model: embedKind, vector: probe })
+          const head = JSON.stringify({ v: 1, type: 'probe', model: embedKind, languages, vector: probe })
           writeFileAtomic(file, [head, ...[...kept.values()].map(({ line }) => line), ...add].join('\n') + '\n')
         } else if (add.length) fs.appendFileSync(file, add.join('\n') + '\n')
         fresh = new Map()
@@ -85,7 +90,6 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     } catch (error) { throw isLockTimeout(error) ? searchError('SEARCH_STORE_BUSY') : error }
   }
 
-  const { kept, clean } = look(planned)
   const todo = [...planned].filter(([key]) => !kept.has(key) && !skip.has(key)).slice(0, max)
   // 没有要补的，也没有要清的：不拿锁，不碰文件
   if (!todo.length && clean) return { ...done, missing: planned.size - kept.size }
@@ -108,7 +112,8 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
 }
 
 /**
- * refreshVectors(dir, { embed, embedKind, max }) → { added, removed, failed, missing }。
+ * refreshVectors(dir, { embed, embedKind, max }) → { added, removed, failed, missing, languages }。
+ * languages：{ zh, en }，这个模型认不认得中文、英文。不认得的那种，searchMemory 遇到那种话的问句就照字面排。
  * embed：收一批字，还一批向量（可以是 Promise），一段一个。它会拿到库里全部没封存的原文，接外面的服务就等于发出去。
  * embedKind：模型的名字，跟 searchMemory 用同一个。max：这回最多算几段，不给就全算。
  */

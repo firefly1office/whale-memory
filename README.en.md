@@ -179,7 +179,8 @@ const found = searchMemory(dir, question, { allows, vector, embedKind: 'bge-m3' 
 - Meaning is used only when every visible passage has a vector. If one is missing, that search ranks by wording alone, and `found.vectors` says why and how many are missing. If the service can never handle one passage (too long for it, say), meaning stays off; `refreshVectors` reports how many in `failed`.
 - If no word in the question matches anything, the answer is still "not found". Records that are merely similar are not used to fill in.
 - Withdrawing an entry deletes its vectors with it. Sealed entries are not sent; if one was sealed later, the next `refreshVectors` removes its vectors. Versions up to 0.47 do not know this file, so vectors of an entry they withdraw also stay until the next `refreshVectors`.
-- Measured with bge-m3 only. We do not know how well other models do.
+- Tested with bge-m3, the one we recommend. multilingual-e5-small finds more in both Chinese and English when each record is one event; for conversations stored line by line it does not help. Do not use an English-only model on Chinese memories. Nothing else has been tried.
+- The first time you use a model, it is tested on ten pairs of short sentences per language that mean the same thing. If it does not know a language, questions in that language (any Chinese character makes a question Chinese) are ranked by wording alone, and `found.vectors` gives `language` as the reason. `refreshVectors` returns the outcome in `languages`, so you see it right away. This only catches models that do not know the language at all.
 
 With the MCP server or the local HTTP service there is no code to write: set `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` before starting it, and `memory_search` fills in and uses the vectors by itself. See [Searching by meaning](docs/en/connect.md#searching-by-meaning).
 

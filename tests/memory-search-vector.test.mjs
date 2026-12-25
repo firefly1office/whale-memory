@@ -9,7 +9,7 @@ import { eraseExperience } from '../packages/core/lib/erase.js'
 import { searchMemory } from '../packages/core/lib/memory-search.js'
 import { refreshVectors } from '../packages/core/lib/refresh-vectors.js'
 import { COMMON, HZ, dayOf, hiddenRec, iso, rec, tmp, writeStore } from './_memory-search-helpers.mjs'
-import { fakeEmbed, linesOf, vectorsFile } from './_vectors-helpers.mjs'
+import { answerQuiz, fakeEmbed, linesOf, vectorsFile } from './_vectors-helpers.mjs'
 
 const KIND = 'm1'
 const all = { allows: () => true }
@@ -36,7 +36,7 @@ test('根入口有 refreshVectors；算好以后把问句的向量一起给，�
   const dir = writeStore(tmp(t), { exp: VISIBLE, later: LATER })
   // 意思是手写的：问「谁修的灯」，像的是 v1；别的都一样远
   const table = { '灯塔谁管': [1, 0], 守夜的人换了灯: [0.96, 0.28], 晚饭吃的面: [0, 1] }
-  const embed = async (texts) => texts.map((text) => table[text] ?? [0.28, 0.96])
+  const embed = async (texts) => texts.map((text) => answerQuiz(text, { dim: 2 }) ?? table[text] ?? [0.28, 0.96])
   assert.equal((await root.refreshVectors(dir, { embed, embedKind: KIND })).missing, 0)
   const result = await find(dir, '灯塔谁管', embed)
   assert.deepEqual(Object.keys(result), ['status', 'text', 'moreGroups', 'items', 'vectors'])
