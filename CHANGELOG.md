@@ -76,6 +76,14 @@
 - 中英首页多一节「许可证」，照你用的部分查；第三方声明和致谢页里说得不准的几句改了。许可本身都没变。
 - English: both READMEs now have a Licenses section that lists the license of each part. No license has changed.
 
+### Added — 从一个空文件夹开始的教程，和一个能单独拿走的小客户端
+
+- [教程](docs/tutorial.md)整页重写，英文版一起换了。以前要先用 git 下载整个仓库；Windows 的 PowerShell 不改设置，`npm`、`npx` 一打就报「禁止运行脚本」；只装包的那条路，断网时每条命令要干等一两分钟。现在从空文件夹开始，只要 Node：告诉角色一件事，关掉，再打开，它还记得；添一句今天的看法；把记忆搬到另一个文件夹；换成自己的模型。只有安装那一步联网，写清了应该看到什么、不对怎么办。以前逐条讲的那些命令，常用的在页末的表里，其余用 `node my-ai.mjs --help` 看。
+- 新例子 [examples/my-own-ai](examples/my-own-ai/README.md)：一个文件的终端聊天程序，中文、英文各一份。默认用自带的假模型，不联网；设三个环境变量，就接上兼容 OpenAI 接口的模型；别的接口，重写一个函数。带一条谁都能跑的测试：告诉它一件事，关掉，再打开，两个假模型都记得。
+- [CONTRIBUTING](CONTRIBUTING.md) 多了几行给第一次来的人：接口说明在哪，例子是什么许可，第一次提交怎么做。
+- **没核过的**：接 Ollama 那一节是拿本机的假服务试的，没有接过真模型；macOS、Linux 的命令没有在真机上从头走过。
+- English: the [tutorial](docs/en/tutorial.md) now starts from an empty folder and needs only Node. It builds an AI that remembers yesterday, adds a later thought, moves the memory to another folder and swaps in your own model; only the install needs the network. The program is a new one-file example, [examples/my-own-ai](examples/my-own-ai/README.md#english), with a test anyone can run. The Ollama section was tried against a local stand-in, not a real model, and the macOS and Linux commands have not been walked through on real machines.
+
 ## [0.46.0] - 2026-12-25
 
 ### 升级前先看：哪些用法会变
