@@ -135,6 +135,7 @@ async function chat() {
     try {
       if (command) console.log(COMMANDS[command](line.slice(command.length).trim()))
       else if (line.startsWith('/')) console.log(HELP)
+      else if (line.length > memory.LIMITS.text) console.log(`(Too long, so this line was not written down: it has ${line.length} characters, and ${memory.LIMITS.text} is the most at one time. Say it in parts.)`) // checked first, so nobody waits for the model in vain
       else if (line) {
         process.stdout.write(NAME + ': ')
         const dots = setInterval(() => process.stdout.write('.'), 5000) // when the model is slow, this shows it is still thinking

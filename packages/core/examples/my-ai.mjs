@@ -135,6 +135,7 @@ async function chat() {
     try {
       if (command) console.log(COMMANDS[command](line.slice(command.length).trim()))
       else if (line.startsWith('/')) console.log(HELP)
+      else if (line.length > memory.LIMITS.text) console.log(`（太长了，这句没记下：有 ${line.length} 个字，一次最多 ${memory.LIMITS.text} 个，分几次说吧。）`) // 先看长短，别让人白等模型
       else if (line) {
         process.stdout.write(NAME + '：')
         const dots = setInterval(() => process.stdout.write('.'), 5000) // 模型慢的时候，看得出它还在想
