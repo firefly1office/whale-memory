@@ -37,7 +37,7 @@ npx -y -p whale-memory-core whale-demo
 
 需要 [Node.js 20+](https://nodejs.org/)，无需 API 密钥。命令行演示用模拟日期在临时目录里写入和回看一条经历，结束后自动清理。
 
-**刚学编程？** 照[教程](docs/tutorial.md)从一个空文件夹开始，做一个[记得昨天的 AI](examples/my-own-ai/README.md)：程序就一个文件，装好以后断网也能用，能换成你自己的模型，记忆能搬走。
+**刚学编程？** 照[教程](docs/tutorial.md)从一个空文件夹开始，做一个[记得昨天的聊天程序](examples/my-own-ai/README.md)：就一个文件，跟记忆库一起装好，断网也能用，能换成你自己的模型，记忆能搬走。
 
 <details>
 <summary>看终端动图，或用核心库验证守灯人的故事</summary>

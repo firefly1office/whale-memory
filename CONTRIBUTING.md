@@ -23,8 +23,8 @@
 ## 第一次来，先看这几行
 
 - **接口说明在哪**：哪些函数能放心用，看[包的 README](packages/core/README.md)；每个函数收什么、交回什么，看 [index.d.ts](packages/core/index.d.ts)；库保证什么、不保证什么，看 [v1 契约](docs/contract-v1-zh.md)。
-- **例子能不能拿走**：能。例子和核心包都是 [MIT 许可](LICENSE)，可以拿走，可以改，可以放进你自己的项目。最短的一份是 [examples/my-own-ai](examples/my-own-ai/README.md)：一个文件，一条测试。（书桌 `packages/desk` 例外，它用的是 AGPL-3.0。）
-- **第一次提交怎么做**：在 GitHub 上点 Fork，得到你自己的一份，再照下面打。改例子的，`npm test` 可以先换成 `node --test tests/my-own-ai.test.mjs`，快得多。Windows 的 PowerShell 说不让跑 `npm`，就打 `npm.cmd`。
+- **例子能不能拿走**：能。例子和核心包都是 [MIT 许可](LICENSE)，可以拿走，可以改，可以放进你自己的项目。最短的一份是 [examples/my-own-ai](examples/my-own-ai/README.md)：一个文件，一条测试，都在 `packages/core/examples` 里。（书桌 `packages/desk` 例外，它用的是 AGPL-3.0。）
+- **第一次提交怎么做**：在 GitHub 上点 Fork，得到你自己的一份，再照下面打。只改了上面那个例子的，`npm test` 可以先换成 `node --test tests/my-own-ai.test.mjs`，快得多。Windows 的 PowerShell 说不让跑 `npm`，就打 `npm.cmd`。
 
 ```sh
 git clone https://github.com/你的用户名/whale-memory.git
@@ -102,7 +102,7 @@ Short version:
 
 - First time here? Start with an issue labelled [good first issue](https://github.com/firefly1office/whale-memory/labels/good%20first%20issue). For bigger problems, see the open problems in the [roadmap](ROADMAP.en.md).
 - Where the interface is described: [index.d.ts](packages/core/index.d.ts) says what each function takes and returns, the [package README](packages/core/README.md) says which ones are stable, and the [v1 contract](docs/contract-v1-zh.md) says what the library guarantees (the last two are in Chinese).
-- The core package and the examples are [MIT licensed](LICENSE): take them, change them, put them in your own project. The shortest example is [examples/my-own-ai](examples/my-own-ai/README.md#english), one file and one test. (The desk in `packages/desk` is different: it is AGPL-3.0.)
+- The core package and the examples are [MIT licensed](LICENSE): take them, change them, put them in your own project. The shortest example is [examples/my-own-ai](examples/my-own-ai/README.md#english), one file and one test, both in `packages/core/examples`. (The desk in `packages/desk` is different: it is AGPL-3.0.)
 - Your first change: fork the repository on GitHub, clone your fork, make a branch with `git switch -c my-first-change`, change one thing, run `npm test`, commit, push, then open a pull request on GitHub. If you only touched that example, `node --test tests/my-own-ai.test.mjs` is much faster.
 - Contributions welcome: bug reports (especially lost records or cross-chat leaks), integration examples, tests, docs, translations.
 - Do **not** submit real chat logs, personal data, real session ids, local absolute paths, API keys, or cookies.

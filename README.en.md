@@ -35,7 +35,7 @@ npx -y -p whale-memory-core whale-demo --lang en
 
 Requires [Node.js 20+](https://nodejs.org/). No API key required. The CLI demo uses a simulated clock to write and read an experience in a temporary folder, then cleans up on exit.
 
-**New to programming?** Follow the [tutorial](docs/en/tutorial.md) from an empty folder and build [an AI that remembers yesterday](examples/my-own-ai/README.md#english). The program is one file. Once installed it works offline, you can put in your own model, and you can take the memory with you.
+**New to programming?** Follow the [tutorial](docs/en/tutorial.md) from an empty folder and set up [a chat program that remembers yesterday](examples/my-own-ai/README.md#english). It is one file and comes with the library. Once installed it works offline, you can put in your own model, and you can take the memory with you.
 
 <details>
 <summary>Watch the CLI demo in Chinese or test the lighthouse story against the core library</summary>
