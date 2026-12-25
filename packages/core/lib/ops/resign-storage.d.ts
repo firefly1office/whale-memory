@@ -10,7 +10,8 @@ export interface ResignResult {
 
 /**
  * 无损重签：memory.sqlite 里的经历、六类事件和 JSONL 逐行、按顺序一致时，只更新库里登记的文件身份（sources）。
- * 不给 write 只核对。调用前先停掉别的写入。没有库、对不上、有坏行、拿不到写锁都抛错，库里的经历和事件不动；
+ * 不给 write 只核对，用拷到临时目录里的那一份库，目录里不多一个文件。调用前先停掉别的写入。
+ * 没有库、对不上、有坏行、拿不到写锁都抛错，库里的经历和事件不动；备份包里的库不签，什么都不动就抛错（code 是 RESIGN_IN_PACKAGE）。
  * 已经打好的库副本会留在记忆目录里，报错里有它的名字。
  */
 export function resignStorage(dir: string, opts?: { write?: boolean }): Promise<ResignResult>

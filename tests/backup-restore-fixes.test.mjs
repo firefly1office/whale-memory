@@ -142,7 +142,7 @@ sq('有库的备份：库打成单文件；恢复后因文件身份变化提醒�
   const db = r.checks.find((c) => c.name === '库能读')
   assert.ok(db && !db.ok, JSON.stringify(r.checks))
   assert.match(db.detail, /STORAGE_STALE/)
-  assert.match(db.detail, /whale-memory resign-storage <记忆目录> --write.*whale-memory resign-storage <memory-dir> --write/)
+  assert.match(db.detail, /别对着它重签：先 import 到新目录.*whale-memory resign-storage <新的记忆目录> --write.*import it into a new directory first.*whale-memory resign-storage <new-memory-dir> --write/)
   assert.match(r.verdict, /^可恢复，且与原数据一致；要注意：库能读/)
 })
 

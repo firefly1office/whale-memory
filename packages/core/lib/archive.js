@@ -61,6 +61,14 @@ function ownSumMatches(raw, manifest) {
   return sha256(Buffer.from(blanked, 'latin1')) === sum
 }
 
+function readNamed(src, name) {
+  const file = path.join(src, name)
+  return fs.existsSync(file) ? { name, file, ...readJson(file) } : null
+}
+
+// 读不成 JSON 了也看得出是不是库写的：坏一个字节，不会把这两个记号一起坏掉
+const ours = (m) => Boolean(m && m.raw) && (m.raw.includes(FORMAT) || m.raw.includes(OWN_SUM))
+
 // 找包的清单：先看 whale-memory-export.json——是包清单、而且点名了第一层的 manifest.json，就用它
 // （这时第一层的 manifest.json 是记忆目录里原有的文件，它自己也可能是一份旧的包清单，所以先看改名的这个）；
 // 否则第一层的 manifest.json 是包清单就用它（老包、平常的包都是这样）。
@@ -68,23 +76,39 @@ function ownSumMatches(raw, manifest) {
 // 两个文件都在、改名的那个却认不成清单：要么它是你自己的文件（平常的清单里点着它的名），要么就是它坏了，报它，
 // 别把你自己那份 manifest.json 说成坏的。
 function findManifest(src) {
-  const read = (name) => {
-    const file = path.join(src, name)
-    return fs.existsSync(file) ? { name, file, ...readJson(file) } : null
-  }
-  const alt = read(ALT_MANIFEST)
+  const alt = readNamed(src, ALT_MANIFEST)
   if (alt && isPackManifest(alt.json) && namesTopManifest(alt.json)) return { name: ALT_MANIFEST, manifest: alt.json, raw: alt.raw }
-  const main = read(MANIFEST)
+  const main = readNamed(src, MANIFEST)
   const mainOk = Boolean(main) && isPackManifest(main.json)
   if (mainOk && (!alt || main.json.files.some((f) => String((f && f.name) || '').toLowerCase() === ALT_MANIFEST))) {
     return { name: MANIFEST, manifest: main.json, raw: main.raw }
   }
   if (!main && !alt) throw new Error('Not a whale-memory export directory (manifest.json is missing): ' + src + '（不是 whale-memory 导出目录（缺 manifest.json）：' + src + '）')
-  // 读不成 JSON 了也看得出是不是库写的：坏一个字节，不会把这两个记号一起坏掉
-  const ours = (m) => Boolean(m && m.raw) && (m.raw.includes(FORMAT) || m.raw.includes(OWN_SUM))
   const bad = !main || (alt && (mainOk || ours(alt))) ? alt : main
   if (bad.error) throw new Error('Cannot read ' + bad.name + ': ' + bad.file + '（' + bad.name + ' 读不出来：' + bad.file + '）')
   throw new Error(bad.name + ' is malformed: ' + bad.file + '（' + bad.name + ' 格式不对：' + bad.file + '）')
+}
+
+/**
+ * 这个目录是备份包、或者在备份包里头：返回 { root: 包的目录, manifestName }；不是就返回 null。
+ * 包里改一个字节、多一个文件，就和清单对不上，好好的备份再也导不进去：要写目录的命令，动手前先问这一句。
+ * 按真实路径认，走链接进来的也算；清单坏了、读不成 JSON，看得出是库写的也算。你自己的 manifest.json 不算。
+ */
+export function packageAround(dir) {
+  let root = fs.realpathSync(dir)
+  for (;;) {
+    const manifestName = packManifestIn(root)
+    if (manifestName) return { root, manifestName }
+    const up = path.dirname(root)
+    if (up === root) return null
+    root = up
+  }
+}
+
+function packManifestIn(dir) {
+  try { return findManifest(dir).name } catch {
+    return [ALT_MANIFEST, MANIFEST].find((name) => ours(readNamed(dir, name))) || ''
+  }
 }
 
 export const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex')

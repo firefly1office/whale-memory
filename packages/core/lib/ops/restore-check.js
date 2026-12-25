@@ -324,7 +324,7 @@ export function restoreCheck({ from, data = '' }) {
           // （可能备份时有人在写，也可能原库后来重新迁移过），所以照实写出来，不下结论。
           const orig = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) ? readStoreStrict(origMem) : null
           check('库能读', false, DB_FILE + ' 和 JSONL 对不上（STORAGE_STALE）' + (orig ? (orig.ok ? '；原目录里的库现在读得通（可能备份时有人在写，也可能原库后来重新迁移过，停掉写入再备份一次更稳妥）' : '，原目录里也一样') : '')
-            + '。恢复后先跑 whale-memory resign-storage <记忆目录> --write（在仓库里是 node tools/resign-storage.mjs），逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。After restore, first run whale-memory resign-storage <memory-dir> --write (in a repository checkout: node tools/resign-storage.mjs); it re-signs matching data only. If refused, save and compare the database before rebuilding.', { fatal: false })
+            + '。备份包不用动，也别对着它重签：先 import 到新目录，再对新目录跑 whale-memory resign-storage <新的记忆目录> --write（在仓库里是 node tools/resign-storage.mjs），逐行一致才重签。若拒签，把库和旁文件另存一份，导出核对后再决定是否重新迁移。Leave the package as it is and do not re-sign it: import it into a new directory first, then run whale-memory resign-storage <new-memory-dir> --write there (in a repository checkout: node tools/resign-storage.mjs); it re-signs matching data only. If refused, save and compare the database before rebuilding.', { fatal: false })
         } else {
           // 原库也读不了、而且库文件逐字节相同：备份如实带上了坏现场，不是备份坏了——但库本身要修
           const same = hasOrig && fs.existsSync(path.join(origMem, DB_FILE)) && !readStoreStrict(origMem).ok && sameDbBytes(origMem, restored)

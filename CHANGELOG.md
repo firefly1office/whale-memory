@@ -52,10 +52,12 @@
 ### Added — 搬家、恢复备份后报 `STORAGE_STALE`，装了包就能重签：`whale-memory resign-storage`
 
 - 用 `sqlite` 后端的，`memory.sqlite` 复制或恢复到新地方以后，读库会报 `STORAGE_STALE`，要重签一次。以前这个脚本不在 npm 包里，得另外下载同版本的仓库才能跑。现在：`whale-memory resign-storage <记忆目录>` 只核对，加 `--write` 才重签。先停掉所有在用这个目录的程序。
-- 怎么核、怎么签都没变：库里和 JSONL 逐行一致才签，经历和事件不改；对不上就拒绝，退出 1，库原样。拒签了别急着重新迁移，只写进库里的东西会丢，见[重签被拒绝时](docs/storage-files-zh.md#重签被拒绝时)。拒签的原因后面多了一句英文。
+- 怎么算对得上没变：库里和 JSONL 逐行一致才签，经历和事件不改；对不上就拒绝，退出 1，库原样。拒签了别急着重新迁移，只写进库里的东西会丢，见[重签被拒绝时](docs/storage-files-zh.md#重签被拒绝时)。拒签的原因后面多了一句英文。
+- **指到备份包会停下**，退出 1，包里一个字节都不动。改了包里的库，整包就和清单对不上，再也导不进去；以前的 `tools/resign-storage.mjs --write` 照样签、照样回 `ok`，好好的包就废了。先 `import` 到新目录，再对新目录重签；恢复演练碰到 `STORAGE_STALE` 时的提示也改成这样说。
+- 只核对的、拒签的，目录里不再多出 `memory.sqlite-shm`、`memory.sqlite-wal`：核的是拷到临时目录里的那份库，跑完就删。
 - **开关写错会停下**：不认识的开关、`--write=true`、多给了一个目录，现在都报错、退出 2，什么都不做。以前悄悄略过：`--wirte` 只核对一遍就回 `ok`，看着像签好了；给两个目录只签头一个。
 - 仓库里的 `node tools/resign-storage.mjs <记忆目录> [--write]` 照样能用，做成时的输出和退出码不变。写脚本的可以 `import { resignStorage } from 'whale-memory-core/ops/resign-storage'`；仓库里原来的 `tools/lib/resign-storage.mjs` 搬到了 `packages/core/lib/ops/resign-storage.js`。体检、恢复演练的提示和文档都换成了新命令。
-- English: `whale-memory resign-storage <memory-dir> [--write]` is now part of the npm package. Use it when a copied or restored `memory.sqlite` reports `STORAGE_STALE`; until now this needed a checkout of the repository. Without `--write` it only compares the database with the JSONL files. An unknown switch, `--write=true` or a second directory now stops with exit code 2 before anything is done; they used to be ignored. `node tools/resign-storage.mjs` still works. See [Moving](docs/en/storage-files.md#moving).
+- English: `whale-memory resign-storage <memory-dir> [--write]` is now part of the npm package. Use it when a copied or restored `memory.sqlite` reports `STORAGE_STALE`; until now this needed a checkout of the repository. Without `--write` it only compares the database with the JSONL files, using a temporary copy, so it leaves no `-shm` or `-wal` file behind. Pointed at a backup package it stops with exit code 1 and changes nothing: re-signing inside a package used to report `ok` and leave a package that could no longer be imported. Import the package into a new directory first, then re-sign that directory. An unknown switch, `--write=true` or a second directory now stops with exit code 2 before anything is done; they used to be ignored. `node tools/resign-storage.mjs` still works. See [Moving](docs/en/storage-files.md#moving).
 
 ## [0.46.0] - 2026-12-25
 

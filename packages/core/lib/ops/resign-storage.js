@@ -5,12 +5,16 @@
 //       node tools/resign-storage.mjs <记忆目录> [--write]
 //   - 先停掉所有在用这个目录的程序
 //   - 不加 --write 只核对，加了才重签；对不上就拒绝，库保持原样
+//   - 核对用拷到临时目录里的那一份库，这个目录里一个文件都不多
+//   - 备份包不签：改了里面的库，就和清单对不上，再也导不进去。先导入到新目录，再对新目录重签
 // 退出码：0 一致（加了 --write 就是已经重签好）；1 没做成，原因写 stderr；2 用法不对，什么都没做
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { parseFlags } from './flags.js'
+import { packageAround } from '../archive.js'
 import { classifyRow } from '../identity.js'
-import { openDatabase, readRecords, readEvents, readSnapshot, writeSources, sourceVersions, KIND_NAMES, DB_FILE } from '../sqlite-store.js'
+import { openDatabase, requireSqlite, readRecords, readEvents, readSnapshot, writeSources, sourceVersions, KIND_NAMES, DB_FILE } from '../sqlite-store.js'
 import { withWriteLock } from '../file-lock.js'
 import * as laterEvents from '../later-events.js'
 import * as sealEvents from '../seal-events.js'
@@ -61,6 +65,49 @@ function compare(db, dir, suffix = '') {
   }
 }
 
+// 备份包里的库不能签：改一个字节，整包就和清单对不上。库是链接、指到包里去的也一样。
+function refusePackage(dir) {
+  const file = path.join(dir, DB_FILE)
+  if (!fs.existsSync(file)) return
+  const pack = packageAround(dir) || packageAround(path.dirname(fs.realpathSync(file)))
+  if (!pack) return
+  throw Object.assign(new Error('这个库在备份包里（' + pack.root + '），没有重签，一个字节都没动：改了它，就和包的清单对不上，这份备份再也导不进去。'
+    + '先把包导进一个新目录：whale-memory import --data <新的数据根目录> --from "' + pack.root + '"；再对新目录重签：whale-memory resign-storage <新的数据根目录>/plugin-data/biomimetic-memory --write。'
+    + '要是这就是你正在用的记忆目录，只是以前把整个备份包拷了进来，就把里面的 ' + pack.manifestName + ' 挪到别处，再跑一次。'
+    + '（This database is inside a backup package; nothing was changed. Re-signing would alter it, and the package could never be imported again. Import the package into a new data root first: whale-memory import --data <new-data-root> --from "' + pack.root + '". Then re-sign the new directory: whale-memory resign-storage <new-data-root>/plugin-data/biomimetic-memory --write. If this is the memory directory you are using and a whole package was once copied into it, move its ' + pack.manifestName + ' elsewhere and run this again.）'),
+  { code: 'RESIGN_IN_PACKAGE' })
+}
+
+// 核对用拷出来的那一份：WAL 模式的库就算只读，一打开旁边也会多出 -shm、-wal。拷的时候库变了就重拷。
+function withCopy(dir, fn) {
+  const file = path.join(dir, DB_FILE)
+  if (!fs.existsSync(file)) throw new Error('没有 memory.sqlite，不能重签（no memory.sqlite in this directory）')
+  // 库是链接时，旁文件在链接旁边还是在真文件旁边，各系统不一样：哪边有用哪边的
+  const real = fs.realpathSync(file)
+  const from = (tail) => fs.existsSync(file + tail) ? file + tail : real + tail
+  const tails = ['', '-wal', '-journal']
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'whale-resign-storage-'))
+  try {
+    const states = () => tails.map((tail) => {
+      const st = fs.statSync(from(tail), { bigint: true, throwIfNoEntry: false })
+      return st ? [st.ino, st.size, st.mtimeNs].join(':') : ''
+    }).join(' ')
+    for (let i = 0; ; i += 1) {
+      const before = states()
+      for (const tail of tails) {
+        fs.rmSync(path.join(tmp, DB_FILE + tail), { force: true })
+        if (fs.existsSync(from(tail))) fs.copyFileSync(from(tail), path.join(tmp, DB_FILE + tail))
+      }
+      if (states() === before) break
+      if (i === 2) throw new Error('库一直在变：先停掉所有在用这个目录的程序，再试（the database keeps changing: stop every program that uses this directory first）')
+    }
+    const db = openDatabase(tmp, { readOnly: true })
+    try { return fn(db) } finally { try { db.close() } catch { } }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+}
+
 // 副本是一整份库，里面有全部正文，撤回也碰不到它：重签成功、新库核过能打开，就删掉；没做成才留着，并说清楚在哪。
 function keptCopy(backup) {
   const name = path.basename(backup)
@@ -68,13 +115,14 @@ function keptCopy(backup) {
 }
 
 export async function resignStorage(dir, { write = false } = {}) {
+  requireSqlite()
+  refusePackage(dir)
+  withCopy(dir, (db) => compare(db, dir))
+  if (!write) return { ok: true, write: false }
   const db = openDatabase(dir, { readOnly: true })
-  if (!db) throw new Error('没有 memory.sqlite，不能重签（no memory.sqlite in this directory）')
   const backup = path.join(dir, '.' + DB_FILE + '.resign-backup-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + process.pid)
   try {
     try {
-      compare(db, dir)
-      if (!write) return { ok: true, write: false }
       // 先打一份一致的数据库备份，再只更新 sources；记录和事件一个字节不改。
       db.prepare('VACUUM INTO ?').run(backup)
     } finally {
@@ -85,7 +133,7 @@ export async function resignStorage(dir, { write = false } = {}) {
       try {
         target.exec('BEGIN IMMEDIATE')
         try {
-          // VACUUM 与拿锁之间也不能放过变化：在写事务里再逐行核一次。
+          // 上面核过以后，到拿住锁为止，中间也不能放过变化：在写事务里再逐行核一次。
           compare(target, dir, '（重签前复核）')
           writeSources(target, sourceVersions(dir))
           target.exec('COMMIT')
@@ -112,11 +160,13 @@ export async function resignStorage(dir, { write = false } = {}) {
 const USAGE = `用法：whale-memory resign-storage <记忆目录> [--write]
       在仓库里也可以：node tools/resign-storage.mjs <记忆目录> [--write]
 用 sqlite 后端的，搬家、恢复备份以后读库报 STORAGE_STALE 时用它，不必重新迁移。先停掉所有在用这个目录的程序。
-<记忆目录> 是 memory.sqlite 和 self-experience.jsonl 所在的那一层。不加 --write 只核对，什么都不改；库里和 JSONL 逐行一致，加了 --write 才重签。
+<记忆目录> 是你在用的那一份（通常是 <数据根目录>/plugin-data/biomimetic-memory），不是备份包。指到备份包会停下：先 import 到新目录，再对新目录重签。
+不加 --write 只核对，什么都不改；库里和 JSONL 逐行一致，加了 --write 才重签。
 退出码：0 一致（加了 --write 就是已经重签好）；1 没做成，看报错；2 用法不对，什么都没做。
 
 Usage: whale-memory resign-storage <memory-dir> [--write]
 For the sqlite backend: use it when a copied or restored database reports STORAGE_STALE. Stop every program that uses the directory first.
+<memory-dir> is the directory in use (usually <data-root>/plugin-data/biomimetic-memory), not a backup package. It stops at a package: import that into a new directory first, then re-sign the new directory.
 Without --write it only compares the database with the JSONL files. With --write it re-signs the database if they match row by row.
 Exit codes: 0 they match (and with --write, the database is re-signed); 1 not done, see the message; 2 wrong usage, nothing was done.`
 

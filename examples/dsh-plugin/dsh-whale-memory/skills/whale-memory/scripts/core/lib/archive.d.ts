@@ -56,6 +56,9 @@ export function verifyArchive(fromDir: string): ArchiveManifest
  */
 export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean }): ImportReceipt
 
+/** 这个目录是备份包、或者在备份包里头：返回包的目录和清单的文件名；不是就返回 null。会写目录的命令动手前先问。目录不在就抛错 */
+export function packageAround(dir: string): { root: string; manifestName: string } | null
+
 /** 导入日志的路径：和目标目录同级，名字带 .import-journal.json */
 export function importJournalPath(memDir: string): string
 

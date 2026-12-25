@@ -492,14 +492,14 @@ function checkFresh(db, dir, hasSources) {
     let rows
     try { rows = db.prepare('SELECT file, version FROM sources').all() } catch {
       // 旧表只有 file/size/migrated_at：不能凭字节数认定新鲜。
-      throw coded('memory.sqlite 的 sources 只有旧字节数，没有文件版本键，按过期处理。请先无损重签或重新迁移。（STORAGE_STALE）', 'STORAGE_STALE', { files: [...SOURCE_FILES] })
+      throw coded('memory.sqlite 的 sources 只有旧字节数，没有文件版本键，按过期处理。先跑 whale-memory resign-storage <记忆目录> 核对，对得上就加 --write 重签；拒签了先把库另存一份，再重新迁移。（STORAGE_STALE; run whale-memory resign-storage <memory-dir> first）', 'STORAGE_STALE', { files: [...SOURCE_FILES] })
     }
     for (const r of rows) recorded.set(r.file, r.version)
   }
   const now = sourceVersions(dir)
   const changed = SOURCE_FILES.filter((name) => typeof recorded.get(name) !== 'string' || now[name] !== recorded.get(name))
   if (changed.length) {
-    throw coded('memory.sqlite 和目录里的 JSONL 对不上：' + changed.join('、') + ' 的文件版本键变了。sqlite 读出来会少东西，所以拒绝；重新迁移、无损重签，或继续用 file 后端。', 'STORAGE_STALE', { files: changed })
+    throw coded('memory.sqlite 和目录里的 JSONL 对不上：' + changed.join('、') + ' 的文件版本键变了。sqlite 读出来会少东西，所以拒绝。先跑 whale-memory resign-storage <记忆目录> 核对：搬过家、恢复过备份的，内容没变，加 --write 就签好；拒签了先把库另存一份，再重新迁移，或继续用 file 后端。（run whale-memory resign-storage <memory-dir> first; if it refuses, save a copy of the database before migrating again, or use the file backend）', 'STORAGE_STALE', { files: changed })
   }
 }
 

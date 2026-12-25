@@ -112,7 +112,7 @@
       "badLines": "ops", "drawerBytes": "ops", "eventsFile": "ops", "indexFile": "ops"
     },
     "./archive": {
-      "collectFiles": "ops", "importJournalPath": "ops", "recoverImport": "ops", "safeJoin": "ops", "verifyArchive": "ops"
+      "collectFiles": "ops", "importJournalPath": "ops", "packageAround": "ops", "recoverImport": "ops", "safeJoin": "ops", "verifyArchive": "ops"
     },
     "./ops/doctor": {
       "classifyEntry": "ops", "classifyName": "ops", "inventory": "ops", "main": "ops", "renderReport": "ops", "runDoctor": "ops"

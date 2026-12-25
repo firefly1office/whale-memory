@@ -124,7 +124,7 @@ whale-memory resign-storage <memory-dir>                       # 演练：逐行
 whale-memory resign-storage <memory-dir> --write               # 先留一份库副本，再无损重签 sources；成功就删掉副本
 ```
 
-`resign-storage` 装了 npm 包就有（0.46.0 和更早的没有），在仓库里也可以跑 `node tools/resign-storage.mjs`。另外两个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
+`resign-storage` 装了 npm 包就有（0.46.0 和更早的没有），在仓库里也可以跑 `node tools/resign-storage.mjs`。它只签你在用的记忆目录，指到备份包会停下，什么都不动。另外两个脚本不在 npm 包里，从同版本的仓库根目录跑，记忆目录写绝对路径。
 
 `check-seal-storage` 在没有 SQLite 库时也检查封存日志。目录不存在或不是目录时退出 2，坏行、分叉、库有额外封存或核对失败时退出 1。
 
