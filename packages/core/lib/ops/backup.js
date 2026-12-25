@@ -8,6 +8,7 @@
 //   - --keep 0：一份都不删，全部留着（"万一她哪天想翻翻"）。磁盘会一直涨，自己留意空间
 //   - 轮换只删「新的这份顶得上」的旧备份：旧的里面每一条经历，新的里要么正文相同，要么有撤回记录。
 //     缺了哪条、封存对不上，或者读不出来核不了，那一份就留着，回执带 warning（主文件可能丢过，旧的里面可能有最后一份好的）
+//   - 打完再逐行看一遍：有打包之前就坏了的地方、文件末尾断了半行，照样算打好了，但说出是哪个文件、第几行，这一轮一份旧的都不删
 // 不改记忆目录里的数据内容（有 memory.sqlite 时，SQLite 打开库读一遍、关库可能合并 -wal、按回滚日志恢复，内容不变）
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,6 +20,7 @@ import * as sealEvents from '../seal-events.js'
 import { assertSealStorage, clearSealStorageCache } from '../seal-storage.js'
 import { readLines } from '../jsonl-stream.js'
 import { withdrawnCurs } from '../withdrawal-plan.js'
+import { damageIn, readableInPlace } from './damage.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
 import { RECORDS_FILE, DB_FILE, openDatabase } from '../sqlite-store.js'
@@ -58,14 +60,7 @@ function experienceIds(dir, records) {
   }
   const dbFile = path.join(dir, DB_FILE)
   if (!present(dbFile)) return ids
-  // VACUUM INTO 的单文件快照能就地只读。WAL 模式即使只读也可能在包里建旁文件，不能这样核。
-  const fd = fs.openSync(dbFile, 'r')
-  try {
-    const versions = Buffer.alloc(2)
-    if (fs.readSync(fd, versions, 0, 2, 18) !== 2 || versions[0] !== 1 || versions[1] !== 1) {
-      throw new Error('无法就地核对库快照（cannot check this database snapshot in place）')
-    }
-  } finally { fs.closeSync(fd) }
+  if (!readableInPlace(dbFile)) throw new Error('无法就地核对库快照（cannot check this database snapshot in place）')
   const db = openDatabase(dir, { readOnly: true })
   try {
     const rows = db.prepare('SELECT id, typeof(json) AS type, CAST(json AS BLOB) AS bytes FROM records').all()
@@ -112,6 +107,11 @@ function covered(dir, checkSeals = true) {
   } catch { return null }
 }
 
+// 看不完也不拦备份：说一句，这一轮不删旧的
+function damageOf(dir) {
+  try { return damageIn(dir) } catch (error) { return { places: '有文件读不出来（' + String(error?.code || 'ERROR') + '）', torn: [] } }
+}
+
 export function backup({ data, out, keep = 7 }) {
   if (!data) throw new Error('需要 --data <数据根目录>（下面有 plugin-data/ 的那一层）')
   if (!out) throw new Error('需要 --out <备份目录>')
@@ -145,6 +145,9 @@ export function backup({ data, out, keep = 7 }) {
   const expired = keep === 0 ? [] : ours.slice(Math.max(0, keep - 1))
   const now = covered(made.dir, expired.length > 0)
   const orphaned = eventsWithoutRecords(made.dir, { storeHas: !now || now.ids.size > 0 })
+  // 打包之前就坏了的，校验和看不出来：用恢复演练那一套逐行看。备份照样算打好了；最后一份好的可能就在旧的里面，这一轮一份都不删
+  const { places, torn } = damageOf(made.dir)
+  const hold = Boolean(places || torn.length)
   let sealWarning = false
   const replaceable = (n) => {
     if (!now || orphaned.length) return false
@@ -156,17 +159,25 @@ export function backup({ data, out, keep = 7 }) {
     }
     return [...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))
   }
-  const removed = expired.filter(replaceable)
+  const removed = hold ? [] : expired.filter(replaceable)
   for (const n of removed) fs.rmSync(path.join(outDir, n), { recursive: true, force: true })
   const others = ours.filter((n) => !removed.includes(n))
   const spared = expired.length - removed.length
   let warning = orphaned.length
     ? '这一份里经历主文件 ' + RECORDS_FILE + (fs.existsSync(path.join(made.dir, RECORDS_FILE)) ? ' 是空的' : ' 不见了') + '，事件文件却还指着经历（' + orphaned.join('、') + '）：主文件多半丢了（要是它是个链接，链接指向的内容本来就不打包）。这一轮没有删任何旧备份；先停掉写入，再从更早的备份里把它找回来。（' + RECORDS_FILE + ' is missing or empty while event files still point to experiences; this backup holds no experiences and no older backup was removed）'
-    : spared
+    : spared && !hold
       ? '该轮换掉的旧备份里，有 ' + spared + ' 份没删：里面有这一份没有、也没撤回过的经历，或者读不出来、核不了。经历可能丢过，也可能是你换过记忆目录的内容。先跑一次体检，确认没丢再自己删它们。（' + spared + ' older backup(s) were kept: they hold experiences that are neither in this backup nor withdrawn, or they could not be checked）'
       : ''
+  if (places) {
+    warning += ' 这一份里有坏了的地方，打包之前就这样了：' + places + '。这一轮旧备份一份都没删，更早的那几份里可能还是好的，先到那里找。修好以前，旧备份会一直留着。'
+      + '（Damaged before this backup was made: ' + places + '. All older backups were kept: look for intact copies there. Rotation resumes once this is repaired.）'
+  }
+  if (torn.length) {
+    warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '多半是写到一半断了电。怎么处理，跑 whale-memory restore-check --from <这一份>，看「文件末尾」。'
+      + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. Run whale-memory restore-check on this package and see its last entries.）'
+  }
   if (sealWarning) warning += ' 封存状态或日志核不上，已保留相关旧备份。请核对 seal-events.jsonl 和库里的封存记录。（Seal history or state could not be verified. Affected backups were kept.）'
-  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning } : {}) }
+  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning: warning.trim() } : {}) }
 }
 
 /**

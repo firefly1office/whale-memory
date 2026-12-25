@@ -28,7 +28,7 @@ autobiography.jsonl, self-settings.json, prompt-overlay/ ...
 
 - **Once a day**, and **once before every plugin upgrade**.
 - Keep it **outside the data root**, ideally on another disk or a USB stick. The backup tool refuses to put it inside the data root: a backup in there would be treated as her data, exported along with it, and taken along by `purge`.
-- Keep the most recent 7 copies (change it with `--keep`). Rotation only deletes the `memory-backup-*` this tool created itself; it does not touch anything else in the same directory.
+- Keep the most recent 7 copies (change it with `--keep`). Rotation only deletes the `memory-backup-*` this tool created itself; it does not touch anything else in the same directory. If something in the files turns out to be damaged, `warning` in the output says so, and no older copy is deleted until you have dealt with it. If it runs on a schedule, look at the output now and then.
 - `--keep 0` = delete none, keep them all. That suits someone who thinks "in case she wants to leaf through them some day"; the price is that the disk keeps growing (each copy is roughly the size of the memory directory). Look at the free space now and then, and when it fills up move the oldest copies to another disk rather than deleting them.
 
 ```powershell

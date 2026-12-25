@@ -199,6 +199,27 @@ export function damagedRows(memDir) {
   }
 }
 
+/**
+ * 这个库能不能就地只读：VACUUM INTO 打成的单文件可以。WAL 模式的不行，就算只读，一打开旁边也会多出 -shm、-wal，
+ * 备份包里多了清单外的文件，好好的包就再也导不进去了。
+ */
+export function readableInPlace(dbFile) {
+  const fd = fs.openSync(dbFile, 'r')
+  try {
+    const versions = Buffer.alloc(2)
+    return fs.readSync(fd, versions, 0, 2, 18) === 2 && versions[0] === 1 && versions[1] === 1
+  } finally { fs.closeSync(fd) }
+}
+
+/** 备份包里坏了的地方，和恢复演练同一套：{ places: 说给人看的（没有就是 ''）, torn: 末尾断了半行的文件名 }。包里不添东西 */
+export function damageIn(dir) {
+  const torn = tornTails(dir)
+  const dbFile = path.join(dir, DB_FILE)
+  const rows = fs.existsSync(dbFile) && readableInPlace(dbFile) ? damagedRows(dir) : []
+  const places = [tellDamage([...damagedLines(dir, torn), ...rows]), ...badFiles(dir, torn).map(([name, n]) => name + ' 有 ' + n + ' 行读不成')]
+  return { places: places.filter(Boolean).join('；'), torn: torn.map((t) => t.name) }
+}
+
 /** 说给人看：同一个文件、同一种坏法并在一起，最多点五处 */
 export function tellDamage(found) {
   const groups = new Map()
