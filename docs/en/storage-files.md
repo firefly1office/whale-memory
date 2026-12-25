@@ -111,7 +111,7 @@ Use `--json` alone with `backup` and `restore-check`, and `--dry-run` alone with
 Check the verdict when `ok` is `false`. An unrestorable backup gives exit code 1. A restorable backup with a warning, such as `STORAGE_STALE`, gives exit code 2.
 
 - **Not restorable**: the package itself is damaged (one bad byte in a file the manifest lists, or a listed file missing; also a manifest that cannot be read, or extra files next to an unchanged manifest), experiences, events or other written memories contain damaged bytes that the original does not have, the restored data cannot be read, the package has no experiences at all while events point to experiences that were never withdrawn (they were already gone when it was made), there are bad lines the original does not have, or the database is broken (any record or event row that cannot be parsed counts, unless the original's database cannot be read either and the package holds an exact byte-for-byte copy of it).
-- **Restorable, with something to note** (exit code 2): [only the manifest was changed](#backups-with-only-the-manifest-changed) and the files it lists are all intact; `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; the original has the same bad lines or damaged bytes and the package preserved them; there is damage in the audit trail, settings, fact cards or prompt files; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
+- **Restorable, with something to note** (exit code 2): [only the manifest was changed](#backups-with-only-the-manifest-changed) and the files it lists are all intact; [a file ends with half a line](#a-half-written-last-line); `node:sqlite` is not available on this machine, so the database was not checked; the database does not match its JSONL (`STORAGE_STALE`); the database lacks the `sources` table, so it reads but cannot be written; the original has the same bad lines or damaged bytes and the package preserved them; there is damage in the audit trail, settings, fact cards or prompt files; the original's database could not be read either and the package holds an exact copy; a reference points to an old-format experience that was probably withdrawn but cannot be verified.
 - When the database does not match its JSONL, **do not simply migrate again**: migration rebuilds from JSONL, and experiences and events written only to the database would be lost. Try re-signing as described in step 3 under Moving. If it fails, [compare copies](#if-re-signing-fails).
 - **Expected differences**: withdrawn experiences removed according to tombstones during the import are listed separately under `expected` and do not count as the backup differing. This only applies when the package's copy before removal is identical to the original; any other difference in the same file is still reported.
 
@@ -119,15 +119,28 @@ It does not change the original data's contents; when there is a database, SQLit
 
 ### Damage from before the backup
 
-A checksum only shows that the package is the same as at the moment it was made. If a byte was already damaged by then (a failing disk, a power cut halfway through a write, a file saved in another encoding), the checksum was computed over the damaged bytes and still matches. Normal reads turn such bytes into "�" without an error. So the drill looks at the raw bytes of every line. Two entries in `checks`, `文件内容` (file contents) and `库里的内容` (database contents), name the file and the line, never the text:
+A checksum only shows that the package is the same as at the moment it was made. If a byte was already damaged by then (a failing disk, a file saved in another encoding), the checksum was computed over the damaged bytes and still matches. Normal reads turn such bytes into "�" without an error. So the drill looks at the raw bytes of every line. Two entries in `checks`, `文件内容` (file contents) and `库里的内容` (database contents), name the file and the line, never the text:
 
 - Damage in experiences, events, the diary, notes, the drawers, tombstones or `memory.sqlite`: not restorable.
 - Damage in the audit trail, settings, fact cards, prompt additions or the migration receipt: restorable, with something to note.
 - If you pass `--data` and the original is damaged in the same way, it is only a note: the backup is a faithful copy, and the original is what needs repair. If the original is fine, back up again.
 
-When this happens, keep the older backups and look for those lines there.
+When this happens, keep the older backups and look for those lines there. Keep this one too: if the drill says that the package can still be imported, `import` accepts it, and only the places the drill names are damaged.
 
 Two things go unnoticed: a byte that happens to turn into another valid character, which only a comparison with an earlier backup can show; and files of your own in the memory directory, because the drill cannot know what they should look like.
+
+### A half-written last line
+
+If the power goes out during a write, a file that is written line by line (the diary, notes, experiences, events) can end with half a line. That half line was never saved, every line before it is complete, and importing the backup still works. The entry `文件末尾` (end of file) in `checks` names the file and says how many lines come before it, and the exit code is 2.
+
+To stop this note, stop the writers, delete the half line at the end of that file in the memory directory, and back up again. Leave the package itself alone: an edited file no longer matches its manifest.
+
+- If you want to keep those words, copy them out before you delete the line.
+- If the half line is in the experiences, the seal log or the fact keys, normal reads are refused until you delete it.
+- Delete it before the host writes again. After that the half line sits in the middle of the file, and the drill reports it as a bad line and tells you to look in an earlier backup. If the power did go out at that time, it is not there either: delete the whole line.
+- With the `sqlite` backend, re-sign after deleting a half line from the experiences or an event file; see step 3 under [Moving](#moving). If the drill says that `memory.sqlite` still holds the whole line, do not delete it: that line was saved, only the JSONL is incomplete. [Put it back](#if-re-signing-fails) instead.
+- If `self-experience.jsonl` ends with half a line while events point to experiences it does not contain, the file was cut short and the experiences after that point are gone. The drill says so and reports the backup as not restorable: keep the older backups and look there.
+- A half-written tombstone is not in this group. Nobody can tell which withdrawal it was, so the import is refused and the backup is still not restorable.
 
 ### Backups with only the manifest changed
 
@@ -177,6 +190,8 @@ Move the token according to your actual setup; if you create a new token in the 
 ### If re-signing fails
 
 The command exits with code 1. The message says whether experiences or one kind of event differ and at which row, or that the counts differ or a line cannot be read. Stop writers, close connections and keep the original database. Copy the whole memory directory, including `memory.sqlite` and its side files, to an isolated location. `exportMemory` still rejects a stale database with `STORAGE_STALE`. On the copy, use the low-level `SqliteBackend` and `FileBackend` APIs. Compare `await backend.all()` for experiences and `await backend.events(kind)` for each of `later`, `seal`, `recall`, `unfinished`, `link` and `chapter`. Check counts, order and each row's contents. Call `await backend.close()` on both. If a read fails or anything differs, stop and preserve any database-only records and events. Rebuilding from JSONL would lose them.
+
+After a power cut, a JSONL file may end with half a line while the database still has that line in full; the restore drill says so. Take the whole line from the database, put it in place of the half line at the end of the JSONL file, and re-sign. Experiences are in the `records` table. Events are in the `events` table: take the last row of that `kind`. The `json` column is the whole line.
 
 ## What you can delete
 

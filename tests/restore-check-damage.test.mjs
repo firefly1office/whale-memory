@@ -4,6 +4,7 @@
 //   · 打好以后坏的：包里每个文件，头、中、尾各翻一个字节，都判「不可恢复」。清单也有自己的校验值，坏一个字节都看得出来；
 //     只有清单动过、列着的文件都没坏的，不判「不可恢复」，怎么说、怎么拿回来见 backup-manifest-edited.test.mjs；
 //   · 打之前就坏的：校验和照着坏的样子算，对得上；平常读取把坏字节换成「�」，JSON 照样合法。演练逐行看原始字节才看得出来。
+//   · 末尾断了半行的不算坏：写到一半断了电就会这样，那半行本来就没存成。只提醒，不叫人去更早的备份里找。
 // 好的备份、旧版本打的备份不许误报。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -30,6 +31,7 @@ import { link } from '../packages/core/lib/link-events.js'
 import { leaveNote } from '../packages/core/lib/waking.js'
 import { KNOWN_FILES } from '../packages/core/lib/storage-files.js'
 import { openBackend } from '../packages/core/lib/storage/backend.js'
+import { resignStorage } from '../packages/core/lib/ops/resign-storage.js'
 import { restoreCheck } from '../packages/core/lib/ops/restore-check.js'
 import { backup } from './_backup.mjs'
 
@@ -291,6 +293,236 @@ test('打之前就断掉的行：点出是哪个文件；原目录里也有的�
   }
 })
 
+// ── 末尾断了半行 ──
+const TAIL = '文件末尾'
+const fileOf = (dir, name) => path.join(dir, ...name.split('/'))
+// 再写一行、写到一半断了：拿这个文件最后一行，照 cut 留前半截接在后面，没有换行
+function tear(file, cut) {
+  const good = fs.readFileSync(file)
+  assert.equal(good.at(-1), 10, path.basename(file) + ' 平常每一行都带换行')
+  const last = good.subarray(good.lastIndexOf(10, good.length - 2) + 1, good.length - 1)
+  const half = cut(last)
+  if (!half) return null
+  fs.appendFileSync(file, half)
+  return { good, lines: good.toString('utf8').split('\n').filter((l) => l.trim()).length }
+}
+const CUTS = {
+  行中间: (last) => last.subarray(0, last.length >> 1),
+  只写了一个字: (last) => last.subarray(0, 1),
+  差最后一个括号: (last) => last.subarray(0, last.length - 1),
+  汉字中间: (last) => { const at = last.findIndex((b, i) => b >= 0xe4 && b <= 0xe9 && last[i + 1] >= 0x80); return at < 0 ? null : last.subarray(0, at + 2) }
+}
+// 逐行写的文件；墓碑除外（它断了半行，导入真的会拦）
+const LINED = [...TEXT.filter((n) => n.endsWith('.jsonl') && n !== 'tombstones.jsonl'), 'prompt-overlay/history.jsonl']
+
+test('末尾断了半行：每一种逐行写的文件都只提醒，说清前面几行都好；导入照样成功；删掉那半行就不再提醒', (t) => {
+  const { data, mem, out } = seedAll(t)
+  let n = 0
+  const pack = () => archive.exportArchive(mem, out, { name: 'p' + (n += 1) }).dir
+  const ONLY = '；要注意：文件末尾（见 checks）'
+  const told = (r, label, torn) => {
+    const item = check(r, TAIL)
+    assert.deepEqual([item.ok, item.fatal], [false, false], label)
+    for (const { name, lines } of torn) assert.ok(item.detail.includes(name + ' 前面 ' + lines + ' 行都好，最后一行没写完'), label + ' ' + name + '：' + item.detail)
+    assert.match(item.detail, /本来就没存成.*导入照样能用.*把那半行删掉/, label)
+    assert.match(item.detail, /never saved.*delete that half line/, label)
+    assert.ok(!/更早|earlier/.test(JSON.stringify(r)), label + '，不许叫人去更早的备份里找：' + brief(r))
+  }
+  // 一个一个断
+  for (const name of LINED) {
+    const torn = { name, ...tear(fileOf(mem, name), CUTS.行中间) }
+    const r = restoreCheck({ from: pack() })
+    assert.equal(r.verdict, '可恢复（未提供原数据，未做一致性比对）' + ONLY, name + '：' + brief(r))
+    told(r, name, [torn])
+    fs.writeFileSync(fileOf(mem, name), torn.good)
+  }
+  // 一起断，换着地方断
+  for (const [how, cut] of Object.entries(CUTS)) {
+    const torn = LINED.map((name) => ({ name, ...tear(fileOf(mem, name), cut) })).filter((x) => x.good)
+    assert.ok(torn.length > LINED.length / 2, how)
+    const pkg = pack()
+    const alone = restoreCheck({ from: pkg })
+    assert.equal(alone.verdict, '可恢复（未提供原数据，未做一致性比对）' + ONLY, how + '：' + brief(alone))
+    told(alone, how, torn)
+    const target = path.join(tmp(t), 'mem')
+    assert.equal(archive.importArchive(pkg, target).ok, true, how)
+    for (const { name } of torn) {
+      // 夜间整理的建议是例外：有撤回记录时，说不清抄了谁的行导入会剔掉
+      if (name !== 'consolidate-events.jsonl') assert.deepEqual(fs.readFileSync(fileOf(target, name)), fs.readFileSync(fileOf(mem, name)), how + ' ' + name + '，导进来一个字节不差')
+    }
+    const same = restoreCheck({ from: pkg, data })
+    assert.equal(same.verdict, '可恢复，且与原数据一致' + ONLY, how + '：' + brief(same))
+    for (const { name, good } of torn) fs.writeFileSync(fileOf(mem, name), good)
+    const later = check(restoreCheck({ from: pkg, data }), TAIL).detail
+    assert.match(later, /原目录里.*没有这半行.*再打一份备份/, how)
+    assert.doesNotMatch(later, /本来就没存成/, how + '：原目录里说不定已经写完了')
+    assert.equal(restoreCheck({ from: pack(), data }).verdict, '可恢复，且与原数据一致', how + '：删掉以后')
+  }
+})
+
+test('末尾断了半行，宿主会先拒读的那几种：说得出，删掉那半行就读得了', (t) => {
+  const { mem, out } = seedAll(t)
+  const reads = {
+    'self-experience.jsonl': [/拒读.*经历（EXPERIENCE_CORRUPT）/, (dir) => exp.loadAll(dir)],
+    'seal-events.jsonl': [/拒读.*经历（SEAL_EVENTS_CORRUPT）/, (dir) => exp.loadAll(dir)],
+    'fact-events.jsonl': [/拒读.*现行事实（[A-Z_]+）/, (dir) => factKey.currentFacts(dir)]
+  }
+  for (const [name, [says, read]] of Object.entries(reads)) {
+    const file = path.join(mem, name)
+    const { good } = tear(file, CUTS.行中间)
+    const pkg = archive.exportArchive(mem, out, { name: 'p-' + name }).dir
+    const target = path.join(tmp(t), 'mem')
+    archive.importArchive(pkg, target)
+    assert.throws(() => read(target), undefined, name)
+    assert.match(check(restoreCheck({ from: pkg }), TAIL).detail, says, name)
+    // 照提示：把最后那半行删掉
+    fs.writeFileSync(path.join(target, name), good)
+    assert.doesNotThrow(() => read(target), name)
+    fs.writeFileSync(file, good)
+  }
+  // 别的文件断了半行，宿主照常读：不许说会拒读
+  tear(path.join(mem, 'autobiography.jsonl'), CUTS.行中间)
+  assert.ok(!/拒读/.test(check(restoreCheck({ from: archive.exportArchive(mem, out, { name: 'diary' }).dir }), TAIL).detail))
+})
+
+test('末尾断了半行，从命令行走一遍：备份、演练退出 2、导入退出 0；删掉再备份，演练退出 0', (t) => {
+  const { data, mem, out } = seedAll(t)
+  const whale = (...args) => { const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), ...args], { encoding: 'utf8' }); return { status: r.status, out: JSON.parse(r.stdout) } }
+  const file = path.join(mem, 'autobiography.jsonl')
+  const { good } = tear(file, CUTS.行中间)
+  const made = whale('backup', '--data', data, '--out', out)
+  assert.equal(made.status, 0)
+  assert.equal(whale('restore-check', '--from', made.out.dir).status, 2)
+  assert.equal(whale('import', '--data', path.join(tmp(t), 'new'), '--from', made.out.dir).status, 0)
+  fs.writeFileSync(file, good)
+  assert.equal(whale('restore-check', '--from', whale('backup', '--data', data, '--out', out).out.dir).status, 0)
+})
+
+test('不是写到一半的，还是按坏了说：夹在中间的、带着换行的、写完以后坏掉的、一片空字节', (t) => {
+  const { data, mem, out } = seedAll(t)
+  let n = 0
+  for (const name of ['autobiography.jsonl', 'later-events.jsonl', 'self-experience.jsonl', 'notes-to-tomorrow.jsonl']) {
+    const file = path.join(mem, name)
+    const good = fs.readFileSync(file)
+    const last = good.subarray(good.lastIndexOf(10, good.length - 2) + 1, good.length - 1)
+    const before = good.subarray(0, good.length - last.length - 1)
+    const quote = Buffer.from(last)
+    quote[last.indexOf('":')] = 0x21   // 头一个键的引号坏成叹号：这一行是写完了的，别的字都在
+    const kinds = {
+      宿主接着写了一行: Buffer.concat([good, last.subarray(0, last.length >> 1), Buffer.from('\n'), last, Buffer.from('\n')]),
+      断的半行带着换行: Buffer.concat([good, last.subarray(0, last.length >> 1), Buffer.from('\n')]),
+      最后一行写完了又坏了一个字节: Buffer.concat([before, quote]),
+      换行自己坏成了别的字节: Buffer.concat([good.subarray(0, good.length - 1), Buffer.from([0x0b])]),
+      后面跟着一片空字节: Buffer.concat([good, Buffer.alloc(40)])
+    }
+    for (const [how, bytes] of Object.entries(kinds)) {
+      fs.writeFileSync(file, bytes)
+      const r = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'p' + (n += 1) }).dir })
+      assert.equal(r.verdict, '不可恢复', name + ' ' + how + '：' + brief(r))
+      if (check(r, '文件内容')) assert.match(check(r, '文件内容').detail, /照样能导入.*can still be imported/, name + ' ' + how + '，坏了几处不等于整份没用')
+      assert.equal(check(r, TAIL), undefined, name + ' ' + how + '，不许说成没写完：' + brief(r))
+      assert.ok(named(r, name), name + ' ' + how + '：' + brief(r))
+    }
+    // 只是少了最后的换行，这一行好好的：什么都不用说
+    fs.writeFileSync(file, good.subarray(0, good.length - 1))
+    const r = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'p' + (n += 1) }).dir, data })
+    assert.equal(r.verdict, '可恢复，且与原数据一致', name + '：' + brief(r))
+    fs.writeFileSync(file, good)
+  }
+})
+
+test('墓碑末尾断了半行：导入真的会拦，照旧判不可恢复', (t) => {
+  const { mem, out } = seedAll(t)
+  tear(path.join(mem, 'tombstones.jsonl'), CUTS.行中间)
+  const pkg = archive.exportArchive(mem, out, { name: 'pkg' }).dir
+  assert.throws(() => archive.importArchive(pkg, path.join(tmp(t), 'mem')), /tombstones[.]jsonl has 1 bad lines/)
+  const r = restoreCheck({ from: pkg })
+  assert.equal(r.verdict, '不可恢复', brief(r))
+  assert.equal(check(r, TAIL), undefined, brief(r))
+  assert.match(check(r, '文件内容').detail, /tombstones[.]jsonl 第 2 行读不成 JSON/)
+  assert.doesNotMatch(check(r, '文件内容').detail, /能导入|can still be imported/, '导不进来的不许这么说')
+})
+
+test('末尾断了半行、前面又真有坏的：两样分开说，不说「都好」', (t) => {
+  const { data, mem, out } = seedAll(t)
+  let n = 0
+  for (const name of ['autobiography.jsonl', 'later-events.jsonl']) {
+    const file = path.join(mem, name)
+    const good = fs.readFileSync(file)
+    for (const [how, bytes] of [['坏字节', () => { spoil(file); return fs.readFileSync(file) }], ['坏行', () => Buffer.concat([Buffer.from('{"写到一半\n'), good])]]) {
+      fs.writeFileSync(file, bytes())
+      tear(file, CUTS.行中间)
+      const pkg = archive.exportArchive(mem, out, { name: 'p' + (n += 1) }).dir
+      const r = restoreCheck({ from: pkg })
+      assert.equal(r.verdict, '不可恢复', name + how + '：' + brief(r))
+      assert.ok(check(r, TAIL).detail.startsWith(name + ' 最后一行没写完。'), name + how + '：' + brief(r))
+      // 原目录里也一样坏的，只提醒；坏的行和没写完的行都要说
+      const same = restoreCheck({ from: pkg, data })
+      assert.match(same.verdict, /^可恢复，且与原数据一致；要注意：/, name + how + '：' + brief(same))
+      assert.ok(same.checks.filter((c) => !c.ok).length >= 2, name + how + '：' + brief(same))
+      fs.writeFileSync(file, good)
+    }
+  }
+})
+
+test('宿主会拒读时，是断了的半行惹的还是别处的坏行惹的，不许说混', (t) => {
+  const { data, mem, out } = seedAll(t)
+  const records = path.join(mem, 'self-experience.jsonl')
+  const good = fs.readFileSync(records)
+  // 经历断了半行、后记里有一行坏的：拒读的是那半行惹的，坏的后记只是跳过
+  const later = path.join(mem, 'later-events.jsonl')
+  const notes = fs.readFileSync(later)
+  fs.writeFileSync(later, Buffer.concat([Buffer.from('{"写到一半\n'), notes]))
+  tear(records, CUTS.行中间)
+  const half = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'half' }).dir, data })
+  assert.match(check(half, TAIL).detail, /先拒读经历（EXPERIENCE_CORRUPT）：那半行要删，别处的坏行也要修/)
+  assert.match(check(half, '正常读取').detail, /later-events[.]jsonl 1 行），宿主读的时候会跳过/)
+  // 经历中间也有一行坏的：光删掉半行还是读不了，不许说删了就好
+  fs.writeFileSync(later, notes)
+  fs.writeFileSync(records, Buffer.concat([Buffer.from('{"写到一半\n'), good]))
+  tear(records, CUTS.行中间)
+  const both = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'both' }).dir, data })
+  assert.doesNotMatch(check(both, TAIL).detail, /拒读/, brief(both))
+  assert.match(check(both, '正常读取').detail, /会拒读：经历（EXPERIENCE_CORRUPT）。要先修好那几行/)
+})
+
+test('只有半行、前面什么都没有：照样说得清', (t) => {
+  const { mem, out } = seedAll(t)
+  fs.writeFileSync(path.join(mem, 'notes-to-tomorrow.jsonl'), '{"id":"n1","text":"记得还')
+  const r = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'pkg' }).dir })
+  assert.match(r.verdict, /^可恢复.*要注意：文件末尾/, brief(r))
+  assert.ok(check(r, TAIL).detail.startsWith('notes-to-tomorrow.jsonl 只有半行，没写完。'), brief(r))
+  assert.ok(!JSON.stringify(r).includes('记得还'), '不带原文')
+})
+
+test('经历文件被截短了，末尾一样是断了半行：事件还指着后面那些经历，不能说「别处也找不到」', (t) => {
+  const { data, mem, out } = layout(t)
+  const ids = ['灯塔的潮汐表抄完了', '下雨，在窗边把信写完', '在河边看见一只白鹭'].map((text) => exp.addExperience(mem, { text }).id)
+  recallEvents.append(mem, { id: ids[2], query: '白鹭', chatKey: OWNER })
+  const file = path.join(mem, 'self-experience.jsonl')
+  const good = fs.readFileSync(file)
+  fs.writeFileSync(file, good.subarray(0, good.indexOf(10) + 40))   // 第 2 条断在中间，第 3 条整个没了
+  const pkg = archive.exportArchive(mem, out, { name: 'cut' }).dir
+  const r = restoreCheck({ from: pkg })
+  assert.equal(r.verdict, '不可恢复', brief(r))
+  assert.match(check(r, TAIL).detail, /截短/)
+  assert.match(check(r, TAIL).detail, /更早的备份/)
+  assert.ok(!/本来就没存成/.test(check(r, TAIL).detail), brief(r))
+  assert.match(restoreCheck({ from: pkg, data }).verdict, /^可恢复，且与原数据一致；要注意：.*文件末尾/)
+})
+
+test('经历文件末尾断了半行，事件指着的经历都在、或者是撤回过的：不说被截短', (t) => {
+  const { mem, out } = layout(t)
+  const [a, gone] = ['灯塔的潮汐表抄完了', '这一条后来撤回'].map((text) => exp.addExperience(mem, { text }).id)
+  recallEvents.append(mem, { id: a, query: '灯塔', chatKey: OWNER })
+  eraseExperience(mem, { id: gone, reason: '不要了', actor: 'self' })
+  recallEvents.append(mem, { id: gone, query: '撤回以后又记了一笔', chatKey: OWNER })
+  tear(path.join(mem, 'self-experience.jsonl'), CUTS.行中间)
+  const r = restoreCheck({ from: archive.exportArchive(mem, out, { name: 'pkg' }).dir })
+  assert.match(r.verdict, /^可恢复.*要注意：文件末尾/, brief(r))
+  assert.match(check(r, TAIL).detail, /^self-experience[.]jsonl 前面 1 行都好，最后一行没写完。.*本来就没存成/)
+})
+
 test('坏字节和撤回撞在一起：导入会把剔过的文件重写一遍，坏字节变成合法的「�」，照样要查得出来', (t) => {
   const { mem, out } = seedAll(t)
   // 备份里还有一条撤回过的（被别的工具恢复回来过）：恢复时会剔，经历文件整份重写
@@ -323,6 +555,86 @@ test('好的备份不许误报：换行、BOM、少见的字、你自己放的�
   for (const r of [restoreCheck({ from: pkg.dir }), restoreCheck({ from: pkg.dir, data })]) {
     assert.equal(r.ok, true, brief(r))
     assert.ok(!/没法核|要注意/.test(r.verdict), r.verdict)
+  }
+})
+
+test('存成 CRLF 的日记、留言、抽屉不说成坏的；里面真坏了一个字节，照样说得出第几行', (t) => {
+  const { data, mem, out } = seedAll(t)
+  for (const name of LINED) {
+    const file = fileOf(mem, name)
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('\n', '\r\n'), 'utf8')
+  }
+  const good = restoreCheck({ from: backup({ data, out }).dir, data })
+  assert.equal(good.verdict, '可恢复，且与原数据一致', brief(good))
+  spoil(path.join(mem, 'autobiography.jsonl'))
+  const bad = restoreCheck({ from: backup({ data, out }).dir })
+  assert.equal(bad.verdict, '不可恢复', brief(bad))
+  assert.match(check(bad, '文件内容').detail, /^autobiography[.]jsonl 第 1 行有坏字节/)
+})
+
+test('演练用的临时目录里有全部正文：不管结论是什么，跑完都要删掉', (t) => {
+  const { data, mem, out } = seedAll(t)
+  const packs = { 好的: backup({ data, out }).dir }
+  const file = path.join(mem, 'autobiography.jsonl')
+  const { good } = tear(file, CUTS.行中间)
+  packs.末尾断了半行 = backup({ data, out }).dir
+  fs.writeFileSync(file, good)
+  spoil(file)
+  packs.打之前就坏的 = backup({ data, out }).dir
+  fs.writeFileSync(file, good)
+  fs.appendFileSync(path.join(mem, 'tombstones.jsonl'), '{"写到一半\n')
+  packs.导入会拒绝的 = archive.exportArchive(mem, out, { name: 'refused' }).dir
+  packs.打好以后坏的 = archive.exportArchive(mem, out, { name: 'spoiled' }).dir
+  spoil(path.join(packs.打好以后坏的, 'autobiography.jsonl'))
+  for (const [how, from] of Object.entries(packs)) {
+    const temp = tmp(t)
+    const r = spawnSync(process.execPath, [path.join(root, 'packages/core/bin/whale-memory.mjs'), 'restore-check', '--from', from, '--data', data], { encoding: 'utf8', env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp } })
+    assert.ok(JSON.parse(r.stdout).checks.length, how + r.stderr)
+    assert.deepEqual(fs.readdirSync(temp, { recursive: true }), [], how)
+  }
+})
+
+// 用 sqlite 后端时，每写一行先 JSONL、后库。停电那一下，库落了盘，JSONL 不一定：那一行就只在库里是全的
+sq('库里有那一行的整行：不说「没存成」，也不叫人删；照文档把整行补回去、重签，就又对得上', async (t) => {
+  const { mem, out } = layout(t)
+  const a = exp.addExperience(mem, { text: '灯塔的潮汐表抄完了' })
+  exp.reviseExperience(mem, { id: a.id, thought: '后来想，那天其实很累' })
+  const moved = spawnSync(process.execPath, [path.join(root, 'tools/migrate-storage.mjs'), mem, '--write'], { encoding: 'utf8', timeout: 2 * 60 * 1000 })
+  assert.equal(moved.status, 0, moved.stdout + moved.stderr)
+  exp.addExperience(mem, { text: '下雨，在窗边把信写完' }, { backend: 'sqlite' })
+  exp.reviseExperience(mem, { id: a.id, thought: '又想起那天的风' }, { backend: 'sqlite' })
+  leaveNote(path.dirname(path.dirname(mem)), '记得还伞')
+  let n = 0
+  const drill = () => restoreCheck({ from: archive.exportArchive(mem, out, { name: 'p' + (n += 1) }).dir })
+  for (const [name, sql] of [
+    ['self-experience.jsonl', 'SELECT json FROM records ORDER BY rowid DESC LIMIT 1'],
+    ['later-events.jsonl', "SELECT json FROM events WHERE kind = 'later' ORDER BY seq DESC LIMIT 1"]
+  ]) {
+    const file = path.join(mem, name)
+    const good = fs.readFileSync(file)
+    const start = good.lastIndexOf(10, good.length - 2) + 1
+    for (const size of [1, (good.length - start) >> 1, good.length - start - 2]) {
+      fs.writeFileSync(file, good.subarray(0, start + size))
+      const r = drill()
+      assert.match(r.verdict, /^可恢复.*要注意：.*文件末尾/, name + ' ' + brief(r))
+      assert.ok(check(r, TAIL).detail.startsWith(name + ' 最后一行没写完，可 memory.sqlite 里有它的整行'), brief(r))
+      assert.doesNotMatch(JSON.stringify(r), /没存成|别处也找不到|把那半行删掉|截短/, name)
+    }
+    const db = new sqlite.DatabaseSync(path.join(mem, 'memory.sqlite'), { readOnly: true })
+    const { json } = db.prepare(sql).get()
+    db.close()
+    fs.writeFileSync(file, Buffer.concat([good.subarray(0, start), Buffer.from(json + '\n')]))
+    assert.deepEqual(fs.readFileSync(file), good, '补回去的和断之前一个字节不差')
+    assert.deepEqual(await resignStorage(mem, { write: true }), { ok: true, write: true })
+    assert.equal(check(drill(), TAIL), undefined)
+  }
+  // 反过来：库里也没有（两边都没存成），日记、留言这类库里本来就不收的，说法不变
+  for (const name of ['self-experience.jsonl', 'later-events.jsonl', 'notes-to-tomorrow.jsonl']) {
+    const { good } = tear(path.join(mem, name), CUTS.行中间)
+    const r = drill()
+    assert.match(check(r, TAIL).detail, /那半行本来就没存成，别处也找不到/, name + ' ' + brief(r))
+    assert.doesNotMatch(check(r, TAIL).detail, /整行/, name)
+    fs.writeFileSync(path.join(mem, name), good)
   }
 })
 

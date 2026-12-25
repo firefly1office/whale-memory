@@ -239,7 +239,7 @@ const ALLOWED = [
   'packages/core/lib/imagined.js', // 抽屉本身
   'packages/core/lib/storage-files.js', // 只登记名字和类别
   'packages/core/lib/ops/doctor.js', // 体检：坏行个数
-  'packages/core/lib/ops/restore-check.js', // 恢复演练：读得出、坏行个数
+  'packages/core/lib/ops/damage.js', // 恢复演练、备份打完那一眼：坏行个数、坏字节在第几行
   'packages/core/bin/whale-memory-mcp.mjs', // memory_imagined
   'packages/core/bin/memory-cli.mjs', // imagined 子命令、能力自检
   'packages/core/index.js',
