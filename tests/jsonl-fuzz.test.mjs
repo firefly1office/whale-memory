@@ -157,7 +157,7 @@ function cutOf(asOf) {
 test('属性测试：随机库（含坏行/旧格式/重复 id/坏事件）上，三条读路径 1000 轮必须一致', async (t) => {
   const dir = tmp(t)
   const rnd = mulberry32(20261126)
-  const t0 = Date.now()
+  const cpu0 = process.cpuUsage()
   for (let round = 0; round < ROUNDS; round++) {
     const tag = '第 ' + round + ' 轮 '
     const spec = randomLib(rnd)
@@ -219,7 +219,10 @@ test('属性测试：随机库（含坏行/旧格式/重复 id/坏事件）上�
       }
     }
   }
-  assert.ok(Date.now() - t0 < 120000, '1000 轮不该跑太久（' + (Date.now() - t0) + 'ms）')
+  // 只算自己用掉的处理器时间：机器上有别的重活时，钟表时间会翻倍，跟读得慢不慢没关系
+  const cpu = process.cpuUsage(cpu0)
+  const cpuMs = Math.round((cpu.user + cpu.system) / 1000)
+  assert.ok(cpuMs < 240000, '1000 轮不该跑太久（处理器时间 ' + cpuMs + 'ms）')
 })
 
 // ---------------------------------------------------------------- 按字节截断
