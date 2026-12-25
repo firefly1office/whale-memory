@@ -1,7 +1,7 @@
 {
   "name": "then-later",
   "private": true,
-  "version": "0.47.0",
+  "version": "0.48.0",
   "description": "Autobiographical memory for an AI companion: then / later, append-only",
   "type": "module",
   "engines": {

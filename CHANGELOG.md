@@ -2,11 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] 改名
+## [0.48.0] - 2026-12-26
+
+### 升级前先看：哪些会变
+
+已经在用的，照常升级就行：旧包名、旧命令、旧的环境变量、原来的默认目录都照用，记忆库不用迁移。下面这几种，看一眼：
+
+- **以前为 `memory_recall_dual` 设过 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 的**：升级以后 `memory_search` 也会用上，把库里没封存的原文都发给那个本机服务去算，记忆目录里多一个 `meaning-vectors.v1.jsonl`。不想要，就别设。
+- **用 `createApp` 嵌进自己宿主、又设了这两个变量的**：`memory_search` 回的是 Promise，要等它。
+- **拿说明、报错、启动日志，或者 MCP 服务自报的名字整句比对的**：名字换成 then-later 了，改成认错误码。
+- **`THEN_LATER_DATA_DIR` 和 `WHALE_DATA_DIR` 都设了、又不是同一个地方的**：程序会停下，什么都不读、不写，去掉一个就好。
+- English: upgrade as usual. The old package names, commands, environment variables and default directory all keep working, and nothing has to be migrated. Check four cases. If you set `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` for `memory_recall_dual`, `memory_search` now uses them too: the text of every record that is not sealed goes to that local service, and `meaning-vectors.v1.jsonl` appears in the memory directory. If you also embed `createApp` in your own host, `memory_search` then returns a Promise. If you compare help, messages, startup logs or the reported server name word for word, they now say then-later; use error codes instead. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, programs stop without reading or writing anything until you remove one.
 
 ### Changed — 改名叫 then-later
 
-这个库以前叫 whale-memory，这一节往下是那时写的，名字照旧。*then* 是当时的原话，*later* 是后来的看法。**已经在用的什么都不用做，照常升级**；想换成新名字，看[改名说明](docs/renamed-zh.md)。
+这个库以前叫 whale-memory，0.47.0 和更早的各节是那时写的，名字照旧。*then* 是当时的原话，*later* 是后来的看法。**已经在用的什么都不用做，照常升级**；想换成新名字，看[改名说明](docs/renamed-zh.md)。
 
 - **包**：`whale-memory-core` 改叫 `then-later`，`whale-memory-mcp` 改叫 `then-later-mcp`。两个旧包每个新版本都接着发，里面只剩一层壳：以前的每个入口、每个导出名都还在，拿到的就是 then-later 里的同一个东西。
 - **命令**：`then-later`、`then-later-mcp`、`then-later-serve`、`then-later-demo`。以前的四个由旧包带着。主命令多收一个 `demo`，试一下只要 `npx -y then-later demo`。
@@ -17,19 +27,18 @@
 - **没改的**：磁盘上的文件、备份包的格式。新版本打的备份以前的版本导得进，反过来也行。书桌 `whale-desk` 和 `whale-drafts`、`whale-emotion-intake` 两个小包这次不改名。
 - English: whale-memory is now called then-later. If you already use it, there is nothing to do: `whale-memory-core` and `whale-memory-mcp` are still published with every version and hand everything to `then-later` and `then-later-mcp`, the old commands and file paths still run, `WHALE_*` variables still count, and an existing `~/.whale-memory/data` stays in use. New installs use `~/.then-later/data`. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, programs stop without reading or writing anything and ask you to remove one. Help, messages and the name the MCP server reports have changed, so do not compare them word for word; error codes are the same. Files on disk and backup packages keep their format, and versions before and after the rename can read each other's backups. To move to the new name, see [what changed](docs/en/renamed.md).
 
-## [Unreleased] 0.48.0
-
 ### Added — 查以前的对话，也可以按意思找（实验层，要自己开一个算向量的服务）
 
 - 以前 `searchMemory` 只按字面找，换了说法、一个字都没对上的，找不到或者排不上来。现在本机开着一个算向量的服务（Ollama、llama-server 这类），就可以让字面、意思各占一半来排先后。**不接的，输出跟以前逐字节一样。**
 - 先跑 `refreshVectors(dir, { embed, embedKind })`，把库里的算好；再把问句的向量一起交给 `searchMemory(dir, question, { allows, vector, embedKind })`。返回里多一个 `vectors`，说用没用上、为什么、差几段；用上了，每组多一个 `similarity`，是最像问句的那一段的余弦，结尾说明也改成「按字面和意思找到」。例子见 [README](README.md#查过去的对话)。
-- **MCP 和本机 HTTP 服务不用写代码**：启动前设好 `WHALE_EMBED_PORT`、`WHALE_EMBED_MODEL` 两个环境变量，`memory_search` 就自己补、自己用。查之前最多补 32 段，剩下的在后台接着补；服务不通，这一问最多多等 2 秒，照字面答，一分钟以后再去问。结果里多一个 `vectors`，说用没用上。见[也按意思找](adapters/mcp/README.md#也按意思找)。
+- **MCP 和本机 HTTP 服务不用写代码**：启动前设好 `THEN_LATER_EMBED_PORT`、`THEN_LATER_EMBED_MODEL` 两个环境变量（以前的 `WHALE_` 开头的也认），`memory_search` 就自己补、自己用。查之前最多补 32 段，剩下的在后台接着补；服务不通，这一问最多多等 2 秒，照字面答，一分钟以后再去问。结果里多一个 `vectors`，说用没用上。见[也按意思找](adapters/mcp/README.md#也按意思找)。
 - **会变的地方**：以前为 `memory_recall_dual` 设过这两个变量的，升级以后 `memory_search` 也会用上：把库里没封存的原文都发给那个本机服务去算，记忆目录里多一个 `meaning-vectors.v1.jsonl`。不想要，就别设。用 `createApp` 嵌进自己宿主的，设了这两个变量，`memory_search` 回的就是 Promise。
 - **会多写一个文件**：记忆目录里的 `meaning-vectors.v1.jsonl`。用 bge-m3 时一段约 1.5 KB，一万条短记录约 17 MB。没有原文，但能反推出大概的意思。备份不带，删了能重算；撤回一条经历时，它的那几行一起删。你自己放在记忆目录里的文件照旧不动、照旧进备份，叫 `vectors.jsonl` 的也一样。
 - **`embed` 会拿到库里全部没封存的原文**，每个会话的都在内。接外面的服务，就等于把它们发出去。
 - **头一回用一个模型，先考它认不认得中文、英文**：每种十对意思一样、用字不同的短句，二十次里中不到十次，就是不认得，那种话的问句照字面排。`vectors` 的原因写 `language`，`refreshVectors` 返回的 `languages` 也写着。起因是只懂英文的 all-MiniLM-L6-v2 接上中文的库，四批中文题全都更差，找齐的少 5.6～20.3 个百分点，却不报错。只拦得住完全不认得的；也只看问句是哪种话，库是中文、问句全是英文的，只懂英文的模型照样会用上。
 - 实测（bge-m3，不调大模型）：
   - 一套新编的虚构题，中英各六个人、204 道有依据的，前 8 条找齐全部依据的从 60.8% 到 77.9%。这是轮流留一个人出来考的数，多 17.2 点，95% 区间 10.3～24.0。好处多在问句跟原话用字重得少的题上。
+  - 同一套题没公开的那一半，[考法先公布](https://github.com/firefly1office/lookingback-bench/blob/main/sealed/used.md)、只考一遍：从 67.2% 到 78.6%，多 11.4 点（6.7～16.1），中文 79.4% → 85.9%，英文 55.1% → 71.3%。单用向量不看字面的是 77.7%，跟它分不出高下。
   - [流年](https://github.com/zyssnhai/qi-liunian) 800 道，前五场找齐的从 599 到 627 题。按四个世界算，区间含 0，还说不准。
   - 另外三批都没变坏：`eval:v2` 290 → 296 题（共 302），pa-mem-bench 的一半 154 → 164 题（共 212），LoCoMo 后五段（英文）614 → 617 题（共 773）。
   - 换成 multilingual-e5-small，同样各占一半：上面那套题 60.8% → 71.6%，`eval:v2` 297 题，pa-mem-bench 166 题；一场对话逐句存的没好处，LoCoMo 614 → 594 题，流年 599 → 594 题。
@@ -43,7 +52,7 @@
   - 同一个服务底下换了模型，名字没改的，下一问就认得出来：那一问照字面答，再下一问重算。几个程序接同一个目录的，模型的名字要写得一字不差，不然互相清掉、来回重算。
   - 0.47 和更早的版本不认识这个文件，用它们撤回的，那几行要等新版本下次 `refreshVectors`，或者用同一个 id 再撤一次才清。
   - 在 bge-m3 上考过，推荐用它。multilingual-e5-small：一条记一件事的，中英都找得更全；一场对话逐句存的，接了没好处。只懂英文的模型别接中文的记忆。别的没试过。
-- English: `searchMemory` can now rank by wording and meaning together, half each, if you run an embedding service. Fill the vectors with `refreshVectors(dir, { embed, embedKind })`, then pass the question's vector to `searchMemory` as `vector` with the same `embedKind`. Without them the output is byte-identical to before. With the MCP server or the local HTTP service, setting `WHALE_EMBED_PORT` and `WHALE_EMBED_MODEL` is enough; `memory_search` does the rest. If you already set them for `memory_recall_dual`, `memory_search` starts using them after the upgrade. This writes `meaning-vectors.v1.jsonl` to the memory directory (about 17 MB for 10,000 short records with bge-m3); backups leave it out, and withdrawing an entry deletes its lines. `embed` receives the text of every record that is not sealed, so an outside service means sending it out. If any visible passage has no vector, that search falls back to wording, and `vectors` in the result says why. A passage too long for the service is cut in half and tried again, down to 200 characters, so its vector covers only the beginning; it is computed again once the service accepts more. The first time a model is used it is tested on short sentence pairs; questions in a language it does not know (Chinese or English) also go by wording. Measured with bge-m3: on a new fictional set (204 questions, half English) complete evidence in the top 8 went from 60.8% to 77.9%; it does not make "not found" more likely when the records hold no answer. With 10,000 short records a search took 0.57 s instead of 0.44 s, and about 1 s instead of 0.5 s right after a write; with 30,000, about 4.5 s instead of 2.7 s right after a write (time spent computing vectors not included). If several programs share one memory directory, spell the model name exactly the same in each. See the [README](README.en.md#search-past-conversations) and [Searching by meaning](docs/en/connect.md#searching-by-meaning).
+- English: `searchMemory` can now rank by wording and meaning together, half each, if you run an embedding service. Fill the vectors with `refreshVectors(dir, { embed, embedKind })`, then pass the question's vector to `searchMemory` as `vector` with the same `embedKind`. Without them the output is byte-identical to before. With the MCP server or the local HTTP service, setting `THEN_LATER_EMBED_PORT` and `THEN_LATER_EMBED_MODEL` is enough (the old names starting with `WHALE_` still count); `memory_search` does the rest. If you already set them for `memory_recall_dual`, `memory_search` starts using them after the upgrade. This writes `meaning-vectors.v1.jsonl` to the memory directory (about 17 MB for 10,000 short records with bge-m3); backups leave it out, and withdrawing an entry deletes its lines. `embed` receives the text of every record that is not sealed, so an outside service means sending it out. If any visible passage has no vector, that search falls back to wording, and `vectors` in the result says why. A passage too long for the service is cut in half and tried again, down to 200 characters, so its vector covers only the beginning; it is computed again once the service accepts more. The first time a model is used it is tested on short sentence pairs; questions in a language it does not know (Chinese or English) also go by wording. Measured with bge-m3: on a new fictional set (204 questions, half English) complete evidence in the top 8 went from 60.8% to 77.9%, and on the unpublished half of that set, run once under [rules published beforehand](https://github.com/firefly1office/lookingback-bench/blob/main/sealed/used.md), from 67.2% to 78.6% (ranking by vectors alone: 77.7%, no clear difference); it does not make "not found" more likely when the records hold no answer. With 10,000 short records a search took 0.57 s instead of 0.44 s, and about 1 s instead of 0.5 s right after a write; with 30,000, about 4.5 s instead of 2.7 s right after a write (time spent computing vectors not included). If several programs share one memory directory, spell the model name exactly the same in each. See the [README](README.en.md#search-past-conversations) and [Searching by meaning](docs/en/connect.md#searching-by-meaning).
 
 ### Fixed — 教程里的 `my-ai.mjs`：话太长，当场就说没记下
 

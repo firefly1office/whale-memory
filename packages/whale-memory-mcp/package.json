@@ -1,6 +1,6 @@
 {
   "name": "whale-memory-mcp",
-  "version": "0.47.0",
+  "version": "0.48.0",
   "mcpName": "io.github.firefly1office/whale-memory",
   "description": "Renamed to then-later-mcp. This package keeps working and starts the same MCP server.",
   "type": "module",
@@ -13,8 +13,8 @@
     "bin"
   ],
   "dependencies": {
-    "then-later": "0.47.0",
-    "whale-memory-core": "0.47.0"
+    "then-later": "0.48.0",
+    "whale-memory-core": "0.48.0"
   },
   "engines": {
     "node": ">=20"
