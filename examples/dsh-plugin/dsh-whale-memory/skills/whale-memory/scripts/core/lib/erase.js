@@ -132,40 +132,62 @@ function withdrawnIds(tombRows, infos, key, eventIds) {
   return new Set([...[...withdrawnCurs(tombRows), ...own].filter((id) => !held.has(id)), ...eventIds])
 }
 
-// 临时文件里的行，是不是都有着落：现用文件里有，或者就是撤回掉的。拿撤回前读到的现用内容比，gone 是撤回掉的 id。
-// 迁移换文件那一刻被杀掉，别的进程刚追加的一行可能只在临时文件里：有一行没着落，就不能删。
-function accounted(name, text, current, gone) {
-  const known = new Set(current[name].map((line) => line.text.replace(/\r$/, '')))
-  const rowsById = new Map()
-  const curOf = new Map()
-  const laters = new Set()
-  for (const { row } of current[RECORDS]) {
-    const one = classifyRow(row)
-    if (!one.ok) continue
-    rowsById.set(one.cur, [...(rowsById.get(one.cur) || []), withoutMoved(row)])
-    if (one.raw) curOf.set(one.raw, one.cur)
-    for (const e of Array.isArray(row.later) ? row.later : []) laters.add(laterKey(one.cur, e))
+const bare = (text) => text.replace(/\r$/, '')
+
+// 一份文件里每样东西各有几份。两行一模一样是两件事，不是一行抄了两遍：同一毫秒想起两次，就是两行一样的。
+// 后记和想起次数，迁移会从经历行搬进事件文件，所以两边用同一个键。
+function tally(name, lines, curOf) {
+  const out = new Map()
+  const add = (key) => out.set(key, (out.get(key) || 0) + 1)
+  const owner = (row) => curOf.get(row?.id) ?? row?.id
+  for (const { text, row } of lines) {
+    if (name === RECORDS) {
+      const { cur } = classifyRow(row)
+      add('row ' + cur + ' ' + withoutMoved(row))
+      for (const e of Array.isArray(row.later) ? row.later : []) add(laterKey(cur, e))
+      // 同一条经历有好几行时，读取和迁移都只认第一行的次数
+      if (!out.has('recalls ' + cur)) out.set('recalls ' + cur, Number(row.recalls) || 0)
+    } else if (name === 'later-events.jsonl') add(laterKey(owner(row), row))
+    else {
+      add(name + ' ' + bare(text))
+      if (name === 'recall-events.jsonl') add('recalls ' + owner(row))
+    }
   }
-  const eventKey = (row) => laterKey(curOf.get(row?.id) ?? row?.id, row)
-  for (const { row } of current['later-events.jsonl']) laters.add(eventKey(row))
+  return out
+}
+
+// 现用文件里每样东西有几份。迁移断在半路时，同一条后记在经历行和事件文件里各有一份，其实是一件事：取多的那边，不相加
+function stockOf(current) {
+  const curOf = new Map(current[RECORDS].map(({ row }) => classifyRow(row)).filter((one) => one.raw).map((one) => [one.raw, one.cur]))
+  const have = new Map()
+  for (const [name, lines] of Object.entries(current)) {
+    for (const [key, n] of tally(name, lines, curOf)) have.set(key, Math.max(n, have.get(key) || 0))
+  }
+  return { curOf, have }
+}
+
+// 临时文件里的行，是不是都有着落：撤回掉的不算，别的在现用文件里都要有，份数也不能更少。拿撤回前读到的现用内容比，gone 是撤回掉的 id。
+// 迁移换文件那一刻被杀掉，别的进程刚追加的一行可能只在临时文件里：有一行没着落，就不能删。
+function accounted(name, text, current, gone, { curOf, have }) {
   const { keys } = EVENT_FILES.find((f) => f.name === name) || {}
+  const rest = []
   const lines = text.split('\n')
-  return lines.every((raw, index) => {
-    const line = raw.replace(/\r$/, '')
-    if (!line.trim() || known.has(line)) return true
+  for (const [index, line] of lines.entries()) {
+    if (!line.trim()) continue
     let row
     try { row = JSON.parse(line) } catch {
-      // 写到一半断掉的最后一行：是现用某一行的开头，或者看得出 id 已经撤回
-      if (index !== lines.length - 1) return false
+      // 写到一半断掉的最后一行：看得出 id 已经撤回，或者是现用某一行的开头。这样开头的，现用文件里也要比前面的多一行
       const head = line.replace(/\uFFFD+$/, '')
-      return [...known].some((full) => full.startsWith(head)) || gone.has(/^\{"id":"([^"\\]+)"/.exec(head)?.[1])
+      const like = (list) => list.filter((one) => one.text.startsWith(head)).length
+      if (index === lines.length - 1 && (gone.has(/^\{"id":"([^"\\]+)"/.exec(head)?.[1]) || like(current[name]) > like(rest))) continue
+      return false
     }
-    if (name !== RECORDS) return eventIdsOf(row, keys).some((id) => gone.has(id)) || (name === 'later-events.jsonl' && laters.has(eventKey(row)))
-    const one = classifyRow(row)
-    if (!one.ok) return false
-    if (gone.has(one.cur)) return true
-    return Boolean(rowsById.get(one.cur)?.includes(withoutMoved(row))) && (Array.isArray(row.later) ? row.later : []).every((e) => laters.has(laterKey(one.cur, e)))
-  })
+    const one = name === RECORDS && classifyRow(row)
+    if (one && !one.ok) return false
+    if (one ? gone.has(one.cur) : eventIdsOf(row, keys).some((id) => gone.has(id))) continue
+    rest.push({ text: line, row })
+  }
+  return [...tally(name, rest, curOf)].every(([key, n]) => (have.get(key) || 0) >= n)
 }
 
 // 以前写到一半被杀掉的重写，会留下一份临时文件，里面是那时候的全部正文。整库写锁拿在手里，没有人正在写。
@@ -174,6 +196,7 @@ function accounted(name, text, current, gone) {
 function clearTemps(dir, current, gone) {
   const stuck = []
   const inodes = []
+  let stock = null
   let entries = []
   try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return { stuck, inodes, unchecked: true } }
   for (const e of entries) {
@@ -183,7 +206,7 @@ function clearTemps(dir, current, gone) {
     try {
       inodes.push(fs.statSync(file, { bigint: true }).ino)
       // 夜间整理的建议是算出来的，丢了重算就有，不用核
-      if (!spec.derived && !accounted(spec.name, fs.readFileSync(file, 'utf8'), current, gone)) stuck.push(e.name)
+      if (!spec.derived && !accounted(spec.name, fs.readFileSync(file, 'utf8'), current, gone, (stock ??= stockOf(current)))) stuck.push(e.name)
       else fs.rmSync(file, { force: true })
     } catch { stuck.push(e.name) }
   }

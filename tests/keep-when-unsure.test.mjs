@@ -1,7 +1,7 @@
 // 拿不准就留着：说不清一份旧东西还有没有用的时候，不删它，也不把没做完说成做完了。
 //   · 备份轮换：新的那份顶不上（少了经历、读不出来）的旧备份不删；
 //   · 迁移：新文件已经换上去了，旧的那份删不掉，不能当成没换成、把一起换的撤掉；
-//   · 撤回：临时文件里有现用文件没有的行，不删，点名；记忆目录被断掉的导入挪开了，不说「没有这条」；
+//   · 撤回：临时文件里有现用文件没有的行，或者同样的行份数更多，不删，点名；记忆目录被断掉的导入挪开了，不说「没有这条」；
 //     旧内容还有别的名字指着（硬链接），说一声。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -430,6 +430,144 @@ test('撤回：写到一半断掉的临时文件，每一行都对得上就照�
     assert.equal('leftoverCopies' in erase(mem, rows[1].id), false)
     assert.deepEqual(temps(mem), [])
   }
+})
+
+// 两行一模一样，是两件事：同一毫秒想起两次，事件文件里就是两行一样的
+const AT = '2026-11-01T03:00:00.000Z'
+const line = (row) => JSON.stringify(row) + '\n'
+const row = (id, extra) => line({ id, at: AT, day: '2026-11-01', then: { text: id }, ...extra })
+const recalled = (id) => line({ id, at: AT, query: '海', chatKey: '' })
+const note = { at: AT, day: '2026-11-01', thought: '后来的想法' }
+const noted = (id) => ({ id, ...note })
+
+test('撤回：一模一样的行也数份数，现用文件里少一份就不删临时文件，点名；补回去再撤一次就清', (t) => {
+  const { mem, main } = layout(t)
+  const lines = {
+    'recall-events.jsonl': recalled('exp_b'),
+    'later-events.jsonl': line(noted('exp_b')),
+    'unfinished-events.jsonl': line({ id: 'exp_b', at: AT, day: '2026-11-01', choice: 'shelved' }),
+    'link-events.jsonl': line({ from: 'exp_b', to: 'exp_c', at: AT, day: '2026-11-01', reason: '同一天' }),
+    'fact-events.jsonl': line({ v: 1, type: 'fact_set', id: 'fe_1', key: '口味', value: '拿铁', at: AT, day: '2026-11-01', expId: 'exp_b' }),
+    [MAIN]: row('exp_b')
+  }
+  fs.writeFileSync(main, row('exp_a') + row('exp_c'))
+  for (const [name, text] of Object.entries(lines)) fs.appendFileSync(path.join(mem, name), text)
+  for (const [name, text] of Object.entries(lines)) {
+    const temp = tempOf(mem, name)
+    fs.writeFileSync(temp, text + text)
+    assert.deepEqual(erase(mem, 'exp_a').leftoverCopies, [path.basename(temp)], name + '：现用一行，临时文件两行')
+    assert.equal(fs.readFileSync(temp, 'utf8'), text + text, name + '：原样留着')
+    // 第二行只写了一半，也是第二行
+    fs.writeFileSync(temp, text + text.slice(0, -4))
+    assert.deepEqual(erase(mem, 'exp_a').leftoverCopies, [path.basename(temp)], name + '：第二行断在半截')
+    fs.appendFileSync(path.join(mem, name), text)
+    fs.writeFileSync(tempOf(mem, name), text + text)
+    fs.writeFileSync(tempOf(mem, name), text)
+    assert.equal('leftoverCopies' in erase(mem, 'exp_a'), false, name + '：份数够了；几份临时文件各比各的，不加在一起')
+    assert.deepEqual(temps(mem), [], name)
+  }
+})
+
+test('撤回：想起迁移时盘满，别的进程刚记的一次没接回来；撤另一条，不把留着它的旧文件清掉', (t) => {
+  const { data, mem, main } = layout(t)
+  const events = path.join(mem, 'recall-events.jsonl')
+  fs.writeFileSync(main, row('exp_a', { recalls: 1 }) + row('exp_b'))
+  fs.writeFileSync(events, recalled('exp_b'))
+  // 不拿锁的旧宿主，在换文件的空当里又记了同一毫秒的一次；接回去的时候盘满
+  const append = fs.appendFileSync
+  const res = patched('linkSync', (real) => (from, to) => { real(from, to); if (from === events) append(events, recalled('exp_b')) }, () =>
+    patched('appendFileSync', (real) => (file, ...rest) => (file === events ? fail('ENOSPC') : real(file, ...rest)), () => migrateRecall({ dataDir: data, apply: true })))
+  assert.equal(res.ok, true, JSON.stringify(res))
+  const [old] = res.leftover
+  assert.equal(exp.loadAll(mem).find((r) => r.id === 'exp_b').recalls, 1, '前提：现用文件里少一次')
+  assert.deepEqual(erase(mem, 'exp_a').leftoverCopies, [path.basename(old)])
+  assert.equal(fs.readFileSync(old, 'utf8'), recalled('exp_b').repeat(2))
+  fs.appendFileSync(events, recalled('exp_b'))
+  assert.equal('leftoverCopies' in erase(mem, 'exp_a'), false)
+  assert.equal(exp.loadAll(mem)[0].recalls, 2)
+})
+
+test('撤回：后记、想起次数在经历行里还是在事件文件里都算；两边都有的只算一份', (t) => {
+  const { mem, main } = layout(t)
+  const LATER = 'later-events.jsonl', RECALL = 'recall-events.jsonl'
+  const twice = { later: [note, note] }, once = { later: [note] }
+  const old = { formerId: 'old_b' }
+  // [现用经历行, 现用后记事件, 现用想起事件, 临时文件是哪个, 里面写什么, 该不该留]
+  const cases = [
+    ['行内两条，搬过去只剩一条', row('exp_b'), [noted('exp_b')], 0, MAIN, row('exp_b', twice), true],
+    ['行内两条，搬过去也是两条', row('exp_b'), [noted('exp_b'), noted('exp_b')], 0, MAIN, row('exp_b', twice), false],
+    ['事件两条，行内只有一条', row('exp_b', once), [], 0, LATER, line(noted('exp_b')).repeat(2), true],
+    ['事件两条，行内也是两条', row('exp_b', twice), [], 0, LATER, line(noted('exp_b')).repeat(2), false],
+    ['迁移断在半路，一条后记两边都有：是一条', row('exp_b', once), [noted('exp_b')], 0, MAIN, row('exp_b', twice), true],
+    ['挂在旧 id 上的，和当前 id 是同一条经历', row('exp_b', old), [noted('exp_b'), noted('old_b')], 0, LATER, line(noted('old_b')).repeat(2), false],
+    ['挂在旧 id 上的，也只有一条', row('exp_b', old), [noted('exp_b')], 0, LATER, line(noted('old_b')).repeat(2), true],
+    ['行内记着三次，事件只有两次', row('exp_b'), [], 2, MAIN, row('exp_b', { recalls: 3 }), true],
+    ['行内记着三次，事件也有三次', row('exp_b'), [], 3, MAIN, row('exp_b', { recalls: 3 }), false],
+    ['行内记着三次，现用的行也是三次', row('exp_b', { recalls: 3 }), [], 0, MAIN, row('exp_b', { recalls: 3 }), false],
+    ['行内记着三次，现用的行只有两次', row('exp_b', { recalls: 2 }), [], 0, MAIN, row('exp_b', { recalls: 3 }), true],
+    ['迁移断在半路，两次想起两边都有：是两次', row('exp_b', { recalls: 2 }), [], 2, MAIN, row('exp_b', { recalls: 3 }), true],
+    ['同一条经历写了两行：次数只认第一行，迁移也只搬第一行的', row('exp_b').repeat(2), [], 2, MAIN, row('exp_b', { recalls: 2 }) + row('exp_b', { recalls: 5 }), false]
+  ]
+  for (const [what, live, laters, recalls, name, text, keep] of cases) {
+    for (const f of temps(mem)) fs.rmSync(path.join(mem, f))
+    fs.writeFileSync(main, row('exp_a') + live)
+    fs.writeFileSync(path.join(mem, LATER), laters.map(line).join(''))
+    fs.writeFileSync(path.join(mem, RECALL), recalled('exp_b').repeat(recalls))
+    const temp = tempOf(mem, name)
+    fs.writeFileSync(temp, text)
+    fs.rmSync(path.join(mem, 'tombstones.jsonl'), { force: true })
+    const res = erase(mem, 'exp_a')
+    assert.equal(res.removed.records, 1, what)
+    assert.deepEqual(res.leftoverCopies || [], keep ? [path.basename(temp)] : [], what)
+    assert.equal(fs.existsSync(temp), keep, what)
+  }
+})
+
+test('撤回：临时文件里有坏行就留着；行尾是 CRLF 还是 LF，算同一行', (t) => {
+  const { mem, main } = layout(t)
+  const events = path.join(mem, 'recall-events.jsonl')
+  const crlf = (text) => text.replaceAll('\n', '\r\n')
+  fs.writeFileSync(main, row('exp_a') + row('exp_b') + row('exp_c'))
+  const temp = tempOf(mem)
+  // 断在半截的行夹在中间，不算「写到一半的最后一行」；解析得了、但不成一条经历的
+  for (const bad of [row('exp_b').slice(0, -9), '{"id":"exp_b"}']) {
+    fs.writeFileSync(temp, bad + '\n' + row('exp_c'))
+    assert.deepEqual(erase(mem, 'exp_a').leftoverCopies, [path.basename(temp)], bad)
+  }
+  fs.rmSync(temp)
+  const text = recalled('exp_b')
+  for (const [live, old, keep] of [[crlf(text), text, false], [text, crlf(text), false], [crlf(text), text + text, true], [text, crlf(text + text), true]]) {
+    fs.writeFileSync(events, live)
+    const file = tempOf(mem, 'recall-events.jsonl')
+    fs.writeFileSync(file, old)
+    assert.deepEqual(erase(mem, 'exp_a').leftoverCopies || [], keep ? [path.basename(file)] : [], JSON.stringify([live, old]))
+    fs.rmSync(file, { force: true })
+  }
+})
+
+test('撤回：撤回掉的那条，临时文件里有几份都不拦着清；夜间整理的建议丢了重算就有，也不核', (t) => {
+  const { mem, main } = layout(t)
+  fs.writeFileSync(main, row('exp_a', { recalls: 1, later: [note] }) + row('exp_b'))
+  fs.writeFileSync(path.join(mem, 'recall-events.jsonl'), recalled('exp_a') + recalled('exp_b'))
+  fs.writeFileSync(tempOf(mem), row('exp_a', { recalls: 9, later: [note, note] }).repeat(2) + row('exp_b'))
+  fs.writeFileSync(tempOf(mem, 'recall-events.jsonl'), recalled('exp_a').repeat(3) + recalled('exp_b'))
+  fs.writeFileSync(tempOf(mem, 'consolidate-events.jsonl'), line({ id: 'cs_1', summary: '只在这里的建议', ids: ['exp_b'] }))
+  assert.equal('leftoverCopies' in erase(mem, 'exp_a'), false)
+  assert.deepEqual(temps(mem), [])
+})
+
+test('撤回：和现用文件一样的临时文件，断在哪个字节都照样清', (t) => {
+  const { mem, main } = layout(t)
+  fs.writeFileSync(main, row('exp_a') + row('exp_b', { then: { text: '风很大' } }) + row('exp_c', { recalls: 2, later: [note, note] }))
+  fs.writeFileSync(path.join(mem, 'recall-events.jsonl'), recalled('exp_a') + recalled('exp_b').repeat(2) + recalled('exp_c'))
+  for (const name of [MAIN, 'recall-events.jsonl']) {
+    const whole = fs.readFileSync(path.join(mem, name))
+    // 文件名里的数字减 1000，就是断在第几个字节
+    for (let cut = 0; cut <= whole.length; cut++) fs.writeFileSync(path.join(mem, name + '.tmp-' + (1000 + cut) + '-' + crypto.randomUUID()), whole.subarray(0, cut))
+  }
+  assert.ok(temps(mem).length > 500)
+  assert.deepEqual(erase(mem, 'exp_a').leftoverCopies || [], [])
+  assert.deepEqual(temps(mem), [])
 })
 
 test('撤回：恢复备份断在两次改名之间，不说「没有这条」；接回来以后能撤', (t) => {

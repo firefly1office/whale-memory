@@ -37,6 +37,13 @@
 - **管不到的**：0.46.0 和更早的版本迁移后记断在半路的，没有留下回执，认不出来，再跑还是会留两条（宁可多一条，不吞掉一条）。先用脚本导出的 `rollback()` 退回迁移前，再跑，见[迁移](docs/archive/storage-events.md#迁移)。
 - English: if `migrate-later-events` or `migrate-recall-events` is interrupted between replacing the event file and replacing the experiences file, running it again now finishes the job. Later notes are no longer doubled, and the recall migration no longer stops and asks for `--force`. The later-notes receipt no longer contains note text; receipts written by 0.46.0 and earlier do, and can be deleted once that migration is done. A later-notes migration interrupted under 0.46.0 or earlier left no receipt: roll it back first. See [Migration](docs/archive/en/storage-events.md#migration).
 
+### Fixed — 撤回一条经历时，不再清掉别的经历只剩那里有的一次想起
+
+- 撤回会顺手清掉以前断在半路留下的临时文件（`*.jsonl.tmp-*`），清之前先核对里面每一行现用文件里都有。以前只看有没有，不数份数：同一毫秒想起两次，是两行一模一样的；现用文件里只剩一行时也算「有」，留着两行的那份旧文件就被清掉，另一次再也找不回来。
+- 现在连份数一起比，后记、想起次数、别的事件和经历行都一样。份数不够就留着，回执的 `leftoverCopies` 点名；把少的那行补回去，再撤一次就清。撤回掉的那条不拦。
+- 会碰到的情形很少：迁移时有不拿写锁的旧版本在写，又恰好没能把它写的接回来（比如盘满）。以前已经清掉的，找不回来了。
+- English: withdrawing an experience also removes temporary files left by an interrupted rewrite, once every line in them is accounted for. Identical lines are now counted: two recalls in the same millisecond are two identical lines, and a file holding two while the live file holds one is kept and named in `leftoverCopies`. It used to be deleted, losing one recall of another experience.
+
 ## [0.46.0] - 2026-12-25
 
 ### 升级前先看：哪些用法会变
