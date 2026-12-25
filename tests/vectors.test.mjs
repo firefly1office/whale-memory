@@ -285,13 +285,18 @@ test('max：先补这么多，还差几段说出来；中止了就停在这一�
   assert.deepEqual(await fill(dir, once, { signal: stop.signal }), { added: 16, removed: 0, failed: 0, missing: 19 })
 })
 
-test('段数多的，算一截存一截；两个一起补，不重也不丢', async (t) => {
+test('段数多的，算一截存一截', async (t) => {
+  const dir = tmp(t), embed = fakeEmbed({ dim: 8 }), seen = new Set()
+  days(dir, 300)
+  await refresh(dir, async (texts) => { if (texts.length > 1) seen.add(vectorLines(dir).length); return embed(texts) })
+  assert.deepEqual([...seen], [0, 1 + 256], '每算一批之前，文件里有几行')
+  assert.equal(vectorLines(dir).length, 301)
+})
+
+test('两个一起补，不重也不丢', async (t) => {
   const dir = tmp(t), embed = fakeEmbed({ dim: 8 })
   days(dir, 300)
-  let halfway = 0
-  const watch = async (texts) => { halfway = Math.max(halfway, texts.length > 1 ? vectorLines(dir).length : 0); return embed(texts) }
-  const [one, two] = await Promise.all([refresh(dir, watch), refresh(dir, embed)])
-  assert.ok(halfway >= 257, '没算完就已经存下一截：' + halfway)
+  const [one, two] = await Promise.all([refresh(dir, embed), refresh(dir, embed)])
   assert.equal(one.added + two.added, 300)
   assert.equal(new Set(vectorLines(dir).map((line) => line.hash)).size, 301)
   assert.equal(vectorLines(dir).length, 301)
