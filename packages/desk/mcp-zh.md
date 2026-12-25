@@ -6,7 +6,7 @@
 
 在[发布页](https://github.com/firefly1office/whale-memory/releases)找到最新的 `desk-v` 版本，下载对应的 `whale-desk-setup-*.zip`，解压后 Windows 双击 `Windows-双击运行.cmd`，macOS 双击 `macOS-双击运行.command`（被拦就右键 > 打开），Linux 在目录里运行 `node setup.mjs`。需要 Node.js 22.13 或更新。
 
-它会把书桌装到 `~/.whale-memory/desk-app`，试启动一次确认能用，再登记到本机已装的 Claude Desktop、Claude Code、Cursor、Windsurf、Codex CLI（改配置前先备份）。其他客户端照 `~/.whale-memory/desk-app/mcp-config.json` 填。完成后重开客户端。`node setup.mjs --remove` 撤销登记，数据保留。源码见 [`setup/`](setup/)。
+它会把书桌装到 `~/.whale-memory/desk-app`，试启动一次确认能用，再登记到本机已装的 Claude Desktop、Claude Code、Cursor、Windsurf、Codex CLI（改配置前先备份）。其他客户端照 `~/.whale-memory/desk-app/mcp-config.json` 填。完成后重开客户端。`node setup.mjs --remove` 撤销登记，数据保留。书桌采用 [AGPL-3.0-only](LICENSE) 许可，接入包的源码见 [`setup/`](setup/)。
 
 ## 手动启动
 

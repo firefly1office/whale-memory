@@ -27,6 +27,9 @@ Windows 用户目录路径里含 % 的，自动登记 Claude Code / Codex 可能
 
 MCP 客户端能看到它请求的标题和正文，请用你信任的客户端。
 
+许可：AGPL-3.0-only。全文在旁边的 LICENSE 里，版权说明在 NOTICE 里，都能用记事本打开。
+源码：https://github.com/firefly1office/whale-memory/tree/main/packages/desk
+
 
 whale-desk MCP · one-click setup
 --------------------------------
@@ -43,3 +46,6 @@ If two clients first open the same directory together, only one desk is created.
 The second MCP server reports that the desk is in use and exits.
 Rerun after upgrading or removing a Node.js version.
 Undo: node setup.mjs --remove (only the entry pointing to this install; keeps data and program).
+
+License: AGPL-3.0-only. The full text is in LICENSE and the copyright notice is in NOTICE, next to this file.
+Source: https://github.com/firefly1office/whale-memory/tree/main/packages/desk

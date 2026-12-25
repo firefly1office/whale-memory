@@ -1,5 +1,19 @@
 # whale-desk 变更记录
 
+## [Unreleased]
+
+### Fixed
+
+- 一键接入包补上 `LICENSE` 和 `NOTICE`，「先看我」写明许可和源码地址。以前的接入包漏了这两份文件，npm 包里一直有。许可没变，还是 AGPL-3.0-only。
+
+### Added
+
+- 打接入包的脚本进了仓库：`node tools/pack-desk-setup.mjs --out <目录>`。打完会解开核一遍，少了文件、跟仓库里的对不上，就不留这个包。`--check <zip>` 可以核下载回来的包。
+
+### Documentation
+
+- 中英说明把许可讲准：没改过的书桌架成网络服务，不用另外给源码；改过的才要。
+
 ## [0.2.1] - 2026-12-25
 
 ### Added

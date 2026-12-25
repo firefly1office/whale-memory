@@ -15,6 +15,12 @@
 
 `npm run check` 会依次跑以上五项。
 
+## 公开：打包
+
+| 脚本 | 做什么 |
+| --- | --- |
+| `pack-desk-setup.mjs` | 打书桌的一键接入包：`node tools/pack-desk-setup.mjs --out <目录>`，打完解开核一遍；`--check <zip>` 只核已有的包。不联网，不发布 |
+
 ## 公开：数据维护（读你自己的数据目录）
 
 | 脚本 | 做什么 |

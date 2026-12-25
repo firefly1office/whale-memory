@@ -98,4 +98,4 @@ npm run test:host -- --host-app /absolute/isolated-host-app
 - 首次持久化前中断仍可能丢失本次未落盘内容。本包不是通用操作系统安全沙盒。
 - 不包含真实聊天、记忆、人设、作品、备份、密钥、正式配置或宿主私有资料。
 
-本包采用 [AGPL-3.0-only](LICENSE)，与仓库内 MIT 授权的记忆核心分开。衍生修改和网络服务须按许可证提供对应源码；[负责任使用边界](RESPONSIBLE_USE.md)同时适用。API 在 0.2.x 仍可能调整。
+本包采用 [AGPL-3.0-only](LICENSE)，与仓库内 MIT 授权的记忆核心分开，源码在 [`packages/desk`](https://github.com/firefly1office/whale-memory/tree/main/packages/desk)。把书桌或改过的版本发给别人，要按许可证给出源码；改过以后架成网络服务，也要让用的人拿得到源码。[负责任使用边界](RESPONSIBLE_USE.md)说的是使用时的要求，不改许可证的条文。API 在 0.2.x 仍可能调整。

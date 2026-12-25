@@ -4,7 +4,7 @@
 
 On the [releases page](https://github.com/firefly1office/whale-memory/releases), find the newest `desk-v` release. Download its `whale-desk-setup-*.zip` archive, unzip it, and double-click `Windows-双击运行.cmd` (Windows) or `macOS-双击运行.command` (macOS; if blocked, right-click > Open). On Linux run `node setup.mjs` in the folder. Node.js 22.13+ is required.
 
-It installs whale-desk into `~/.whale-memory/desk-app`, starts it once to check that it works, and registers it with Claude Desktop, Claude Code, Cursor, Windsurf and Codex CLI when they are installed. Client configs are backed up first. For other clients, copy the entry from `~/.whale-memory/desk-app/mcp-config.json`. Restart the client afterwards. `node setup.mjs --remove` unregisters it and keeps your data. Source: [`setup/`](setup/).
+It installs whale-desk into `~/.whale-memory/desk-app`, starts it once to check that it works, and registers it with Claude Desktop, Claude Code, Cursor, Windsurf and Codex CLI when they are installed. Client configs are backed up first. For other clients, copy the entry from `~/.whale-memory/desk-app/mcp-config.json`. Restart the client afterwards. `node setup.mjs --remove` unregisters it and keeps your data. The desk is licensed under [AGPL-3.0-only](LICENSE), and the setup source is in [`setup/`](setup/).
 
 ## Manual start
 
