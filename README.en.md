@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/whale-memory-core"><img alt="npm version" src="https://img.shields.io/npm/v/whale-memory-core"></a>
   <a href="https://github.com/firefly1office/whale-memory/actions/workflows/check.yml?query=branch%3Amain"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/firefly1office/whale-memory/check.yml?branch=main&amp;label=CI"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/npm/l/whale-memory-core"></a>
+  <a href="packages/core/LICENSE"><img alt="Memory core license, MIT" src="https://img.shields.io/npm/l/whale-memory-core?label=core"></a>
   <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory score on Glama" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
@@ -198,16 +198,26 @@ Open now: colloquial Chinese queries · a Chinese end-to-end comparison · a Chi
 - [whale-desk](packages/desk/README.md) is a separate preview of a private workspace with scheduling and versioned drafts. [Autonomy agreement](packages/desk/AUTONOMY.md)
 - [Backup and restore drills](docs/scale-zh.md) · [English docs](docs/en/README.md) · [Chinese docs](docs/README.md)
 
+## Licenses
+
+You can self-host the memory library, switch models and take your data with you. For MCP, check which command you run.
+
+| What you use | License |
+|---|---|
+| The memory library `whale-memory-core` and the memory server `whale-memory-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
+| Everything else in this repository: adapters, examples, tools, docs, and the small packages `whale-drafts` and `whale-emotion-intake` | [MIT](LICENSE), unless a file carries its own license notice |
+| The `whale-desk` workspace: everything in `packages/desk`, including the `whale-desk-mcp` command and the one-click setup archive (requires Node.js 22.13+) | [AGPL-3.0-only](packages/desk/LICENSE) · [Desk notice](packages/desk/NOTICE) |
+
+Keep the copyright and permission notices when distributing copies or substantial portions of the MIT code. See [third-party notices](THIRD_PARTY_NOTICES.md) for the sources and licenses of third-party code and evaluation materials.
+
 <details>
-<summary>Development checks and licenses</summary>
+<summary>Development checks</summary>
 
 ```sh
 npm test
 npm run check
 npm run check:desk
 ```
-
-The core is [MIT licensed](LICENSE). The separate `packages/desk` package uses [AGPL-3.0-only](packages/desk/LICENSE) and requires Node.js 22.13+.
 
 [CI](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 

@@ -1,10 +1,12 @@
 # 第三方声明
 
-whale-memory 自身的许可见根目录的 [LICENSE](LICENSE)（MIT）。这个文件登记从别的项目取来的东西和仅用于外部评测的数据集，分三类：
+仓库默认采用 [MIT](LICENSE)，记忆核心和记忆 MCP 服务都在内。留白书桌（`packages/desk`，含 `whale-desk-mcp`）单独采用 [AGPL-3.0-only](packages/desk/LICENSE)，范围见[书桌声明](packages/desk/NOTICE)。
+
+下文按来源和用途列出第三方代码、设计参考和评测数据。
 
 - **取了代码或直接移植**：附上完整的许可文本。许可证要求这样做，也让每个用这个包的人知道来源。
 - **只参考了做法，没有取代码**：列出来是为了让来源查得清。许可证不要求，是我们自己的规矩。
-- **仅用于外部评测的数据集**：不随仓库分发，只记录来源、许可证、用途和验证方式。
+- **仅用于外部评测的数据集**：不随仓库分发，写明来源、许可和评测方法。测试样例里有一句便签跟其中一个数据集相同，也写在下面。
 
 ## 取了代码或直接移植
 
@@ -117,7 +119,7 @@ SOFTWARE.
 
 ## 只参考了做法，没有取代码
 
-这一类只看过项目的 README，源码没有打开过，也没有复制任何一行；实现是照 README 里描述的做法自己写的。
+这一类没有复制任何一行；实现是照 README 里描述的做法自己写的。
 
 | 项目 | 许可证 | 参考了什么 | 用在哪 |
 |---|---|---|---|
@@ -125,7 +127,7 @@ SOFTWARE.
 | [Mnemosyne](https://github.com/mnemosyne-oss/mnemosyne) | MIT | README 里的变更前预览 | `packages/core/lib/self-experience.js`、`packages/core/lib/seal-events.js` 及 CLI、MCP 封存入口 |
 | [aiduMEI](https://github.com/monkey2jack/aiduMEI) | MIT | 同一个工具用同样的参数连续失败时，在回执里提醒。它的做法是拦下，这里只提醒。另参考 README 的最近宿主写入时间，在已认证 HTTP 指标中记录本实例的新增经历时间 | `packages/core/bin/whale-memory-mcp.mjs`、`packages/core/bin/whale-memory-serve.mjs` |
 
-AGPL、自定义许可和没有许可证的项目，源码没有下载过，也没有打开过。
+AGPL、自定义许可和没有许可证的项目：只借想法，一行代码都没有复制。
 
 ## 仅用于外部评测的数据集
 
@@ -141,8 +143,8 @@ AGPL、自定义许可和没有许可证的项目，源码没有下载过，也�
 
 - 来源：<https://github.com/Tobi1chi/pa-mem-bench>（MIT）。
 - 用在哪：`tools/eval-pa-mem-bench.mjs` 读取它的 `seedFacts` / `cases` 数据格式和本地数据，做中文事实召回评测。
-- 没有移植它的评测代码。数据不复制进本仓库，也不随仓库分发；结果只保留聚合指标、文件名、字节数和 SHA-256。
-- 验证它的测试：`tests/eval-pa-mem-bench.test.mjs`，测试数据全部是另行编写的虚构中文小集。
+- 没有移植它的评测代码。完整数据集由使用者在本地提供，结果只保留聚合指标、文件名、字节数和 SHA-256。
+- `tests/eval-pa-mem-bench.test.mjs` 用小型中文样例验证评测程序。其中一条当日便签跟上游题库里的一句相同，下面附上游的许可声明。
 
 ```
 MIT License

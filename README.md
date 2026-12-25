@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://www.npmjs.com/package/whale-memory-core"><img alt="npm 版本" src="https://img.shields.io/npm/v/whale-memory-core"></a>
   <a href="https://github.com/firefly1office/whale-memory/actions/workflows/check.yml?query=branch%3Amain"><img alt="自动检查" src="https://img.shields.io/github/actions/workflow/status/firefly1office/whale-memory/check.yml?branch=main&amp;label=CI"></a>
-  <a href="LICENSE"><img alt="许可证 MIT" src="https://img.shields.io/npm/l/whale-memory-core"></a>
+  <a href="packages/core/LICENSE"><img alt="记忆核心采用 MIT" src="https://img.shields.io/npm/l/whale-memory-core?label=core"></a>
   <a href="https://glama.ai/mcp/servers/firefly1office/whale-memory"><img alt="whale-memory 在 Glama 上的评分" src="https://glama.ai/mcp/servers/firefly1office/whale-memory/badges/score.svg"></a>
 </p>
 
@@ -200,16 +200,26 @@ console.log(entry.later[0].thought)
 - [留白书桌](packages/desk/README.md)是独立的创作空间预览，支持预约和作品版本管理。[她的自由契约](packages/desk/AUTONOMY.md)
 - [备份、恢复演练与体检](docs/scale-zh.md) · [全部文档](docs/README.md) · [English docs](docs/en/README.md)
 
+## 许可证
+
+你可以自行部署记忆库、换模型、迁出数据。接入 MCP 时，请根据你实际运行的命令查看许可。
+
+| 你用的部分 | 许可证 |
+|---|---|
+| 记忆核心 `whale-memory-core` 和记忆服务 `whale-memory-mcp` | [Core · MIT](packages/core/LICENSE) · [MCP · MIT](packages/mcp/LICENSE) |
+| 仓库里的其他部分：适配器、示例、工具、文档，还有 `whale-drafts`、`whale-emotion-intake` 两个小包 | [MIT](LICENSE)，另有标注的文件按各自许可使用 |
+| 留白书桌 `whale-desk`：`packages/desk` 里的全部内容，含 `whale-desk-mcp` 命令和一键接入包（需要 Node.js 22.13+） | [AGPL-3.0-only](packages/desk/LICENSE) · [书桌声明](packages/desk/NOTICE) |
+
+分发 MIT 代码的副本或实质性部分时，请保留版权和许可声明。第三方代码及评测材料的来源和许可见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
 <details>
-<summary>开发检查与许可证</summary>
+<summary>开发检查</summary>
 
 ```sh
 npm test
 npm run check
 npm run check:desk
 ```
-
-核心库采用 [MIT](LICENSE) 许可证。`packages/desk` 单独采用 [AGPL-3.0-only](packages/desk/LICENSE)，需要 Node.js 22.13+。
 
 [持续集成](https://github.com/firefly1office/whale-memory/actions/workflows/check.yml) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [安全反馈](SECURITY.md)
 

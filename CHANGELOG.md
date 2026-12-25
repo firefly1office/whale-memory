@@ -70,6 +70,11 @@
 - 仓库里的 `node tools/resign-storage.mjs <记忆目录> [--write]` 照样能用，做成时的输出和退出码不变。写脚本的可以 `import { resignStorage } from 'whale-memory-core/ops/resign-storage'`；仓库里原来的 `tools/lib/resign-storage.mjs` 搬到了 `packages/core/lib/ops/resign-storage.js`。体检、恢复演练的提示和文档都换成了新命令。
 - English: `whale-memory resign-storage <memory-dir> [--write]` is now part of the npm package. Use it when a copied or restored `memory.sqlite` reports `STORAGE_STALE`; until now this needed a checkout of the repository. Without `--write` it only compares the database with the JSONL files, using a temporary copy, so it leaves no `-shm` or `-wal` file behind. Pointed at a backup package it stops with exit code 1 and changes nothing: re-signing inside a package used to report `ok` and leave a package that could no longer be imported. Import the package into a new directory first, then re-sign that directory. An unknown switch, `--write=true` or a second directory now stops with exit code 2 before anything is done; they used to be ignored. `node tools/resign-storage.mjs` still works. See [Moving](docs/en/storage-files.md#moving).
 
+### Docs — 许可写清楚：记忆库是 MIT，书桌是 AGPL-3.0-only
+
+- 中英首页多一节「许可证」，照你用的部分查；第三方声明和致谢页里说得不准的几句改了。许可本身都没变。
+- English: both READMEs now have a Licenses section that lists the license of each part. No license has changed.
+
 ## [0.46.0] - 2026-12-25
 
 ### 升级前先看：哪些用法会变
