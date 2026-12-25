@@ -1,0 +1,93 @@
+# 改名了：whale-memory → then-later
+
+> [English](en/renamed.md) · 中文（本页）
+
+这个库以前叫 whale-memory，现在叫 **then-later**：*then* 是当时的原话，*later* 是后来的看法。换的只有名字。
+
+## 已经在用的，什么都不用做
+
+照常升级就行。下面这些都还照样：
+
+| 你在用的 | 升级以后 |
+| --- | --- |
+| 包 `whale-memory-core`、`whale-memory-mcp` | 每个新版本都接着发。里面只剩一层壳，干活的是 then-later |
+| 代码里 `import … from 'whale-memory-core'` | 拿到的就是 then-later 里的同一个东西 |
+| 命令 `whale-memory`、`whale-memory-mcp`、`whale-memory-serve`、`whale-demo` | 照样能跑。说明和报错里写着 `then-later` 的地方，照旧打 `whale-memory` |
+| 客户端里的 MCP 配置，写包名的、写文件路径的 | 照样起得来 |
+| `WHALE_` 开头的环境变量 | 照样认 |
+| 存下的记忆，默认在 `~/.whale-memory/data` | 没动过，还在原来的地方，接着用 |
+| 打过的备份 | 新版本装得回来；新版本打的，旧版本也装得回来 |
+| 照教程做的 `my-ai.mjs`，Python 里的 `whale_memory` | 照样能用 |
+
+仓库的旧网址会自己跳到新的。
+
+## 想换成新名字
+
+不急，先换哪样都行。
+
+### 代码
+
+在你的项目文件夹里打：
+
+```sh
+npm uninstall whale-memory-core
+npm install then-later
+```
+
+再把代码里的 `whale-memory-core` 都换成 `then-later`。后面跟着的不变，比如 `whale-memory-core/book` 换成 `then-later/book`。
+
+### 命令
+
+| 以前 | 现在 | 没装也能跑 |
+| --- | --- | --- |
+| `whale-memory` | `then-later` | `npx -y then-later` |
+| `whale-memory-mcp` | `then-later-mcp` | `npx -y then-later mcp` |
+| `whale-memory-serve` | `then-later-serve` | `npx -y then-later serve` |
+| `whale-demo` | `then-later-demo` | `npx -y then-later demo` |
+
+### MCP 配置
+
+把 `whale-memory-mcp` 换成 `then-later-mcp`。以前写的是 `whale-memory-core` 的，也换成 `then-later-mcp`：
+
+```json
+{
+  "mcpServers": {
+    "whale-memory": {
+      "command": "npx",
+      "args": ["-y", "then-later-mcp"]
+    }
+  }
+}
+```
+
+- `"whale-memory"` 那一行是你自己起的名字，不用动。改了它，有的客户端会当成新接的服务，点过的「允许」要重新点。
+- 别只写 `then-later`：它后面不跟 `mcp`，就只印一页说明。
+
+### 环境变量
+
+开头的 `WHALE_` 换成 `THEN_LATER_`，后面不变，比如 `WHALE_LANG` 换成 `THEN_LATER_LANG`。两个都设着，认新的。
+
+数据目录要当心：`THEN_LATER_DATA_DIR` 和 `WHALE_DATA_DIR` 都设着，又不是同一个地方，程序会停下来请你去掉一个，免得写进别的库。
+
+### 记忆放在哪儿
+
+不用搬。真想挪到新的默认位置 `~/.then-later/data`，照[我要搬家](storage-files-zh.md#我要搬家)做：先停掉用着它的程序，把整个 `data` 文件夹拷过去，再打开。两边都有的时候，用新的那边。
+
+`~/.whale-memory` 别整个删掉，留白书桌的东西也在里面。
+
+### Python、Docker、克隆下来的仓库
+
+- **Python**：`whale_memory.WhaleMemory` 换成 `then_later.ThenLater`，`whale_memory_http.WhaleMemoryHTTP` 换成 `then_later_http.ThenLaterHTTP`，两个报错类也一样，`WhaleMemoryError` 换成 `ThenLaterError`。
+- **Docker**：镜像名随便换。`-v` 后面的卷名照旧写原来的：记忆在那个卷里，换个名字就是一个空的。
+- **克隆的仓库**：打 `git remote set-url origin https://github.com/firefly1office/then-later.git`。不换也拉得到。
+
+## 有些地方还写着 whale
+
+是特意留的：
+
+- 备份包和导入记录里的 `whale-memory-export`、`whale-memory-import-journal` 是文件格式的记号，不是名字。改了，旧版本就读不了新打的备份。
+- 留白书桌 `whale-desk`、两个小包 `whale-drafts` 和 `whale-emotion-intake`、给 DeepSeek Harness 的插件 `dsh-whale-memory`，这次没有改名。
+- 更新日志和评测报告是当时写的，照原样放着。
+- 封面上的鲸鱼：这个库最初是为鲸鲸写的。
+
+npm 上还有一个 `whale-memory`，后面不带 `-core`，那是别人的包，别装错。

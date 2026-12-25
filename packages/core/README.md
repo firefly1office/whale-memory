@@ -1,4 +1,8 @@
-# then-later/core
+# then-later
+
+> 以前叫 whale-memory-core。已经在用的什么都不用做，想换成新名字，看[改名说明](https://github.com/firefly1office/then-later/blob/main/docs/renamed-zh.md)。
+>
+> Formerly whale-memory-core. If you already use it, there is nothing to do; see [what changed](https://github.com/firefly1office/then-later/blob/main/docs/en/renamed.md).
 
 **自传层**内核：只管"她自己的经历"这一层，不是完整的记忆系统。纯 ESM、只用 Node 内置模块。
 
@@ -16,7 +20,7 @@ npm 包版本见本包的 `package.json`。宿主可依赖的 API、字段、文
 | --- | --- | --- |
 | `stable` | 根入口的 `selfExperience`、`book`、`archive`、`eraseExperience`、`exportMemory`；子路径 `/self-experience`、`/book`、`/archive`、`/erase`、`/export-memory` | 契约点名的函数 1.x 内不破坏：`addExperience`、`loadAll`、`recall`、`setSealed`、`reviseExperience`（`currentView` 只承诺契约 §3.2-4 的 `backend` 参数和报错），`book.renderBook`，`archive.exportArchive`、`archive.importArchive`，`eraseExperience`、`exportMemory`。同一模块里的其它函数按实验层对待 |
 | `ops` | `/ops/*`、`/storage/*`、`/serve`、`/tombstones`、`/audit`、`/file-lock` | 小版本里可能改，改了一定写进 CHANGELOG |
-| `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本，比如 `"then-later": "0.38.0"` |
+| `experimental` | 其余全部（如 `/manners`、`/ledger`、`/trust`、`/graph-expand`、`/metrics`） | 随时可能改名、改参数或移走。要用的话请锁定版本：`npm install --save-exact then-later` |
 
 完整清单见包里的 `api-tiers.json`（装好后在 `node_modules/then-later/api-tiers.json`）。其中 `functions` 是函数级覆盖表：原始日志读写、`openBackend`、存储后端、doctor、admin 都是 `ops`。**`ops` 是原始存储与运维接口，不得拿去展示，也不得拼进提示词；需要展示时使用默认视图的展示读取。**
 
@@ -58,8 +62,6 @@ npm install then-later
 ```
 
 已发布在 npm：`then-later`（[npmjs.com](https://www.npmjs.com/package/then-later)，最新版本以 npm 为准）。也可以从仓库本地安装：`npm install ./packages/core`。
-
-> 包名带 `-core`。npm 上不带 `-core` 的 `then-later` 是别人的包，和本项目无关，别装错。
 
 第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md)：做一个记得昨天的聊天程序，刚学编程也能走完。教程用的小客户端就在包里，一个文件：中文是 `examples/my-ai.mjs`，英文是 `examples/my-ai.en.mjs`，拷出来就能跑、能改。
 

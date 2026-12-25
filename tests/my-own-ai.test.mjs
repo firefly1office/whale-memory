@@ -157,9 +157,11 @@ test('例子自己的测试：两种语言、两个假模型都记得，收起�
   const english = home(t, LANGS[1])()
   fs.copyFileSync(path.join(core, 'examples', 'my-ai.test.mjs'), path.join(english, 'my-ai.test.mjs'))
   for (const [dir, passed] of [[both, /pass 4/], [english, /pass 2/]]) {
-    const { status, screen } = await run(dir, ['my-ai.test.mjs'])
+    const earlier = path.join(dir, '以前设的文件夹')
+    const { status, screen } = await run(dir, ['my-ai.test.mjs'], { env: { WHALE_DATA_DIR: earlier } })
     assert.equal(status, 0, screen)
     assert.match(screen, passed)
+    assert.ok(!fs.existsSync(earlier), '例子自己的测试写到别的文件夹里去了')
   }
 })
 

@@ -12,7 +12,7 @@ npx -y then-later-mcp
 
 用 HTTP 时运行 `npx -y then-later-mcp --http 7777`，地址填 `http://127.0.0.1:7777/mcp`，并从启动日志复制 `Authorization` 请求头。
 
-数据别放在程序文件夹里。新用户的数据默认保存在 `~/.then-later/data`；工作目录已有 `./data/plugin-data` 时沿用 `./data`。你可以用 `--data` 或 `THEN_LATER_DATA_DIR` 指定包含 `plugin-data` 的目录。
+数据别放在程序文件夹里。新用户的数据默认保存在 `~/.then-later/data`；工作目录已有 `./data/plugin-data` 时沿用 `./data`，改名以前就在用的接着用原来的目录。你可以用 `--data` 或 `THEN_LATER_DATA_DIR` 指定包含 `plugin-data` 的目录。
 
 | 开关 | 作用 |
 | --- | --- |

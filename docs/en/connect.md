@@ -12,7 +12,7 @@ For MCP 2025-03-26, stdio accepts batches after version negotiation. With statel
 
 Add an MCP server named `then-later`. Choose **Stdio**, enter `npx` as the command, then enter `-y` and `then-later-mcp` as two separate arguments. You can leave the working directory blank. The equivalent terminal command is `npx -y then-later-mcp`.
 
-`then-later-mcp` is the MCP server from `then-later` under its own name, and both packages share the same version. Existing configurations that use `then-later` keep working.
+`then-later-mcp` is the MCP server from `then-later` under its own name, and both packages share the same version. The library was formerly called whale-memory; configurations written back then keep working, see [what changed](renamed.md).
 
 ```json
 {
@@ -37,7 +37,7 @@ Use `node` as the command and supply one argument, the full path to `packages/co
 
 ## Data location
 
-Keep your data **outside the program folder** so you can replace the program at upgrade time. New installations create `~/.then-later/data` (`%USERPROFILE%\.then-later\data` on Windows). If the working directory already contains `data/plugin-data/`, the server continues using that `data` directory.
+Keep your data **outside the program folder** so you can replace the program at upgrade time. New installations create `~/.then-later/data` (`%USERPROFILE%\.then-later\data` on Windows). If the working directory already contains `data/plugin-data/`, the server continues using that `data` directory. If you used the default directory before the rename, that one stays in use.
 
 You can set `THEN_LATER_DATA_DIR` or append `--data` and the absolute path to your data root as separate arguments. This is the directory containing `plugin-data`. The command-line setting takes precedence. The startup log on stderr shows the resolved path. To move existing memories, stop the server, copy the entire data root, then change the configuration and reconnect.
 

@@ -1,6 +1,6 @@
 # 数据目录里的文件：备份、搬家、能删什么
 
-一个库的全部数据都在**记忆目录**里，也就是 `<数据根>/plugin-data/biomimetic-memory/`。数据根在哪，取决于你怎么启动服务：MCP 服务新装时默认用 `~/.then-later/data`（Windows 上是 `%USERPROFILE%\.then-later\data`），工作目录下已有 `data/plugin-data/` 时会沿用那里；本机 HTTP 服务（`then-later serve`）默认用工作目录下的 `data`。`--data` 和 `THEN_LATER_DATA_DIR` 可以改。MCP 服务启动时会把实际路径写进日志，见[接入说明](connect-zh.md#记忆存在哪里)。
+一个库的全部数据都在**记忆目录**里，也就是 `<数据根>/plugin-data/biomimetic-memory/`。数据根在哪，取决于你怎么启动服务：MCP 服务新装时默认用 `~/.then-later/data`（Windows 上是 `%USERPROFILE%\.then-later\data`），工作目录下已有 `data/plugin-data/` 时会沿用那里，改名以前就在用的接着用原来的目录，见[改名说明](renamed-zh.md#记忆放在哪儿)；本机 HTTP 服务（`then-later serve`）默认用工作目录下的 `data`。`--data` 和 `THEN_LATER_DATA_DIR` 可以改。MCP 服务启动时会把实际路径写进日志，见[接入说明](connect-zh.md#记忆存在哪里)。
 
 目录里的文件按「丢了会怎样」分成四类：
 
@@ -185,7 +185,7 @@ npx -y then-later restore-check --from <备份包目录> --data <数据根>
 
 1. 在客户端配置里改 `--data`，或者改 `THEN_LATER_DATA_DIR`。
 2. 对新位置跑一次 `then-later doctor <新的记忆目录>`，确认全部通过、条数和搬家前一样。
-3. 用 `sqlite` 后端的，复制或恢复后文件身份会变，读库报 `STORAGE_STALE`。跑 `then-later resign-storage <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；不加 `--write` 只核对，核的是拷到临时目录里的那份库（跑完就删），记忆目录里不多一个文件；中途被打断的，系统临时目录里会留下 `then-later-resign-storage-*`，里面有全部正文，自己删掉就好。**别指到备份包**：改了包里的库，整包就和清单对不上，再也导不进去。认出是备份包，它会停下、退出 1，一个字节都不动；先 `import` 到新目录，再对新目录重签。真要签时，动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。0.46.0 和更早的 npm 包里没有这条命令，从同版本的仓库根目录跑 `node tools/resign-storage.mjs <新的记忆目录> --write`，记忆目录写绝对路径。
+3. 用 `sqlite` 后端的，复制或恢复后文件身份会变，读库报 `STORAGE_STALE`。跑 `then-later resign-storage <新的记忆目录> --write`：逐行完全一致时无损重签，不改记录和事件；不加 `--write` 只核对，核的是拷到临时目录里的那份库（跑完就删），记忆目录里不多一个文件；中途被打断的，系统临时目录里会留下 `then-later-resign-storage-*`（改名以前叫 `whale-resign-storage-*`），里面有全部正文，自己删掉就好。**别指到备份包**：改了包里的库，整包就和清单对不上，再也导不进去。认出是备份包，它会停下、退出 1，一个字节都不动；先 `import` 到新目录，再对新目录重签。真要签时，动手前先留一份库副本，重签成功就删掉，没做成才留在记忆目录里（报错会说是哪个文件）。成功后再跑体检。拒签就[在副本上核对](#重签被拒绝时)，别直接重新迁移。0.46.0 和更早的 npm 包里没有这条命令，从同版本的仓库根目录跑 `node tools/resign-storage.mjs <新的记忆目录> --write`，记忆目录写绝对路径。
 
 令牌文件：
 

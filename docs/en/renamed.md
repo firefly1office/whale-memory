@@ -1,0 +1,93 @@
+# whale-memory is now then-later
+
+> English (this page) · [中文](../renamed-zh.md)
+
+This library used to be called whale-memory. It is now **then-later**: *then* is what was said at the time, *later* is what came to mind afterwards. Only the name has changed.
+
+## Already using it? There is nothing to do
+
+Upgrade as usual. All of this still works:
+
+| What you use | After the upgrade |
+| --- | --- |
+| The packages `whale-memory-core` and `whale-memory-mcp` | Still published with every new version. They are a thin layer now; then-later does the work |
+| `import … from 'whale-memory-core'` in your code | You get the very same objects that then-later exports |
+| The commands `whale-memory`, `whale-memory-mcp`, `whale-memory-serve`, `whale-demo` | They still run. Where help or an error message says `then-later`, keep typing `whale-memory` |
+| An MCP config that names the package or a file path | Still starts |
+| Environment variables that start with `WHALE_` | Still count |
+| Stored memories, by default in `~/.whale-memory/data` | Untouched, in the same place, still in use |
+| Backups you made | The new version restores them, and the old version restores new ones |
+| The tutorial's `my-ai.mjs`, and `whale_memory` in Python | Still work |
+
+The old repository address redirects to the new one.
+
+## Moving to the new name
+
+There is no hurry, and you can do these in any order.
+
+### Code
+
+In your project folder:
+
+```sh
+npm uninstall whale-memory-core
+npm install then-later
+```
+
+Then replace `whale-memory-core` with `then-later` in your code. Whatever follows it stays the same: `whale-memory-core/book` becomes `then-later/book`.
+
+### Commands
+
+| Before | Now | Without installing |
+| --- | --- | --- |
+| `whale-memory` | `then-later` | `npx -y then-later` |
+| `whale-memory-mcp` | `then-later-mcp` | `npx -y then-later mcp` |
+| `whale-memory-serve` | `then-later-serve` | `npx -y then-later serve` |
+| `whale-demo` | `then-later-demo` | `npx -y then-later demo` |
+
+### MCP config
+
+Replace `whale-memory-mcp` with `then-later-mcp`. If yours says `whale-memory-core`, replace that with `then-later-mcp` too:
+
+```json
+{
+  "mcpServers": {
+    "whale-memory": {
+      "command": "npx",
+      "args": ["-y", "then-later-mcp"]
+    }
+  }
+}
+```
+
+- `"whale-memory"` is the name you gave the server. Leave it as it is: some clients treat a renamed server as a new one, and you would have to approve its tools again.
+- Do not write just `then-later`. Without `mcp` after it, it only prints a help page.
+
+### Environment variables
+
+Replace the leading `WHALE_` with `THEN_LATER_` and keep the rest: `WHALE_LANG` becomes `THEN_LATER_LANG`. If both are set, the new one counts.
+
+Take care with the data directory. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, the program stops and asks you to remove one, so that nothing is written to the wrong store.
+
+### Where the memories live
+
+There is no need to move them. If you do want them in the new default place, `~/.then-later/data`, follow [Moving](storage-files.md#moving): stop every program that uses them, copy the whole `data` folder over, and start again. When both places hold memories, the new one is used.
+
+Do not delete all of `~/.whale-memory`: the desk, `whale-desk`, keeps its things there too.
+
+### Python, Docker, a cloned repository
+
+- **Python**: `whale_memory.WhaleMemory` becomes `then_later.ThenLater`, and `whale_memory_http.WhaleMemoryHTTP` becomes `then_later_http.ThenLaterHTTP`. The two error classes follow the same pattern: `WhaleMemoryError` becomes `ThenLaterError`.
+- **Docker**: name the image as you like, but keep the volume name you already have after `-v`. Your memories are in that volume, and a new name means an empty one.
+- **A cloned repository**: run `git remote set-url origin https://github.com/firefly1office/then-later.git`. Pulling also works if you leave it.
+
+## Places that still say whale
+
+These are on purpose:
+
+- `whale-memory-export` and `whale-memory-import-journal`, in backup packages and import records, mark a file format. If they changed, older versions could not read new backups.
+- The desk `whale-desk`, the small packages `whale-drafts` and `whale-emotion-intake`, and the DeepSeek Harness plugin `dsh-whale-memory` have not been renamed.
+- The changelog and the evaluation reports are left as they were written.
+- The whale on the cover: the library was first written for Jingjing, whose name means whale.
+
+There is also a `whale-memory` on npm, without `-core`. It belongs to someone else; do not install it by mistake.

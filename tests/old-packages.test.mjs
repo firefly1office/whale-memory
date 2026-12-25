@@ -92,10 +92,34 @@ installed('每个入口、每个名字，从旧包引到的都是 then-later 里
   assert.ok(entries >= 50 && names > 400, `${entries} 个入口、${names} 个名字：太少，像是没比到`)
 })
 
-installed('装好的 then-later 里没有带旧名字的文件，旧命令只有旧包给', () => {
-  const files = fs.readdirSync(path.join(app, 'node_modules/then-later'), { recursive: true })
-  assert.ok(files.length > 100)
-  assert.deepEqual(files.filter((file) => /whale/i.test(file)), [])
+// 新来的人看不到旧名字。两个新包里还写着 whale 的，每一处都在这张单子上，后面是为什么留着
+const STILL_WHALE = [
+  [/whale-memory-(?:export|import-journal)/g, '备份包、导入记录的格式记号：改了，旧版本就读不了新的备份'],
+  [/firefly1office\/whale-memory\/schemas\//g, '记录 schema 的 $id，也是格式记号'],
+  [/WHALE_DATA_DIR|WHALE_LANG|'WHALE_'|以前 WHALE_ 开头的/g, '以前的环境变量一直认'],
+  [/'\.whale-memory'/g, '以前的默认目录一直认'],
+  [/(?:以前叫|Formerly) whale-memory(?:-core|-mcp)?/g, '「以前叫 whale-memory」这一句'],
+  [/name: 'whale-memory', version: VERSION/g, '本机 HTTP 服务自报的名字：接它的程序可能靠这个认'],
+  [/whale-memory contributors/g, '许可证的版权行'],
+  [/"!bin\/whale-\*\.mjs"/g, '以前的文件名只留在仓库里，不进包']
+]
+installed('装好的 then-later、then-later-mcp 里：文件名不带旧名字，字里还写着的都在单子上', () => {
+  const used = new Set(), extra = []
+  for (const name of ['then-later', 'then-later-mcp']) {
+    const dir = path.join(app, 'node_modules', name)
+    const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath ?? entry.path, entry.name))
+    assert.ok(files.length >= (name === 'then-later' ? 100 : 4), name + ' 只有 ' + files.length + ' 个文件')
+    for (const file of files) {
+      const where = name + '/' + path.relative(dir, file).replaceAll('\\', '/')
+      if (/whale/i.test(where)) extra.push(where)
+      fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+        for (const [known, why] of STILL_WHALE) line = line.replace(known, () => { used.add(why); return '' })
+        if (/whale/i.test(line)) extra.push(where + ':' + (i + 1) + ' ' + line.trim())
+      })
+    }
+  }
+  assert.deepEqual(extra, [], '新包里又写了旧名字。该留的，加进 STILL_WHALE 写明为什么')
+  assert.deepEqual(STILL_WHALE.map(([, why]) => why).filter((why) => !used.has(why)), [], '单子上这几条用不着了')
 })
 
 const ASK = [{ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } }, { id: 2, method: 'tools/list', params: {} }]

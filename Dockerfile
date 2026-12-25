@@ -4,8 +4,9 @@
 #   docker build -t then-later .
 #   docker run -i --rm -v then-later-data:/data then-later
 #
-# Memory lives in /data (mount a volume to keep it). Extra arguments are passed to the server,
-# for example `--readonly true`.
+# Memory lives in /data (mount a volume to keep it). If you ran this before the project was renamed, keep the
+# volume name you already have: your memories are in that volume, and a new name would start an empty one.
+# Extra arguments are passed to the server, for example `--readonly true`.
 
 FROM node:22-alpine
 

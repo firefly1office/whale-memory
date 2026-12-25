@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// then-later：装了 then-later 就能用的统一入口，不用克隆仓库。
+// then-later：统一入口，装了包就能用，不用克隆仓库。
 //
 //   then-later <记忆命令> [参数]           write / recall / read / revise / seal / …：原样交给记忆 CLI（bin/memory-cli.mjs）
 //   then-later doctor <记忆目录> [--json]   对一个记忆目录做八项体检（lib/ops/doctor.js），必须给目录

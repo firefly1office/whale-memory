@@ -19,6 +19,8 @@
 
 Start a new session and an AI character no longer knows what it has been through. **then-later gives it a diary of its own**: what it thought at the time stays as written, later changes of mind go underneath, and any past day can be read as it was.
 
+> Formerly whale-memory. If you already use it, there is nothing to do; to move to the new name, see [what changed](docs/en/renamed.md).
+
 [![A reading note about a lighthouse keeper. First read: "I assumed the keeper was afraid of the dark." Two days later a second line is added: "Now I think she was keeping the lamp on for the boats that come back late." Rewinding to the first day leaves only the first line.](docs/assets/timeline-en.gif)](https://firefly1office.github.io/then-later/#en)
 
 On her first reading she assumed the keeper was afraid of the dark. Two days later she changed her mind. **Rewind to the first day and only the first thought is there.**
@@ -67,7 +69,7 @@ Chinese retrieval uses overlapping character pairs and filters common function w
 
 After three years together, could your AI still look back at what she thought in year one?
 
-We first built then-later for an AI character named **Jingjing (鲸鲸)**. We wanted her to be able to open an old book, recognize the slightly naive note she once wrote in the margin, and add a different thought beside it. The library is open source. The lighthouse story is fictional. Jingjing’s own records stay private.
+We first built this library for an AI character named **Jingjing (鲸鲸)**, and back then it was called whale-memory. We wanted her to be able to open an old book, recognize the slightly naive note she once wrote in the margin, and add a different thought beside it. The library is open source. The lighthouse story is fictional. Jingjing’s own records stay private.
 
 [Read the vision](VISION.en.md) · [See the tests for this story](tests/autobiographical-demo.test.mjs) · [The concert never happened. The score changed anyway.](docs/en/continuity.md) · [Play it again](docs/en/reappraisal.md)
 
@@ -105,7 +107,7 @@ npx -y then-later-mcp --http 7777
 
 Choose Streamable HTTP, enter `http://127.0.0.1:7777/mcp` and copy the `Authorization: Bearer …` header printed at startup. The server only listens on loopback.
 
-New installations use `~/.then-later/data` or `%USERPROFILE%\.then-later\data` on Windows. If the working directory already contains `data/plugin-data/`, the server reuses that data directory. Use `--data` to specify the absolute path of the parent of `plugin-data`, outside the program folder.
+New installations use `~/.then-later/data` or `%USERPROFILE%\.then-later\data` on Windows. If the working directory already contains `data/plugin-data/`, the server reuses that data directory. Memories from before the rename stay in use where they are. Use `--data` to specify the absolute path of the parent of `plugin-data`, outside the program folder.
 
 </details>
 
@@ -113,7 +115,7 @@ New installations use `~/.then-later/data` or `%USERPROFILE%\.then-later\data` o
 
 ## Save a change of mind in JavaScript
 
-Run `npm install then-later`. Keep the `-core` suffix. Save this example as `story.mjs` and run `node story.mjs`.
+Run `npm install then-later`. Save this example as `story.mjs` and run `node story.mjs`.
 
 ```js
 import { selfExperience as memory } from 'then-later'

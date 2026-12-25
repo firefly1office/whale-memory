@@ -22,7 +22,7 @@
 
 客户端如果提供 JSON 配置，你可以把下面的条目加到 `mcpServers`。在终端运行同一个服务的命令是 `npx -y then-later-mcp`。
 
-`then-later-mcp` 就是 `then-later` 里的 MCP 服务，两个包版本号相同。原来填 `then-later` 的配置照样能用，不用改。
+`then-later-mcp` 就是 `then-later` 里的 MCP 服务，两个包版本号相同。这个库以前叫 whale-memory，那时写好的配置照样能用，不用改，见[改名说明](renamed-zh.md)。
 
 ```json
 {
@@ -60,7 +60,7 @@ D:\apps\then-later\packages\core\bin\mcp.mjs
 | Windows | `%USERPROFILE%\.then-later\data` |
 | macOS / Linux | `~/.then-later/data` |
 
-服务会自动创建目录，并把实际使用的完整路径写到启动日志（stderr）。如果服务的工作目录下已经有 `data/plugin-data/`，它会继续使用那里的 `data`，旧记忆仍然能读到。
+服务会自动创建目录，并把实际使用的完整路径写到启动日志（stderr）。如果服务的工作目录下已经有 `data/plugin-data/`，它会继续使用那里的 `data`，旧记忆仍然能读到。改名以前就在用默认目录的，也接着用原来那个。
 
 你可以在启动参数末尾追加 `--data`，下一行填数据根目录的完整路径，例如 `D:\ThenLaterData`。数据根目录就是包含 `plugin-data` 的那一层。也可以在客户端的环境变量中设置 `THEN_LATER_DATA_DIR`。同时配置时优先用 `--data`。想搬走已有记忆时，先停止服务，把整个数据根目录复制到新位置，再改配置并重新连接。
 

@@ -16,7 +16,7 @@ import { modelHeaders } from '../packages/core/lib/model-auth.js'
 import { addExperience } from '../packages/core/lib/self-experience.js'
 import { meaningNote, parseArgs } from '../packages/core/bin/mcp.mjs'
 import { resolveToken } from '../packages/core/bin/mcp-http.mjs'
-import { loadToken, parseServeArgs } from '../packages/core/bin/serve.mjs'
+import { createApp, loadToken, parseServeArgs } from '../packages/core/bin/serve.mjs'
 import { main as evalE2e } from '../tools/eval-e2e.mjs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 
@@ -188,6 +188,13 @@ for (const [before, now, cases] of OLD_FILES) test('以前的文件名还能跑�
   const same = run(base, ['--input-type=module', '-e', `import * as a from ${old}; import * as b from ${fresh}
     console.log(Object.keys(a).join() === Object.keys(b).join() && Object.keys(b).length > 2 && Object.keys(b).every((name) => a[name] === b[name]))`])
   assert.deepEqual([same.out, same.err, same.status], ['true\n', '', 0])
+})
+
+test('本机 HTTP 服务自报的名字没有跟着改：接它的程序可能靠这个认是不是我们', (t) => {
+  const data = tmp(t), token = 'x'.repeat(40)
+  const app = createApp({ data, mem: path.join(data, 'plugin-data', 'biomimetic-memory'), token, lang: 'zh' })
+  const { body } = app.handle({ method: 'GET', url: '/v1/info', headers: { host: '127.0.0.1:7411', authorization: 'Bearer ' + token } })
+  assert.equal(body.name, 'whale-memory')
 })
 
 test('只拷走 packages/core 用的（Docker 镜像就是这样），旧路径也能跑', (t) => {

@@ -362,6 +362,7 @@ export function createApp(cfg, { doctor = null, tools: toolsOverride = null, now
       return allow('GET', '/v1/info', () => ({
         route: '/v1/info',
         response: { status: 200, body: {
+          // name 没有跟着改名：接这个服务的程序可能靠它认是不是我们
           ok: true, name: 'whale-memory', version: VERSION, api: API_VERSION, contract: CONTRACT_VERSION,
           readonly: Boolean(cfg.readonly), owner: Boolean(cfg.owner), lang: cfg.lang || 'zh',
           tools: publicTools.map((t) => t.name),

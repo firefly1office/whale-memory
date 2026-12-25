@@ -19,6 +19,8 @@
 
 AI 角色换个会话，就不记得自己经历过什么。**then-later 给它一本自己的日记**：当时怎么想的原样留着，后来改了主意就写在后面，随时能翻回那一天。
 
+> 以前叫 whale-memory。已经在用的什么都不用做，想换成新名字，看[改名说明](docs/renamed-zh.md)。
+
 [![守灯人的读书笔记：初读时写「我以为守灯人怕黑」，两天后添上「现在觉得，她是在给晚归的船留灯」；把时间拨回初读那天，只剩第一句](docs/assets/timeline-zh.gif)](https://firefly1office.github.io/then-later/)
 
 初读时，她以为守灯人怕黑。两天后，她改了主意。**把时间拨回初读那天，只能读到第一句。**
@@ -69,7 +71,7 @@ node --test tests/autobiographical-demo.test.mjs
 
 如果一个 AI 陪了你三年，她还记得第一年自己是怎么想的吗？
 
-我们最初为一个叫**鲸鲸**的 AI 角色写了 then-later。希望她重读一本书时，能认出当年那句略显天真的批注，也能在旁边写下今天的不同看法。开源的是这套记忆机制。守灯人的故事是虚构的，鲸鲸的私人记录留在她那里。
+这个库最初是为一个叫**鲸鲸**的 AI 角色写的，那时叫 whale-memory。我们希望她重读一本书时，能认出当年那句略显天真的批注，也能在旁边写下今天的不同看法。开源的是这套记忆机制。守灯人的故事是虚构的，鲸鲸的私人记录留在她那里。
 
 [读项目愿景](VISION.md) · [看这个故事的测试](tests/autobiographical-demo.test.mjs) · [音乐会没有开，乐谱却改了](docs/continuity-zh.md) · [再放一遍](docs/reappraisal-zh.md)
 
@@ -107,7 +109,7 @@ npx -y then-later-mcp --http 7777
 
 选择 Streamable HTTP，地址填 `http://127.0.0.1:7777/mcp`，在请求头中填入启动时打印的 `Authorization: Bearer …`。服务仅监听本机。
 
-新安装默认存到 `~/.then-later/data`，Windows 下是 `%USERPROFILE%\.then-later\data`。工作目录已有 `data/plugin-data/` 时沿用原目录。也可用 `--data` 指定程序目录之外的绝对路径，指向包含 `plugin-data` 的上层目录。
+新安装默认存到 `~/.then-later/data`，Windows 下是 `%USERPROFILE%\.then-later\data`。工作目录已有 `data/plugin-data/` 时沿用原目录，改名以前存下的也接着用原来的地方。也可用 `--data` 指定程序目录之外的绝对路径，指向包含 `plugin-data` 的上层目录。
 
 </details>
 
@@ -115,7 +117,7 @@ npx -y then-later-mcp --http 7777
 
 ## 用 JavaScript 记下她的前后想法
 
-安装 `npm install then-later`。注意包名带 `-core`。把下面的代码保存为 `story.mjs`，运行 `node story.mjs`。
+安装 `npm install then-later`。把下面的代码保存为 `story.mjs`，运行 `node story.mjs`。
 
 ```js
 import { selfExperience as memory } from 'then-later'

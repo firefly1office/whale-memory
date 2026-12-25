@@ -2,6 +2,21 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [Unreleased] 改名
+
+### Changed — 改名叫 then-later
+
+这个库以前叫 whale-memory，这一节往下是那时写的，名字照旧。*then* 是当时的原话，*later* 是后来的看法。**已经在用的什么都不用做，照常升级**；想换成新名字，看[改名说明](docs/renamed-zh.md)。
+
+- **包**：`whale-memory-core` 改叫 `then-later`，`whale-memory-mcp` 改叫 `then-later-mcp`。两个旧包每个新版本都接着发，里面只剩一层壳：以前的每个入口、每个导出名都还在，拿到的就是 then-later 里的同一个东西。
+- **命令**：`then-later`、`then-later-mcp`、`then-later-serve`、`then-later-demo`。以前的四个由旧包带着。主命令多收一个 `demo`，试一下只要 `npx -y then-later demo`。
+- **环境变量**：开头的 `WHALE_` 改成 `THEN_LATER_`，旧的一直认；两个都设了，认新的。只有数据目录特别：两个都设了、又不是同一个地方，程序会停下来请人去掉一个，什么都不读、不写。
+- **默认目录**：没说放哪儿的，新装的用 `~/.then-later/data`，已经有 `~/.whale-memory/data` 的接着用它。不搬、不拷、不删。
+- **按路径用的**：仓库里 `packages/core/bin`、`adapters/mcp`、`adapters/python` 下以前的文件名都留着，转到新的；Python 的旧类名就是新类。
+- **会看到不一样的**：说明、报错、启动日志里写的是新名字，MCP 服务自报的也是 `then-later`。拿这些字整句比对的程序要改，认错误码的不用。
+- **没改的**：磁盘上的文件、备份包的格式。新版本打的备份以前的版本导得进，反过来也行。书桌 `whale-desk` 和 `whale-drafts`、`whale-emotion-intake` 两个小包这次不改名。
+- English: whale-memory is now called then-later. If you already use it, there is nothing to do: `whale-memory-core` and `whale-memory-mcp` are still published with every version and hand everything to `then-later` and `then-later-mcp`, the old commands and file paths still run, `WHALE_*` variables still count, and an existing `~/.whale-memory/data` stays in use. New installs use `~/.then-later/data`. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR` are both set and point to different places, programs stop without reading or writing anything and ask you to remove one. Help, messages and the name the MCP server reports have changed, so do not compare them word for word; error codes are the same. Files on disk and backup packages keep their format, and versions before and after the rename can read each other's backups. To move to the new name, see [what changed](docs/en/renamed.md).
+
 ## [Unreleased] 0.48.0
 
 ### Added — 查以前的对话，也可以按意思找（实验层，要自己开一个算向量的服务）
