@@ -382,7 +382,7 @@ test('只加不让（随机语料）：「开」去掉附块后跟「关」逐�
 
 test('只加不让（budgetCases 一般、难两种语料）：关的哈希是现有钉住的，开去掉附块后同一个哈希', () => {
   // 这两个哈希跟 tests/search-budget.test.mjs 里钉住的同一个
-  for (const [cases, pinned] of [[budgetCases({ rounds: 8 }), 'ab5f72832f0a0454'], [budgetCases({ rounds: 10, hard: true }), 'b53698829d496577']]) {
+  for (const [cases, pinned] of [[budgetCases({ rounds: 8 }), '5c18829f4386664b'], [budgetCases({ rounds: 10, hard: true }), '49d17dd4e32faaaf']]) {
     assert.equal(digest(cases, (r) => r), pinned, '关（不传 later）')
     const withLater = cases.map((c) => ({ ...c, options: { ...c.options, later: true } }))
     assert.equal(digest(withLater, stripLater), pinned, '开，去掉附块')

@@ -439,7 +439,7 @@ test('pa-mem-bench 外部事实库覆盖保护：--out 指向引用文件时拒�
   assert.equal(fs.readFileSync(source, 'utf8'), original)
 })
 
-test('pa-mem-bench search：每条事实自成一组，名次对回事实下标；中文单字段事实上跟 bm25 只取正分一致', (t) => {
+test('pa-mem-bench search：每条事实自成一组，名次对回事实下标；中文单字段事实上，单字没改变先后的问句跟 bm25 只取正分一致', (t) => {
   const dir = tmp(t, 'search-map')
   const store = writeFactStore(facts, dir)
   const index = buildIndex(facts.map(fact => fact.text))
@@ -447,9 +447,12 @@ test('pa-mem-bench search：每条事实自成一组，名次对回事实下标�
   assert.deepEqual(searchRanking('薄荷', store), [2])
   assert.deepEqual(searchRanking('火星飞船', store), [], '没有正分就是空排名，不像 bm25 那样补零分事实')
   assert.deepEqual(bm25Ranking(index, '火星飞船'), [0, 1, 2, 3], 'bm25 原来的完整排序不变')
-  for (const query of ['蓝色台灯', '台灯', '薄荷', '火星飞船', '燕麦奶咖啡', '书桌 台灯 红色']) {
+  for (const query of ['蓝色台灯', '台灯', '薄荷', '火星飞船', '燕麦奶咖啡']) {
     assert.deepEqual(searchRanking(query, store), bm25PositiveRanking(index, query), query)
   }
+  // search 比 bm25 多一份单字的分：按词是「红色的」那条略高，按单字是书桌那条多对上「书、桌」两个字，排到前面
+  assert.deepEqual(bm25PositiveRanking(index, '书桌 台灯 红色'), [1, 0])
+  assert.deepEqual(searchRanking('书桌 台灯 红色', store), [0, 1])
   assert.deepEqual(searchRanking('台灯', { memoryDir: path.join(dir, 'missing'), idToFact: new Map(), experiences: 0 }), [], '空库直接空排名')
   const unknown = { ...store, idToFact: new Map([...store.idToFact].filter(([, index]) => index !== 1)) }
   assert.throws(() => searchRanking('台灯', unknown), /未知经历 id/, '写库清单里没有的经历直接报错')
@@ -463,9 +466,11 @@ test('pa-mem-bench search 便签换库：search 和 bm25 用同一份换过的�
   }
   const adapted = adaptStagingCase(testCase, facts)
   const store = writeFactStore(adapted.facts, tmp(t, 'search-staging'))
-  const ranking = searchRanking(testCase.query, store)
-  assert.deepEqual(ranking, bm25PositiveRanking(buildIndex(adapted.facts.map(fact => fact.text)), testCase.query))
-  assert.equal(adapted.corpusIds[ranking[0]], '__pa_mem_bench_staging__:1', '首位是匹配的便签，映射到合成 id')
+  const ranking = searchRanking(testCase.query, store).map(index => adapted.corpusIds[index])
+  const words = bm25PositiveRanking(buildIndex(adapted.facts.map(fact => fact.text)), testCase.query).map(index => adapted.corpusIds[index])
+  assert.deepEqual(words, ['__pa_mem_bench_staging__:1', 'F旧', 'F蓝'], '按词排，首位是匹配的便签，映射到合成 id')
+  // 三条都只对上「台、灯」两个字，单字那份分偏向短的：去掉虚字，F旧 比便签少一个字，2.142 对 2.138，换到了前面
+  assert.deepEqual(ranking, ['F旧', '__pa_mem_bench_staging__:1', 'F蓝'])
 
   const dir = tmp(t, 'search-staging-cli')
   const input = path.join(dir, 'memory-dataset-v3-600.json')

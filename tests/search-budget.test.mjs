@@ -2,6 +2,10 @@
 //
 // 哈希是改之前（main @ 0fe32ee，每试放一条就整段 render 再数一遍）在同一批语料上的完整返回算出来的。
 // 只有有意改变 searchRows 输出的提交才可以改这几个哈希，并在提交说明里写清原因。
+//
+// 中文加了单字打分以后换过一次（以前是 ab5f72832f0a0454、b53698829d496577、893fce278ced2893）：问句带汉字的例子里，
+// 分数变大，有的先后也变了；问句没有汉字的一个字节没变。新的三个是拿上面那份整段重数的旧实现，加上照说明另写的一份单字分
+// 算出来的，所以仍然管着「装填跟增量计算之前一样」；现在的代码去掉单字那一份，三个旧哈希照样还原。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -21,9 +25,9 @@ const digest = (cases) => {
 }
 
 test('B-perf：随机中英语料、各档参数下，searchRows 的完整返回跟增量计算之前相同', () => {
-  assert.equal(digest(budgetCases({ rounds: 8 })), 'ab5f72832f0a0454', '一般语料')
+  assert.equal(digest(budgetCases({ rounds: 8 })), '5c18829f4386664b', '一般语料')
   // 长文本多、预算小：多走节选、组里放不下、整组放不下
-  assert.equal(digest(budgetCases({ rounds: 10, hard: true })), 'b53698829d496577', '难语料')
+  assert.equal(digest(budgetCases({ rounds: 10, hard: true })), '49d17dd4e32faaaf', '难语料')
 })
 
 test('B-perf：20 组 × 400 条的大库，maxChars 64000 也不慢，结果跟以前相同', () => {
@@ -32,7 +36,7 @@ test('B-perf：20 组 × 400 条的大库，maxChars 64000 也不慢，结果跟
   for (const maxChars of [16000, 64000]) for (const packing of ['v2', 'top1whole']) {
     cases.push({ rows, query: '灯塔 lighthouse', options: { maxChars, limit: 20, packing } })
   }
-  assert.equal(digest(cases), '893fce278ced2893')
+  assert.equal(digest(cases), '77f80abcef490fde')
   // 以前本机 64000 一次要约 6 秒，现在约 0.13 秒；门槛放得很宽，只防退回平方级
   const started = performance.now()
   const result = searchRows(rows, '灯塔 lighthouse', { maxChars: 64000, limit: 20 })

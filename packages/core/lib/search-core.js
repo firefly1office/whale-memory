@@ -257,6 +257,55 @@ function dialogueScores(groups, query) {
   return scores
 }
 
+// 中文按两三个字切，换个说法就对不上：问「小猫生病那回去哪看的」，记的是「猫不吃饭，抱去看了医生，说是病毒」，
+// 连着两个字一样的一处都没有，单个字倒有「猫、病、看」。所以汉字另按单字算一份 BM25，加进组的分数。
+// 只动分数、先后和谁能上榜；keys、df、cover 仍只看原来的词。
+const HAN = /\p{Script=Han}/gu
+const charsOf = text => (text.match(HAN) || []).filter(char => !FUNCTION_CHARS.has(char))
+// 原来的词一个都没沾上的组，至少对上三个不同的字才放进来。
+const NEW_BY_CHARS = 3
+
+function addCharScores(groups, query) {
+  // 哪一组都没对上原来的词，就不看单字：该说「没有」的照旧说「没有」
+  if (!groups.some(group => group.score > 0)) return
+  const chars = new Set(charsOf(variantsOf(query).join(' ')))
+  if (!chars.size) return
+  const df = new Map()
+  let total = 0
+  const docs = groups.map(group => {
+    const tf = new Map()
+    let len = 0
+    let best = null
+    let most = 0
+    for (const record of group.records) {
+      const own = new Set()
+      for (const { field } of record.fieldTokens) for (const char of charsOf(field.text)) {
+        len++
+        if (!chars.has(char)) continue
+        tf.set(char, (tf.get(char) || 0) + 1)
+        own.add(char)
+      }
+      if (own.size > most) {
+        most = own.size
+        best = record
+      }
+    }
+    for (const char of tf.keys()) df.set(char, (df.get(char) || 0) + 1)
+    total += len
+    return { tf, len, best }
+  })
+  const scores = bm25Scores({ docs, df, n: docs.length, avgdl: total / docs.length }, chars)
+  groups.forEach((group, i) => {
+    if (!(group.score > 0)) {
+      if (docs[i].tf.size < NEW_BY_CHARS) return
+      // 靠单字进来的组只算一条命中：对上的字最多的那条，一样多就取靠前的。装填第一轮先放各组命中的记录，
+      // 一场很长的对话多半的话都能沾上一两个字，全算命中就把别组的字数占了。这组别的话等后面几轮再补
+      docs[i].best.matched = true
+    }
+    group.score += scores[i]
+  })
+}
+
 export function rankAll(rows, query) {
   const { keys, legacyQuery } = queryKeys(query)
   const keySet = new Set(keys)
@@ -307,6 +356,7 @@ export function rankAll(rows, query) {
   const scores = bm25Scores({ ...index, docs: groups.map(group => ({ tf: group.tf, legacyTf: group.legacyTf, len: group.len })) },
     keys, { legacy: legacyQuery })
   groups.forEach((group, i) => { group.score = scores[i] })
+  addCharScores(groups, query)
   // 先全部算完再写回：邻句加的是对方自己的分，不能把加过的分再传一遍
   for (const [group, score] of dialogueScores(groups, query)) group.score = score
   const ranking = groups.map((group, i) => ({ score: group.score, i }))

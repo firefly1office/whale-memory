@@ -83,7 +83,9 @@ export interface SearchAfterRecord {
 export interface SearchItem {
   /** 相关性名次，1 最相关。items 本身按时间从旧到新排，要按相关性取用就按 rank 升序排。 */
   rank: number
+  /** 只在同一次查询里比大小；换问句、换版本都不能比，别拿固定的数当门槛。 */
   score: number
+  /** 问句里的词对上了多少（0 到 1，少见的词占得多）。只靠单个的字对上的组是 0；问句里没有两个字以上的词时是 null。 */
   cover: number | null
   from: string | null
   to: string | null

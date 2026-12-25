@@ -131,6 +131,7 @@ Graph expansion lists all contributing hit ids in rank order in `via.seeds`. The
 ## Recall language
 
 - Tokenization and stop words are tuned for Chinese: Chinese is split into adjacent two-character pairs, and common function words do not take part in matching.
+- `memory_search` works differently: Chinese is split into runs of two and three adjacent characters, and single characters add a second score; function words do not count. A paraphrase that shares no character with the question is still not found. Traditional and simplified forms are different characters and do not match each other. The function-word list holds simplified forms only, so traditional 這, 們 and 過 count as content.
 - English has only the most basic support: whole-word, lowercase matching with function-word filtering; no stemming, no synonyms.
 - If you need real multilingual semantic recall, hand retrieval to the host (see [composition.md](../archive/en/composition.md)).
 

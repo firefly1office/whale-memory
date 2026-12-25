@@ -59,7 +59,7 @@ node --test tests/autobiographical-demo.test.mjs
 | What if the character seals the memory today? | Default reads hide it even when looking back to a date before it was sealed. Unsealing restores visibility. |
 | Did an imagined future come true? | `imagined` stores possibilities separately. Only recorded experiences can establish what happened. This feature is off by default. |
 
-Chinese retrieval uses overlapping character pairs and filters common function words. [Layered recall](docs/layered-recall-zh.md) lets you look up original thoughts and later reflections separately, with quotes from each source. [Read the data contract in Chinese](docs/contract-v1-zh.md).
+Chinese retrieval uses overlapping character pairs and filters common function words; `memory_search` also looks at single characters. [Layered recall](docs/layered-recall-zh.md) lets you look up original thoughts and later reflections separately, with quotes from each source. [Read the data contract in Chinese](docs/contract-v1-zh.md).
 
 ## Why we built this for Jingjing
 
@@ -142,6 +142,8 @@ For the tutorial’s initial capability check with the npm package, run `npx -y 
 The experimental `memory_search` tool groups original passages by conversation, returns them in time order and reports how much was omitted when the character budget ran out. The library call is `searchMemory(dir, query, { allows, limit, maxChars, asOf, lang })`. Pass the returned `text` to the model as is. If you build your own context from `items`, note that they are in time order like `text`; each item's relevance position is in `rank` (1 is most relevant). Pin the package version if you depend on this interface.
 
 Store conversations by session where you can: give every line the same `then.state.episode`, and a match comes back with its context. For lines stored one by one without a session, ranking also looks at matching lines within five minutes, and favors the person your question names. Such lines are recognized by the "Name: words" form, so repeated labels like "Place: ..." and "Weather: ..." count as dialogue too.
+
+Chinese is matched on runs of two or three adjacent characters, plus a second score from single characters (function words such as 的 and 了 are left out), so a paraphrase can still be found: asking 小猫生病那回去哪看的 ("where did we take the kitten when it was ill") also returns 猫不吃饭，抱去看了医生 ("the cat wouldn't eat, took it to the vet"). A group that matches on single characters alone needs at least three different ones. If nothing in the store shares a two-character run with the question, the result is still "not found". `score` only compares groups within one query and changes between versions, so do not use a fixed score as a threshold.
 
 For Chinese queries, once the usual results are packed and character budget is left over, each returned group may get up to two more records that are later than the group and connected to it (`items[].after`; in `text` they follow the group under a one-line note). `after` is not part of the relevance ranking. It only means the record shares specific wording with the group or cites one of its records. It is not the answer and may not be the same matter. Nothing in the usual results is dropped to make room for it. English queries do not get this block.
 
