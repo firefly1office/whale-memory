@@ -241,6 +241,30 @@ for (const lang of LANGS) {
     assert.ok(list.split('\n').at(-1).endsWith(reply), list)
   })
 
+  test(doc + '：长句、答空了、把想的过程也交回来、把钥匙念回来，都不出岔子；从别的文件夹打开，记忆还在程序旁边', async (t) => {
+    const dir = home(t, lang)()
+    const outside = path.dirname(dir)
+    const rows = () => fs.readFileSync(path.join(dir, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    const long = tell.repeat(Math.ceil(700 / tell.length))
+    const { status, screen } = await run(outside, [path.join(dir, 'my-ai.mjs')], { lines: [long, long + mark], env: { TZ: 'Asia/Shanghai' } })
+    assert.equal(status, 0, screen)
+    assert.deepEqual(rows().map((row) => row.then.text), [long, long + mark], screen)
+    assert.match(rows()[0].then.state.at, /T\d\d:\d\d:\d\d\+08:00$/)
+    assert.ok(!fs.existsSync(path.join(outside, 'data')), '记忆要放在程序旁边')
+
+    const replies = ['', '<think>\nhm\n</think>\n\nok']
+    const { address } = await serve(t, (res) => res.end(JSON.stringify({ choices: [{ message: { content: replies.shift() } }] })))
+    const real = { MY_AI_URL: address, MY_AI_MODEL: 'pretend', MY_AI_KEY: 'sk-made-up-key' }
+    const [empty] = await talk(dir, lang, ['1'], real)
+    assert.ok(empty.includes(lost), empty)
+    const [good] = await talk(dir, lang, ['2'], real)
+    assert.match(good, /[:：] ?ok$/)
+    assert.deepEqual(rows().slice(2).map((row) => [row.then.text, row.then.thought]), [['2', 'ok']])
+    const strict = await serve(t, (res) => res.writeHead(401).end('Incorrect API key provided: ' + real.MY_AI_KEY))
+    const [refused] = await talk(dir, lang, ['3'], { ...real, MY_AI_URL: strict.address })
+    assert.ok(refused.includes('401') && refused.includes('***') && !refused.includes(real.MY_AI_KEY), refused)
+  })
+
   test(doc + '：填错、没开、没装好、太旧、断在半行，都说得清楚', async (t) => {
     const add = home(t, lang)
     const dir = add()
@@ -259,7 +283,14 @@ for (const lang of LANGS) {
 
     await talk(dir, lang, [tell])
     await run(dir, ['my-ai.mjs', 'backup', '--out', '../backups'])
-    fs.truncateSync(path.join(dir, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl'), 60)
+    const main = path.join(dir, 'data', 'plugin-data', 'biomimetic-memory', 'self-experience.jsonl')
+    const whole = fs.readFileSync(main, 'utf8')
+    fs.appendFileSync(main, whole.slice(0, 60)) // 断电：最后一句只写了一半。照它说的删掉那半行，就打得开
+    const torn = await run(dir, ['my-ai.mjs'], { lines: ['1'] })
+    assert.ok(torn.status === 1 && torn.screen.startsWith(broken) && torn.screen.includes('self-experience.jsonl'), torn.screen)
+    fs.writeFileSync(main, whole.trimEnd())
+    assert.ok((await talk(dir, lang, [all]))[0].includes(tell))
+    fs.truncateSync(main, 60)
     const cut = await run(dir, ['my-ai.mjs'], { lines: ['1'] })
     assert.ok(cut.status === 1 && cut.screen.startsWith(broken), cut.screen)
     fs.renameSync(path.join(dir, 'data'), path.join(dir, 'data-old')) // 照它说的：坏的改名留着，把备份装回来

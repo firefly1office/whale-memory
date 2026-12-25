@@ -84,6 +84,15 @@ for (const [name, tool] of Object.entries(KINDS)) for (const events of [true, fa
     }
   })
 
+  test(which + '：旁边没有清单的老备份，什么都没再写过的，照样回滚', (t) => {
+    const { data, mem, before } = legacy(t, { events })
+    const backup = finish(data, tool)
+    fs.rmSync(backup + '.manifest.json')
+    const back = tool.rollback({ dataDir: data, backup })
+    assert.deepEqual([back.ok, back.restoredEvents], [true, events])
+    assert.deepEqual(view(mem), before)
+  })
+
   test(which + '：断在打备份的时候，备份不全，回滚停下，force 也不行；直接再跑就好', (t) => {
     const half = (b) => b.subarray(0, (b.length >> 1) + 3), lines = (b) => b.subarray(0, b.indexOf(10) + 1), zeros = (b) => Buffer.alloc(b.length)
     const flip = (b) => { const out = Buffer.from(b); out[out.indexOf('灯塔')] = 0xff; return out }
@@ -188,7 +197,7 @@ test('两个迁移都跑过：先退后跑的那个，再退先跑的，回到�
     const was = read(one)
     if (straight) assert.equal(first.rollback({ dataDir: data, backup: one }).ok, true)
     else {
-      stops(data, first, { backup: one }, 'ROLLBACK_NEWER_WRITES')
+      assert.match(stops(data, first, { backup: one }, 'ROLLBACK_NEWER_WRITES'), /两个迁移都跑过的，先退后跑的那个，别加 force.*roll back the later one first/)
       for (const [tool, backup] of [[second, two], [first, one]]) assert.equal(tool.rollback({ dataDir: data, backup }).ok, true)
     }
     assert.equal(read(path.join(mem, MAIN)), was)

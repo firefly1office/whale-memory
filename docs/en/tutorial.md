@@ -107,7 +107,7 @@ Type after `You:` and press Enter:
 
 `/quit` closes the program (Ctrl+C works too). What you said is already saved on your disk, in the new `data` folder inside `my-ai`.
 
-As long as the line starts with `You:`, what you type is said to Lamp and written down. Only the commands with a slash, listed above, are not. To type commands such as `node` or `cd`, `/quit` first.
+As long as the line starts with `You:`, what you type is said to Lamp and written down, except lines that start with a slash. To type commands such as `node` or `cd`, `/quit` first.
 
 **If something is wrong**
 
@@ -154,6 +154,7 @@ Then type `/all` to see everything it has written down:
 - You asked something, and it only says `Got it. I wrote that down.`: it didn't notice the question. Type `/hide` to put that line away, then ask again with a question mark at the end.
 - It reads out an old question of yours as if it were the answer: type `/hide`, a space and the old question between the quotation marks, such as `/hide What colour was that stone?`. Then ask again.
 - `/later` went under the wrong thing: it can't be taken back. Add one more `/later` to say so. Then ask about the thing you meant, and add your thought there.
+- `The memory cannot be read`: most likely the power went out while the last line was being written. Do what the screen says, and copy the `data` folder before you change anything.
 - `I found nothing that matches`: it looks for the same words. Use a word you used back then, such as "stone".
 - You told it something, and it answered as if you had asked: the line looked like a question. No harm done; it is written down all the same.
 
@@ -243,7 +244,7 @@ node my-ai.mjs
 
 > **You should see** `qwen3:4b, at http://localhost:11434/v1` at the end of the first line, where it used to say `the pretend one, offline`. Your lines are all still there.
 
-The first reply is the slowest. Without a separate graphics card it can take several minutes. While it is thinking, another dot appears after `Lamp:` every few seconds.
+The first reply is the slowest. Without a separate graphics card it can take several minutes. While it is thinking, another dot appears after `Lamp:` every few seconds. Don't close it yet: if you close it before the answer appears, the line you just typed is not written down, and you will have to say it again.
 
 A real model puts things in its own words, and it can get them wrong. When in doubt, type `/all`: after `You said:` are your own words, exactly as you typed them.
 

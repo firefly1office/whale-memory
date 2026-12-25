@@ -50,8 +50,12 @@ const { selfExperience: memory, searchMemory } = await import('whale-memory-core
 
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
+const UNREADABLE = `The memory cannot be read. First copy the whole data folder to keep it.
+If the power just went out, the last line was probably only half written: open self-experience.jsonl (in data/plugin-data/biomimetic-memory) in a text editor and look at the last line. If it does not end with }, delete that half line, save, and open the program again. If that is not enough, look at seal-events.jsonl in the same way.
+Otherwise rename the data folder and import your latest backup (step 5 of the tutorial).
+`
 const events = (all) => { // every line written down, oldest first. Hidden ones are left out; all brings them in too
-  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('The memory cannot be read. Most likely it was not copied completely, or a file was edited by hand. Rename the data folder to keep it, then import your latest backup (step 5 of the tutorial).\n' + e.message) }
+  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop(UNREADABLE + e.message) }
 }
 const when = (time) => new Date(time).toLocaleString('sv-SE').slice(0, 16) // 2026-12-24 20:30
 const now = () => new Date().toLocaleString('sv-SE', { timeZoneName: 'longOffset' }) // with the time zone: 2026-12-24T20:30:00+08:00
@@ -137,7 +141,8 @@ async function chat() {
         try { console.log(await answer(line)) } finally { clearInterval(dots) }
       }
     } catch (e) {
-      console.log(`(Something went wrong, so that line was not written down: ${e.cause?.code || e.message || e.code})`)
+      const why = String(e.cause?.code || e.message || e.code)
+      console.log(`(Something went wrong, so that line was not written down: ${MY_AI_KEY ? why.replaceAll(MY_AI_KEY, '***') : why})`) // some services repeat the key; keep it off the screen
       if (MY_AI_URL) console.log(`(Model: ${MODEL}. Check three things. Is the model program running? Is the address right? It starts with http and usually ends with /v1. Is the name right?)`)
     }
     if (!rl.closed) rl.prompt()

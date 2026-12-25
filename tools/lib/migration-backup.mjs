@@ -134,8 +134,8 @@ export function rollback({ kind, experiencesFile, eventsFile, backup, eventsBack
     // 清单是备份的最后一步：没有清单、现用的又比备份多，分不清是没拷全还是后来写的
     if (newer && !manifest) incomplete(backup, '旁边没有清单，现用的比它多出 ' + newer.zh, 'has no manifest next to it, and the current files hold more: ' + newer.en)
     if (newer && !force) stop('ROLLBACK_NEWER_WRITES',
-      '现用的比备份多出 ' + newer.zh + '，多半是迁移开始以后写的；回滚会把它们挪出去，读不到。直接再跑一次迁移就好；真要退回去，加上 force: true。',
-      'the current files hold more than the backup: ' + newer.en + ', most likely written after the migration started. Rolling back would move them aside, where they cannot be read. Just run the migration again, or pass force: true to roll back anyway.')
+      '现用的比备份多出 ' + newer.zh + '，多半是迁移开始以后写的；回滚会把它们挪出去，读不到。两个迁移都跑过的，先退后跑的那个，别加 force。不是的话，直接再跑一次迁移就好；真要退回去，加上 force: true。',
+      'the current files hold more than the backup: ' + newer.en + ', most likely written after the migration started. Rolling back would move them aside, where they cannot be read. If you ran both migrations, roll back the later one first; do not use force for that. Otherwise just run the migration again, or pass force: true to roll back anyway.')
 
     const time = stamp()
     const undo = []

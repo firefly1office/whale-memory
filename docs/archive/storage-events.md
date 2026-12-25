@@ -67,7 +67,7 @@ refsInfo / citedBy = 由经历行里的 then.refs 派生（0.12 起）
 - 回执里有 `leftover`：新文件已经换上去了，迁移做成了，只是旧的那份被别的程序占着、没删掉。不用重跑；核对过里面没有现用文件缺的行，再删。
 - 断在半路（断电、进程被杀）：先停掉所有在写的程序，把整个记忆目录另存一份，连 `*.tmp-*` 一起，再重跑，然后拿另存的那份核对。换文件那一刻别的程序刚写的一行，可能只在 `*.tmp-*` 里。
 - 重跑认得出上次写进事件文件的那几条，后记、想起都不会多一份。**断了就用这个版本接着跑完，别换回旧版本去跑**：旧版本认不得新的回执，每条后记会变成两条。
-- 0.46.0 和更早的版本迁移后记断在半路的：停掉写入，用这个版本直接再跑一次。那时没有留下说得清的回执，认不出上次写的是哪几条，那几条后记会各留两份，输出的 `unsure` 点名是哪几条（id、时间、多了几份）。看过确实是同一条的，自己到 `later-events.jsonl` 里，把一模一样的行删到该有的份数。
+- 0.46.0 和更早的版本迁移后记断在半路的：停掉写入，先照下面[退回迁移前](#想退回迁移前)，再用这个版本跑一次，一条都不会多。它停下不让退的，就直接再跑。直接跑的，那时没有留下说得清的回执，认不出上次写的是哪几条，那几条后记会各留两份，输出的 `unsure` 点名是哪几条（id、时间、多了几份）。看过确实是同一条的，自己到 `later-events.jsonl` 里，把一模一样的行删到该有的份数。
 
 ### 想退回迁移前
 
@@ -77,7 +77,7 @@ refsInfo / citedBy = 由经历行里的 then.refs 派生（0.12 起）
 node --input-type=module -e "import { rollback } from './tools/migrate-later-events.mjs'; console.log(rollback({ dataDir: process.argv[1], backup: process.argv[2] }))" <数据根目录> <那次的备份文件>
 ```
 
-备份文件是 `<数据根目录>/backups/` 里那次的 `self-experience-pre-later-events-*.jsonl`。退想起的迁移，把 `migrate-later-events` 换成 `migrate-recall-events`，备份文件是 `self-experience-pre-recall-events-*.jsonl`。两个迁移都跑过的，后跑的先退。
+备份文件是 `<数据根目录>/backups/` 里那次的 `self-experience-pre-later-events-*.jsonl`。退想起的迁移，把 `migrate-later-events` 换成 `migrate-recall-events`，备份文件是 `self-experience-pre-recall-events-*.jsonl`。断过又重跑的会有两份，用早的那份。两个迁移都跑过的，后跑的先退。
 
 它动手前先看，碰到下面三样就停下报错，一个文件都不动。这时别退了，直接再跑一次迁移就好：
 

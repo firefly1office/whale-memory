@@ -67,7 +67,7 @@ Both tools are dry-run by default. They back up first, validate, and can be roll
 - `leftover` in the result: the new file is in place and the migration is done; only the replaced file could not be removed because another program had it open. Do not run it again; check that it has no line the current files lack, then delete it.
 - Interrupted halfway (power loss, killed process): stop every writer first, save a copy of the whole memory directory including `*.tmp-*`, run it again, then compare against the copy. A line another program had just written when the file was being replaced may exist only in a `*.tmp-*` file.
 - Running it again recognizes the rows the interrupted run already put into the event file, so neither later notes nor recalls are doubled. **Finish an interrupted run with this version; do not go back to an older one for it**: older versions cannot read the new receipt and would double every later note.
-- A later-notes migration interrupted under 0.46.0 or earlier: stop every writer and just run it again with this version. That run left no usable receipt, so the notes it had already written cannot be recognized and are kept twice. `unsure` in the output names them (id, time, how many extra). Once you have checked that they are the same note, remove the repeated lines from `later-events.jsonl` yourself.
+- A later-notes migration interrupted under 0.46.0 or earlier: stop every writer, [go back to before the migration](#going-back-to-before-the-migration) first, then run it again with this version; nothing is doubled. If the rollback refuses, just run the migration again. In that case the notes the interrupted run had already written cannot be recognized, because it left no usable receipt, and they are kept twice. `unsure` in the output names them (id, time, how many extra). Once you have checked that they are the same note, remove the repeated lines from `later-events.jsonl` yourself.
 
 ### Going back to before the migration
 
@@ -77,7 +77,7 @@ Stop every writer, then run this in the root of the repository (it works as is i
 node --input-type=module -e "import { rollback } from './tools/migrate-later-events.mjs'; console.log(rollback({ dataDir: process.argv[1], backup: process.argv[2] }))" <data-root> <backup-file>
 ```
 
-The backup file is that run's `self-experience-pre-later-events-*.jsonl` in `<data-root>/backups/`. For the recall migration, replace `migrate-later-events` with `migrate-recall-events` and use `self-experience-pre-recall-events-*.jsonl`. If you ran both migrations, start with the one you ran last.
+The backup file is that run's `self-experience-pre-later-events-*.jsonl` in `<data-root>/backups/`. For the recall migration, replace `migrate-later-events` with `migrate-recall-events` and use `self-experience-pre-recall-events-*.jsonl`. If an interrupted run was run again, there are two; use the earlier one. If you ran both migrations, start with the one you ran last.
 
 It checks before it touches anything. In the three cases below it stops with an error and changes no file. Do not roll back then; just run the migration again:
 

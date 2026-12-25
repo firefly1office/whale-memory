@@ -50,8 +50,12 @@ const { selfExperience: memory, searchMemory } = await import('whale-memory-core
 
 const DATA = process.env.WHALE_DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
+const UNREADABLE = `记忆读不出来。先把 data 文件夹整个拷一份留着。
+刚断过电的，多半是最后一句只写了一半：用记事本打开 data/plugin-data/biomimetic-memory 里的 self-experience.jsonl，看最后一行，末尾没有 } 的，把那半行删掉，存上，再打开程序。还不行，seal-events.jsonl 也这样看一眼。
+不是这样的，把 data 改个名字，再把最近一份备份装回来（教程第 5 步）。
+`
 const events = (all) => { // 记下的每一句，按时间排。收起来的不在里面；all 是连它们一起
-  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop('记忆读不出来，多半是没拷全，或者文件被手改坏了。把 data 文件夹改个名字留着，再把最近一份备份装回来（教程第 5 步）。\n' + e.message) }
+  try { return memory.loadAll(MEMORY, all && { includeSealed: true, reason: 'put back' }) } catch (e) { stop(UNREADABLE + e.message) }
 }
 const when = (time) => new Date(time).toLocaleString('sv-SE').slice(0, 16) // 2026-12-24 20:30
 const now = () => new Date().toLocaleString('sv-SE', { timeZoneName: 'longOffset' }) // 带时区：2026-12-24T20:30:00+08:00
@@ -137,7 +141,8 @@ async function chat() {
         try { console.log(await answer(line)) } finally { clearInterval(dots) }
       }
     } catch (e) {
-      console.log(`（出错了，这句没记下：${e.cause?.code || e.message || e.code}）`)
+      const why = String(e.cause?.code || e.message || e.code)
+      console.log(`（出错了，这句没记下：${MY_AI_KEY ? why.replaceAll(MY_AI_KEY, '***') : why}）`) // 有的服务会把钥匙念回来，别印在屏幕上
       if (MY_AI_URL) console.log(`（模型：${MODEL}。看三样：模型的程序开着吗？地址对吗（http 开头，多半是 /v1 结尾）？名字对吗？）`)
     }
     if (!rl.closed) rl.prompt()
