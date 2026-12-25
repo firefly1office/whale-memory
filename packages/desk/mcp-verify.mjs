@@ -66,7 +66,7 @@ async function connect(data) {
 
 async function reserve(client, operationId) {
   const status = await client.call('desk_status')
-  const startMs = Date.now() + 400
+  const startMs = Date.now() + 1000
   const result = await client.call('desk_time_set', {
     baseVersion: status.version, startMs, endMs: startMs + 8000, operationId,
   })

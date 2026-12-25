@@ -56,7 +56,7 @@ function connect(data) {
       protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'whale-desk-regression', version: '0' },
     }),
     // 约一段时间并等到开放。
-    async reserve(ms = 8000, lead = 300) {
+    async reserve(ms = 8000, lead = 1000) {
       const { version } = await call('desk_status')
       const startMs = Date.now() + lead
       const set = await call('desk_time_set', { baseVersion: version, startMs, endMs: startMs + ms, operationId: 'reserve-' + startMs })
@@ -162,7 +162,7 @@ async function withSession(fn) {
     const plan = () => session.fixture.admin.plan()
     let n = 0
     const reserve = async (ms = 8000) => {
-      const startMs = Date.now() + 150
+      const startMs = Date.now() + 600 // 慢的机器上，写一次盘就要一两百毫秒；约得太近，等处理到它，时间已经过了
       const set = await session.invoke('time_set', { baseVersion: plan().version, startMs, endMs: startMs + ms, operationId: 'session-reserve-' + (++n) })
       assert.equal(set.ok, true, JSON.stringify(set))
       await waitFor(() => plan().state === 'offered')
@@ -268,7 +268,7 @@ test('装好第 8 天：重启后还能约，以前的作品还在', async () =>
     session = await createMcpSession(root)
     assert.equal(session.fixture.admin.plan().canSchedule, true)
     assert.notEqual(grantRefOf(session), firstGrant)
-    const booked = await bookAt(session, 'day-eight-1', 200)
+    const booked = await bookAt(session, 'day-eight-1', 1000)
     assert.equal(booked.ok, true, JSON.stringify(booked))
     await waitFor(() => session.fixture.admin.plan().state === 'offered')
     assert.deepEqual((await session.invoke('workspace_list', {})).items.map((item) => item.title), ['稿 0'])
@@ -332,18 +332,18 @@ async function withFixture(options, fn) {
 
 for (const renewGrant of [true, false]) {
   test(`一直开着、授权半路到期：${renewGrant ? '开了续签就能接着约' : '没开续签照旧拒绝，canSchedule 说 false'}`, () =>
-    withFixture({ grantWindowMs: 1500, renewGrant }, async (session, plan) => {
+    withFixture({ grantWindowMs: 4000, renewGrant }, async (session, plan) => {
       const grantRef = grantRefOf(session)
-      await sleep(1600)
+      await sleep(4100)
       assert.equal(plan().canSchedule, renewGrant)
-      const booked = await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 200, endMs: Date.now() + 700, operationId: 'expired-01' })
+      const booked = await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 2500, endMs: Date.now() + 3500, operationId: 'expired-01' })
       assert.equal(booked.code, renewGrant ? undefined : 'outside_window')
       assert.equal(grantRefOf(session) !== grantRef, renewGrant)
     }))
 
   test(`开放次数用完：${renewGrant ? '开了续签就能接着约' : '没开续签照旧拒绝，canSchedule 说 false'}`, () =>
     withFixture({ maxOpportunities: 1, renewGrant }, async (session, plan) => {
-      assert.equal((await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 100, endMs: Date.now() + 60_000, operationId: 'quota-0001' })).ok, true)
+      assert.equal((await session.invoke('time_set', { baseVersion: 0, startMs: Date.now() + 1000, endMs: Date.now() + 60_000, operationId: 'quota-0001' })).ok, true)
       await waitFor(() => plan().state === 'offered')
       assert.equal((await session.invoke('time_cancel', { baseVersion: 1, operationId: 'quota-0002' })).ok, true)
       assert.equal(plan().canSchedule, renewGrant)
