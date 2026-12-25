@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
-import { eventsFile, countByExp } from '../packages/core/lib/recall-events.js'
+import { eventsFile, countByExp, readAll } from '../packages/core/lib/recall-events.js'
 import { classifyRow, buildIdentityTable } from '../packages/core/lib/identity.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as tombstones from '../packages/core/lib/tombstones.js'
@@ -50,11 +50,20 @@ function stamp() {
 
 export function plan({ dataDir }) {
   const { rows } = readRows(dataDir)
-  const existing = countByExp(memDir(dataDir), { includeSealed: true, reason: 'migrate-recall-events' })
+  const view = { includeSealed: true, reason: 'migrate-recall-events' }
+  const existing = countByExp(memDir(dataDir), view)
+  // 上次断在「事件写好、经历没换」中间：补的那几行已经在事件文件里，行上带着 backfilled。id → 时间 → 几行
+  const backfilled = new Map()
+  for (const e of readAll(memDir(dataDir), view).rows) {
+    if (!e.backfilled || e.query || e.chatKey) continue
+    const times = backfilled.get(e.id) || new Map()
+    backfilled.set(e.id, times.set(e.at, (times.get(e.at) || 0) + 1))
+  }
   // 身份表和读取端同一口径：墓碑里的键对幸存者算弱（坏墓碑在 readAll 里不算，读取端会拒读，校验那一步会报出来）
   const table = buildIdentityTable(rows, tombstones.readAll(memDir(dataDir)).rows)
   const events = []
   const conflicts = new Set()
+  let matched = 0
   const inlineByCur = new Map()
   for (const identity of table.identities) {
     // 代码审1-应改9：按身份 S 和代表行规划。读取端只看代表行（这一身份在文件里的第一行）的行内次数；
@@ -65,14 +74,19 @@ export function plan({ dataDir }) {
     const keys = [...identity.S]
     const hasEvents = keys.some((key) => existing.has(key))
     inlineByCur.set(identity.cur, { row: representative, count: n, keys, skipped: hasEvents })
+    const at = String(representative.lastRecalledAt || representative.at || '')
     if (hasEvents) {
-      for (const key of keys) if (existing.has(key)) conflicts.add(key)
+      // 时间对得上、条数也够，就是上次补过的：不算冲突，也不再补，只差去掉行内字段。
+      // 行里没有时间的，那次用的是当时的钟点，几行都一样；所以只要有同一个时间的 n 行就算
+      const times = backfilled.get(identity.cur) || new Map()
+      if (at ? times.get(at) >= n : [...times.values()].some((count) => count >= n)) matched += n
+      else for (const key of keys) if (existing.has(key)) conflicts.add(key)
       continue
     }
-    const at = String(representative.lastRecalledAt || representative.at || new Date().toISOString())
-    for (let i = 0; i < n; i++) events.push({ id: identity.cur, at, query: '', chatKey: '', backfilled: true })
+    const when = at || new Date().toISOString()
+    for (let i = 0; i < n; i++) events.push({ id: identity.cur, at: when, query: '', chatKey: '', backfilled: true })
   }
-  return { rows, events, conflicts: [...conflicts], existingCounts: existing, inlineByCur, table }
+  return { rows, events, matched, conflicts: [...conflicts], existingCounts: existing, inlineByCur, table }
 }
 
 // 读取端看到的每个身份的想起次数（全量视图、只看代表行）：迁移前后必须逐个相同
@@ -102,10 +116,10 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
   const { rows, raw, file } = readRows(dataDir)
   const ev = eventsFile(memDir(dataDir))
   const existingRaw = textOf(ev)
-  const { events, conflicts, inlineByCur } = plan({ dataDir })
+  const { events, matched, conflicts, inlineByCur } = plan({ dataDir })
 
   if (!apply) {
-    return { ok: true, dryRun: true, experiences: rows.length, eventsToCreate: events.length, conflicts }
+    return { ok: true, dryRun: true, experiences: rows.length, eventsToCreate: events.length, eventsMatched: matched, conflicts }
   }
 
   if (conflicts.length && !force) {
@@ -161,7 +175,7 @@ function migrateInner({ dataDir, apply, force, backupDir }) {
     return { ok: false, error: '校验不一致，' + (back ? '已回滚经历文件' : '经历文件又被别的进程改过，没有回滚') + '；事件文件保留，请人工检查。', problems, backup }
   }
 
-  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
+  return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: events.length, eventsMatched: matched, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
 }
 
 // 可以重复回滚：备份不删，当前事件文件只挪开不删（见 lib/migration-backup.mjs）

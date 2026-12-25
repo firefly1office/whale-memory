@@ -28,6 +28,15 @@
 - **查不出的**：一个字节恰好变成了另一个合法的字；你自己放进记忆目录的文件。见[打包之前就坏了的内容](docs/storage-files-zh.md#打包之前就坏了的内容)。
 - English: `restore-check` now looks at the raw bytes of every line and names the file and the line. A backup of a memory directory that already contained damaged bytes used to pass; it is now reported as not restorable (exit code 1), or as restorable with something to note (exit code 2). Older backups still restore, and older versions can import new packages. Checking a backup that holds a raw copy of `memory.sqlite` (made on Node older than 22.5) no longer leaves `memory.sqlite-shm` and `memory.sqlite-wal` inside the package, which used to make the package unusable; if that has already happened, move those two files out. See [Damage from before the backup](docs/en/storage-files.md#damage-from-before-the-backup).
 
+### Fixed — 后记、想起的迁移断在半路，再跑一次不多一份
+
+- `tools/migrate-later-events.mjs` 要先后换两个文件：先把后记写进 `later-events.jsonl`，再把经历行里的 `later` 去掉。以前正好断在两步中间（断电、进程被杀），再跑一次，同一条后记就成了两条。现在换文件之前先写好回执，再跑时认得出哪几条是自己写的。断了以后宿主接着写、撤回了别的经历、跑过另一个迁移，都不影响。
+- `tools/migrate-recall-events.mjs` 断在同样的地方，以前再跑会说「事件文件里已经有这些 id 的想起记录」，要你自己判断该不该加 `--force`。现在认得出是上次自己补的，接着做完；输出多一项 `eventsMatched`，是上次已经补好的次数。别处来的想起记录，照旧停下来问。
+- 两个迁移、连同 JSONL 迁 SQLite 的那个，都在每一步停过一次再跑：后记、想起、联想都正好一份。
+- 后记迁移的回执 `later-events-migration-receipt.json` 不再抄后记原文，只有 id、指纹和条数。以前写的那份里有原文，撤回经历碰不到它：迁移早就做完的，自己删掉就行。
+- **管不到的**：0.46.0 和更早的版本迁移后记断在半路的，没有留下回执，认不出来，再跑还是会留两条（宁可多一条，不吞掉一条）。先用脚本导出的 `rollback()` 退回迁移前，再跑，见[迁移](docs/archive/storage-events.md#迁移)。
+- English: if `migrate-later-events` or `migrate-recall-events` is interrupted between replacing the event file and replacing the experiences file, running it again now finishes the job. Later notes are no longer doubled, and the recall migration no longer stops and asks for `--force`. The later-notes receipt no longer contains note text; receipts written by 0.46.0 and earlier do, and can be deleted once that migration is done. A later-notes migration interrupted under 0.46.0 or earlier left no receipt: roll it back first. See [Migration](docs/archive/en/storage-events.md#migration).
+
 ## [0.46.0] - 2026-12-25
 
 ### 升级前先看：哪些用法会变

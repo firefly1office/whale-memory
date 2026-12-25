@@ -66,6 +66,7 @@ Both tools are dry-run by default; back up first, validate, and rollback is poss
 
 - `leftover` in the result: the new file is in place and the migration is done; only the replaced file could not be removed because another program had it open. Do not run it again; check that it has no line the current files lack, then delete it.
 - Interrupted halfway (power loss, killed process): stop every writer first, save a copy of the whole memory directory including `*.tmp-*`, run it again, then compare against the copy. A line another program had just written when the file was being replaced may exist only in a `*.tmp-*` file.
+- Running it again recognizes the rows the interrupted run already put into the event file, so neither later notes nor recalls are doubled. A later-notes migration interrupted under 0.46.0 or earlier left no receipt, so its rows cannot be recognized and running it again keeps two copies. Go back first with the script's exported `rollback({ dataDir, backup })` (`backup` is that run's `self-experience-pre-later-events-*.jsonl` in `backups/`), then run it again.
 
 ## Why there is no compaction
 

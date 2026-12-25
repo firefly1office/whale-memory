@@ -56,7 +56,7 @@ npx -y -p whale-memory-core whale-memory doctor <记忆目录>
 | `audit.jsonl` | 审计：谁在什么时候读过、召回过、撤回过哪几条。库自己写的行不含正文；宿主写进 `note` 的内容由宿主负责 | 这些问题答不上了；新写的行从头另起一条哈希链 |
 | `self-actions.jsonl` | 自主行动日志：做过什么、谁发起的。只有你把日志目录设在这里时才会出现 | 这段历史没了 |
 | `consolidate-events.jsonl` | [夜间整理](nightly-consolidate-zh.md)的建议，里面抄着后记和原话。只有用 `--write` 跑过那个工具才会出现；召回不读它 | 建议没了，经历和后记不受影响；再跑一次能重新算出来，撤销过的会再提一次 |
-| `later-events-migration-receipt.json` | 后记迁移工具的回执，里面有迁移过的后记 | 再跑那个迁移时，可能把同一条后记多迁一遍 |
+| `later-events-migration-receipt.json` | 后记迁移工具的回执：迁移写过哪几条，只有 id、指纹和条数。0.46.0 和更早写的，里面有迁移过的后记原文 | 迁移断在半路的，重跑会把同一条后记多迁一遍；早就迁完的没有影响 |
 | `self-experience.jsonl.rolled-back-*` | 迁移回滚时挪到一边的经历文件。库不再读它，但**里面有完整正文，撤回管不到**；迁移以后、回滚以前新写的经历只在这里 | 那段时间新写的经历就真没了。先看一遍有没有要补回来的，再删 |
 | `later-events.jsonl.rolled-back-*`、`recall-events.jsonl.rolled-back-*` | 迁移回滚时挪到一边的事件文件。库不再读它，但里面是完整的事件行；迁移以后新写的后记、想起也只在这里 | 那份旧事件没了。确认回滚没问题、没有要补回来的以后再删 |
 | `.memory.sqlite.resign-backup-*` | 重签（`resign-storage --write`）之前的整份库副本。库不再读它，但**里面有完整正文，撤回管不到**。现在的版本重签成功会自己删掉，只有没做成时才留下；0.45.1 和更早的版本每重签一次留一份 | 那份旧副本没了，记忆不受影响。确认库读得通以后就删；撤回过经历的，更要删 |
@@ -214,7 +214,7 @@ npx -y -p whale-memory-core whale-memory restore-check --from <备份包目录> 
 这层保护有前提：
 
 - **得有墓碑。** 墓碑要么在目标目录里，要么在备份包里。拿撤回之前打的备份导进一个全新的目录（比如新电脑），那里没有记下这次撤回的墓碑，撤回过的经历会回来。搬家时尽量用撤回之后打的备份；要用更早的备份，先把旧目录的 `tombstones.jsonl` 拷进新的记忆目录，这时目录不是空的了，导入要加 `--force true`。
-- **工具留下的旧副本不剔。** `later-events-migration-receipt.json`、`*.rolled-back-*` 和 `.memory.sqlite.resign-backup-*` 是原样拷的，里面可能还有撤回过的经历：前两种是后记和事件，后一种是整份库，连正文都在。
+- **工具留下的旧副本不剔。** 0.46.0 和更早写的 `later-events-migration-receipt.json`、`*.rolled-back-*` 和 `.memory.sqlite.resign-backup-*` 是原样拷的，里面可能还有撤回过的经历：前两种是后记和事件，后一种是整份库，连正文都在。
 - 撤回本身的其它局限（别的记录里转述的话、备份和快照里的副本等）见[擦除与审计](erase-audit-zh.md#局限)。
 
 ## 体检会不会改动文件

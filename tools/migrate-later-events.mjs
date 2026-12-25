@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { writeManifest, rollback as rollbackFromBackup } from './lib/migration-backup.mjs'
-import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
+import { withFileLock, withWriteLock, writeFileAtomic } from '../packages/core/lib/file-lock.js'
 import { eventsFile } from '../packages/core/lib/later-events.js'
 import { loadAll } from '../packages/core/lib/self-experience.js'
 import { buildIdentityTable, classifyRow } from '../packages/core/lib/identity.js'
@@ -13,9 +13,16 @@ import * as tombstones from '../packages/core/lib/tombstones.js'
 import { decodeUtf8 } from '../packages/core/lib/entry-input.js'
 import { isMainModule } from './lib/is-main.mjs'
 import { parseFlags } from '../packages/core/lib/ops/flags.js'
-import { replaceIf, putBefore, leftovers } from './lib/replace-file.mjs'
+import { replaceIf, putBefore, leftovers, patiently } from './lib/replace-file.mjs'
 
 const EXPERIENCES = 'self-experience.jsonl'
+// 迁移回执：迁移往事件文件里写过哪几条。事件文件和经历文件是先后两次换上去的，断在中间，同一条后记两边各有一份；
+// 重跑靠它认出事件文件里哪几条是自己写的，抵掉行内那一份。所以换文件之前就要落盘，断在哪一步都查得到。
+// 没有回执时宁可留两条（来源不明的重复），也不能吞掉一条独立写下的后记。
+// 只记 id、指纹和条数，不记原话：撤回管不到这份文件。
+const RECEIPT = 'later-events-migration-receipt.json'
+
+const sha256 = (data) => createHash('sha256').update(data).digest('hex')
 
 function memDir(dataDir) {
   return path.join(dataDir, 'plugin-data', 'biomimetic-memory')
@@ -104,10 +111,31 @@ export function plan({ dataDir }) {
   return { rows, events, invalid, skipped }
 }
 
-function sameFeeling(a, b) {
-  const x = Array.isArray(a) ? a.map(String) : []
-  const y = Array.isArray(b) ? b.map(String) : []
-  return x.length === y.length && x.every((v, i) => v === y[i])
+// 每条事件的全字段签名：字段不同就是不同事件，自然日不同也不能合并。
+const sigOf = (e) => JSON.stringify({
+  at: String(e.at || ''),
+  day: String(e.day || ''),
+  thought: String(e.thought || ''),
+  reason: String(e.reason || ''),
+  feeling: Array.isArray(e.feeling) ? e.feeling.map(String) : []
+})
+
+// 回执里作数的几项：[{ id, hash, count, others }]。count 是迁移写过几条，others 是事件文件里一模一样、但不是迁移写的有几条。
+// 0.46.0 和更早的回执记着原话、没有 others，说不清哪几条是别处来的：两份文件都还是写回执时的样子才作数。
+function claimsOf(raw, { sourceHash, eventsHash }) {
+  let receipt = null
+  try { receipt = JSON.parse(raw) } catch { /* 回执坏了就当没有：只影响抵扣，不影响安全 */ }
+  if (!receipt || !Array.isArray(receipt.events)) return []
+  const whole = (n, min) => Number.isSafeInteger(n) && n >= min
+  if (receipt.version === 3) return receipt.events.filter((e) => e && e.id && typeof e.hash === 'string' && whole(e.count, 1) && whole(e.others, 0))
+  if (!receipt.eventsHash || receipt.eventsHash !== eventsHash || receipt.sourceHash !== sourceHash) return []
+  return receipt.events.filter((e) => e && e.id).map((e) => ({ id: e.id, hash: sha256(sigOf(e)), count: 1, others: 0 }))
+}
+
+const tally = (keys) => {
+  const counts = new Map()
+  for (const k of keys) counts.set(k, (counts.get(k) || 0) + 1)
+  return counts
 }
 
 export function migrate({ dataDir, apply = false, backupDir = '' }) {
@@ -144,32 +172,10 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
   if (eventsExisted) fs.copyFileSync(ev, eventsBackup)
   writeManifest(backup, { eventsBackup })
 
-  // 迁移回执：只有上一次迁移明确写过的副本才允许抵扣。
-  // 没有回执时宁可留两条（来源不明的重复），也不能吞掉一条独立写下的后记。
-  const receiptFile = path.join(dir, 'later-events-migration-receipt.json')
   const experiencesText = rawText
-  const sourceHash = createHash('sha256').update(fs.readFileSync(file)).digest('hex')
-  const hashOf = (p) => (fs.existsSync(p) ? createHash('sha256').update(fs.readFileSync(p)).digest('hex') : '')
+  const receiptFile = path.join(dir, RECEIPT)
   const receiptBefore = fs.existsSync(receiptFile) ? fs.readFileSync(receiptFile, 'utf8') : null
-  let receipt = { version: 1, events: [] }
-  if (receiptBefore) {
-    try {
-      const parsed = JSON.parse(receiptBefore)
-      if (parsed && Array.isArray(parsed.events)) receipt = parsed
-    } catch { /* 回执坏了就当没有：只影响抵扣，不影响安全 */ }
-  }
 
-  // 每条事件的全字段签名：字段不同就是不同事件，自然日不同也不能合并。
-  const sigOf = (e) => JSON.stringify({
-    at: String(e.at || ''),
-    day: String(e.day || ''),
-    thought: String(e.thought || ''),
-    reason: String(e.reason || ''),
-    feeling: Array.isArray(e.feeling) ? e.feeling.map(String) : []
-  })
-
-  // 已有事件按"出现次数"抵扣：一条已有事件最多抵一条待迁移记录，
-  // 两条相同的行内后记不能被同一条已有事件一起抵掉。
   const existingEvents = []
   for (const line of existing.split('\n')) {
     if (!line.trim()) continue
@@ -187,33 +193,42 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
     return hit.kind === 'found' ? hit.cur : String(id)
   }
 
-  // 只有"文件里确实有这条 + 上次迁移回执也承认写过这条"才抵扣。
-  const fileCounts = new Map()
-  for (const e of existingEvents) {
-    const k = ownerKey(e.id) + '|' + sigOf(e)
-    fileCounts.set(k, (fileCounts.get(k) || 0) + 1)
+  // 按条数抵，不看两份文件变没变过：断了以后、重跑之前，宿主接着写、撤回别的经历、跑另一个迁移都不碍事。
+  // 事件文件里这条有几份，减去不是迁移写的，剩下的才是迁移写的；一份最多抵一条行内后记，
+  // 两条相同的行内后记不能被同一条已有事件一起抵掉。
+  const keyOf = (id, hash) => JSON.stringify([ownerKey(id), hash])
+  const noteKey = (e) => keyOf(e.id, sha256(sigOf(e)))
+  const inFile = tally(existingEvents.map(noteKey))
+  const claimed = new Map()
+  for (const e of claimsOf(receiptBefore, { sourceHash: sha256(fs.readFileSync(file)), eventsHash: eventsExisted ? sha256(fs.readFileSync(ev)) : '' })) {
+    const k = keyOf(e.id, e.hash)
+    const one = claimed.get(k) || { count: 0, others: 0 }
+    claimed.set(k, { count: one.count + e.count, others: one.others + e.others })
   }
-  const receiptValid = Boolean(receipt && receipt.sourceHash === sourceHash
-    && receipt.eventsHash && receipt.eventsHash === hashOf(ev))
-  const receiptCounts = new Map()
-  for (const e of (receiptValid && Array.isArray(receipt.events) ? receipt.events : [])) {
-    if (!e || !e.id) continue
-    const k = ownerKey(e.id) + '|' + sigOf(e)
-    receiptCounts.set(k, (receiptCounts.get(k) || 0) + 1)
+  const ours = new Map()
+  for (const [k, { count, others }] of claimed) {
+    const n = Math.min(count, (inFile.get(k) || 0) - others)
+    if (n > 0) ours.set(k, n)
   }
-  const available = new Map()
-  for (const [k, n] of fileCounts) {
-    const r = receiptCounts.get(k) || 0
-    if (r > 0) available.set(k, Math.min(n, r))
-  }
-  const fresh = []
-  let matched = 0
-  for (const e of events) {
-    const k = ownerKey(e.id) + '|' + sigOf(e)
-    const left = available.get(k) || 0
-    if (left > 0) { available.set(k, left - 1); matched += 1; continue }
-    fresh.push(e)
-  }
+  const left = new Map(ours)
+  const fresh = events.filter((e) => {
+    const k = noteKey(e)
+    const n = left.get(k) || 0
+    if (n) left.set(k, n - 1)
+    return !n
+  })
+  const matched = events.length - fresh.length
+
+  const adding = tally(fresh.map(noteKey))
+  const nextReceipt = JSON.stringify({
+    version: 3,
+    updatedAt: new Date().toISOString(),
+    events: [...new Set([...ours.keys(), ...adding.keys()])].map((k) => {
+      const [id, hash] = JSON.parse(k)
+      const mine = ours.get(k) || 0
+      return { id, hash, count: mine + (adding.get(k) || 0), others: (inFile.get(k) || 0) - mine }
+    })
+  }) + '\n'
 
   // 任何一步失败都把两份文件恢复原样，并核对回滚本身是否成功。
   // 事件文件"原本存在但为空"也要恢复成空文件，不能当成没有文件删掉。
@@ -229,12 +244,16 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
     }
     if (experiences) restored.experiences = back('经历文件', file, wroteExperiences, experiencesText)
     if (events) restored.events = back('事件文件', ev, wroteEvents, eventsExisted ? existing : null)
+    // 事件文件没放回去，回执就得留着：写进去的那几条还在里面，重跑要靠它认
+    if (!events || restored.events) restored.receipt = putReceiptBack()
+    return restored
+  }
+  const putReceiptBack = () => {
     try {
       if (receiptBefore === null) fs.rmSync(receiptFile, { force: true })
-      else fs.writeFileSync(receiptFile, receiptBefore, 'utf8')
-      restored.receipt = true
-    } catch { /* 记在结果里 */ }
-    return restored
+      else if (wroteReceipt) patiently(() => writeFileAtomic(receiptFile, receiptBefore))
+      return true
+    } catch { return false /* 留着也不碍事：事件文件里没有它说的那几条，就什么都不抵 */ }
   }
 
   // 迁移后的预期视图：已有事件 + 这次真正要写入的 fresh；同一时间戳时 fresh 在前。
@@ -258,6 +277,7 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
     viewAfter.set(id, items.map((x) => x.sig))
   }
   // 换上去的内容；没换就是 null
+  let wroteReceipt = false
   let wroteEvents = null
   let wroteExperiences = null
   let swappedEvents = null
@@ -268,11 +288,6 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
       const beforeWrite = fs.existsSync(ev) ? fs.readFileSync(ev, 'utf8') : ''
       if (fs.readFileSync(file, 'utf8') !== experiencesText) {
         const err = new Error('经历文件在迁移期间被追加/修改（可能有并发写入），已停止')
-        err.code = 'CONCURRENT_WRITE'
-        throw err
-      }
-      if (receiptValid && hashOf(ev) !== receipt.eventsHash) {
-        const err = new Error('回执校验后事件文件发生变化，已停止')
         err.code = 'CONCURRENT_WRITE'
         throw err
       }
@@ -295,6 +310,8 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
         fresh.forEach((e, i) => items.push({ line: JSON.stringify(e), at: String(e.at || ''), kind: 0, seq: i }))
         items.sort((a, b) => (a.at === b.at ? (a.kind - b.kind || a.seq - b.seq) : a.at.localeCompare(b.at)))
         const body = items.map((x) => x.line).join('\n') + '\n'
+        patiently(() => writeFileAtomic(receiptFile, nextReceipt))
+        wroteReceipt = true
         swappedEvents = replaceIf(ev, existing, body)
         if (!swappedEvents.ok) {
           const err = new Error('事件文件在迁移期间被改动（可能有并发写入），已停止')
@@ -342,27 +359,12 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
         throw err
       }
 
-      // 回执最后写：只有真正落盘并校验通过后，才承认"这些副本是迁移写的"。
-      if (fresh.length) {
-        const nextReceipt = {
-          version: 2,
-          sourceHash,
-          eventsHash: hashOf(ev),
-          updatedAt: new Date().toISOString(),
-          events: [
-            ...(receiptValid && Array.isArray(receipt.events) ? receipt.events : []),
-            ...fresh.map((e) => ({ id: String(e.id), ...JSON.parse(sigOf(e)) }))
-          ]
-        }
-        fs.writeFileSync(receiptFile, JSON.stringify(nextReceipt) + '\n', 'utf8')
-      }
-
       return { ok: true, dryRun: false, experiences: rows.length, eventsCreated: fresh.length, eventsMatched: matched, skipped, backup, eventsBackup, ...leftovers(swappedEvents, swapped) }
       } catch (error) {
         // 持锁期间回滚已替换的文件：锁一旦放开，宿主可能立刻追加，旧备份会覆盖它。
         if (wroteEvents !== null || wroteExperiences !== null) {
           error.restored = restoreBoth({ events: wroteEvents !== null, experiences: wroteExperiences !== null })
-        }
+        } else if (wroteReceipt) putReceiptBack()
         throw error
       }
     })
@@ -393,7 +395,7 @@ function applyMigration({ dataDir, backupDir, rows, file, rawText, events, skipp
 export function rollback({ dataDir, backup, eventsBackup = '' }) {
   const dir = memDir(dataDir)
   const out = rollbackFromBackup({ experiencesFile: path.join(dir, EXPERIENCES), eventsFile: eventsFile(dir), backup, eventsBackup })
-  try { fs.rmSync(path.join(dir, 'later-events-migration-receipt.json'), { force: true }) } catch { /* 清不掉不影响回滚结果 */ }
+  try { fs.rmSync(path.join(dir, RECEIPT), { force: true }) } catch { /* 清不掉不影响回滚结果 */ }
   return out
 }
 

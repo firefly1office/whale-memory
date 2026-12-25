@@ -172,10 +172,8 @@ test('事件文件原本是零字节：回滚后仍是零字节文件，不是�
   assert.equal(fs.statSync(ev).size, 0)
 
   const original = fs.renameSync
-  let calls = 0
   fs.renameSync = (...args) => {
-    calls += 1
-    if (calls === 2) { const e = new Error('EIO'); e.code = 'EIO'; throw e }
+    if (args[1] === path.join(dir, 'self-experience.jsonl')) { const e = new Error('EIO'); e.code = 'EIO'; throw e }
     return original(...args)
   }
   let out

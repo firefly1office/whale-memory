@@ -74,6 +74,7 @@ test('分类表和代码对得上：core 里出现的每个数据文件名都有
   assert.equal(classifyName('.write.lock').category, 'runtime')
   assert.equal(classifyName('later-events.jsonl.lock.stale-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20').category, 'runtime')
   assert.equal(classifyName('fact-cards.jsonl.tmp-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20').category, 'runtime')
+  assert.equal(classifyName('later-events-migration-receipt.json.tmp-12-3f2a9c1e-4b7d-4e2a-9f10-6c5d8e7a1b20').category, 'runtime')
   assert.equal(classifyName('.memory.sqlite.migrating-123-mf3k2a1bx7q2').category, 'runtime')
   assert.equal(classifyName('.memory.sqlite.migrating-123-mf3k2a1bx7q2-wal').category, 'runtime')
   assert.equal(classifyName('memory.sqlite-shm').category, 'runtime')

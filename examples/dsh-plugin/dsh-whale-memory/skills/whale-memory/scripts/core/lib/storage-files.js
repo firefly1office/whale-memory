@@ -39,7 +39,7 @@ export const KNOWN_FILES = Object.freeze({
   'audit.jsonl': { category: 'record', what: '审计：谁在什么时候读过、召回过、撤回过哪几条；库自己写的行不含正文，宿主写进 note 的另说' },
   'self-actions.jsonl': { category: 'record', what: '自主行动日志：做过什么、谁发起的' },
   'consolidate-events.jsonl': { category: 'record', what: '夜间整理的建议：抄着后记和原话的片段，库不读它' },
-  'later-events-migration-receipt.json': { category: 'record', what: '后记迁移回执：再跑迁移时靠它避免重复，里面有迁移过的后记' },
+  'later-events-migration-receipt.json': { category: 'record', what: '后记迁移回执：再跑迁移时靠它避免重复，里面是 id 和指纹；0.46.0 和更早写的有迁移过的后记原文' },
   'self-settings.json': { category: 'settings', what: '角色自己的设置' },
   'prompt-overlay': { category: 'settings', what: '提示词追加段和它的历史版本（目录）', dir: true },
   'waking-flags.json': { category: 'runtime', what: '各会话今天的醒来块给过没有' },
@@ -65,10 +65,10 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12
 const PID = '[1-9][0-9]*'
 // 过期锁改名：lockPath + '.stale-' + pid + '-' + randomUUID()（file-lock.js）
 const STALE = new RegExp('^(.+)[.]stale-' + PID + '-' + UUID + '$')
-// 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store、想象抽屉的索引用它）
+// 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store、想象抽屉的索引、tools/migrate-later-events.mjs 写回执用它）
 const TMP_UUID = new RegExp('^(.+)[.]tmp-' + PID + '-' + UUID + '$')
 const TMP_UUID_FILES = new Set(['self-experience.jsonl', 'later-events.jsonl', 'recall-events.jsonl', 'unfinished-events.jsonl',
-  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'consolidate-events.jsonl', 'imagined-index.json'])
+  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'consolidate-events.jsonl', 'imagined-index.json', 'later-events-migration-receipt.json'])
 // 另一种临时文件：file + '.tmp-' + pid + '-' + Math.random().toString(36).slice(2, 8)，后缀 0 到 6 个小写字母数字
 // （self-settings.js；tools/migrate-later-events.mjs、tools/migrate-recall-events.mjs 改这几个文件时）
 const TMP_B36 = new RegExp('^(.+)[.]tmp-' + PID + '-[0-9a-z]{0,6}$')
