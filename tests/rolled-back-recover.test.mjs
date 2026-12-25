@@ -156,10 +156,13 @@ test('命令用法：不给 --data、开关写错退出 2；目录不在退出 1
 
 test('不回滚、直接重跑：认不出是不是同一条的多留一份，说得出几条、是哪几条，不带原话；认得出的不报', (t) => {
   const { data, mem } = legacy(t)
-  const plain = view(mem)
   cut(t, data, later, NOTES)
+  // 断了以后行里又多出来的一条：事件文件里没有，不该一起报
+  const main = path.join(mem, MAIN)
+  put(mem, MAIN, fs.readFileSync(main, 'utf8').trim().split('\n').map((s) => JSON.parse(s)).map((r) => r.id === 'exp_d' ? { ...r, later: [note(8, '还没写进去的')] } : r))
+  const plain = { ...view(mem), ...Object.fromEntries(Object.entries(view(legacy(t).mem)).filter(([k]) => k !== '有旧 id 的')) }
   const out = later.migrate({ dataDir: data, apply: true })
-  assert.deepEqual([out.ok, out.eventsCreated, out.eventsMatched], [true, 4, 0])
+  assert.deepEqual([out.ok, out.eventsCreated, out.eventsMatched], [true, 5, 0])
   assert.deepEqual(out.unsure, [{ id: 'exp_a', at: at(2), extra: 1 }, { id: 'exp_a', at: at(5), extra: 1 }, { id: 'exp_b', at: at(6), extra: 2 }])
   assert.match(out.warning, /^有 4 条后记认不出是不是同一条，多留了一份，没有删.*4 later note\(s\) were kept twice/)
   assert.equal(JSON.stringify(out).includes('风很大'), false)

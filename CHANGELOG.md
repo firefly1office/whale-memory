@@ -47,9 +47,9 @@
 ### Fixed — 撤回一条经历时，不再清掉别的经历只剩那里有的一次想起
 
 - 撤回会顺手清掉以前断在半路留下的临时文件（`*.jsonl.tmp-*`），清之前先核对里面每一行现用文件里都有。以前只看有没有，不数份数：同一毫秒想起两次，是两行一模一样的；现用文件里只剩一行时也算「有」，留着两行的那份旧文件就被清掉，另一次再也找不回来。
-- 现在连份数一起比，后记、想起次数、别的事件和经历行都一样。份数不够就留着，回执的 `leftoverCopies` 点名；把少的那行补回去，再撤一次就清。撤回掉的那条不拦。
+- 现在连份数一起比，后记、想起次数、别的事件和经历行都一样。份数不够就留着，回执的 `leftoverCopies` 点名；有写入记录或可信的备份能证明是漏写的，才把那一行补回去，再用同一个 id 撤一次就清；没有就别补，见[动手之前先停掉谁](docs/erase-audit-zh.md#动手之前先停掉谁)。撤回掉的那条不拦。
 - 会碰到的情形很少：迁移时有不拿写锁的旧版本在写，又恰好没能把它写的接回来（比如盘满）。以前已经清掉的，找不回来了。
-- English: withdrawing an experience also removes temporary files left by an interrupted rewrite, once every line in them is accounted for. Identical lines are now counted: two recalls in the same millisecond are two identical lines, and a file holding two while the live file holds one is kept and named in `leftoverCopies`. It used to be deleted, losing one recall of another experience.
+- English: withdrawing an experience also removes temporary files left by an interrupted rewrite, once every line in them is accounted for. Identical lines are now counted: two recalls in the same millisecond are two identical lines, and a file holding two while the live file holds one is kept and named in `leftoverCopies`. It used to be deleted, losing one recall of another experience. Put the missing row back only when a write log or a trusted backup confirms it, then withdraw again with the same id.
 
 ### Added — 搬家、恢复备份后报 `STORAGE_STALE`，装了包就能重签：`whale-memory resign-storage`
 

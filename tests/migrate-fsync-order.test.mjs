@@ -107,3 +107,50 @@ for (const [kind, tool] of Object.entries(TOOLS)) {
     }
   })
 }
+
+// 落盘那一下出错（盘坏了、满了）：要报出来，不能当成写好了接着换
+function broken(at, run) {
+  const real = fs.fsyncSync
+  let n = 0
+  fs.fsyncSync = (fd) => {
+    if (!fs.fstatSync(fd).isDirectory() && ++n === at) throw Object.assign(new Error('EIO'), { code: 'EIO' })
+    return real(fd)
+  }
+  try { const out = run(); return { failed: !out.ok, hit: n >= at } } catch (error) { assert.equal(error.code, 'EIO', String(error)); return { failed: true, hit: true } } finally { fs.fsyncSync = real }
+}
+for (const [kind, tool] of Object.entries(TOOLS)) {
+  test(kind + '迁移和回滚：哪一次落盘出错都报出来，两份文件照旧；盘好了再跑，正好一份', (t) => {
+    const make = () => {
+      const data = tmpDir('whale-eio-')
+      t.after(() => safeRemove(data))
+      const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
+      fs.mkdirSync(mem, { recursive: true })
+      fs.writeFileSync(path.join(mem, MAIN), line({ id: 'exp_a', at: AT, day: '2026-11-01', then: { text: '灯塔' }, recalls: 2, later: [note('那天风很大')] }))
+      fs.writeFileSync(path.join(mem, tool.events), tool.one('exp_a', '原来就有的').replace('T03', 'T04').replace(kind === '想起' ? 'exp_a' : '（不换）', 'exp_b'))
+      return { data, both: () => [MAIN, tool.events].map((n) => fs.readFileSync(path.join(mem, n), 'utf8')), seen: () => loadAll(mem).map((r) => [(r.later || []).map((l) => l.thought), r.recalls]) }
+    }
+    const whole = make()
+    const done = tool.migrate({ dataDir: whole.data, apply: true })
+    assert.equal(done.ok, true, JSON.stringify(done))
+    const want = whole.seen()
+    let steps = 0
+    for (let at = 1; ; at += 1) {
+      const { data, both, seen } = make()
+      const before = both()
+      const r = broken(at, () => tool.migrate({ dataDir: data, apply: true }))
+      if (!r.hit) break
+      steps = at
+      assert.deepEqual([r.failed, both()], [true, before], '第 ' + at + ' 次落盘')
+      assert.equal(tool.migrate({ dataDir: data, apply: true }).ok, true)
+      assert.deepEqual(seen(), want)
+    }
+    assert.ok(steps >= 5, '备份两份、清单、两份新文件，至少五次：' + steps)
+
+    const after = whole.both()
+    for (let at = 1; at <= 2; at += 1) {
+      assert.deepEqual(broken(at, () => tool.rollback({ dataDir: whole.data, backup: done.backup })), { failed: true, hit: true })
+      assert.deepEqual(whole.both(), after, '回滚第 ' + at + ' 次落盘出错，两份都还是回滚前的')
+    }
+    assert.equal(tool.rollback({ dataDir: whole.data, backup: done.backup }).ok, true)
+  })
+}
