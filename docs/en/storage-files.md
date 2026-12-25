@@ -138,7 +138,7 @@ If the power goes out during a write, a file that is written line by line (the d
 
 Stop the writers, then look at the same file in your earlier backups:
 
-- **It is longer there, or has this line in full: the file was cut short.** Recover it from that backup, and do not delete anything.
+- **It is longer there, or has this line in full: the file was cut short.** Recover the missing lines from that backup, and do not delete anything. Leave out whatever you have withdrawn since then.
 - **Neither: the line was never saved.** Delete the half line at the end of that file in the memory directory and back up again, and the note stops. Leave the package itself alone: an edited file no longer matches its manifest.
 
 Also:

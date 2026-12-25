@@ -324,7 +324,7 @@ test('末尾断了半行：每一种逐行写的文件都只提醒，说清前�
     const item = check(r, TAIL)
     assert.deepEqual([item.ok, item.fatal], [false, false], label)
     for (const { name, lines } of torn) assert.ok(item.detail.includes(name + ' 前面 ' + lines + ' 行都好，最后一行没写完'), label + ' ' + name + '：' + item.detail)
-    assert.match(item.detail, /先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是文件被截短了，从那一份找回来，别删；都没有，才是.*没存成.*把那半行删掉.*导入照样能用/, label)
+    assert.match(item.detail, /先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是文件被截短了，从那一份找回来，别删，后来撤回过的别带回来；都没有，才是.*没存成.*把那半行删掉.*导入照样能用/, label)
     assert.match(item.detail, /First look at this file in your earlier backups.*do not delete anything.*never saved.*delete that half line/, label)
   }
   // 一个一个断

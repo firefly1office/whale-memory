@@ -293,9 +293,9 @@ export function restoreCheck({ from, data = '' }) {
       let inOriginal = true
       if (hasOrig) { try { inOriginal = torn.every((t) => hasHalf(origMem, t)) } catch { inOriginal = false } }
       check('文件末尾', false, torn.map((t) => t.name + (!t.before ? ' 只有半行，没写完' : (whole(t.name) ? ' 前面 ' + t.before + ' 行都好，' : ' ') + '最后一行没写完')).join('；') + '。'
-        + (inOriginal ? '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是文件被截短了，从那一份找回来，别删；都没有，才是写到一半断了电、没存成，在记忆目录里把那半行删掉，再打一份备份，就不再提醒。备份包里的别动。' : '原目录里现在没有这半行：那一行后来写完了，或者已经删掉了。再打一份备份，就不再提醒。')
+        + (inOriginal ? '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是文件被截短了，从那一份找回来，别删，后来撤回过的别带回来；都没有，才是写到一半断了电、没存成，在记忆目录里把那半行删掉，再打一份备份，就不再提醒。备份包里的别动。' : '原目录里现在没有这半行：那一行后来写完了，或者已经删掉了。再打一份备份，就不再提醒。')
         + '导入照样能用。' + (refused.length ? '只是恢复以后，宿主会先拒读' + refused.join('、') + (bad ? '：那半行和别处的坏行都要弄好。' : '，弄好那半行就读得了。') : '')
-        + ' ' + (inOriginal ? 'The last line is incomplete. First look at this file in your earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from that backup and do not delete anything. If neither, the line was never saved (a power cut during a write does this): delete that half line in the memory directory, not in the package, and back up again to stop this note.' : 'The original no longer has this half line. Back up again to stop this note.')
+        + ' ' + (inOriginal ? 'The last line is incomplete. First look at this file in your earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from that backup, leaving out anything withdrawn since, and do not delete anything. If neither, the line was never saved (a power cut during a write does this): delete that half line in the memory directory, not in the package, and back up again to stop this note.' : 'The original no longer has this half line. Back up again to stop this note.')
         + ' The import still works.' + (refused.length ? ' Normal reads are refused after restoring until the half line is dealt with.' : ''),
       { fatal: false })
     }
