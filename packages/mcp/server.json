@@ -8,12 +8,12 @@
     "source": "github",
     "subfolder": "packages/mcp"
   },
-  "version": "0.48.0",
+  "version": "0.48.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "then-later-mcp",
-      "version": "0.48.0",
+      "version": "0.48.1",
       "transport": {
         "type": "stdio"
       },

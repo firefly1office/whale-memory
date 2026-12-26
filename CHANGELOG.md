@@ -2,6 +2,53 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.48.1] - 2026-12-26
+
+主要是修毛病，照常升级，记忆库不用迁移，算好的向量也接着用。**恢复旧备份时多一道确认**：往默认目录导入，备份里有在另一个默认目录里撤回过、或者还封存着的经历，以前会悄悄变回看得见，现在先停下来问。
+
+English: mostly fixes. Upgrade as usual; nothing has to be migrated, and vectors you already have stay in use. One thing now stops and asks: importing a backup into a default directory when it holds experiences that were withdrawn, or are still sealed, in the other default directory.
+
+### Fixed — 恢复和升级
+
+- **旧备份恢复到新的默认目录，撤回过、封存过的又看得见。**改名以后默认目录有两个（`~/.then-later/data`、`~/.whale-memory/data`），撤回和封存只记在原来那个里。现在动手之前先核对另一个：碰上了就停下，说有几条，一个文件都不动。优先恢复到原来的库；确认要让它们重新看得见，加 `--allow-restoring-withdrawn-or-sealed true`（库函数选项 `allowRestoringWithdrawnOrSealed: true`）。错误码 `IMPORT_OTHER_HOME`，`--force` 绕不过去。
+- **搬家以后轮换备份，删掉唯一带着后记的那份旧备份。**现在旧备份里的后记、想起、关联和章节，新的里一条不少才删；少了就留着，回执的 `keptForEvents` 写明留了几份。撤回过的经历，它名下的这些本来就该没了，不算少。
+- **Windows 上，旧库的文件名只有大小写不一样，升级后认不出来，悄悄换成一个空库。**现在按磁盘打不打得开来认。
+- **记忆目录是联接或符号链接的，覆盖恢复会把联接拆掉，变成两份。**现在在它指向的真目录上恢复，联接留着。联接断了，或者指进备份包自己里面的，动手之前就拒绝。
+- **SQLite 库恢复成功，却没说接着读会报过期。**现在回执带 `needsResign: true`，`warning` 写明跑哪条命令。
+- English: importing into a default directory now checks the other default directory first and stops with `IMPORT_OTHER_HOME`, touching nothing, if the package holds experiences withdrawn or still sealed there; use `--allow-restoring-withdrawn-or-sealed true` to go ahead. Backup rotation keeps an older package when the new one lacks its later notes, recalls, links or chapter events (`keptForEvents`). On case-insensitive disks, a library whose file names differ only in case is found again after the upgrade. Restoring over a junction or symlink keeps the link. A restored SQLite library that needs re-signing says so (`needsResign: true`).
+
+### Fixed — 坏字节
+
+- **记忆文件里坏了几个字节、却还读得成 JSON 的**，正文里悄悄多出「�」，体检说一切正常。现在体检会报出文件和第几行，退出码 1；SQLite 库里的也查。写到一半断电留下的末尾半行，照旧按坏行报，不另说有坏字节。
+- **导入时剔掉撤回过的行，会顺手把别的行里的坏字节改写成「�」**，以后再也修不回来。现在留下的行一个字节都不改。
+- **回滚后记或想起的迁移时，会把手工删掉、没有撤回记录的行带回来。**照旧回滚，但回执的 `onlyInBackup` 和 `warning` 说清带回来几条。
+- English: `doctor` now reports invalid UTF-8 that still parses as JSON, in files and in SQLite, and exits 1. Import no longer rewrites damaged bytes in the rows it keeps. Rolling back a later-note or recall migration reports rows it brings back that had been removed without a withdrawal record (`onlyInBackup`).
+
+### Fixed — 按意思找
+
+只影响接了向量服务的。没接的，结果跟 0.48.0 一样。
+
+- **补到一半，服务底下换了模型**：以前两个模型算的会混在一个文件里。现在每一批都带着认模型的那句一起算，对不上，那一批不存，报 `SEARCH_EMBED_FAILED`，再跑一次就好。
+- **服务回的东西是坏的**（条数不对、空的、不是数、大得溢出）：以前会当成「这段太长」，把原文越切越短再发几遍。现在算服务出错，这一问照字面答。钥匙不对、忙不过来的（401、429 这类）也一样，哪怕报错里写着 `too many tokens per minute`。
+- **考模型认不认得中文、英文时，赶上服务出错**：以前可能记成「不认得」，以后一直不用。现在差一句没答上来就不下结论，下次再考。
+- **刚接上、库还没算完的时候**：现在先补这次提问看得见的，补完就用上，别的会话的放到后台。以前要跟着排队，等得久；别的会话有二十几段没补时，`vectors` 里还会写差几段，看得出「库里还有别人的话」（看不到内容）。
+- 说明里补了一条：开着 Node 的 `NODE_USE_ENV_PROXY` 又设了代理的，把 `127.0.0.1` 写进 `NO_PROXY`，不然原文会先从代理走一趟。
+- English: only affects setups with an embedding service. Every batch now carries the sentence that identifies the model, so a model swapped in mid-fill is noticed and vectors of two models never mix. Malformed replies, bad keys and rate limits count as a service error instead of "text too long". A failed request no longer marks a model as unable to read a language. Records visible to the current question are filled in first and used right away; other conversations follow in the background, so the reported gap no longer hints at them. If `NODE_USE_ENV_PROXY` and a proxy are set, add `127.0.0.1` to `NO_PROXY`.
+
+### Changed — 断网也能照着教程走
+
+- **安装包里带上了中文、英文教程**，打开包里的 README 就能找到，断着网也能读。
+- [教程](docs/tutorial.md)开头说清想以后断网也能用，要另存哪三样；补上用安装包断网安装、重装的命令。`my-ai.mjs` 找不到记忆库时，旁边要是放着安装包，会把那条命令印出来。
+- 第一次提问之前就说：它照着字面找，换个说法可能找错，也可能找不到。
+- **`/收起` 以后，屏幕上说清只收起了这一条**：以前的回答要是复述过，那几条还在，仍可能发给模型；用 `/收起 关键词` 再收，直到没有。以前只说「收起来了」，会让人以为都收干净了。
+- English: the package now contains the tutorial in both languages. The tutorial says up front which three things to save for offline use and how to install from the saved package; `my-ai` prints that command when it finds the package next to it. After `/hide`, the program says that only that line was hidden and that earlier replies repeating it may still be sent to the model.
+
+### Docs
+
+- [接到你的客户端](docs/connect-zh.md)：写清 Claude Desktop、Cursor、VS Code 的配置各放在哪个文件、要多加哪几行。
+- [改名说明](docs/renamed-zh.md)：0.42 只写过 SQLite 的库怎么导全再升级；升级之前先停掉旧进程。
+- English: the connection guide lists where Claude Desktop, Cursor and VS Code keep their MCP configuration, and the rename page explains how to move a SQLite-only 0.42 library.
+
 ## [0.48.0] - 2026-12-26
 
 ### 升级前先看：哪些会变

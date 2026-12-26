@@ -1,6 +1,6 @@
 {
   "name": "whale-memory-core",
-  "version": "0.48.0",
+  "version": "0.48.1",
   "description": "Renamed to then-later. This package keeps working and forwards everything to it.",
   "type": "module",
   "main": "./index.js",
@@ -221,7 +221,7 @@
     "then-later.mjs"
   ],
   "dependencies": {
-    "then-later": "0.48.0"
+    "then-later": "0.48.1"
   },
   "engines": {
     "node": ">=20"
