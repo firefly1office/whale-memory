@@ -168,17 +168,13 @@ const idsOf = (rows) => new Map(rows.map((row) => [row.id, row]))
 
 /**
  * 要算向量的字（refresh-vectors.js 用）：现在没封存、没撤回、出处也看得见的每一条，一段一个 { id, text }。
- * 哪个会话的都在里面：向量整个库共用一份，谁能看见谁，查的时候 allows 再挡。
+ * 不给 view，哪个会话的都在里面：向量整个库共用一份，谁能看见谁，查的时候 allows 再挡。
+ * view 是 { allows, asOf }：只要这一问看得见的那几段，补算时拿它排先后。
  */
-export function searchablePassages(dir) {
-  const rows = visibleRows(dir)
+export function searchablePassages(dir, view) {
+  const rows = visibleRows(dir, view && { asOf: view.asOf, allows: guardAllows(view.allows, new WeakSet()) })
   const byId = idsOf(rows)
   return rows.flatMap((row) => passagesOf(projectRecord(projectRow(row, 'zh', byId))).map(({ text }) => ({ id: row.id, text })))
-}
-
-/** 这一问看得见哪几条：Set。补算向量时拿它排先后 */
-export function visibleIds(dir, { allows, asOf = null }) {
-  return new Set(visibleRows(dir, { asOf, allows: guardAllows(allows, new WeakSet()) }).map((row) => row.id))
 }
 
 // 交给 searchRows 的 meaning。文件读不出来，当作还没算：照字面排，不挡这次查询

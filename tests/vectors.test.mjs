@@ -39,7 +39,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   assert.deepEqual(await refresh(dir, embed), { added: 3, removed: 0, failed: 0, missing: 0 })
   assert.deepEqual(texts(embed), ['周三晚上 猫病了，带去看医生 有点慌', '后来好了', '书桌搬到窗边'])
   const [probe, ...lines] = vectorLines(dir)
-  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'languages', 'vector'])
+  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'quiz', 'languages', 'vector'])
   assert.deepEqual(lines.map((line) => [line.type, line.id, line.model]), [['text', cat, KIND], ['text', cat, KIND], ['text', desk, KIND]])
   for (const words of ['猫病了', '周三', '后来好了', '窗边']) assert.ok(!filesWith(dir, words).includes('meaning-vectors.v1.jsonl'), '里头没有原文：' + words)
 
@@ -334,9 +334,9 @@ test('补到一半，服务底下换了模型：换过以后算的不存，报�
     fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(alone, 'self-experience.jsonl'))
     await refresh(alone, old)
     const own = new Set(vectorLines(alone).map((line) => JSON.stringify(line)))
-    assert.equal(vectorLines(dir).length, 1 + 16 + stored * 3)
+    assert.equal(vectorLines(dir).length, 1 + 9 + stored * 3)
     assert.ok(vectorLines(dir).every((line) => own.has(JSON.stringify(line))))
-    assert.deepEqual(await refresh(dir, other), { added: 40, removed: 16 + stored * 3, failed: 0, missing: 0 })
+    assert.deepEqual(await refresh(dir, other), { added: 40, removed: 9 + stored * 3, failed: 0, missing: 0 })
     const clean = tmp(t)
     fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(clean, 'self-experience.jsonl'))
     await refresh(clean, other)
@@ -478,11 +478,11 @@ test('向量服务不通：头一句就算不出，抛 SEARCH_EMBED_FAILED，什
 test('算到半路断了：算好的先存下，再抛错；断了的那几段不算「算不出」', async (t) => {
   const dir = tmp(t), base = fakeEmbed(), skip = new Set()
   days(dir, 40)
-  // 认模型的一次、考题四次，再加一批，之后就断
-  let left = 6
+  // 认模型的一次、考题五次，再加一批，之后就断
+  let left = 7
   const embed = async (texts) => { if (left-- <= 0) throw Error('connection reset'); return base(texts) }
   await assert.rejects(fill(dir, embed, { skip }), failsWith('SEARCH_EMBED_FAILED'))
-  assert.equal(vectorLines(dir).length, 1 + 16)
+  assert.equal(vectorLines(dir).length, 1 + 9)
   assert.equal(skip.size, 0)
   // 一条一条试的时候断的，也一样
   const once = fakeEmbed({ refuse: (text) => text === '第20天，下雨' })
@@ -490,7 +490,7 @@ test('算到半路断了：算好的先存下，再抛错；断了的那几段�
   const dies = async (texts) => { if (after-- <= 0) throw Error('connection reset'); if (texts.includes('第18天，下雨') && texts.length === 1) after = 0; return once(texts) }
   await assert.rejects(fill(dir, dies, { skip }), failsWith('SEARCH_EMBED_FAILED'))
   assert.equal(skip.size, 0)
-  assert.deepEqual(await refresh(dir, base), { added: 24, removed: 0, failed: 0, missing: 0 })
+  assert.deepEqual(await refresh(dir, base), { added: 22, removed: 0, failed: 0, missing: 0 })
 })
 
 test('同一批里给回来的长短不一、少给一个：当这一批报错，一条一条再试', async (t) => {
@@ -510,14 +510,14 @@ test('max：先补这么多，还差几段说出来；中止了就停在这一�
   assert.deepEqual(await refresh(dir, embed, { max: 5 }), { added: 5, removed: 0, failed: 0, missing: 35 })
   const stop = new AbortController()
   const once = async (texts) => { if (texts.length > 1) stop.abort(); return embed(texts) }
-  assert.deepEqual(await fill(dir, once, { signal: stop.signal }), { added: 16, removed: 0, failed: 0, missing: 19 })
+  assert.deepEqual(await fill(dir, once, { signal: stop.signal }), { added: 9, removed: 0, failed: 0, missing: 26 })
 })
 
 test('段数多的，算一截存一截', async (t) => {
   const dir = tmp(t), embed = fakeEmbed({ dim: 8 }), seen = new Set()
   days(dir, 300)
   await refresh(dir, async (texts) => { if (texts.length > 1) seen.add(vectorLines(dir).length); return embed(texts) })
-  assert.deepEqual([...seen], [0, 1 + 256], '每算一批之前，文件里有几行')
+  assert.deepEqual([...seen], [0, 1 + 261], '每算一批之前，文件里有几行')
   assert.equal(vectorLines(dir).length, 301)
 })
 

@@ -28,12 +28,13 @@ English: mostly fixes. Upgrade as usual; nothing has to be migrated, and vectors
 
 只影响接了向量服务的。没接的，结果跟 0.48.0 一样。
 
-- **补到一半，服务底下换了模型**：以前两个模型算的会混在一个文件里。现在每一批都带着认模型的那句一起算，对不上，那一批不存，报 `SEARCH_EMBED_FAILED`，再跑一次就好。
+- **补到一半，服务底下换了模型**：以前两个模型算的会混在一个文件里。现在每一批都带着认模型的那句一起算，对不上，那一批不存，报 `SEARCH_EMBED_FAILED`，再跑一次就好。整批不收、只能一段一段问的服务，开头和结尾各核一次。
 - **服务回的东西是坏的**（条数不对、空的、不是数、大得溢出）：以前会当成「这段太长」，把原文越切越短再发几遍。现在算服务出错，这一问照字面答。钥匙不对、忙不过来的（401、429 这类）也一样，哪怕报错里写着 `too many tokens per minute`。
-- **考模型认不认得中文、英文时，赶上服务出错**：以前可能记成「不认得」，以后一直不用。现在差一句没答上来就不下结论，下次再考。
+- **考模型认不认得中文、英文时，赶上服务出错**：以前可能记成「不认得」，以后一直不用。现在差一句没答上来就不下结论，下次再考。0.48.0 记成「不认得」的，升级后会重考一次，算好的向量不用重算。
+- **一次最多收十段的服务**：以前一批送十六段，每批都被退回，只好一段一段重来。现在一批连认模型的那句一共十段。
 - **刚接上、库还没算完的时候**：现在先补这次提问看得见的，补完就用上，别的会话的放到后台。以前要跟着排队，等得久；别的会话有二十几段没补时，`vectors` 里还会写差几段，看得出「库里还有别人的话」（看不到内容）。
 - 说明里补了一条：开着 Node 的 `NODE_USE_ENV_PROXY` 又设了代理的，把 `127.0.0.1` 写进 `NO_PROXY`，不然原文会先从代理走一趟。
-- English: only affects setups with an embedding service. Every batch now carries the sentence that identifies the model, so a model swapped in mid-fill is noticed and vectors of two models never mix. Malformed replies, bad keys and rate limits count as a service error instead of "text too long". A failed request no longer marks a model as unable to read a language. Records visible to the current question are filled in first and used right away; other conversations follow in the background, so the reported gap no longer hints at them. If `NODE_USE_ENV_PROXY` and a proxy are set, add `127.0.0.1` to `NO_PROXY`.
+- English: only affects setups with an embedding service. Every batch now carries the sentence that identifies the model, so a model swapped in mid-fill is noticed and vectors of two models never mix. Malformed replies, bad keys and rate limits count as a service error instead of "text too long". A failed request no longer marks a model as unable to read a language, and a "cannot read it" verdict saved by 0.48.0 is checked once more after the upgrade. Batches now hold ten texts at most, for services that accept no more. Records visible to the current question are filled in first and used right away; other conversations follow in the background, so the reported gap no longer hints at them. If `NODE_USE_ENV_PROXY` and a proxy are set, add `127.0.0.1` to `NO_PROXY`.
 
 ### Changed — 断网也能照着教程走
 

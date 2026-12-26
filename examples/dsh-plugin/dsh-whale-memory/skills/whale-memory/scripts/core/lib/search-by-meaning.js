@@ -1,11 +1,11 @@
 // 给 memory_search 接上算向量的服务（MCP 和本机 HTTP 服务用）：查之前把库里缺的补上，服务不通就照字面答，不让人干等。
 // 库函数 searchMemory 不管这些，那边由宿主自己先 refreshVectors，再把问句的向量交进来。
 import { askTwice, maybeTooLong } from './embed-error.js'
-import { checkSearchOptions, searchMemory, visibleIds } from './memory-search.js'
+import { checkSearchOptions, searchMemory, searchablePassages } from './memory-search.js'
 import { SOURCES, fillVectors, stamp } from './refresh-vectors.js'
-import { PROBE, VECTORS_FILE, packVector, unpackVector } from './vector-file.js'
+import { PROBE, VECTORS_FILE, keyOf, packVector, unpackVector } from './vector-file.js'
 
-const FIRST = 32 // 查之前最多补这么多段，剩下的后台接着补
+const FIRST = 27 // 查之前最多补这么多段（三批），剩下的后台接着补
 const LOCK_WAIT = 200 // 查一次不该卡在写锁上；别人正在写，就过一会儿再补
 
 /**
@@ -18,7 +18,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
   let askAgain = 0 // 服务不通，到这一刻再去问
   let fillAgain = 0 // 补的时候出了别的错（盘满、写锁被占着，单单哪一段赶上服务出错），到这一刻再补
   let settled = '' // 上次补完时那几个文件的样子
-  let first = null // 正在补的这一趟里，头 32 段那一截。整趟补完才清掉
+  let first = null // 正在补的这一趟里，头 27 段那一截。整趟补完才清掉
   let apart = false // 这个服务一次只收一段
 
   // 问句的向量、认模型那句的向量。两段一起送；一起送不收、分开送收的，往后都分开
@@ -46,7 +46,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
       if (!left) settled = before + ' ' + stamp(dir, [VECTORS_FILE]) // 该试的都试过了
       return left
     }
-    first = part(FIRST, () => visibleIds(dir, options))
+    first = part(FIRST, () => new Set(searchablePassages(dir, options).map(({ id, text }) => keyOf(id, text))))
     first.then((left) => left && part()).then((left) => { if (left) fillAgain = now() + quiet }).catch((error) => {
       if (error?.code === 'SEARCH_EMBED_FAILED') askAgain = now() + quiet
       else fillAgain = now() + quiet

@@ -3,7 +3,7 @@ import { readRecallLayers, resolveRecallLayer, visibleEvents } from './memory-la
 import { assertSealReadable } from './visibility.js'
 import { corpusEmbedder } from './context-vectors.js'
 import { judgeCandidates, judgeReflection, recallLocal, reviewCandidate } from './local-recall.js'
-import { SAYS_TOO_LONG, malformed } from './embed-error.js'
+import { malformed, reasonOf } from './embed-error.js'
 import { readEnv } from './env.js'
 
 const CHUNK = 160
@@ -29,10 +29,10 @@ export function localEmbedder(port, model) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, input: input.map((text) => text.toWellFormed()), encoding_format: 'float' })
     })
     if (!res.ok) {
-      // 是不是嫌字太长，正文里才说得清。只带走这一点：有的服务会把送去的原文抄在正文里
+      // 是嫌字太长，还是嫌问得太勤，正文里才说得清。只带走这两点：有的服务会把送去的原文抄在正文里
       let reason = ''
       try { reason = await res.text() } catch { }
-      throw Object.assign(Error('local embedding service returned HTTP ' + res.status), { status: res.status, tooLong: SAYS_TOO_LONG.test(reason) })
+      throw Object.assign(Error('local embedding service returned HTTP ' + res.status), { status: res.status, ...reasonOf(reason) })
     }
     let body
     try { body = await res.json() } catch { throw malformed('malformed local embedding response') }

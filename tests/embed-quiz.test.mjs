@@ -102,13 +102,38 @@ test('考到一半断了：当服务不通，什么都不写，下回从头考�
 })
 
 test('考着考着服务出了错：哪怕只差一句，也不存结论，好了从头考', async (t) => {
-  const errors = [['service unavailable', 503], ['unauthorized', 401], ['too many tokens per minute', 429]]
+  const errors = [['service unavailable', 503], ['unauthorized', 401], ...[429, 503, 400].map((status) => ['too many tokens per minute', status])]
   for (const [message, status] of errors) for (const bad of [QUIZ.zh.flat(), [QUIZ.zh[3][1]]]) {
     const dir = writeStore(tmp(t), { exp: ROWS }), base = fakeEmbed(), sick = new Set(bad)
     const embed = async (texts) => { if (texts.some((text) => sick.has(text))) throw Object.assign(Error(message), { status }); return base(texts) }
     await assert.rejects(refresh(dir, embed), { code: 'SEARCH_EMBED_FAILED' }, message)
     assert.equal(fs.existsSync(vectorsFile(dir)), false)
     assert.deepEqual((await refresh(dir, base)).languages, { zh: true, en: true })
+  }
+})
+
+test('0.48.0 考的没及格：那时限流也算答不上来，重考一次；别的行一个字节不动，考过就记着，不再考', async (t) => {
+  for (const knows of [['zh', 'en'], ['en']]) {
+    const dir = writeStore(tmp(t), { exp: ROWS }), embed = fakeEmbed({ knows })
+    await refresh(dir, embed)
+    const [head, ...rest] = fs.readFileSync(vectorsFile(dir), 'utf8').split('\n')
+    const { quiz: mark, ...old } = JSON.parse(head)
+    const put = (languages) => fs.writeFileSync(vectorsFile(dir), [JSON.stringify({ ...old, languages }), ...rest].join('\n'))
+    put({ zh: false, en: true })
+    // 正赶上又在限流：先照原来的用，不当服务不通，下回再考
+    const before = fs.readFileSync(vectorsFile(dir), 'utf8')
+    const busy = async (texts) => { if (texts.some(isQuiz)) throw Object.assign(Error('too many tokens per minute'), { status: 429 }); return embed(texts) }
+    assert.deepEqual((await refresh(dir, busy)).languages, { zh: false, en: true })
+    assert.equal(fs.readFileSync(vectorsFile(dir), 'utf8'), before)
+    embed.quizzed = 0
+    assert.deepEqual(await refresh(dir, embed), { added: 0, removed: 0, failed: 0, missing: 0, truncated: 0, languages: { zh: knows.length > 1, en: true } })
+    assert.deepEqual([embed.quizzed, fs.readFileSync(vectorsFile(dir), 'utf8').split('\n').slice(1)], [40, rest])
+    await refresh(dir, embed)
+    assert.equal(embed.quizzed, 40, '只重考一次')
+    if (knows.length < 2) continue
+    put({ zh: true, en: true })
+    await refresh(dir, embed)
+    assert.equal(embed.quizzed, 40, '原来就及格的不用重考')
   }
 })
 
@@ -131,7 +156,7 @@ test('MCP 那一头也一样：头一问先考；中文不认得就照字面答�
   const first = await search('灯塔', all)
   assert.deepEqual(first.vectors, LANGUAGE)
   assert.equal(plain(first), JSON.stringify(searchMemory(dir, '灯塔', all)))
-  assert.deepEqual(order, ['一句', '一句', '考题', '考题', '考题', '考题', '库里的'], '问句、认模型的那句、考题、库里的')
+  assert.deepEqual(order, ['一句', '一句', '考题', '考题', '考题', '考题', '考题', '库里的'], '问句、认模型的那句、考题、库里的')
   assert.deepEqual((await search('the lighthouse', all)).vectors, { used: true })
   assert.deepEqual((await search('守夜', all)).vectors, LANGUAGE)
   assert.equal(embed.quizzed, 40)

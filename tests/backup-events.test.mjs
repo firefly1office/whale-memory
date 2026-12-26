@@ -14,11 +14,11 @@ import { insertEvent, openDatabase, sqliteAvailable } from '../packages/core/lib
 function setup(t) {
   const root = tmpDir('backup-events-')
   t.after(() => safeRemove(root))
-  const data = path.join(root, '原库'), moved = path.join(root, '新库'), out = path.join(root, '备份')
+  const data = path.join(root, 'old'), moved = path.join(root, 'moved'), out = path.join(root, '备份')
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   const { id } = exp.addExperience(mem, { text: '云船' })
   const { id: to } = exp.addExperience(mem, { text: '灯塔' })
-  fs.cpSync(data, moved, { recursive: true })
+  fs.cpSync(data, moved, { recursive: true }) // 目录名别带中文：Windows 上的 Node 22，cpSync 碰到就整个崩掉
   return { data, moved, out, mem, id, to }
 }
 

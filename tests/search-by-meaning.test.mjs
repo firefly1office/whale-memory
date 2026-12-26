@@ -38,7 +38,7 @@ test('头一问先补上缺的，当场就用上；库没变，下一问只算�
   const dir = writeStore(tmp(t), { exp: SMALL }), embed = fakeEmbed()
   const search = open(dir, embed)
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal(embed.sent.length, 2 + 1 + 4 + 3 + 1, '问句带着认模型的那句、补之前再问一次那句、四回考题各带一句、三段带一句')
+  assert.equal(embed.sent.length, 2 + 1 + 5 + 3 + 1, '问句带着认模型的那句、补之前再问一次那句、五回考题各带一句、三段带一句')
   embed.sent = []
   const second = await search('灯塔的窗', all)
   assert.deepEqual(embed.sent, ['灯塔的窗', PROBE])
@@ -50,16 +50,16 @@ test('头一问先补上缺的，当场就用上；库没变，下一问只算�
   assert.deepEqual([embed.sent[0], embed.sent.length, embed.sent[3]], ['灯塔', 5, '灯塔又亮了'])
 })
 
-test('库大的：头一问补 32 段，照字面答，说出还差几段；剩下的后台接着补，这时候再问也不等它', { timeout: 30000 }, async (t) => {
+test('库大的：头一问补 27 段，照字面答，说出还差几段；剩下的后台接着补，这时候再问也不等它', { timeout: 30000 }, async (t) => {
   const dir = days(tmp(t), 100), base = fakeEmbed()
   let batches = 0, letGo
   const gate = new Promise((resolve) => { letGo = resolve })
-  const embed = async (texts) => { if (isBatch(texts) && ++batches > 2) await gate; return base(texts) }
+  const embed = async (texts) => { if (isBatch(texts) && ++batches > 3) await gate; return base(texts) }
   const search = open(dir, embed, { wait: 25000 }) // 要是去等后台那截，这条就超时
   const first = await search('第7天', all)
-  assert.deepEqual(first.vectors, missing(68))
+  assert.deepEqual(first.vectors, missing(73))
   assert.equal(plain(first), JSON.stringify(searchMemory(dir, '第7天', all)))
-  assert.deepEqual((await search('第8天', all)).vectors, missing(68))
+  assert.deepEqual((await search('第8天', all)).vectors, missing(73))
   letGo()
   await until(() => vectorLines(dir).length === 101, '后台补完')
   assert.deepEqual((await search('第7天', all)).vectors, USED)
@@ -78,6 +78,32 @@ test('头一截只补这一问看得见的：别的会话那几批挂着不答�
     letGo()
     await until(() => vectorLines(dir).length === 41 + mine, '后台补完')
     assert.equal(base.quizzed, 40)
+  }
+})
+
+test('一次最多收十段的服务：每一批都收得下，头一问就用上，不用一段一段试', async (t) => {
+  const dir = days(tmp(t), 20), base = fakeEmbed(), sizes = []
+  const search = open(dir, async (texts) => { sizes.push(texts.length); if (texts.length > 10) throw Object.assign(Error('batch size is invalid'), { status: 400 }); return base(texts) })
+  assert.deepEqual((await search('第7天', all)).vectors, USED)
+  assert.deepEqual(sizes, [2, 1, 10, 10, 10, 10, 5, 10, 10, 3], '问句、认模型的那句、五回考题、三批')
+})
+
+test('这一问看不见的，有什么要试的也不耽误它：别的会话里截短过的、那天以后才添的后记，都留给后台', { timeout: 20000 }, async (t) => {
+  for (const kind of ['截短过', '后记']) {
+    const long = '别处很长的一段。'.repeat(50), base = fakeEmbed()
+    const dir = writeStore(tmp(t), { exp: [...SMALL, rec('q', long, { min: 1, chatKey: 'qq:20002', then: { state: { at: iso(1) } } })] })
+    const small = (texts) => { if (texts.some((text) => text.length > 250)) throw Error('too long'); return base(texts) }
+    await open(dir, small)('灯塔', all)
+    await until(() => linesOf(dir, 'q')[0]?.cut === 200, '先截短了存着')
+    if (kind === '截短过') exp.addExperience(dir, { text: '灯塔又亮了', chatKey: 'qq:10001' })
+    else exp.reviseExperience(dir, { id: SMALL[0].id, thought: '后来才想到的' })
+    let letGo
+    const gate = new Promise((resolve) => { letGo = resolve }), held = (text) => text.length > 250 || text === '后来才想到的'
+    const search = open(dir, async (texts) => { if (texts.some(held)) await gate; return small(texts) }, { wait: 25000 })
+    const options = { allows: (row) => row.chatKey !== 'qq:20002', ...(kind === '后记' ? { asOf: iso(60) } : {}) }
+    assert.deepEqual((await search('灯塔', options)).vectors, USED, kind)
+    letGo()
+    await until(async () => { await search('灯塔', all); return vectorLines(dir).length === 1 + 5 }, '后台补上：' + kind)
   }
 })
 
@@ -127,14 +153,14 @@ test('回音到了，主线程正忙着没来得及收，闹钟先响了：收�
 
 test('补到半路断了：算好的存下，照字面答；一分钟以后接着补剩下的', async (t) => {
   const dir = days(tmp(t), 60), base = fakeEmbed()
-  let clock = 0, left = 7 // 问句、认模型的那句、考题四次、头一批 16 段，再往后就断
+  let clock = 0, left = 8 // 问句、认模型的那句、考题五次、头一批 9 段，再往后就断
   const search = open(dir, async (texts) => { if (left-- <= 0) throw Error('connection reset'); return base(texts) }, { now: () => clock })
-  assert.deepEqual((await search('第7天', all)).vectors, missing(44))
-  assert.equal(vectorLines(dir).length, 17)
+  assert.deepEqual((await search('第7天', all)).vectors, missing(51))
+  assert.equal(vectorLines(dir).length, 10)
   assert.deepEqual((await search('第7天', all)).vectors, DOWN)
   left = Infinity
   clock = MINUTE
-  assert.deepEqual((await search('第7天', all)).vectors, missing(12))
+  assert.deepEqual((await search('第7天', all)).vectors, missing(24))
   await until(() => vectorLines(dir).length === 61, '剩下的在后台补完')
   assert.deepEqual((await search('第7天', all)).vectors, USED)
   assert.equal(new Set(vectorLines(dir).map((line) => line.id)).size, 61)
@@ -168,11 +194,12 @@ test('太长的截短了算，当场就用上；没写新的就不再问它，�
   assert.deepEqual(base.sent, ['灯塔', PROBE])
   exp.addExperience(dir, { text: '灯塔又亮了' })
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal(refused(), 1)
+  await until(() => refused() === 1, '在后台试一次，不让人等')
   max = 1000
   exp.addExperience(dir, { text: '灯塔又灭了' })
+  await until(async () => { await search('灯塔', all); return !('cut' in linesOf(dir, 'long')[0]) }, '收得更长了，重算')
+  assert.equal(refused(), 1)
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal('cut' in linesOf(dir, 'long')[0], false)
 })
 
 test('单单一段赶上服务出错：别的照补；一分钟以后再试它，好了就用上，不用重开', async (t) => {
@@ -254,7 +281,7 @@ test('服务底下换了模型、长短变了：这一问照字面，下一问�
   embed = other
   assert.deepEqual((await search('灯塔', all)).vectors, { used: false, reason: 'model' })
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal(other.sent.length, 2 + 2 + 1 + 4 + 3 + 1)
+  assert.equal(other.sent.length, 2 + 2 + 1 + 5 + 3 + 1)
 })
 
 test('服务底下换了模型，名字、长短都没变：库没变也认得出来，这一问照字面，下一问全部重算；只读的一直照字面', async (t) => {
@@ -454,13 +481,13 @@ test('叫停了：后台补到手上这一批为止，存好，不再往下问�
   let batches = 0
   const embed = async (texts) => { if (isBatch(texts) && ++batches === 4) stop.abort(); return base(texts) }
   await open(dir, embed, { signal: stop.signal })('第7天', all)
-  await until(() => vectorLines(dir).length === 1 + 64, '停下、存好')
+  await until(() => vectorLines(dir).length === 1 + 36, '停下、存好')
   await new Promise((resolve) => setTimeout(resolve, 30))
-  assert.deepEqual([batches, vectorLines(dir).length], [4, 65])
+  assert.deepEqual([batches, vectorLines(dir).length], [4, 37])
 
   const again = fakeEmbed(), search = open(dir, again)
-  assert.deepEqual((await search('第7天', all)).vectors, missing(4), '还剩 36 段，先补 32 段')
+  assert.deepEqual((await search('第7天', all)).vectors, missing(37), '还剩 64 段，先补 27 段')
   await until(() => vectorLines(dir).length === 101, '后台补完')
-  assert.equal(again.sent.filter((text) => /^第\d+天，下雨$/.test(text)).length, 36, '算过的不再送去')
+  assert.equal(again.sent.filter((text) => /^第\d+天，下雨$/.test(text)).length, 64, '算过的不再送去')
   assert.deepEqual((await search('第7天', all)).vectors, USED)
 })

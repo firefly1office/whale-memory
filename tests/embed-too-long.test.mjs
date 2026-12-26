@@ -97,6 +97,17 @@ for (const [name, refuse] of [['回 500', answer(500, '{"error":"NaN"}')], ['回
   })
 }
 
+test('嫌问得太勤，不当成字太长：回 400、500、503，正文写 too many tokens per minute，都不截短，好了整段算', async (t) => {
+  for (const status of [400, 500, 503]) {
+    const { dir, id } = store(t), model = await service(t, answer(status, '{"error":"Rate limit reached: too many tokens per minute"}'))
+    assert.deepEqual(await refresh(dir, model.embed), { added: 2, removed: 0, failed: 2, missing: 2, truncated: 0 })
+    assert.deepEqual(model.singles(LONG), [1800, 700])
+    model.max = Infinity
+    assert.deepEqual(await refresh(dir, model.embed), { added: 2, removed: 0, failed: 0, missing: 0, truncated: 0 })
+    assert.deepEqual(cuts(dir, id), [undefined, undefined])
+  }
+})
+
 test('服务没开：原样报错，只问了一次，什么都不写', async (t) => {
   const { dir } = store(t), server = http.createServer().listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -116,6 +127,7 @@ test('自己写的 embed：说得出是连不上、超时、5xx 的不截短；�
     ['没说为什么', fail('nope'), true], ['消息里说太长', fail('This model\'s maximum context length is 8192 tokens', { status: 500 }), true],
     ['400', fail('bad request', { status: 400 }), true], ['422', fail('invalid', { status: 422 }), true], ['抛的不是 Error', () => { throw null }, true],
     ['503', fail('overloaded', { status: 503 }), false], ['429', fail('slow down', { status: 429 }), false], ['408', fail('late', { status: 408 }), false],
+    ['400，说太勤', fail('too many tokens per minute', { status: 400 }), false], ['没给状态码，说太勤', fail('Rate limit: input tokens too large for this minute quota'), false],
     ['超时', timeout, false], ['连不上', fail('connect ECONNREFUSED 127.0.0.1:1', { code: 'ECONNREFUSED' }), false], ['只有代码', fail('', { code: 'ETIMEDOUT' }), false]
   ]) {
     const dir = writeStore(tmp(t), { exp: [rec('long', LONG)] }), base = fakeEmbed(), sent = []

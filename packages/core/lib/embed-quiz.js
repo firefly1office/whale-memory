@@ -41,12 +41,13 @@ function hits(from, to) {
 
 /** embed：收一批字，还一批向量，都归一过，算不出的那句给 null，赶上服务出错的给 undefined。回来的是 { zh, en }，认得就是 true */
 export async function quiz(embed) {
+  const answers = await embed(Object.values(QUIZ).flat(2))
+  // 没答全就不下结论，及不及格都说不准（少一句，并列的也少一句）：结论会存下来，宁可下回重考
+  if (answers.includes(undefined)) throw Error('quiz interrupted')
   const known = {}
   for (const [language, pairs] of Object.entries(QUIZ)) {
-    const left = await embed(pairs.map(([a]) => a))
-    const right = await embed(pairs.map(([, b]) => b))
-    // 没答全就不下结论，及不及格都说不准（少一句，并列的也少一句）：结论会存下来，宁可下回重考
-    if ([...left, ...right].includes(undefined)) throw Error('quiz interrupted')
+    const mine = answers.splice(0, pairs.length * 2)
+    const [left, right] = [0, 1].map((side) => mine.filter((_, i) => i % 2 === side))
     known[language] = hits(left, right) + hits(right, left) >= PASS
   }
   return known
