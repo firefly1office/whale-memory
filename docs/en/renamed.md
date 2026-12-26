@@ -4,7 +4,19 @@
 
 This library used to be called whale-memory. It is now **then-later**: *then* is what was said at the time, *later* is what came to mind afterwards. Only the name has changed.
 
-## Already using it? There is nothing to do
+## Upgrading from SQLite in 0.42
+
+**Stop all old processes first.** Never let 0.42 and the new version write to the same SQLite database at the same time. Once writing has stopped, save a copy of the entire memory directory, including the database, side files, tombstones and audit log.
+
+If you used `dualWrite: false`, some records and events may exist only in SQLite. Reading the files directly in the new version can miss them or fail if seal histories differ. Export to files with **0.42** first. The regular `export` command packages existing files without filling in missing rows. The experience view from `exportMemory` omits details such as seal notes.
+
+On the copy, call `readSnapshot(memoryDir)` from `packages/core/lib/sqlite-store.js` in the 0.42.0 source tree. This is an internal function. The following procedure recovered the records and all six event types in a test library.
+
+1. Check that `records.bad` and every `events[kind].bad` are zero. If reading fails, rows are invalid or the files also received independent writes, stop and compare the copies before replacing anything.
+2. In a separate empty directory, write `records.rows` to `self-experience.jsonl`. For each kind in `KIND_NAMES`, write `events[kind].rows` to `EVENT_KINDS[kind].file`. Preserve the order and write one UTF-8 JSON object per line with a trailing newline.
+3. Compare the rows with the database. Bring over tombstones, the audit log and other files outside the snapshot from the saved copy. Leave the old database and its side files behind. Verify experiences, later notes and seals with the new file backend before deciding whether to migrate back to SQLite.
+
+## Other upgrades
 
 Upgrade as usual. All of this still works:
 

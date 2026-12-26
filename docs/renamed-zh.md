@@ -4,7 +4,19 @@
 
 这个库以前叫 whale-memory，现在叫 **then-later**：*then* 是当时的原话，*later* 是后来的看法。换的只有名字。
 
-## 已经在用的，什么都不用做
+## 从 0.42 的 SQLite 升级
+
+**先停掉所有旧进程。** 不要让 0.42 和新版同时写同一个 SQLite 库。停写后，保留整个记忆目录的副本，包括库、旁文件、撤回记录和审计。
+
+如果用过 `dualWrite: false`，有些经历和事件只进了 SQLite。新版直接读文件会漏，封存历史不一致时还会拒读。先用 **0.42** 导出成文件。普通 `export` 只打包，不会补齐文件。`exportMemory` 只给经历视图，连封存备注也不带。
+
+用 0.42.0 源码里的 `packages/core/lib/sqlite-store.js`，在副本上调用 `readSnapshot(记忆目录)`。这是内部函数。实测可按下面的方式导全该版的经历和六类事件。
+
+1. 确认 `records.bad` 和每个 `events[kind].bad` 都为 0。读失败、有坏行或文件另有独立写入，先停下核对，别覆盖。
+2. 在另一个空目录，按原顺序把 `records.rows` 写到 `self-experience.jsonl`。遍历 `KIND_NAMES`，把 `events[kind].rows` 写到 `EVENT_KINDS[kind].file`。每行一个 JSON 对象，用 UTF-8，行末换行。
+3. 与库逐行核对。另从副本带上撤回记录、审计和其余未由快照导出的文件，别带旧库及其旁文件。用新版文件后端核实经历、后记和封存，再决定是否迁移回 SQLite。
+
+## 已经在用的其它情况
 
 照常升级就行。下面这些都还照样：
 

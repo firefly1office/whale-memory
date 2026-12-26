@@ -16,7 +16,7 @@ import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
 export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
-import { DB_FILE, RECORDS_FILE, sqliteAvailable, openDatabase, eraseReadiness } from './sqlite-store.js'
+import { DB_FILE, RECORDS_FILE, sqliteAvailable, openDatabase, readSnapshot, eraseReadiness } from './sqlite-store.js'
 import * as tombstones from './tombstones.js'
 import { planJoint, readStoreEntries, readStoreEventLines, purgeStore, storeLeftovers, visibilityOf, newlyVisible, EVENT_OWNERS, DERIVED_OWNERS, ownersOf, tombKeys } from './withdrawal-plan.js'
 import * as sealEvents from './seal-events.js'
@@ -1059,7 +1059,7 @@ function importArchiveLocked(fromDir, memDir, target, { force = false, allowRest
     installed = true
     fsyncDir(path.dirname(target))
     removeImportJournal(target)
-    return {
+    const receipt = {
       ok: true,
       files: manifest.files.length,
       restoreTo: memDir,
@@ -1079,6 +1079,18 @@ function importArchiveLocked(fromDir, memDir, target, { force = false, allowRest
           + ' Imported although the package manifest does not match its own checksum. ' + DOUBT.en(manifest.files.length, doubt) + (doubt.length ? ' Those were not imported.' : '') + ' Run the health check, look at the counts, and make a new backup.'
       } : {})
     }
+    // 文件身份随恢复而变。只报告实际读到的过期，不替用户修改签名。
+    if (fs.existsSync(path.join(target, DB_FILE))) {
+      try { readSnapshot(target) } catch (error) {
+        if (error.code === 'STORAGE_STALE') {
+          receipt.needsResign = true
+          receipt.warning = (receipt.warning ? receipt.warning + ' ' : '')
+            + 'SQLite 读取会报过期（STORAGE_STALE）。停写后对恢复的记忆目录运行 then-later resign-storage <新的记忆目录> --write，逐行一致才重签。'
+            + ' SQLite reads will report stale data. Stop writers and run then-later resign-storage <new-memory-dir> --write on the restored memory directory. Only matching rows can be re-signed.'
+        }
+      }
+    }
+    return receipt
   } catch (error) {
     // 只要还没装好新目录，就把旧目录滚回去。日志第二次写盘失败也走这里，
     // 不能因为“日志没写成功”就把已经移到备份里的旧目录留在外面。

@@ -40,7 +40,9 @@ export interface ImportReceipt {
   counts: { experiences: number }
   /** 允许另一默认库撤回或封存的经历重新可见 */
   allowRestoringWithdrawnOrSealed?: true
-  /** 下面三项只在「清单对不上、给了 force」时有 */
+  /** SQLite 读取会报 STORAGE_STALE，warning 给出重签命令 */
+  needsResign?: true
+  /** 下面两项只在「清单对不上、给了 force」时有 */
   manifestMismatch?: true
   /** 包里有、清单没列的文件，没有导入 */
   unlisted?: string[]
