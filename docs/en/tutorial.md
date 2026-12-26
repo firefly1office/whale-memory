@@ -280,7 +280,7 @@ So copy the whole folder and keep it somewhere safe, together with the Node inst
 **What it can't do yet**
 
 - It doesn't open with a double click. It needs the terminal.
-- `/hide` doesn't delete. The line is still in `data` and in your backups. There is no ready-made command yet that removes it for good; you have to write a few lines of code, see [erasing and auditing](../erase-audit-zh.md) (in Chinese). So don't tell it passwords, ID numbers or anything else you may need to delete.
+- `/hide` doesn't delete. The line is still in `data` and in your backups. Removing it for good takes a few lines of code. See [erasing and auditing](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md) (in Chinese, requires an internet connection). So don't tell it passwords, ID numbers or anything else you may need to delete.
 - A real model is not in this folder. On another computer you install and download it again.
 - Two computers that each had their own chats can't be merged into one memory.
 - It can't import your history from other chat apps.
@@ -296,9 +296,11 @@ So copy the whole folder and keep it somewhere safe, together with the Node inst
 | Make regular backups (it keeps the last 7) | `node my-ai.mjs backup --out ../backups` |
 | See the other commands | `node my-ai.mjs --help`. Where it says `then-later`, type `node my-ai.mjs` |
 
-- Use a different model, a Python program of your own, or the memory library inside your own program: [examples/my-own-ai](../../examples/my-own-ai/README.md#english)
-- Give a memory to an app you already use, such as Claude Desktop or Cursor: [connect your client](connect.md)
-- Help with this project: [contributing](../../CONTRIBUTING.md#english)
+You need an internet connection to open these three guides.
+
+- Use a different model, a Python program of your own, or the memory library inside your own program: [examples/my-own-ai](https://github.com/firefly1office/then-later/blob/main/examples/my-own-ai/README.md#english)
+- Give a memory to an app you already use, such as Claude Desktop or Cursor: [connect your client](https://github.com/firefly1office/then-later/blob/main/docs/en/connect.md)
+- Help with this project: [contributing](https://github.com/firefly1office/then-later/blob/main/CONTRIBUTING.md#english)
 
 ### For programmers: see what the model gets
 

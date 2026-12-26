@@ -281,7 +281,7 @@ node my-ai.mjs
 **还不能的**
 
 - 不能双击打开，要在终端里打命令。
-- `/收起` 不是删除，`data` 和备份里都还有那句。连字一起抹掉，还没有现成的命令，要自己写几行代码，见[擦除与审计](erase-audit-zh.md)。所以密码、证件号这类以后可能要删的，别告诉它。
+- `/收起` 不是删除，`data` 和备份里都还有那句。连字一起抹掉，还没有现成的命令，要自己写几行代码，见[擦除与审计](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md)（需联网）。所以密码、证件号这类以后可能要删的，别告诉它。
 - 真的模型不在这个文件夹里，换电脑要另外装、另外下载。
 - 两台电脑各聊各的，之后合不成一份。
 - 别的聊天软件里的记录，还不能直接导进来。
@@ -297,9 +297,11 @@ node my-ai.mjs
 | 平时留备份（只留最近 7 份） | `node my-ai.mjs backup --out ../backups` |
 | 看别的命令 | `node my-ai.mjs --help`，里面写的 `then-later` 换成 `node my-ai.mjs` |
 
-- 想接上别的模型、自己的 Python 程序，或者想在自己的程序里直接用记忆库：[examples/my-own-ai](../examples/my-own-ai/README.md)
-- 已经在用 Claude Desktop、Cursor 这类软件，想给它们接上记忆：[接到你的客户端](connect-zh.md)
-- 想帮忙改这个项目：[参与这个项目](../CONTRIBUTING.md)
+下面三份资料需联网打开。
+
+- 想接上别的模型、自己的 Python 程序，或者想在自己的程序里直接用记忆库：[examples/my-own-ai](https://github.com/firefly1office/then-later/blob/main/examples/my-own-ai/README.md)
+- 已经在用 Claude Desktop、Cursor 这类软件，想给它们接上记忆：[接到你的客户端](https://github.com/firefly1office/then-later/blob/main/docs/connect-zh.md)
+- 想帮忙改这个项目：[参与这个项目](https://github.com/firefly1office/then-later/blob/main/CONTRIBUTING.md)
 
 ### 给写程序的人：看看模型收到了什么
 

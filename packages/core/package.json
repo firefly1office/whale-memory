@@ -213,6 +213,8 @@
     "bin",
     "!bin/whale-*.mjs",
     "examples",
+    "docs/tutorial.md",
+    "docs/en/tutorial.md",
     "demo.mjs",
     "README.md",
     "LICENSE",

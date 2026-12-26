@@ -1,4 +1,6 @@
 node_modules/
+/packages/core/docs/tutorial.md
+/packages/core/docs/en/tutorial.md
 *.log
 *.jsonl
 *.zip

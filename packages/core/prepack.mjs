@@ -34,5 +34,10 @@ if (isMain) {
   fs.mkdirSync(path.join(pkg, 'schemas'), { recursive: true })
   fs.copyFileSync(path.join(root, 'schemas', 'record.v1.json'), path.join(pkg, 'schemas', 'record.v1.json'))
   fs.writeFileSync(path.join(pkg, 'contract-v1-zh.md'), readPackedContract())
-  console.log('prepack：schemas/record.v1.json 与 contract-v1-zh.md 已就位')
+  for (const guide of ['docs/tutorial.md', 'docs/en/tutorial.md']) {
+    const target = path.join(pkg, guide)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(path.join(root, guide), target)
+  }
+  console.log('prepack：schema、契约和中英文教程已就位')
 }

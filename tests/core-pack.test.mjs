@@ -1,7 +1,6 @@
 // then-later 的 npm 包真的带上了统一入口、记忆 CLI 和运维工具，而且解包后不靠仓库其余部分就能跑。
 //
-// npm pack 一律加 --ignore-scripts：core 的 prepack 会把 docs/ 下的契约与 schema 复制回 packages/core，
-// 测试不该往仓库工作区里写东西（那两份是已提交的文件，打包内容不受影响）。tarball 只写到系统临时目录。
+// 在仓库里打包加 --ignore-scripts，避免往工作区写文件。要跑 prepack 的测试用临时副本。
 // 解包用下面几十行的 tar 读取（零依赖，不靠系统 tar），数据也只在临时目录里造。
 // 跑不了 npm 的环境（没装 npm）整组跳过并写明原因。
 import assert from 'node:assert/strict'
@@ -74,6 +73,37 @@ function untar(tgz, dest) {
     fs.writeFileSync(target, body)
   }
 }
+
+test('从空目录打包：README 能打开中英文教程，教程互通，其余链接标明需联网', { skip: npmMissing }, (t) => {
+  const tmp = tmpDir('tutorial-pack-')
+  t.after(() => safeRemove(tmp))
+  const guides = ['docs/tutorial.md', 'docs/en/tutorial.md']
+  const core = path.join(tmp, 'packages/core')
+  for (const file of [...guides, 'docs/contract-v1-zh.md', 'schemas/record.v1.json',
+    'packages/core/package.json', 'packages/core/README.md', 'packages/core/prepack.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(tmp, file)), { recursive: true })
+    fs.copyFileSync(path.join(root, file), path.join(tmp, file))
+  }
+  const result = npm(['pack', '--offline', '--ignore-scripts=false', '--pack-destination', tmp], core)
+  assert.equal(result.status, 0, result.stderr)
+  untar(path.join(tmp, `then-later-${pkgJson.version}.tgz`), tmp)
+  const pkg = path.join(tmp, 'package')
+  const readme = fs.readFileSync(path.join(pkg, 'README.md'), 'utf8')
+  for (const guide of guides) {
+    const file = path.join(pkg, guide)
+    assert.ok(fs.existsSync(file), '包里缺：' + guide)
+    assert.ok(readme.includes(`](./${guide})`), 'README 没指到：' + guide)
+    const text = fs.readFileSync(file, 'utf8')
+    assert.equal(text, fs.readFileSync(path.join(root, guide), 'utf8'))
+    const local = []
+    for (const [, target] of text.matchAll(/\]\(([^)]+)\)/g)) {
+      if (target.startsWith('https://')) continue
+      local.push(path.posix.join(path.posix.dirname(guide), target))
+    }
+    assert.deepEqual(local, guides.filter((other) => other !== guide))
+    assert.match(text, guide.includes('/en/') ? /internet connection/i : /需联网/)
+  }
+})
 
 test('npm pack --dry-run：列出的文件含统一入口、记忆 CLI 与四个运维工具；bin 与 exports 指向的文件都在包里', { skip: npmMissing }, () => {
   const info = packJson(['--dry-run'])

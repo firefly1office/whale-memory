@@ -63,7 +63,9 @@ npm install then-later
 
 已发布在 npm：`then-later`（[npmjs.com](https://www.npmjs.com/package/then-later)，最新版本以 npm 为准）。也可以从仓库本地安装：`npm install ./packages/core`。
 
-第一次用，看[从一个空文件夹开始的教程](https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md)：做一个记得昨天的聊天程序，刚学编程也能走完。教程用的小客户端就在包里，一个文件：中文是 `examples/my-ai.mjs`，英文是 `examples/my-ai.en.mjs`，拷出来就能跑、能改。
+第一次用，打开包里的[中文教程](./docs/tutorial.md)。照着做一个记得昨天的聊天程序。程序也在包里，叫 `examples/my-ai.mjs`。
+
+Open the [English tutorial](./docs/en/tutorial.md) to make a chat program that remembers yesterday. The program is in `examples/my-ai.en.mjs`. You can read both tutorials offline.
 
 ## 当 MCP 服务用
 

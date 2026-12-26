@@ -66,7 +66,7 @@ test('通过目录联接执行 prepack，空包中实际生成契约和 schema',
   t.after(() => safeRemove(dir))
   const copy = path.join(dir, 'repo')
   const link = path.join(dir, 'link')
-  for (const file of ['packages/core/prepack.mjs', 'docs/contract-v1-zh.md', 'schemas/record.v1.json']) {
+  for (const file of ['packages/core/prepack.mjs', 'docs/contract-v1-zh.md', 'schemas/record.v1.json', 'docs/tutorial.md', 'docs/en/tutorial.md']) {
     fs.mkdirSync(path.dirname(path.join(copy, file)), { recursive: true })
     fs.copyFileSync(path.join(root, file), path.join(copy, file))
   }
