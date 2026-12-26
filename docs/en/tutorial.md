@@ -150,7 +150,9 @@ cd ~/my-ai
 node my-ai.mjs
 ```
 
-Ask about yesterday:
+**Use a word you used before.** Lamp looks for the same words. Different wording can bring up the wrong memory or none at all. If you wrote "orange cat" and ask about a "kitten", Lamp may miss it. Ask again using "orange cat".
+
+This time, use yesterday's word "stone".
 
 > ```text
 > You: What colour was that stone?
@@ -311,7 +313,6 @@ Copy the whole `my-ai` folder and keep it with the files you saved at the start.
 - Two computers that each had their own chats can't be merged into one memory.
 - It can't import your history from other chat apps.
 - Nothing is encrypted, and neither are the backups. Anyone who has the files can read them. When you give the program to someone, don't include `data`.
-- It looks for the same words. If you said "stone" and later ask about "that treasure", it may not find it.
 
 ## Where to go next
 
