@@ -87,6 +87,51 @@ test('体检：正常目录退出 0，每项都通过', (t) => {
   assert.match(named(json, '迁移状态').detail, /还没迁移/, '没迁移是正常状态，不是错')
 })
 
+test('体检和首次备份：坏字节读成 � 仍是合法 JSON，也要报出位置', (t) => {
+  const data = tmp(t)
+  const dir = path.join(data, 'plugin-data', 'biomimetic-memory')
+  fs.mkdirSync(dir, { recursive: true })
+  writeJsonl(dir, RECORDS, [record('exp_a', '本来就写了 �'), record('exp_b', '风里的纸船')])
+  assert.equal(run(dir, '--json').status, 0)
+  const file = path.join(dir, RECORDS)
+  const bytes = fs.readFileSync(file)
+  bytes[bytes.indexOf('风') + 1] = 0xff
+  fs.writeFileSync(file, bytes)
+  const made = spawnSync(process.execPath, ['tools/backup.mjs', '--data', data, '--out', tmp(t)], { cwd: root, encoding: 'utf8' })
+  assert.equal(made.status, 0, made.stderr)
+  const warning = JSON.parse(made.stdout).warning
+  assert.match(warning, /self-experience[.]jsonl 第 2 行有坏字节/)
+  const r = run(dir, '--json')
+  assert.equal(r.status, 1)
+  const bad = named(JSON.parse(r.stdout), '坏行')
+  assert.equal(bad.ok, false)
+  assert.match(bad.detail, /self-experience[.]jsonl 第 2 行有坏字节/)
+  assert.match(bad.detail, /invalid UTF-8/i)
+  for (const msg of [bad.detail, warning]) {
+    assert.doesNotMatch(msg, /纸船|本来就/)
+    assert.ok(!msg.includes(dir))
+  }
+  assert.deepEqual(fs.readFileSync(file), bytes)
+})
+
+sq('体检：文件正常，库里的后记有坏字节', (t) => {
+  const dir = makeHealthy(t)
+  const migrated = spawnSync(process.execPath, ['tools/migrate-storage.mjs', dir, '--write'], { cwd: root, encoding: 'utf8' })
+  assert.equal(migrated.status, 0, migrated.stderr)
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+  const db = new DatabaseSync(path.join(dir, 'memory.sqlite'))
+  try {
+    const bytes = Buffer.from(db.prepare("SELECT json FROM events WHERE kind = 'later'").get().json)
+    bytes[bytes.indexOf('后') + 1] = 0xff
+    db.prepare("UPDATE events SET json = CAST(? AS TEXT) WHERE kind = 'later'").run(bytes)
+  } finally { db.close() }
+  const r = run(dir, '--json')
+  assert.equal(r.status, 1)
+  const bad = named(JSON.parse(r.stdout), '坏行')
+  assert.match(bad.detail, /memory[.]sqlite.*坏字节.*invalid UTF-8/i)
+  assert.doesNotMatch(bad.detail, /没去问/)
+})
+
 test('体检：追加一行坏 JSON，退出 1，--json 指出「坏行」', (t) => {
   const dir = makeHealthy(t)
   fs.appendFileSync(path.join(dir, RECORDS), '{"broken":\n', 'utf8')

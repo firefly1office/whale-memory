@@ -21,6 +21,8 @@ npx -y then-later doctor <memory-dir>
 
 The last item, "file categories" (`文件分类`), lists every file with its group and size, as the directory was when the check started (before the SQLite check). Files it does not recognize are listed separately; the check never deletes or changes them.
 
+The bad lines check (`坏行`) inspects known top-level JSON and JSONL files other than runtime files, plus the JSON text of SQLite records and events. Invalid UTF-8 makes the check exit with code 1 even if the JSON still parses. It reports line numbers for files and a row count for SQLite. A literal “�” is valid.
+
 ## Every file
 
 Files are created on first use. A library that has never sealed anything has no `seal-events.jsonl`, and that is normal.

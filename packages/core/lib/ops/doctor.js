@@ -39,6 +39,7 @@ import * as imagined from '../imagined.js'
 import { DB_FILE } from '../sqlite-store.js'
 import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
+import { damagedLines, damagedRows, tellDamage } from './damage.js'
 import { inventory, formatBytes, eventsWithoutRecords, CATEGORIES, CATEGORY_LABELS } from './inventory.js'
 import { isLeftoverCopy, KNOWN_FILES } from '../storage-files.js'
 import { envDataDir } from '../env.js'
@@ -173,7 +174,24 @@ function derivedBad(dir) {
   })
 }
 
-function checkBad(main, dir) {
+function checkBad(main, dir, inv) {
+  const rows = checkRows(main, dir)
+  const byteFiles = inv.files.filter((f) => f.type === 'file' && KNOWN_FILES[f.name]
+    && f.category !== 'runtime' && /[.]jsonl?$/.test(f.name)).map((f) => f.name)
+  let problem
+  try {
+    const files = tellDamage(damagedLines(dir, [], { byteFiles }))
+    const stored = fs.existsSync(path.join(dir, DB_FILE)) ? damagedRows(dir).length : 0
+    if (!files && !stored) return rows
+    problem = [files, stored ? DB_FILE + ' 有 ' + stored + ' 行有坏字节' : ''].filter(Boolean).join('；')
+      + '。请核对更早的备份。Invalid UTF-8. Check an earlier backup.'
+  } catch (error) {
+    problem = '无法核对 UTF-8 字节。Could not check UTF-8 bytes (' + (error.code || 'ERROR') + ').'
+  }
+  return { ...rows, ok: false, detail: (rows.ok ? '' : rows.detail + '；') + problem }
+}
+
+function checkRows(main, dir) {
   const files = [...main, ...derivedBad(dir)]
   const broken = files.filter((f) => f.error)
   const bad = files.filter((f) => f.bad > 0)
@@ -434,7 +452,7 @@ export function runDoctor(dir) {
     // 目录本身读不出来（路径写错、盘没挂上）时，"文件都不在"不是全新目录，是没法判断
     checkFiles(files, dirCheck.ok, orphaned),
     checkLines(files, dirCheck.ok, orphaned),
-    checkBad(files, target),
+    checkBad(files, target, inv),
     checkSeal(target, files),
     checkIdentityUpgrade(target),
     checkStorage(target, files),

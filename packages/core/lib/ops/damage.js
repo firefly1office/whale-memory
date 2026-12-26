@@ -146,22 +146,27 @@ export function lostExperiences(dir) {
     .filter((id) => !gone.has(id) && table.resolve(id).kind === 'notfound')).size
 }
 
-/** 坏了的地方：[{ name, where, what, fatal, key }]。key 是那一行的指纹，拿来看原目录里是不是也这样。末尾断了的半行不算 */
-export function damagedLines(dir, torn = tornTails(dir)) {
-  const half = new Set(torn.map((t) => t.name))
+function textFiles(dir) {
   let versions = []
   try { versions = fs.readdirSync(path.join(dir, OVERLAY_VERSIONS)).filter((n) => n.endsWith('.md')).map((n) => OVERLAY_VERSIONS + '/' + n) } catch { }
+  return [...WRITTEN, ...OTHERS, ...versions]
+}
+
+/** 坏了的地方：[{ name, where, what, fatal, key }]。key 是那一行的指纹，拿来看原目录里是不是也这样。末尾断了的半行不算 */
+export function damagedLines(dir, torn = tornTails(dir), { byteFiles } = {}) {
+  const half = new Set(torn.map((t) => t.name))
   const out = []
-  for (const name of [...WRITTEN, ...OTHERS, ...versions]) {
+  for (const name of byteFiles || textFiles(dir)) {
     const file = path.join(dir, name)
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue
     const buf = fs.readFileSync(file)
     const found = (where, what, bytes) => out.push({ name, where, what, fatal: WRITTEN.includes(name), key: name + ' ' + sha(bytes) })
+    // 体检已有各自的坏行标准，指定的文件只补查原始字节。
     const lines = name.endsWith('.jsonl')
     // 解析不了的行，BAD_LINES 那几个文件由「事件文件没有坏行」去数；这里只找它看不出来的：解析得了、里面却有坏字节
     const counted = Object.hasOwn(BAD_LINES, name)
-    if (isUtf8(buf) && (counted || !lines)) {
-      if (name.endsWith('.json') && !parses(buf.toString('utf8'))) found('', JSON_BAD, buf)
+    if (isUtf8(buf) && (byteFiles || counted || !lines)) {
+      if (!byteFiles && name.endsWith('.json') && !parses(buf.toString('utf8'))) found('', JSON_BAD, buf)
       continue
     }
     let no = 0
@@ -171,6 +176,10 @@ export function damagedLines(dir, torn = tornTails(dir)) {
       start += bytes.length + 1
       no += 1
       if (nl < 0 && half.has(name)) continue
+      if (byteFiles) {
+        if (!isUtf8(bytes)) found('第 ' + no + ' 行', BYTES, bytes)
+        continue
+      }
       // 开头的 BOM 不算坏：日记、留言的读法会去掉它
       const text = bytes.toString('utf8').replace(no === 1 ? /^\uFEFF/ : '', '')
       const parsed = !lines || !text.trim() || parses(text)
