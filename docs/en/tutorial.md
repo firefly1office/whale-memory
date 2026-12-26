@@ -4,9 +4,9 @@
 
 By the end you will have a small chat program on your computer. It writes down what you tell it. Close it, open it tomorrow, and it still remembers. If you change your mind, you add a new thought under the old one, and yesterday's words stay as they were.
 
-You don't need an account or any programming experience. It's free. With Node and the memory library package, you can follow steps 1 to 5 offline.
+You don't need an account or any programming experience. It's free. Once Node is installed, only step 1 needs the internet. (Step 6, a real model, is optional. It needs one more download.)
 
-**To work offline later, save three things while you're online.**
+**To install and use it offline later, save three things while you're online.** If you only want to try it, skip this part and come back when you need it.
 
 1. **The memory library package.** Once you have Node (see step 0), type `npm pack then-later` in the terminal. On Windows, type `npm.cmd pack then-later`. Keep the new `then-later-<version>.tgz` file in the current folder. It includes this tutorial.
 2. **The Node installer.** Keep a copy for your computer so you can reinstall Node offline.
@@ -51,7 +51,23 @@ cd my-ai
 
 The first line takes you to your home folder. On most keyboards, type `~` with Shift and the key left of 1. The next two lines make the `my-ai` folder and take you into it.
 
-**Have the package? You can install offline.** Copy the `.tgz` file into `my-ai`. Leave it packed. Replace `<version>`, including the brackets, with the number in the file name. For `then-later-0.48.0.tgz`, use `0.48.0`. Type just the line for your computer.
+Now download the library. Type just the line for your computer. The dot in the middle means "right here", so don't leave it out.
+
+**Windows**
+
+```powershell
+npm.cmd install --prefix . then-later
+```
+
+**macOS and Linux**
+
+```sh
+npm install --prefix . then-later
+```
+
+> **You should see** `added 1 package` in the last few lines.
+
+**Offline, with a package you saved earlier?** Type this line instead of the one above. First copy the `.tgz` file into `my-ai`; leave it packed. Replace `<version>`, including the brackets, with the number in the file name. For `then-later-0.48.0.tgz`, use `0.48.0`.
 
 **Windows**
 
@@ -65,17 +81,13 @@ npm.cmd install --offline --prefix . .\then-later-<version>.tgz
 npm install --offline --prefix . ./then-later-<version>.tgz
 ```
 
-**Only download it if you don't have the package.** With an internet connection, type `npm.cmd install --prefix . then-later` on Windows or `npm install --prefix . then-later` on macOS and Linux.
-
-> **You should see** `added 1 package` in the last few lines.
-
 To look at the folder, type `explorer .` on Windows, `open .` on macOS or `xdg-open .` on Linux.
 
 **If something is wrong**
 
 - `mkdir` says the folder already exists: you made it before. That's fine; go on with the next line.
 - Windows says that running scripts is disabled on this system: you typed `npm`. Type `npm.cmd`.
-- If you see `ETIMEDOUT`, `ECONNRESET` or `ENOTFOUND`, use the offline steps above if you have the package. Otherwise, try the download again when you are online.
+- If you see `ETIMEDOUT`, `ECONNRESET` or `ENOTFOUND`, you are not connected. Try another network and type the download line again. If you have the package, use the offline line above.
 
 ## 2. Copy the program into your folder and open it
 

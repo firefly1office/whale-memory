@@ -4,9 +4,9 @@
 
 照着做完，你的电脑上会有一个能聊天的小程序。你跟它说的话，它记下来；关掉，明天再打开，它还记得。你改了主意，就在那件事后面添一句，昨天的原话不会动。
 
-不用注册，不花钱，刚学编程也行。有 Node 和记忆库安装包，断网也能做完前 5 步。
+不用注册，不花钱，刚学编程也行。装好 Node 以后，只有第 1 步要联网。（第 6 步是换成真的模型，可以不做；要做的话得再下载一次。）
 
-**想以后断网也能用，趁能联网时另存三样。**
+**想以后断网也能装、也能用，趁能联网时另存三样。**只想先试试的，跳过这一段，以后再回来存也行。
 
 1. **记忆库安装包**。装好 Node 后（见第 0 步），在终端打 `npm pack then-later`。Windows 打 `npm.cmd pack then-later`。把当前文件夹里新出现的 `then-later-<版本>.tgz` 存好。里面也有这份教程。
 2. **Node 安装文件**。留一份适合你电脑的安装文件。以后重装就不用再下载。
@@ -51,7 +51,23 @@ cd my-ai
 
 第一行回到你自己的文件夹。`~` 在键盘左上角，按住 Shift 打。第二、三行建好 `my-ai`，走进去。
 
-**有安装包，断网也能装。** 把 `.tgz` 文件拷进 `my-ai`，不用解压。把下面的 `<版本>` 连同尖括号换成文件名里的数字。比如文件叫 `then-later-0.48.0.tgz`，就填 `0.48.0`。只打适合你电脑的那一行。
+再把记忆库下载下来。只打适合你电脑的那一行。中间那个点是说「就装在这里」，别漏。
+
+**Windows**
+
+```powershell
+npm.cmd install --prefix . then-later
+```
+
+**macOS、Linux**
+
+```sh
+npm install --prefix . then-later
+```
+
+> **应该看到** 最后几行里有 `added 1 package`。
+
+**断着网，手里有以前存的安装包**，就不打上面那一行，打这一行。先把 `.tgz` 文件拷进 `my-ai`，不用解压。把 `<版本>` 连同尖括号换成文件名里的数字，比如文件叫 `then-later-0.48.0.tgz`，就填 `0.48.0`。
 
 **Windows**
 
@@ -65,17 +81,13 @@ npm.cmd install --offline --prefix . .\then-later-<版本>.tgz
 npm install --offline --prefix . ./then-later-<版本>.tgz
 ```
 
-**没有安装包才要联网下载。** Windows 打 `npm.cmd install --prefix . then-later`，macOS、Linux 打 `npm install --prefix . then-later`。
-
-> **应该看到** 最后几行里有 `added 1 package`。
-
 想看看这个文件夹，Windows 打 `explorer .`，macOS 打 `open .`，Linux 打 `xdg-open .`。
 
 **不对怎么办**
 
 - `mkdir` 说已经存在：以前建过，不用管，接着打下一行。
 - Windows 说「在此系统上禁止运行脚本」：你打的是 `npm`，要打 `npm.cmd`。
-- 报错里有 `ETIMEDOUT`、`ECONNRESET` 或 `ENOTFOUND`：网没通。有安装包就用上面的断网装法。没有就等联网后再下载。
+- 报错里有 `ETIMEDOUT`、`ECONNRESET` 或 `ENOTFOUND`：网没通。换个网络，把下载那一行再打一遍；手里有安装包的，用上面断网的那一行。
 
 ## 2. 把程序拷出来，打开它
 
