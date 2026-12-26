@@ -86,6 +86,8 @@ node --input-type=module -e "import { rollback } from './tools/migrate-later-eve
 - `ROLLBACK_NEWER_WRITES`：后来又写过，回滚会把那几条挪出去，读不到。真要退回去，在 `backup` 后面加一项 `force: true`：那几条只留在旁边的 `*.rolled-back-*` 里，返回值的 `onlyInMoved` 说各有几条。
 
 
+如果备份里有回滚前文件中没有的经历或事件，又没有撤回记录，回滚会照常带回来。回执的 `onlyInBackup` 按经历、后记、想起分别计数，`warning` 会提醒你核对是否手工删过。经历按当前 id 比，事件只数迁移前就在事件文件里的行。
+
 ## 为什么不做压缩
 
 压缩会生成摘要，而摘要一旦替代原文，“她当时怎么想”就不可查了。本项目选择保留原文、把抽象留给宿主；宿主可以在写入时旁路建索引，但索引永远不是来源（见 [limits.md](../limits.md)）。

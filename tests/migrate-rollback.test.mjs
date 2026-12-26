@@ -84,6 +84,38 @@ for (const [name, tool] of Object.entries(KINDS)) for (const events of [true, fa
     }
   })
 
+  test(which + '：手工删行没有墓碑，照样回滚，数出带回来的，不带原话', (t) => {
+    const { data, mem, before } = legacy(t, { events })
+    const backup = finish(data, tool)
+    const main = path.join(mem, MAIN)
+    fs.writeFileSync(main, read(main).split('\n').filter((l) => !l.includes('exp_d')).join('\n'))
+    if (events) {
+      const file = path.join(mem, tool.events)
+      const old = read(backup + '.events')
+      fs.writeFileSync(file, read(file).replace(old, ''))
+    }
+    const back = tool.rollback({ dataDir: data, backup })
+    assert.equal(back.ok, true)
+    assert.deepEqual(view(mem), before)
+    assert.deepEqual(back.onlyInBackup, { experiences: 1, later: Number(events && tool.events === NOTES), recalls: Number(events && tool.events === RECALLS) })
+    assert.match(back.warning, /1 条经历.*撤回记录.*1 experience/)
+    assert.doesNotMatch(back.warning, /exp_d|old_d|有旧 id 的|早先写在旧 id 上/)
+    assert.ok(!back.warning.includes(data))
+    const again = tool.rollback({ dataDir: data, backup })
+    assert.equal(again.onlyInBackup, undefined)
+    assert.equal(again.warning, undefined)
+  })
+
+  test(which + '：主文件整个不见了又写了新经历，强制回滚两边都提醒', (t) => {
+    const { data, mem } = legacy(t, { events })
+    const backup = finish(data, tool)
+    fs.writeFileSync(path.join(mem, MAIN), text([{ id: 'exp_z', at: at(1), then: { text: '新的' } }]))
+    const back = tool.rollback({ dataDir: data, backup, force: true })
+    assert.equal(back.onlyInMoved.experiences, 1)
+    assert.equal(back.onlyInBackup.experiences, 3)
+    assert.match(back.warning, /^备份里没有的 1 条经历.*3 条经历.*3 experience/)
+  })
+
   test(which + '：旁边没有清单的老备份，什么都没再写过的，照样回滚', (t) => {
     const { data, mem, before } = legacy(t, { events })
     const backup = finish(data, tool)

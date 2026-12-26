@@ -86,6 +86,8 @@ It checks before it touches anything. In the three cases below it stops with an 
 - `ROLLBACK_NEWER_WRITES`: something was written since, and rolling back would move it aside, where it cannot be read. To roll back anyway, add `force: true` after `backup`: those rows stay only in the `*.rolled-back-*` files, and `onlyInMoved` in the result says how many of each.
 
 
+Rollback restores records and events missing from the current files if they have no withdrawal record. The result includes counts for experiences, later notes and recalls in `onlyInBackup`. The `warning` asks you to check for manual deletions. Experiences are matched by current ID. Event counts cover only rows already in the event file before migration.
+
 ## Why there is no compaction
 
 Compaction produces a summary, and once a summary replaces the original text, "how she thought at the time" is no longer inspectable. This project chooses to keep the original text and leave abstraction to the host; the host may build an index on the side at write time, but an index is never a source (see [limits.md](../../limits.md)).

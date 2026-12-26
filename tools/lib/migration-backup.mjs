@@ -80,15 +80,18 @@ function contentsOf(kind, backup, pre, eventsFile) {
 
   const prints = new Set()
   const ids = new Set(events.good.map(({ row }) => row.id))
-  const notes = new Set(events.good.map(({ row }) => eventKey(row)))
+  const curs = []
+  const savedEvents = events.good.map(({ row }) => eventKey(row))
+  const notes = new Set(savedEvents)
   for (const { text, row } of rows.good) {
     const { cur, raw } = classifyRow(row)
+    curs.push(cur)
     ids.add(cur).add(raw)
     prints.add(lineHash(text))
     for (const keys of moved) prints.add(lineHash(JSON.stringify(Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key))))))
     for (const l of Array.isArray(row.later) ? row.later : []) if (l) notes.add(eventKey({ ...l, id: cur, at: l.at || row.at }))
   }
-  return { ok, prints, ids, notes, odd: new Set(events.odd) }
+  return { ok, prints, ids, notes, odd: new Set(events.odd), curs, savedEvents }
 }
 
 // 撤回过的不能跟着备份回来。撤回记录自己读不全，说不清撤过谁，也算；这一条没有开关能绕过去
@@ -100,20 +103,40 @@ function checkWithdrawn(dir, { prints, ids }) {
   if (marks.good.some(({ row }) => prints.has(row.hash)) || [...ids].some((id) => keys.has(id))) stop('ROLLBACK_WITHDRAWN', '备份里还有撤回过的原文，回滚会把它带回来。' + again, 'the backup still holds text that was withdrawn, and rolling back would bring it back. Just run the migration again.')
 }
 
-// 这一对文件里，备份没有的：各几条、在哪个文件、说给人看的话。一条没有就是 null
-function newerIn(kind, { ok, prints, notes, odd }, experiencesFile, eventsFile) {
+// 一样的行可能写过多次，现有的一行只能抵一行。
+function missing(saved, live) {
+  const counts = new Map()
+  for (const key of live) counts.set(key, (counts.get(key) || 0) + 1)
+  let n = 0
+  for (const key of saved) {
+    const left = counts.get(key)
+    if (left) counts.set(key, left - 1)
+    else n += 1
+  }
+  return n
+}
+
+function compare(kind, { ok, prints, notes, odd, curs, savedEvents }, experiencesFile, eventsFile) {
   const rows = linesOf(experiencesFile, isRow)
   const events = linesOf(eventsFile, ok)
+  // 迁移会改写经历行，当前 id 不变。事件只比迁移前就在事件文件里的，行内搬出来的不算。
+  const restored = { experiences: missing(curs, rows.good.map(({ row }) => classifyRow(row).cur)), later: 0, recalls: 0 }
+  restored[kind] = missing(savedEvents, events.good.map(({ row }) => eventKey(row)))
   const count = { experiences: rows.good.filter(({ row }) => !prints.has(lineHash(JSON.stringify(row)))).length, later: 0, recalls: 0 }
   count[kind] = events.good.filter(({ row }) => !(kind === 'recalls' && row.backfilled) && !notes.has(eventKey(row))).length
   const torn = events.odd.filter((line) => !odd.has(line)).length
   const files = [[experiencesFile, count.experiences + rows.odd.length], [eventsFile, count[kind] + torn]].filter(([, n]) => n).map(([file]) => path.basename(file))
-  if (!files.length) return null
-  const say = (names, join) => [count.experiences, count.later, count.recalls, rows.odd.length + torn].map((n, i) => n && n + names[i]).filter(Boolean).join(join)
+  const describe = (counts, unreadable = 0) => {
+    const say = (names, join) => [counts.experiences, counts.later, counts.recalls, unreadable].map((n, i) => n && n + names[i]).filter(Boolean).join(join)
+    return {
+      zh: say([' 条经历', ' 条后记', ' 条想起', ' 行读不出来的'], '、'),
+      en: say([' experience(s)', ' later note(s)', ' recall(s)', ' unreadable line(s)'], ', ')
+    }
+  }
+  const more = describe(count, rows.odd.length + torn)
   return {
-    count, files,
-    zh: say([' 条经历', ' 条后记', ' 条想起', ' 行读不出来的'], '、') + '（在 ' + files.join('、') + '）',
-    en: say([' experience(s)', ' later note(s)', ' recall(s)', ' unreadable line(s)'], ', ') + ' in ' + files.join(', ')
+    newer: files.length ? { count, files, zh: more.zh + '（在 ' + files.join('、') + '）', en: more.en + ' in ' + files.join(', ') } : null,
+    back: restored.experiences || restored[kind] ? { count: restored, ...describe(restored) } : null
   }
 }
 
@@ -130,7 +153,7 @@ export function rollback({ kind, experiencesFile, eventsFile, backup, eventsBack
   return withWriteLock(dir, () => {
     const known = contentsOf(kind, backup, hadEvents ? pre : '', eventsFile)
     checkWithdrawn(dir, known)
-    const newer = newerIn(kind, known, experiencesFile, eventsFile)
+    const { newer, back } = compare(kind, known, experiencesFile, eventsFile)
     // 清单是备份的最后一步：没有清单、现用的又比备份多，分不清是没拷全还是后来写的
     if (newer && !manifest) incomplete(backup, '旁边没有清单，现用的比它多出 ' + newer.zh, 'has no manifest next to it, and the current files hold more: ' + newer.en)
     if (newer && !force) stop('ROLLBACK_NEWER_WRITES',
@@ -158,10 +181,16 @@ export function rollback({ kind, experiencesFile, eventsFile, backup, eventsBack
       const movedExperiencesTo = change(experiencesFile, backup)
       const movedTo = change(eventsFile, hadEvents ? pre : '')
       // 照挪开的数：看过以后、换掉之前，不拿锁的进程还可能写了几条
-      const left = newerIn(kind, known, movedExperiencesTo, movedTo)
+      const { newer: left } = compare(kind, known, movedExperiencesTo, movedTo)
+      const warning = [
+        left && '备份里没有的 ' + left.zh + '，现在只在挪开的文件里，读不到。（' + left.en + ' are not in the backup. They are now only in the moved files and cannot be read.）',
+        back && '回滚带回了 ' + back.zh + '，回滚前的文件里没有，也没有撤回记录。可能是手工删过的，请核对。（Rollback restored ' + back.en + ' absent from the current files with no withdrawal record. Please check for manual deletions.）'
+      ].filter(Boolean).join(' ')
       return {
         ok: true, restoredEvents: hadEvents, movedTo, movedExperiencesTo,
-        ...(left ? { onlyInMoved: { ...left.count, files: left.files }, warning: '备份里没有的 ' + left.zh + '，现在只在挪开的文件里，读不到。（' + left.en + ' are not in the backup. They are now only in the moved files and cannot be read.）' } : {})
+        ...(left ? { onlyInMoved: { ...left.count, files: left.files } } : {}),
+        ...(back ? { onlyInBackup: back.count } : {}),
+        ...(warning ? { warning } : {})
       }
     } catch (error) {
       // 两份要么都换，要么都不换：经历换了、事件没换，同一条后记会出现两次
