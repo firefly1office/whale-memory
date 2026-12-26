@@ -139,7 +139,8 @@ As long as the line starts with `You:`, what you type is said to Lamp and writte
 
 **If something is wrong**
 
-- You said something wrong, or typed a command after `You:`: type `/hide`. The line you just typed is put away and won't be found again. If you have already quit, open the program again and type `/hide` there; it still takes the last line. The line is hidden, not deleted: `/unhide` brings it back.
+- If you made a mistake or typed a command after `You:`, type `/hide`. If you already quit, open the program again and type it there. This hides only the last line. It stays on disk. Type `/unhide` to bring it back.
+- Earlier replies that repeated it are still there. They may still be sent to the model. Try `/hide keyword`. Replace `keyword` with a word from that line, like `/hide stone`. Each try hides one match. Repeat until you see `No line like that`.
 
 ## 4. Day two: open it again
 

@@ -4,6 +4,8 @@
 
 在终端里聊天。你说的话，它记在自己旁边的 `data` 文件夹里；关掉再打开，它还记得。你改了主意，就在那件事后面添一句；说错了，就把那句收起来。先用自带的假模型，不联网，不用账号。
 
+打 `/收起` 只收起刚说的这一条。以前的回答要是复述过它，那几条还在，仍可能发给模型。用 `/收起 关键词` 再查，比如 `/收起 石头`。每次会收起一条。重复打，直到看到「没有这样一句」。打 `/放回` 能放回最后收起的那条。
+
 刚学编程的，照[教程](../../docs/tutorial.md)从一个空文件夹走一遍。已经会用 npm 的，新建一个文件夹，在里面跑：
 
 ```sh
@@ -18,7 +20,7 @@ node my-ai.mjs
 |---|---|
 | `my-ai.mjs` | 中文的客户端 |
 | `my-ai.en.mjs` | 同一份代码，文字是英文 |
-| `my-ai.test.mjs` | 告诉它一件事，关掉，再打开，看它记不记得；说错一句，收起来，看它还翻不翻得到。两个假模型各走一遍。改过程序，把它拷到旁边，跑一下 `node my-ai.test.mjs`。把 `think` 整个换掉以后就试不了了，它靠的是那两个假模型 |
+| `my-ai.test.mjs` | 告诉它一件事，关掉，再打开，看它记不记得。再收起一句没被复述过的话，看它还翻不翻得到。两个假模型各走一遍。改过程序，把它拷到旁边，跑一下 `node my-ai.test.mjs`。把 `think` 整个换掉以后就试不了了，它靠的是那两个假模型 |
 
 ## 换成你自己的模型
 
@@ -74,6 +76,8 @@ const morning = waking.buildWakingBlock(root, 'local:owner') // 每天第一次�
 
 A chat program that remembers yesterday, in one file. You chat in the terminal. It writes down what you say in the `data` folder next to it and still remembers after you close it. When you change your mind, you add a later thought under the old one; when you say something wrong, you hide that line. It starts with a pretend model, so there is no network and no account.
 
+Type `/hide` to hide only the last line. Earlier replies that repeated it are still there. They may still be sent to the model. Try `/hide keyword` with a word from that line, like `/hide stone`. Each try hides one match. Repeat until you see `No line like that`. Type `/unhide` to bring back the last line you hid.
+
 New to programming? Follow the [tutorial](../../docs/en/tutorial.md) from an empty folder. If you already know npm, make a new folder and run this there:
 
 ```sh
@@ -109,7 +113,7 @@ messages = json.load(sys.stdin)  # the first one is the character and the memori
 print("You said: " + messages[-1]["content"])  # put your model here
 ```
 
-After changing the program, copy `my-ai.test.mjs` next to it and run `node my-ai.test.mjs`. It tells the program something, closes it, opens it again and checks that it remembers, and that a hidden line does not come back, once with each of two pretend models. It needs the original `think`, so it cannot check a version where you replaced that function.
+After changing the program, copy `my-ai.test.mjs` next to it and run `node my-ai.test.mjs`. It checks that the program remembers after you close and reopen it. Then it hides a line that no reply has repeated and checks that it stays hidden. It tries both pretend models. It needs the original `think`, so it cannot check a version where you replaced that function.
 
 To put the memory into your own program, you do not need this client. Import the library directly:
 

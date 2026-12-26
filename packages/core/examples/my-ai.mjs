@@ -111,7 +111,7 @@ const showAll = () => events().flatMap((event) => [
   ...event.later.map((note) => `　　后来你又说：${note.thought}（${when(note.at)}）`)
 ]).join('\n') || '（还什么都没记。）'
 
-// 收起来：以后翻不到，也不给模型看，但没有删。不跟字（或者打成 /收起来），就是刚说的那句。跟几个字，就是带这几个字的最近一句：先看你说的（一字不差的优先），没有再看它答的和后来的看法。
+// 一次收起一条。没写关键词就收起刚说的那句。先看你说的（一字不差的优先），再看它答的和后来的看法。
 function putAway(words) {
   const latest = events().reverse()
   const event = /^(来|这句|那句)?$/.test(words) ? latest[0]
@@ -120,7 +120,10 @@ function putAway(words) {
   if (!event) return '（没有这样一句。）'
   const { ok, error } = memory.setSealed(MEMORY, { id: event.id })
   if (recalled?.id === event.id) recalled = null
-  return ok ? `（收起来了，打 /放回 就回来：「${event.then.text}」）` : `（没收成：${error}）`
+  return ok ? `（只收起了这一条：「${event.then.text}」
+打 /放回 就回来。
+以前的回答要是复述过这句话，那几条还在，仍可能发给模型。
+用 /收起 关键词 再查，比如 /收起 石头。每次会收起一条。重复打，直到看到「没有这样一句」。）` : `（没收成：${error}）`
 }
 
 function putBack() {

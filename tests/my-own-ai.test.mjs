@@ -189,6 +189,24 @@ for (const lang of LANGS) {
     assert.doesNotMatch(after.screen, /1\.2\.3\.tgz/)
   })
 
+  test(doc + '：收起原话后仍有复述，成功提示教人用关键词继续收起', async (t) => {
+    const dir = home(t, lang)()
+    const again = `${hide} ${hidden}`
+    const [, reply, first, left, second, done, last] = await talk(dir, lang,
+      [secret, askSecret, `${hide} ${secret}`, all, again, again, all])
+    assert.ok(reply.includes(secret) && left.includes(secret) && left.includes(askSecret), left)
+    const warning = hide === '/收起'
+      ? /只收起了这一条[\s\S]*回答[\s\S]*仍可能发给模型[\s\S]*\/收起 关键词[\s\S]*没有这样一句/
+      : /only this line[\s\S]*replies[\s\S]*may still be sent to the model[\s\S]*\/hide keyword[\s\S]*No line like that/i
+    for (const message of [first, second]) {
+      assert.match(message, warning)
+      assert.ok(message.includes(unhide), message)
+    }
+    assert.ok(first.includes(secret) && second.includes(askSecret))
+    assert.match(done, /没有这样一句|No line like that/)
+    assert.ok(!last.includes(hidden), last)
+  })
+
   test(doc + '：第 2 到第 5 步，屏幕上看到的跟教程写的一样；搬了家，当时、后来、收起来的都还在', async (t) => {
     const add = home(t, lang)
     const dir = add()

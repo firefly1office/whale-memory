@@ -112,7 +112,7 @@ const showAll = () => events().flatMap((event) => [
   ...event.later.map((note) => `    Later you added: ${note.thought} (${when(note.at)})`)
 ]).join('\n') || '(Nothing written down yet.)'
 
-// Hide a line: it is no longer found or shown to the model, but it is not deleted. Without words (or with "it"), it is the line you just typed. With words, it is the latest line that has them: your own lines first (an exact match wins), then its answers and your later thoughts.
+// Hide one line at a time. Without a keyword, hide the last line. Search your words first (exact matches win), then replies and later thoughts.
 function putAway(words) {
   const latest = events().reverse()
   const event = /^(it|this|that)?$/i.test(words) ? latest[0]
@@ -121,7 +121,10 @@ function putAway(words) {
   if (!event) return '(No line like that.)'
   const { ok, error } = memory.setSealed(MEMORY, { id: event.id })
   if (recalled?.id === event.id) recalled = null
-  return ok ? `(Hidden. /unhide brings it back: "${event.then.text}")` : `(Not hidden: ${error})`
+  return ok ? `(I hid only this line: "${event.then.text}"
+Type /unhide to bring it back.
+Earlier replies that repeated it are still there. They may still be sent to the model.
+Try /hide keyword with a word from that line, like /hide stone. Each try hides one match. Repeat until you see "No line like that.")` : `(Not hidden: ${error})`
 }
 
 function putBack() {
