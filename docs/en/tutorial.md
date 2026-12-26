@@ -35,25 +35,31 @@ node -v
 
 The memory library is a ready-made set of programs that writes things down and finds them again. You download it with `npm`, a tool that was installed together with Node.
 
-**Windows**
-
-```powershell
-cd ~
-mkdir my-ai
-cd my-ai
-npm.cmd install --prefix . then-later
-```
-
-**macOS and Linux**
+Make the folder and go into it. Type these three lines on Windows, macOS or Linux.
 
 ```sh
 cd ~
 mkdir my-ai
 cd my-ai
-npm install --prefix . then-later
 ```
 
-The first line goes to your home folder (on Windows it is `C:\Users\your-name`). `~` is short for it; on most keyboards you type it with Shift and the key left of 1. The next two make a folder called `my-ai` there and go into it. The last one downloads the library. The dot in the middle means "right here", so don't leave it out.
+The first line takes you to your home folder. On most keyboards, type `~` with Shift and the key left of 1. The next two lines make the `my-ai` folder and take you into it.
+
+**Have the package? You can install offline.** Copy the `.tgz` file into `my-ai`. Leave it packed. Replace `<version>`, including the brackets, with the number in the file name. For `then-later-0.48.0.tgz`, use `0.48.0`. Type just the line for your computer.
+
+**Windows**
+
+```powershell
+npm.cmd install --offline --prefix . .\then-later-<version>.tgz
+```
+
+**macOS and Linux**
+
+```sh
+npm install --offline --prefix . ./then-later-<version>.tgz
+```
+
+**Only download it if you don't have the package.** With an internet connection, type `npm.cmd install --prefix . then-later` on Windows or `npm install --prefix . then-later` on macOS and Linux.
 
 > **You should see** `added 1 package` in the last few lines.
 
@@ -63,7 +69,7 @@ To look at the folder, type `explorer .` on Windows, `open .` on macOS or `xdg-o
 
 - `mkdir` says the folder already exists: you made it before. That's fine; go on with the next line.
 - Windows says that running scripts is disabled on this system: you typed `npm`. Type `npm.cmd`.
-- It takes a long time, and the error has `ETIMEDOUT`, `ECONNRESET` or `ENOTFOUND` in it: you are not connected. Try another network and type the last line again.
+- If you see `ETIMEDOUT`, `ECONNRESET` or `ENOTFOUND`, use the offline steps above if you have the package. Otherwise, try the download again when you are online.
 
 ## 2. Copy the program into your folder and open it
 
@@ -92,8 +98,24 @@ To see how the program is written, type `/quit` and then `notepad my-ai.mjs` (on
 
 **If something is wrong**
 
-- Something can't be found (`Cannot find path`, `No such file`, `Cannot find module`): the terminal is not in that folder. Type `cd ~/my-ai` and try again. If that doesn't help, step 1 did not finish: type its last line again.
-- `The memory library is missing or incomplete`: the same, type the last line of step 1 again.
+- If you see `Cannot find path`, `No such file` or `Cannot find module`, type `cd ~/my-ai` and try again. If that fails, reinstall the library as in step 1 and copy the program again.
+- If you see `The memory library is missing or incomplete` or accidentally deleted `node_modules`, type `cd ~/my-ai`. Keep `data`. It holds your chats.
+
+Put the package back in `my-ai`. To reinstall offline, replace `<version>`, including the brackets, with the number in the file name.
+
+**Windows**
+
+```powershell
+npm.cmd install --offline --prefix . .\then-later-<version>.tgz
+```
+
+**macOS and Linux**
+
+```sh
+npm install --offline --prefix . ./then-later-<version>.tgz
+```
+
+If you don't have the package, download it as in step 1. Then type `node my-ai.mjs` again.
 
 ## 3. Day one: tell it something
 

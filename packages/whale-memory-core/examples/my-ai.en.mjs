@@ -1,5 +1,6 @@
 // A chat program that remembers yesterday, in one file. MIT licensed: take it, change it, put it in your own project.
 // Tutorial, starting from an empty folder: https://github.com/firefly1office/then-later/blob/main/docs/en/tutorial.md
+import { readdirSync, statSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'
@@ -45,12 +46,23 @@ const kindOf = (line) => /[?？][.!~…]*$/.test(line) ? 'asked'
 // 3. The memory. It lives in the data folder next to this file, as text you can open.
 const stop = (why) => { console.error(why); process.exit(1) }
 if (parseInt(process.versions.node) < 20) stop(`Your Node is ${process.version}. That is too old; this needs 20 or newer. Install the LTS version from nodejs.org, then open a new window.`)
+const folder = path.dirname(fileURLToPath(import.meta.url))
 const { selfExperience: memory, searchMemory } = await import('whale-memory-core')
-  .catch((e) => stop('The memory library is missing or incomplete. In this folder, run npm install --prefix . whale-memory-core (on Windows, npm.cmd instead of npm)\n' + e.message))
+  .catch((e) => {
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    let archive
+    try {
+      archive = readdirSync(folder, { withFileTypes: true })
+        .find((file) => file.isFile() && /^then-later-\d+\.\d+\.\d+(?:-[\w.-]+)?\.tgz$/.test(file.name))
+    } catch {} // Keep the online instructions if the folder cannot be read.
+    const legacy = archive?.name.replace('then-later-', 'whale-memory-core-')
+    const offline = legacy && statSync(path.join(folder, legacy), { throwIfNoEntry: false })?.isFile() ? `To install offline, run\n${npm} install --offline --prefix . .${path.sep}${archive.name} .${path.sep}${legacy}\n` : ''
+    stop(`The memory library is missing or incomplete. Open this folder\n${folder}\n${offline}To install online, run\n${npm} install --prefix . whale-memory-core\n${e.message}`)
+  })
 
 const { THEN_LATER_DATA_DIR: newDir, WHALE_DATA_DIR: oldDir } = process.env // Only to keep it somewhere else. The second is the old name; it still works
 if (newDir && oldDir && path.resolve(newDir) !== path.resolve(oldDir)) stop('THEN_LATER_DATA_DIR and the old WHALE_DATA_DIR point to different folders. Remove one of them, then open this again.')
-const DATA = newDir || oldDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
+const DATA = newDir || oldDir || path.join(folder, 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const UNREADABLE = `The memory cannot be read. First copy the whole data folder to keep it.
 If the power just went out, the last line was probably only half written: open self-experience.jsonl (in data/plugin-data/biomimetic-memory) in a text editor and look at the last line. If it does not end with }, delete that half line, save, and open the program again. If that is not enough, look at seal-events.jsonl in the same way.

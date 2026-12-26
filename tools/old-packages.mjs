@@ -63,7 +63,17 @@ if (isMainModule(import.meta.url)) {
   // 旧教程让人从这里拷走的程序：引的得是旧包名，拷出去才找得到
   for (const file of ['my-ai.mjs', 'my-ai.en.mjs']) {
     let text = read('packages/core/examples/' + file)
-    for (const [now, before] of [["import('then-later')", "import('whale-memory-core')"], ['--prefix . then-later', '--prefix . whale-memory-core'], ["resolve('then-later')", "resolve('whale-memory-core')"], ["'bin/cli.mjs'", "'bin/whale-memory.mjs'"]]) {
+    for (const [now, before] of [
+      ["import('then-later')", "import('whale-memory-core')"],
+      ['--prefix . then-later', '--prefix . whale-memory-core'],
+      ["resolve('then-later')", "resolve('whale-memory-core')"],
+      ["'bin/cli.mjs'", "'bin/whale-memory.mjs'"],
+      // 旧包依赖同版本的新包。断网时两个安装包得一起给 npm。
+      ['import { readdirSync }', 'import { readdirSync, statSync }'],
+      ['const offline = archive ?', `const legacy = archive?.name.replace('then-later-', 'whale-memory-core-')
+    const offline = legacy && statSync(path.join(folder, legacy), { throwIfNoEntry: false })?.isFile() ?`],
+      ['${archive.name}', '${archive.name} .${path.sep}${legacy}']
+    ]) {
       if (text.split(now).length !== 2) throw new Error(`examples/${file} 里应当正好有一处：${now}`)
       text = text.replace(now, before)
     }

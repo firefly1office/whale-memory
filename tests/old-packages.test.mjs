@@ -181,6 +181,19 @@ installed('旧命令、按路径跑旧文件，跟 then-later 的做一样的事
   }
 })
 
+installed('旧包的聊天程序要同时装上同版本的新旧包，只有新包时不提示错误的离线命令', () => {
+  const dir = path.join(box, 'bare')
+  fs.mkdirSync(dir)
+  const files = [`then-later-${core.version}.tgz`, `whale-memory-core-${core.version}.tgz`]
+  const start = () => node(['my-ai.mjs'], { cwd: dir }).stderr
+  fs.copyFileSync(path.join(app, 'node_modules/whale-memory-core/examples/my-ai.mjs'), path.join(dir, 'my-ai.mjs'))
+  fs.copyFileSync(path.join(box, 'tgz', files[0]), path.join(dir, files[0]))
+  assert.doesNotMatch(start(), /--offline/)
+  fs.copyFileSync(path.join(box, 'tgz', files[1]), path.join(dir, files[1]))
+  const command = start().split(/\r?\n/).find((line) => line.includes('--offline'))
+  assert.ok(command?.endsWith(files.map((file) => '.' + path.sep + file).join(' ')), command)
+})
+
 // 旧教程拷出去的程序，别人文件夹里一直是那一份；现在从旧包里拷的是另一份。两份都照旧教程走一遍：聊、关掉再问、备份、换个文件夹装回来
 for (const [name, from] of Object.entries({ '0.47.0 教程拷出去的那份': () => path.join(root, 'tests/fixtures/my-ai-0.47.0.mjs'), '现在从旧包里拷的': () => path.join(app, 'node_modules/whale-memory-core/examples/my-ai.mjs') })) installed('旧教程的程序照样能用：' + name, () => {
   const dir = path.join(box, 'my-ai-' + name.length), moved = dir + '-2'

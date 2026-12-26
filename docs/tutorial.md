@@ -35,25 +35,31 @@ node -v
 
 「记忆库」是一包现成的程序，管把话记下来、再找出来。下载它用 `npm`，这个工具跟 Node 是一起装好的。
 
-**Windows**
-
-```powershell
-cd ~
-mkdir my-ai
-cd my-ai
-npm.cmd install --prefix . then-later
-```
-
-**macOS、Linux**
+先建好文件夹，走进去。三种电脑都打这三行。
 
 ```sh
 cd ~
 mkdir my-ai
 cd my-ai
-npm install --prefix . then-later
 ```
 
-第一行是回到你自己的文件夹（Windows 上是 `C:\Users\你的用户名`），`~` 指的就是它；这个符号在键盘左上角，按住 Shift 打。第二、三行在里面建一个 `my-ai`，走进去。最后一行是下载，中间那个点是说「就装在这里」，别漏。
+第一行回到你自己的文件夹。`~` 在键盘左上角，按住 Shift 打。第二、三行建好 `my-ai`，走进去。
+
+**有安装包，断网也能装。** 把 `.tgz` 文件拷进 `my-ai`，不用解压。把下面的 `<版本>` 连同尖括号换成文件名里的数字。比如文件叫 `then-later-0.48.0.tgz`，就填 `0.48.0`。只打适合你电脑的那一行。
+
+**Windows**
+
+```powershell
+npm.cmd install --offline --prefix . .\then-later-<版本>.tgz
+```
+
+**macOS、Linux**
+
+```sh
+npm install --offline --prefix . ./then-later-<版本>.tgz
+```
+
+**没有安装包才要联网下载。** Windows 打 `npm.cmd install --prefix . then-later`，macOS、Linux 打 `npm install --prefix . then-later`。
 
 > **应该看到** 最后几行里有 `added 1 package`。
 
@@ -63,7 +69,7 @@ npm install --prefix . then-later
 
 - `mkdir` 说已经存在：以前建过，不用管，接着打下一行。
 - Windows 说「在此系统上禁止运行脚本」：你打的是 `npm`，要打 `npm.cmd`。
-- 等了很久，报错里有 `ETIMEDOUT`、`ECONNRESET` 或 `ENOTFOUND`：网没通。换个网络，把最后一行再打一遍。
+- 报错里有 `ETIMEDOUT`、`ECONNRESET` 或 `ENOTFOUND`：网没通。有安装包就用上面的断网装法。没有就等联网后再下载。
 
 ## 2. 把程序拷出来，打开它
 
@@ -92,8 +98,24 @@ node my-ai.mjs
 
 **不对怎么办**
 
-- 说找不到（「找不到路径」、`No such file`、`Cannot find module`）：终端不在那个文件夹里。打 `cd ~/my-ai` 走进去，再打一遍。还是找不到，就是第 1 步没装成，把它的最后一行再打一遍。
-- 「记忆库没装好」：一样，把第 1 步的最后一行再打一遍。
+- 说找不到（「找不到路径」、`No such file`、`Cannot find module`）：打 `cd ~/my-ai` 走进文件夹，再试一次。还找不到，就按第 1 步重装，再拷程序。
+- 看到「记忆库没装好」，或者手滑删了 `node_modules`，先打 `cd ~/my-ai`。保留 `data`，以前的话就在里面。
+
+把安装包放回 `my-ai`。断网重装时，把 `<版本>` 连同尖括号换成包名里的数字。
+
+**Windows**
+
+```powershell
+npm.cmd install --offline --prefix . .\then-later-<版本>.tgz
+```
+
+**macOS、Linux**
+
+```sh
+npm install --offline --prefix . ./then-later-<版本>.tgz
+```
+
+没有安装包就照第 1 步联网下载。装好后，再打 `node my-ai.mjs`。
 
 ## 3. 第一天：告诉它一件事
 

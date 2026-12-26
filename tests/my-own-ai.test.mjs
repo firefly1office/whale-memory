@@ -170,6 +170,25 @@ for (const lang of LANGS) {
   const typed = (section, line) => boxes(doc, section, 'text').join('').split('\n').filter((text) => text.startsWith(you))[line].slice(you.length)
   const tell = typed(3, 0), ask = typed(4, 0)
 
+  test(doc + '：没装记忆库时，只提示程序旁边实际存在的离线安装包', async (t) => {
+    const dir = home(t, lang)('bare', { installed: false })
+    const start = () => run(path.dirname(dir), [path.join(dir, 'my-ai.mjs')])
+    fs.mkdirSync(path.join(dir, 'then-later-1.2.3.tgz'))
+    fs.writeFileSync(path.join(dir, 'then-later-mcp-1.2.3.tgz'), '')
+    const before = await start()
+    assert.equal(before.status, 1)
+    assert.ok(before.screen.startsWith(missing))
+    assert.doesNotMatch(before.screen, /--offline/)
+    const file = 'then-later-1.23.4.tgz'
+    fs.writeFileSync(path.join(dir, file), '')
+    const after = await start()
+    assert.equal(after.status, 1)
+    assert.ok(after.screen.startsWith(missing))
+    const command = process.platform === 'win32' ? 'npm.cmd install --offline --prefix . .\\' : 'npm install --offline --prefix . ./'
+    assert.ok(after.screen.split(/\r?\n/).includes(command + file), after.screen)
+    assert.doesNotMatch(after.screen, /1\.2\.3\.tgz/)
+  })
+
   test(doc + '：第 2 到第 5 步，屏幕上看到的跟教程写的一样；搬了家，当时、后来、收起来的都还在', async (t) => {
     const add = home(t, lang)
     const dir = add()

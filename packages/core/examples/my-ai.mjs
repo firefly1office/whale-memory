@@ -1,5 +1,6 @@
 // 一个记得昨天的聊天程序，就这一个文件。MIT 许可：可以拿走，可以改，可以放进你自己的项目。
 // 从空文件夹开始的教程：https://github.com/firefly1office/then-later/blob/main/docs/tutorial.md
+import { readdirSync } from 'node:fs'
 import http from 'node:http'
 import https from 'node:https'
 import { createRequire } from 'node:module'
@@ -45,12 +46,22 @@ const kindOf = (line) => /[?？吗][。.！!～~…]*$/.test(line) ? 'asked'
 // 三、记忆。存在这个文件旁边的 data 文件夹里，是能直接打开看的文字。
 const stop = (why) => { console.error(why); process.exit(1) }
 if (parseInt(process.versions.node) < 20) stop(`你的 Node 是 ${process.version}，太旧了，要 20 或更新的。去 nodejs.org 装 LTS 版，再开一个新窗口。`)
+const folder = path.dirname(fileURLToPath(import.meta.url))
 const { selfExperience: memory, searchMemory } = await import('then-later')
-  .catch((e) => stop('记忆库没装好。在这个文件夹里跑 npm install --prefix . then-later（Windows 上 npm 写成 npm.cmd）\n' + e.message))
+  .catch((e) => {
+    const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
+    let archive
+    try {
+      archive = readdirSync(folder, { withFileTypes: true })
+        .find((file) => file.isFile() && /^then-later-\d+\.\d+\.\d+(?:-[\w.-]+)?\.tgz$/.test(file.name))
+    } catch {} // 读不了文件夹时，仍能提示怎么联网安装。
+    const offline = archive ? `断网时打这一行\n${npm} install --offline --prefix . .${path.sep}${archive.name}\n` : ''
+    stop(`记忆库没装好。先打开这个文件夹\n${folder}\n${offline}联网时打这一行\n${npm} install --prefix . then-later\n${e.message}`)
+  })
 
 const { THEN_LATER_DATA_DIR: newDir, WHALE_DATA_DIR: oldDir } = process.env // 想换个地方存才设。后一个是以前的名字，还认
 if (newDir && oldDir && path.resolve(newDir) !== path.resolve(oldDir)) stop('THEN_LATER_DATA_DIR 和以前的 WHALE_DATA_DIR 指的不是同一个文件夹。去掉一个，再打开。')
-const DATA = newDir || oldDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data')
+const DATA = newDir || oldDir || path.join(folder, 'data')
 const MEMORY = path.join(DATA, 'plugin-data', 'biomimetic-memory')
 const UNREADABLE = `记忆读不出来。先把 data 文件夹整个拷一份留着。
 刚断过电的，多半是最后一句只写了一半：用记事本打开 data/plugin-data/biomimetic-memory 里的 self-experience.jsonl，看最后一行，末尾没有 } 的，把那半行删掉，存上，再打开程序。还不行，seal-events.jsonl 也这样看一眼。
