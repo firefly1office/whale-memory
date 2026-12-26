@@ -114,6 +114,20 @@ test('体检和首次备份：坏字节读成 � 仍是合法 JSON，也要报�
   assert.deepEqual(fs.readFileSync(file), bytes)
 })
 
+test('体检：末尾半行断在一个字中间，不叫人去翻更早的备份；中间的坏字节照样报', (t) => {
+  const dir = tmp(t)
+  writeJsonl(dir, RECORDS, [record('exp_a', '纸船'), record('exp_b', '灯塔')])
+  const file = path.join(dir, RECORDS)
+  const whole = fs.readFileSync(file)
+  // 第三行写到「风」的第二个字节就断了
+  fs.appendFileSync(file, Buffer.concat([Buffer.from('{"id":"exp_c","at":"2026-11-20T10:00:00.000Z","then":{"text":"'), Buffer.from('风').subarray(0, 2)]))
+  assert.doesNotMatch(named(JSON.parse(run(dir, '--json').stdout), '坏行').detail, /坏字节|UTF-8/)
+  const bytes = fs.readFileSync(file)
+  bytes[whole.indexOf('纸') + 1] = 0xff
+  fs.writeFileSync(file, bytes)
+  assert.match(named(JSON.parse(run(dir, '--json').stdout), '坏行').detail, /第 1 行有坏字节/)
+})
+
 sq('体检：文件正常，库里的后记有坏字节', (t) => {
   const dir = makeHealthy(t)
   const migrated = spawnSync(process.execPath, ['tools/migrate-storage.mjs', dir, '--write'], { cwd: root, encoding: 'utf8' })

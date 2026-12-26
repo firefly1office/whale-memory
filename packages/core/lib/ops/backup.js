@@ -19,12 +19,12 @@ import { internals as expInternals } from '../self-experience.js'
 import * as sealEvents from '../seal-events.js'
 import { assertSealStorage, clearSealStorageCache } from '../seal-storage.js'
 import { readLines } from '../jsonl-stream.js'
-import { withdrawnCurs } from '../withdrawal-plan.js'
+import { withdrawnCurs, ownersOf } from '../withdrawal-plan.js'
 import { damageIn, readableInPlace } from './damage.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
 import { envDataDir } from '../env.js'
-import { RECORDS_FILE, DB_FILE, EVENT_KINDS, openDatabase } from '../sqlite-store.js'
+import { RECORDS_FILE, DB_FILE, EVENT_KINDS, STORE_EVENT_OWNERS, openDatabase } from '../sqlite-store.js'
 
 const PREFIX = 'memory-backup-'
 // 这里生成的名字：PREFIX + new Date().toISOString() 把 : 和 . 换成 -，例如 memory-backup-2026-12-07T15-24-21-561Z
@@ -73,8 +73,16 @@ function experienceIds(dir, records) {
   } finally { db.close() }
 }
 
+// 撤回一条，它的后记、想起和连着它的关联跟着一起删。这里照 erase.js 的口径认：它的当前 id，和当时只有它在用的旧 id；
+// 现在还有经历在用的 id 不算
+function goneWith(tombRows, records) {
+  const held = new Set(records.flatMap(({ cur, raw }) => [cur, raw]))
+  return new Set([...withdrawnCurs(tombRows), ...tombRows.flatMap((t) => (t.basis?.own || []).map(String))].filter((id) => !held.has(id)))
+}
+
 // 同一毫秒的两次想起可能逐字相同。双写的两份算一次，各自重复的行都要数。
-function eventCounts(dir) {
+// gone：撤回过的经历用的 id。它们名下的事件本来就该没了，不算缺
+function eventCounts(dir, gone = new Set()) {
   const counts = new Map()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const add = (map, kind, text) => {
@@ -82,6 +90,7 @@ function eventCounts(dir) {
     let row
     try { row = JSON.parse(text) } catch { return }
     if (!EVENT_KINDS[kind].valid(row)) return
+    if (ownersOf(row, STORE_EVENT_OWNERS[kind] || []).some((id) => gone.has(id))) return
     const key = archive.sha256(kind + '\n' + JSON.stringify(row))
     map.set(key, (map.get(key) || 0) + 1)
   }
@@ -138,7 +147,7 @@ function covered(dir, checkSeals = true) {
     if (marks.bad) return null
     const records = checkSeals ? [] : null
     const ids = experienceIds(dir, records)
-    return { ids, withdrawn: withdrawnCurs(marks.rows), seals: checkSeals ? sealsOf(dir, records, marks.rows) : null }
+    return { ids, withdrawn: withdrawnCurs(marks.rows), gone: goneWith(marks.rows, records || []), seals: checkSeals ? sealsOf(dir, records, marks.rows) : null }
   } catch { return null }
 }
 
@@ -196,7 +205,7 @@ export function backup({ data, out, keep = 7 }) {
     if (![...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))) return false
     try {
       events ??= eventCounts(made.dir)
-      const before = eventCounts(path.join(outDir, n))
+      const before = eventCounts(path.join(outDir, n), now.gone)
       let coveredAll = true
       for (const [key, count] of before) if ((events.get(key) || 0) < count) { coveredAll = false; break }
       if (coveredAll) return true

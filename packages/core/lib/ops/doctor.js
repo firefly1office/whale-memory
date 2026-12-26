@@ -180,7 +180,7 @@ function checkBad(main, dir, inv) {
     && f.category !== 'runtime' && /[.]jsonl?$/.test(f.name)).map((f) => f.name)
   let problem
   try {
-    const files = tellDamage(damagedLines(dir, [], { byteFiles }))
+    const files = tellDamage(damagedLines(dir, undefined, { byteFiles }))
     const stored = fs.existsSync(path.join(dir, DB_FILE)) ? damagedRows(dir).length : 0
     if (!files && !stored) return rows
     problem = [files, stored ? DB_FILE + ' 有 ' + stored + ' 行有坏字节' : ''].filter(Boolean).join('；')

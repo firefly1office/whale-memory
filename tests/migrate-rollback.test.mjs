@@ -222,6 +222,20 @@ for (const [name, tool] of Object.entries(KINDS)) for (const events of [true, fa
   })
 }
 
+test('写过两行一模一样的，只删掉一行：回滚数得出带回来一行', (t) => {
+  for (const [tool, name, line] of [[KINDS.后记, 'later', { id: 'exp_a', ...note(3, '同一句') }], [KINDS.想起, 'recalls', { id: 'exp_b', at: at(4), query: '同一句', chatKey: '' }]]) {
+    const { data, mem } = legacy(t)
+    const file = path.join(mem, tool.events)
+    fs.appendFileSync(file, text([line, line]))
+    const backup = finish(data, tool)
+    const rows = read(file).split('\n')
+    rows.splice(rows.findIndex((l) => l.includes('同一句')), 1)
+    fs.writeFileSync(file, rows.join('\n'))
+    const back = tool.rollback({ dataDir: data, backup })
+    assert.deepEqual(back.onlyInBackup, { experiences: 0, later: 0, recalls: 0, [name]: 1 })
+  }
+})
+
 test('两个迁移都跑过：先退后跑的那个，再退先跑的，回到原样；后记先跑、想起后跑的，直接退后记也行；反过来停下，免得后记成了两份', (t) => {
   for (const [first, second, straight] of [[later, recall, true], [recall, later, false]]) {
     const { data, mem, before } = legacy(t)
