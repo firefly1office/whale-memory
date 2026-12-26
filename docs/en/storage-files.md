@@ -217,6 +217,7 @@ After a power cut, a JSONL file may end with half a line while the database stil
 - **With the `sqlite` backend**, the database records a version key (which file it is, its size, and when it changed) for the experiences file and the six event files (`later`, `seal`, `recall`, `unfinished`, `link`, `chapter`), and every dual write updates that record. If a key differs from the last recorded one, reads are refused with `STORAGE_STALE`. So deleting one of these files that was there when last recorded makes reads fail, even if it was empty. Other JSONL files (tombstones, diary, fact cards and so on) are not in that record, so the database will not notice if they go, but what they hold is lost; see the tables above.
 - **Unrecognized files** (the "unrecognized" line in the health check): this version cannot tell where they came from. You may have put them there, another program may have left them, or a newer or older version of the library may have written them. The check never touches them; verify before deleting.
 - When `import --force true` overwrites a directory that already has data, a `<dir-name>.pre-import-*` directory is left **next to** the memory directory. It holds the data from before the import. Delete it once you are sure the new data is fine. Importing into an empty directory does not leave one.
+- For a junction or symbolic link, import replaces the directory it points to and keeps the link. The previous copy stays beside the real directory. Import refuses a broken link or one pointing into the source package.
 
 ## Interrupted withdrawal
 

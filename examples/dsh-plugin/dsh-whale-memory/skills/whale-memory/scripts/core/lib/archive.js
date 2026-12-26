@@ -738,7 +738,22 @@ function importVisibility(dir) {
 // - 崩在装好之后、清日志之前：保留新目录与备份，只清日志；
 // - 自动恢复失败时保留日志与产物，报错并指出日志路径（可恢复标识）。
 export function importArchive(fromDir, memDir, opts = {}) {
-  const target = path.resolve(memDir)
+  const entry = path.resolve(memDir)
+  let target = entry
+  // rename 会挪走联接本身。锁、日志、暂存和旧副本都得跟着真目录走。
+  for (let dir = entry; ; dir = path.dirname(dir)) {
+    const stat = fs.lstatSync(dir, { throwIfNoEntry: false })
+    if (stat?.isSymbolicLink()) {
+      try {
+        if (!fs.statSync(dir).isDirectory()) throw new Error()
+        if (dir === entry) target = realPath(entry)
+      } catch {
+        throw new Error('Import target link does not resolve to a directory.（导入目标联接断开或指向的目录不可读，拒绝导入。）')
+      }
+    }
+    if (stat || path.dirname(dir) === dir) break
+  }
+  if (inside(fromDir, target) || inside(target, fromDir)) throw new Error('Import source and target directories must not overlap（导入源与目标目录不能互相包含）')
   // 代码审3-应改2：记下这次要新建的上级目录，导入没装上就把它们（仍是空的）删掉，不留新目录。
   // 合并 ③ 后要在拿外锁之前记：外锁是 <父目录>/.<目录名>.write.lock，拿锁时就会把上级目录建出来；
   // 也要在放锁之后删：锁还在时上级目录不是空的。
@@ -748,7 +763,8 @@ export function importArchive(fromDir, memDir, opts = {}) {
     if (path.dirname(dir) === dir) break
   }
   try {
-    return withOuterWriteLock(target, () => importArchiveLocked(fromDir, memDir, opts))
+    const install = () => withOuterWriteLock(target, () => importArchiveLocked(fromDir, memDir, target, opts))
+    return entry === target ? install() : withOuterWriteLock(entry, install)
   } finally {
     // 装上了的话目标目录就在里面，上级目录不空，不会被删；只删本次新建、现在还是空的，从最深的一层起
     for (const dir of createdParents) {
@@ -757,13 +773,11 @@ export function importArchive(fromDir, memDir, opts = {}) {
   }
 }
 
-function importArchiveLocked(fromDir, memDir, { force = false } = {}) {
-  const target = path.resolve(memDir)
+function importArchiveLocked(fromDir, memDir, target, { force = false } = {}) {
   const recovery = recoverImport(target)
   if (recovery.action === 'in-progress') throw recoveryBusyError()
   if (recoveryNeedsAttention(recovery)) throw manualRecoveryError(recovery)
   const src = path.resolve(fromDir)
-  if (inside(src, target) || inside(target, src)) throw new Error('Import source and target directories must not overlap（导入源与目标目录不能互相包含）')
   const exists = fs.existsSync(target) && fs.readdirSync(target).length > 0
   let manifest
   let doubt = null   // 只有清单自己对不上、列着的文件都没坏：写明了 force 才收，回执里照实说
