@@ -19,7 +19,7 @@ import { internals as expInternals } from '../self-experience.js'
 import * as sealEvents from '../seal-events.js'
 import { assertSealStorage, clearSealStorageCache } from '../seal-storage.js'
 import { readLines } from '../jsonl-stream.js'
-import { withdrawnCurs, ownersOf } from '../withdrawal-plan.js'
+import { lineHash, ownersOf, withdrawnCurs } from '../withdrawal-plan.js'
 import { damageIn, readableInPlace } from './damage.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
@@ -52,7 +52,7 @@ function experienceIds(dir, records) {
       throw new Error('经历重复或正文不一致（duplicate or conflicting experience）')
     }
     ids.set(row.cur, hash)
-    if (records) records.push({ ...row, row: undefined })
+    if (records) records.push({ ...row, row: undefined, line: lineHash(json) })
   }
   const file = path.join(dir, RECORDS_FILE)
   if (present(file)) {
@@ -73,16 +73,17 @@ function experienceIds(dir, records) {
   } finally { db.close() }
 }
 
-// 撤回一条，它的后记、想起和连着它的关联跟着一起删。这里照 erase.js 的口径认：它的当前 id，和当时只有它在用的旧 id；
-// 现在还有经历在用的 id 不算
-function goneWith(tombRows, records) {
-  const held = new Set(records.flatMap(({ cur, raw }) => [cur, raw]))
-  return new Set([...withdrawnCurs(tombRows), ...tombRows.flatMap((t) => (t.basis?.own || []).map(String))].filter((id) => !held.has(id)))
+// 撤回一条，它的后记、想起和连着它的关联跟着一起删，新包里没有不算缺。旧包里的一个 id 指着谁，照旧包自己的归属认（旧 id 后来可能换了主人）；
+// 那一条的原文还得对得上撤回时记下的哈希。认不准的当作没撤回，旧包就留着
+function erasedSince(now, old) {
+  const table = buildIdentityTable([...new Map(old.records.map((row) => [row.cur, row])).values()], old.marks)
+  const erased = new Set(old.records.filter(({ cur, line }) => now.marks.some((t) => t.hash === line && withdrawnCurs([t]).has(cur))).map(({ cur }) => cur))
+  return (id) => erased.has(table.resolve(id).cur)
 }
 
 // 同一毫秒的两次想起可能逐字相同。双写的两份算一次，各自重复的行都要数。
-// gone：撤回过的经历用的 id。它们名下的事件本来就该没了，不算缺
-function eventCounts(dir, gone = new Set()) {
+// skip(id)：这个 id 名下的不数
+function eventCounts(dir, skip = () => false) {
   const counts = new Map()
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const add = (map, kind, text) => {
@@ -90,7 +91,7 @@ function eventCounts(dir, gone = new Set()) {
     let row
     try { row = JSON.parse(text) } catch { return }
     if (!EVENT_KINDS[kind].valid(row)) return
-    if (ownersOf(row, STORE_EVENT_OWNERS[kind] || []).some((id) => gone.has(id))) return
+    if (ownersOf(row, STORE_EVENT_OWNERS[kind] || []).some(skip)) return
     const key = archive.sha256(kind + '\n' + JSON.stringify(row))
     map.set(key, (map.get(key) || 0) + 1)
   }
@@ -147,7 +148,7 @@ function covered(dir, checkSeals = true) {
     if (marks.bad) return null
     const records = checkSeals ? [] : null
     const ids = experienceIds(dir, records)
-    return { ids, withdrawn: withdrawnCurs(marks.rows), gone: goneWith(marks.rows, records || []), seals: checkSeals ? sealsOf(dir, records, marks.rows) : null }
+    return { ids, records, marks: marks.rows, withdrawn: withdrawnCurs(marks.rows), seals: checkSeals ? sealsOf(dir, records, marks.rows) : null }
   } catch { return null }
 }
 
@@ -205,7 +206,7 @@ export function backup({ data, out, keep = 7 }) {
     if (![...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))) return false
     try {
       events ??= eventCounts(made.dir)
-      const before = eventCounts(path.join(outDir, n), now.gone)
+      const before = eventCounts(path.join(outDir, n), erasedSince(now, old))
       let coveredAll = true
       for (const [key, count] of before) if ((events.get(key) || 0) < count) { coveredAll = false; break }
       if (coveredAll) return true

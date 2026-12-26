@@ -21,13 +21,13 @@ export function sameModel(stored, probe) {
 /** 一段字的键：哪一条的、写的是什么。经历写下就不改，只会添后记，所以字对得上，向量就还能用 */
 export const keyOf = (id, text) => id + '\n' + crypto.createHash('sha256').update(text, 'utf8').digest('hex')
 
-/** 每个向量按自己最大的那一维放到 ±127。余弦只看方向，放大了多少倍不用记。不是一串数、全是 0 的，抛错 */
+/** 每个向量按自己最大的那一维放到 ±127。余弦只看方向，放大了多少倍不用记。不是一串数、全是 0 的、大得溢出的，抛错 */
 export function packVector(values) {
   const list = Array.from(values)
   let top = 0
   for (const x of list) top = Math.max(top, Math.abs(x))
   // null 会被当成 0 算过去（NaN 写成 JSON 就是它），所以要一个一个看
-  if (!(top > 0 && list.every(Number.isFinite))) throw Error('invalid embedding')
+  if (!(top > 0 && list.every(Number.isFinite) && unit(list))) throw Error('invalid embedding')
   return Buffer.from(Int8Array.from(list, (x) => Math.round(x * 127 / top)).buffer).toString('base64')
 }
 

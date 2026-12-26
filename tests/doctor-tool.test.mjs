@@ -122,6 +122,13 @@ test('体检：末尾半行断在一个字中间，不叫人去翻更早的备�
   // 第三行写到「风」的第二个字节就断了
   fs.appendFileSync(file, Buffer.concat([Buffer.from('{"id":"exp_c","at":"2026-11-20T10:00:00.000Z","then":{"text":"'), Buffer.from('风').subarray(0, 2)]))
   assert.doesNotMatch(named(JSON.parse(run(dir, '--json').stdout), '坏行').detail, /坏字节|UTF-8/)
+  // 半行前头有真坏了的字节，照样报
+  const diary = path.join(dir, 'autobiography.jsonl')
+  for (const [tail, bad] of [[[0xe9, 0xa3], false], [[0xff], true], [[0xff, 0x41, 0xe9, 0xa3], true]]) {
+    fs.writeFileSync(diary, Buffer.concat([Buffer.from('{"text":"'), Buffer.from(tail)]))
+    assert.equal(/autobiography[.]jsonl 第 1 行有坏字节/.test(named(JSON.parse(run(dir, '--json').stdout), '坏行').detail), bad, String(tail))
+  }
+  fs.rmSync(diary)
   const bytes = fs.readFileSync(file)
   bytes[whole.indexOf('纸') + 1] = 0xff
   fs.writeFileSync(file, bytes)

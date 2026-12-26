@@ -152,6 +152,11 @@ function textFiles(dir) {
   return [...WRITTEN, ...OTHERS, ...versions]
 }
 
+// 除了末尾那个字没写完，别处都是好的 UTF-8
+function cutOffUtf8(bytes) {
+  try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: true }); return true } catch { return false }
+}
+
 /** 坏了的地方：[{ name, where, what, fatal, key }]。key 是那一行的指纹，拿来看原目录里是不是也这样。末尾断了的半行不算 */
 export function damagedLines(dir, torn = tornTails(dir), { byteFiles } = {}) {
   const half = new Set(torn.map((t) => t.name))
@@ -175,7 +180,7 @@ export function damagedLines(dir, torn = tornTails(dir), { byteFiles } = {}) {
       const bytes = buf.subarray(start, nl < 0 ? buf.length : nl)
       start += bytes.length + 1
       no += 1
-      if (nl < 0 && half.has(name)) continue
+      if (nl < 0 && half.has(name) && (!byteFiles || cutOffUtf8(bytes))) continue
       if (byteFiles) {
         if (!isUtf8(bytes)) found('第 ' + no + ' 行', BYTES, bytes)
         continue

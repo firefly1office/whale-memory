@@ -31,10 +31,10 @@ const head = (text, count) => Array.from(text).slice(0, count).join('')
 /**
  * refreshVectors 的里子，参数已经核过。另外多收四样，给 search-by-meaning.js 用：
  * skip（Set）：算不出的那几段的键，这回不试；这回算不出的也记进去。signal：中止了，就算到手上这一批为止，存好再回来。
- * lockWait：写锁最多等几毫秒，不给就照库里的。firstIds：回来一个 Set，一趟补不完时先补这几条。
+ * lockWait：写锁最多等几毫秒，不给就照库里的。only：回来一个 Set，这一趟只补这几条，别的都算在 left 里。
  * 回来的多一个 left：还有几段该试、这回没试成，是 max 到了、叫停了，或者赶上服务出错。
  */
-export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null, lockWait, firstIds = null }) {
+export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null, lockWait, only = null }) {
   let size = 0
   const ask = async (texts) => {
     // 宿主按长度截字，会把一个表情劈成两半；有的服务一见半个就整批不收
@@ -49,6 +49,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     })
   }
   const askProbe = async () => (await askTwice(() => ask([PROBE])))[0]
+  // 服务底下可能半路换了模型。每一批都带着认模型那句一起问，对不上，这一批说不清是谁算的，不要
+  let probe
+  const check = (again) => { if (!sameModel(unpackVector(probe), unpackVector(again))) throw Object.assign(Error('embedding model changed'), { changed: true }) }
   // 单独一段。算出来是 { vector }；嫌太长、只拿开头去算的，多一个 cut，是送去的字数。
   // 算不出是 { refused }：true 是服务不肯收，再试也一样；false 是它出了错，下回还该试。
   // 还没算出来就看不见了的，是 { gone: true }
@@ -68,11 +71,15 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   // 一批报错，就一段一段试：认模型那句还算得出，是这一段自己算不出；连它也算不出，是服务断了，抛错。
   // 等的时候封存了、撤回了的不再送：visible(n) 是第 n 段现在还看不看得见
   const compute = async (texts, visible = () => true) => {
-    try { return (await ask(texts)).map((vector) => ({ vector })) } catch { }
-    await askProbe()
+    try {
+      const vectors = await ask([...texts, PROBE])
+      check(vectors.pop())
+      return vectors.map((vector) => ({ vector }))
+    } catch (error) { if (error?.changed) throw error }
+    check(await askProbe())
     const out = []
     for (const [n, text] of texts.entries()) out.push(await computeOne(text, () => visible(n)))
-    if (out.some(({ refused }) => refused !== undefined)) await askProbe()
+    check(await askProbe())
     return out
   }
 
@@ -106,7 +113,6 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   const still = () => versions(dir).every((now, n) => isAppendOnly(was[n], now)) && stamp(dir, HIDES) === hides ? current : passages()
   // 库读不出来就早说，不先去麻烦向量服务
   passages()
-  let probe
   try { probe = await askProbe() } catch { throw searchError('SEARCH_EMBED_FAILED') }
   // 每回往外送原文之前都现看一眼：等服务答话的工夫，可能又封存了、撤回了
   const planned = passages()
@@ -127,46 +133,38 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   const longer = short.length > 0 && await ask([head(planned.get(short[0][0]).text, short[0][1].cut * 2)]).then(() => true, () => false)
   const wanted = [...planned].filter(([key]) => !kept.has(key) && !skip.has(key))
     .concat(longer ? short.map(([key]) => [key, planned.get(key)]) : [])
-  // 这一趟补不完：先补问的人看得见的。不然别的会话排在前头，他那几段一直缺着，也看得出库里还有别人的话
-  if (firstIds && wanted.length > max) {
-    const ids = firstIds()
-    wanted.sort(([, a], [, b]) => ids.has(b.id) - ids.has(a.id))
-  }
   const done = { added: 0, removed: 0, failed: 0, missing: 0, truncated: 0, languages, left: wanted.length }
   let fresh = new Map()
   // 等向量的时候库可能变了：写之前拿着写锁重新看一遍，这会儿封存了、撤回了的不写。
-  // 服务底下也可能换了模型：写之前再问一声认模型的那句，对不上，这一截说不清是谁算的，丢掉
-  const save = async () => {
-    if (fresh.size && !sameModel(unpackVector(probe), unpackVector(await askProbe().catch(() => probe)))) throw searchError('SEARCH_EMBED_FAILED')
-    locked(() => {
-      const now = read()
-      const { kept, same, texts, tidy } = look(now)
-      const add = []
-      for (const [key, { vector, cut }] of fresh) {
-        const old = kept.get(key)
-        // 已经有了的不重写。原来只算了开头、这回算得更长的才换
-        if (!now.has(key) || (old && !(old.cut < (cut ?? Infinity)))) continue
-        kept.delete(key)
-        const { id } = now.get(key)
-        add.push({ cut, line: JSON.stringify({ v: 1, type: 'text', id, hash: key.slice(id.length + 1), model: embedKind, cut, vector }) })
-      }
-      const file = path.join(dir, VECTORS_FILE)
-      const lines = [...kept.values(), ...add]
-      if (!tidy || kept.size !== texts || (add.length && !same)) {
-        const first = JSON.stringify({ v: 1, type: 'probe', model: embedKind, languages, vector: probe })
-        writeFileAtomic(file, [first, ...lines.map(({ line }) => line)].join('\n') + '\n')
-      } else if (add.length) fs.appendFileSync(file, add.map(({ line }) => line + '\n').join(''))
-      fresh = new Map()
-      done.added += add.length
-      done.removed += texts - kept.size
-      done.missing = now.size - lines.length
-      done.truncated = lines.filter(({ cut }) => cut).length
-    })
-  }
+  const save = () => locked(() => {
+    const now = read()
+    const { kept, same, texts, tidy } = look(now)
+    const add = []
+    for (const [key, { vector, cut }] of fresh) {
+      const old = kept.get(key)
+      // 已经有了的不重写。原来只算了开头、这回算得更长的才换
+      if (!now.has(key) || (old && !(old.cut < (cut ?? Infinity)))) continue
+      kept.delete(key)
+      const { id } = now.get(key)
+      add.push({ cut, line: JSON.stringify({ v: 1, type: 'text', id, hash: key.slice(id.length + 1), model: embedKind, cut, vector }) })
+    }
+    const file = path.join(dir, VECTORS_FILE)
+    const lines = [...kept.values(), ...add]
+    if (!tidy || kept.size !== texts || !same) {
+      const first = JSON.stringify({ v: 1, type: 'probe', model: embedKind, languages, vector: probe })
+      writeFileAtomic(file, [first, ...lines.map(({ line }) => line)].join('\n') + '\n')
+    } else if (add.length) fs.appendFileSync(file, add.map(({ line }) => line + '\n').join(''))
+    fresh = new Map()
+    done.added += add.length
+    done.removed += texts - kept.size
+    done.missing = now.size - lines.length
+    done.truncated = lines.filter(({ cut }) => cut).length
+  })
 
-  const todo = wanted.slice(0, max)
-  // 没有要补的，也没有要清的：不拿锁，不碰文件
-  if (!todo.length && tidy && kept.size === texts) return { ...done, missing: planned.size - kept.size, truncated: short.length }
+  const ids = only?.()
+  const todo = (ids ? wanted.filter(([, { id }]) => ids.has(id)) : wanted).slice(0, max)
+  // 没有要补的，也没有要清的：不拿锁，不碰文件。考试刚考完、别的还等着补的，先把结论存下
+  if (!todo.length && tidy && kept.size === texts && (same || !wanted.length)) return { ...done, missing: planned.size - kept.size, truncated: short.length }
   let down = false
   for (let i = 0; i < todo.length && !signal?.aborted; i += BATCH) {
     const batch = todo.slice(i, i + BATCH)
@@ -184,9 +182,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
       if (refused) skip.add(key)
       if (vector || refused || gone) done.left--
     })
-    if (fresh.size >= SAVE_EVERY) await save()
+    if (fresh.size >= SAVE_EVERY) save()
   }
-  await save()
+  save()
   if (down) throw searchError('SEARCH_EMBED_FAILED')
   return done
 }

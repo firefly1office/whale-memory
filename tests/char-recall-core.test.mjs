@@ -163,6 +163,7 @@ test('localEmbedder 关闭、端口边界、乱序还原与损坏响应', async 
     { ok: true, json: async () => ({ data: [second, first] }) },
     { ok: true, json: async () => ({ data: [second, second] }) },
     { ok: true, json: async () => { throw Error('模拟无效正文') } },
+    { ok: true, json: async () => ({ data: [first, null] }) },
     { ok: false, status: 503 }
   ]
   t.mock.method(globalThis, 'fetch', async () => responses.shift())
@@ -170,6 +171,7 @@ test('localEmbedder 关闭、端口边界、乱序还原与损坏响应', async 
   assert.deepEqual(await ask(), [[1], [2]])
   await assert.rejects(ask(), /invalid embedding index/)
   await assert.rejects(ask(), /malformed local embedding response/)
+  await assert.rejects(ask(), { message: /incomplete embedding batch/, malformed: true })
   await assert.rejects(ask(), /HTTP 503/)
 })
 

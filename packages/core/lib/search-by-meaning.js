@@ -3,7 +3,7 @@
 import { askTwice, maybeTooLong } from './embed-error.js'
 import { checkSearchOptions, searchMemory, visibleIds } from './memory-search.js'
 import { SOURCES, fillVectors, stamp } from './refresh-vectors.js'
-import { PROBE, VECTORS_FILE, packVector, unit, unpackVector } from './vector-file.js'
+import { PROBE, VECTORS_FILE, packVector, unpackVector } from './vector-file.js'
 
 const FIRST = 32 // 查之前最多补这么多段，剩下的后台接着补
 const LOCK_WAIT = 200 // 查一次不该卡在写锁上；别人正在写，就过一会儿再补
@@ -36,16 +36,17 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     return both
   }
 
-  // 补一趟，回来的是头一截；还有剩的在后台接着补。正在补就不另起一趟，后台那截也不用等
+  // 补一趟，回来的是头一截：只补这一问看得见的，不然别的会话排在前头，他那几段一直缺着，也看得出库里还有别人的话。
+  // 还有剩的在后台接着补。正在补就不另起一趟，后台那截也不用等
   function fill(options) {
     if (first || now() < fillAgain || stamp(dir, [...SOURCES, VECTORS_FILE]) === settled) return first
-    const part = async (max) => {
+    const part = async (max, only) => {
       const before = stamp(dir, SOURCES)
-      const { left } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT, firstIds: () => visibleIds(dir, options) })
+      const { left } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT, only })
       if (!left) settled = before + ' ' + stamp(dir, [VECTORS_FILE]) // 该试的都试过了
       return left
     }
-    first = part(FIRST)
+    first = part(FIRST, () => visibleIds(dir, options))
     first.then((left) => left && part()).then((left) => { if (left) fillAgain = now() + quiet }).catch((error) => {
       if (error?.code === 'SEARCH_EMBED_FAILED') askAgain = now() + quiet
       else fillAgain = now() + quiet
@@ -60,8 +61,7 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
     const asked = (async () => {
       // 认模型那句每回都跟着问：服务底下换了模型，名字、长短又都没变的，只有这样看得出来
       const [vector, probe] = await askBoth(query.toWellFormed())
-      packVector(vector) // 不是一串数、全是 0 的，在这里抛
-      if (!unit(vector)) throw Error('invalid embedding') // 大得溢出的：也是服务的毛病，别到了查的时候报成参数不对
+      packVector(vector) // 不能用的在这里抛：是服务的毛病，别到了查的时候报成参数不对
       const got = { vector, probe: unpackVector(packVector(probe)) }
       askAgain = 0 // 来晚了也算数：服务通了，下一问就用得上
       return got

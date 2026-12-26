@@ -45,9 +45,9 @@ export async function quiz(embed) {
   for (const [language, pairs] of Object.entries(QUIZ)) {
     const left = await embed(pairs.map(([a]) => a))
     const right = await embed(pairs.map(([, b]) => b))
+    // 没答全就不下结论，及不及格都说不准（少一句，并列的也少一句）：结论会存下来，宁可下回重考
+    if ([...left, ...right].includes(undefined)) throw Error('quiz interrupted')
     known[language] = hits(left, right) + hits(right, left) >= PASS
-    // 没答全就不及格，说不准是不认得还是没答上来：结论会存下来，宁可下回重考
-    if (!known[language] && [...left, ...right].includes(undefined)) throw Error('quiz interrupted')
   }
   return known
 }

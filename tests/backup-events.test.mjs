@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { tmpDir, safeRemove } from './_safety.mjs'
 import { backup } from './_backup.mjs'
 import * as exp from '../packages/core/lib/self-experience.js'
@@ -89,6 +91,37 @@ test('撤回那条用过的旧 id，现在归了别的经历：名下的事件�
   fs.writeFileSync(notes, '')
   assert.equal(backup({ data, out, keep: 1 }).keptForEvents, 1)
   assert.ok(fs.existsSync(old.dir))
+})
+
+// 旧包里的后记到底是谁的，照旧包自己的归属认；撤回的到底是不是它，拿原文核
+for (const [name, swap] of Object.entries({
+  '旧 id 后来换了主人，撤回的是新主人': (row) => row('exp_a', '第一条') + row('exp_x', '接手旧 id 的', 'exp_old'),
+  '同一个 id 换了正文以后才撤回': (row) => row('exp_a', '换过的正文', 'exp_old')
+})) test('撤回的不是它：唯一带着后记的旧备份留着（' + name + '）', (t) => {
+  const { data, out, mem } = setup(t)
+  const file = path.join(mem, 'self-experience.jsonl'), notes = path.join(mem, 'later-events.jsonl')
+  const row = (id, text, formerId) => JSON.stringify({ id, ...(formerId ? { formerId } : {}), at: '2026-11-04T03:00:00.000Z', day: '2026-11-04', then: { text } }) + '\n'
+  fs.writeFileSync(file, row('exp_a', '第一条', 'exp_old'))
+  fs.writeFileSync(notes, JSON.stringify({ id: 'exp_old', at: '2026-11-05T03:00:00.000Z', day: '2026-11-05', thought: '第一条的后记', reason: '' }) + '\n')
+  const old = backup({ data, out })
+  fs.writeFileSync(notes, '')
+  fs.writeFileSync(file, swap(row))
+  eraseExperience(mem, { id: swap(row).includes('exp_x') ? 'exp_x' : 'exp_a', actor: 'self', reason: '不想留' })
+  assert.equal(backup({ data, out, keep: 1 }).keptForEvents, 1)
+  assert.ok(fs.existsSync(old.dir))
+})
+
+test('文件和 SQLite 双写的库：撤回过的经历名下的事件也不算缺', { skip: !sqliteAvailable() }, (t) => {
+  const { data, out, mem } = setup(t)
+  const row = { id: 'exp_new', formerId: 'exp_old', at: '2026-11-04T03:00:00.000Z', day: '2026-11-04', then: { text: '有旧 id 的' } }
+  const note = { id: 'exp_old', at: '2026-11-05T03:00:00.000Z', day: '2026-11-05', thought: '写在旧 id 上', reason: '' }
+  fs.appendFileSync(path.join(mem, 'self-experience.jsonl'), JSON.stringify(row) + '\n')
+  fs.writeFileSync(path.join(mem, 'later-events.jsonl'), JSON.stringify(note) + '\n')
+  const moved = spawnSync(process.execPath, [fileURLToPath(new URL('../tools/migrate-storage.mjs', import.meta.url)), mem, '--write'], { encoding: 'utf8' })
+  assert.equal(moved.status, 0, moved.stderr)
+  const old = backup({ data, out })
+  eraseExperience(mem, { id: 'exp_new', actor: 'self', reason: '不想留' })
+  assert.deepEqual(backup({ data, out, keep: 1 }).removed, [path.basename(old.dir)])
 })
 
 test('旧包里只写进 SQLite 的后记也要核对', { skip: !sqliteAvailable() }, (t) => {

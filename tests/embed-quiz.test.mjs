@@ -101,17 +101,14 @@ test('考到一半断了：当服务不通，什么都不写，下回从头考�
   assert.deepEqual(await refresh(dir, picky), { added: 4, removed: 0, failed: 0, missing: 0, truncated: 0, languages: { zh: true, en: true } })
 })
 
-test('考着考着服务出了错：判不出认不认得的，不存结论，好了从头考；答上来的已经够及格，照用', async (t) => {
-  const busy = () => { throw Object.assign(Error('service unavailable'), { status: 503 }) }
-  for (const bad of [() => QUIZ.zh.flat(), () => [QUIZ.zh[3][1]]]) {
-    const dir = writeStore(tmp(t), { exp: ROWS }), base = fakeEmbed(), sick = new Set(bad())
-    const embed = async (texts) => texts.some((text) => sick.has(text)) ? busy() : base(texts)
-    if (sick.size === 1) assert.deepEqual((await refresh(dir, embed)).languages, { zh: true, en: true })
-    else {
-      await assert.rejects(refresh(dir, embed), { code: 'SEARCH_EMBED_FAILED' })
-      assert.equal(fs.existsSync(vectorsFile(dir)), false)
-      assert.deepEqual((await refresh(dir, base)).languages, { zh: true, en: true })
-    }
+test('考着考着服务出了错：哪怕只差一句，也不存结论，好了从头考', async (t) => {
+  const errors = [['service unavailable', 503], ['unauthorized', 401], ['too many tokens per minute', 429]]
+  for (const [message, status] of errors) for (const bad of [QUIZ.zh.flat(), [QUIZ.zh[3][1]]]) {
+    const dir = writeStore(tmp(t), { exp: ROWS }), base = fakeEmbed(), sick = new Set(bad)
+    const embed = async (texts) => { if (texts.some((text) => sick.has(text))) throw Object.assign(Error(message), { status }); return base(texts) }
+    await assert.rejects(refresh(dir, embed), { code: 'SEARCH_EMBED_FAILED' }, message)
+    assert.equal(fs.existsSync(vectorsFile(dir)), false)
+    assert.deepEqual((await refresh(dir, base)).languages, { zh: true, en: true })
   }
 })
 
@@ -130,11 +127,11 @@ test('头一行没写认不认得的：整份当作没算过，下回重考、�
 
 test('MCP 那一头也一样：头一问先考；中文不认得就照字面答，说出来，英文问句照用；往后不再考', async (t) => {
   const dir = writeStore(tmp(t), { exp: ROWS }), embed = fakeEmbed({ knows: ['en'] }), order = []
-  const search = createMeaningSearch(dir, { embed: (texts) => { order.push(texts.some(isQuiz) ? '考题' : texts.includes(PROBE) ? '一句' : '库里的'); return embed(texts) }, embedKind: KIND })
+  const search = createMeaningSearch(dir, { embed: (texts) => { order.push(texts.some(isQuiz) ? '考题' : texts.length <= 2 ? '一句' : '库里的'); return embed(texts) }, embedKind: KIND })
   const first = await search('灯塔', all)
   assert.deepEqual(first.vectors, LANGUAGE)
   assert.equal(plain(first), JSON.stringify(searchMemory(dir, '灯塔', all)))
-  assert.deepEqual(order, ['一句', '一句', '考题', '考题', '考题', '考题', '库里的', '一句'], '问句、认模型的那句、考题、库里的、存之前再认一次模型')
+  assert.deepEqual(order, ['一句', '一句', '考题', '考题', '考题', '考题', '库里的'], '问句、认模型的那句、考题、库里的')
   assert.deepEqual((await search('the lighthouse', all)).vectors, { used: true })
   assert.deepEqual((await search('守夜', all)).vectors, LANGUAGE)
   assert.equal(embed.quizzed, 40)

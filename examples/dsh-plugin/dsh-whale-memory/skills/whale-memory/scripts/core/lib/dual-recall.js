@@ -37,7 +37,7 @@ export function localEmbedder(port, model) {
     let body
     try { body = await res.json() } catch { throw malformed('malformed local embedding response') }
     const data = body?.data
-    if (!Array.isArray(data) || data.length !== input.length) throw malformed('incomplete embedding batch')
+    if (!Array.isArray(data) || data.length !== input.length || !data.every(Boolean)) throw malformed('incomplete embedding batch')
     return data.sort((a, b) => a.index - b.index).map((v, i) => {
       if (v.index !== i) throw malformed('invalid embedding index')
       return v.embedding

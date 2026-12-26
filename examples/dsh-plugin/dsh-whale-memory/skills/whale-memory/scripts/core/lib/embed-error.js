@@ -3,15 +3,18 @@
 /** 这些话是嫌字太长。光看状态码不够：有的回 400、413，有的回 500 */
 export const SAYS_TOO_LONG = /too.?(long|large|many.?tokens)|(context|sequence|input).?(length|size|window)/i
 
+const NOT_LENGTH = new Set([401, 402, 403, 404, 407, 408, 429])
+
 /**
- * 单独一段算不出，能不能当它是太长、截短了再问。连不上、超时、服务自己出错（5xx）、忙不过来（429）的不能，截短了也没用；
+ * 单独一段算不出，能不能当它是太长、截短了再问。连不上、超时、服务自己出错（5xx）的不能，截短了也没用；
+ * 钥匙不对、地址不对、忙不过来（NOT_LENGTH）的也不能，哪怕话里带着「too many tokens per minute」；
  * 答了、可给的东西不能用（malformed）的也不能：那是它这会儿不对劲，过一阵再试。别的不肯收、又没说为什么的，当它是。
  */
 export function maybeTooLong(error) {
   const { malformed, tooLong, status, name, code, message } = Object(error)
-  if (malformed) return false
+  if (malformed || NOT_LENGTH.has(status)) return false
   if (tooLong || SAYS_TOO_LONG.test(message)) return true
-  if (status) return status < 500 && status !== 408 && status !== 429
+  if (status) return status < 500
   return !/time.{0,2}out|abort|conn|socket|fetch failed|terminated/i.test([name, code, message].join(' '))
 }
 

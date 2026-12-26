@@ -320,22 +320,46 @@ test('换了模型：名字换了全部重算；名字没换、底下换了，�
   assert.deepEqual(vectorLines(dir).map((line) => line.model), ['m2', 'm2', 'm2'])
 })
 
-test('补到一半，服务底下换了模型：说不清是谁算的那一截不存，报服务没给出能用的；下回全部用新的重算', async (t) => {
+test('补到一半，服务底下换了模型：换过以后算的不存，报服务没给出能用的；下回全部用新的重算', async (t) => {
   for (const stored of [0, 1]) {
     const dir = tmp(t), old = fakeEmbed(), other = fakeEmbed({ salt: '另一个' })
     for (let i = 0; i < 40; i++) add(dir, '第' + i + '天，下雨')
     if (stored) await refresh(dir, old, { max: 3 })
-    const before = vectorLines(dir)
     let batches = 0
     const swapped = async (list) => (list.length > 1 && !list.some(isQuiz) ? ++batches > 1 : batches > 1) ? other(list) : old(list)
     await assert.rejects(refresh(dir, swapped), failsWith('SEARCH_EMBED_FAILED'))
     assert.ok(batches > 1, '真的换过')
-    assert.deepEqual(vectorLines(dir), before)
-    assert.deepEqual(await refresh(dir, other), { added: 40, removed: stored * 3, failed: 0, missing: 0 })
+    // 换之前那一批是认过的，存着；文件里只有旧的那个算的
+    const alone = tmp(t)
+    fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(alone, 'self-experience.jsonl'))
+    await refresh(alone, old)
+    const own = new Set(vectorLines(alone).map((line) => JSON.stringify(line)))
+    assert.equal(vectorLines(dir).length, 1 + 16 + stored * 3)
+    assert.ok(vectorLines(dir).every((line) => own.has(JSON.stringify(line))))
+    assert.deepEqual(await refresh(dir, other), { added: 40, removed: 16 + stored * 3, failed: 0, missing: 0 })
     const clean = tmp(t)
     fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(clean, 'self-experience.jsonl'))
     await refresh(clean, other)
     assert.deepEqual(vectorLines(dir), vectorLines(clean))
+  }
+})
+
+test('只有一批赶上了别的模型，前后都还是原来那个；认模型那句单独问时报错：都不存', async (t) => {
+  for (const [name, list] of [['一批里换过又换回来', (texts) => texts.length > 2], ['一批不收，一段一段算完再认时服务断了', null]]) {
+    const dir = tmp(t), old = fakeEmbed(), other = fakeEmbed({ salt: '另一个' })
+    for (let i = 0; i < 3; i++) add(dir, '第' + i + '天，下雨')
+    let alone = 0, probes = 0
+    const embed = async (texts) => {
+      if (texts.some(isQuiz)) return old(texts)
+      if (list) return (list(texts) ? other : old)(texts)
+      if (texts.length > 1) throw Object.assign(Error('batch size must be 1'), { status: 400 })
+      if (texts[0] !== PROBE) { alone++; return other(texts) }
+      if (++probes > 2) throw Object.assign(Error('overloaded'), { status: 503 })
+      return old(texts)
+    }
+    await assert.rejects(refresh(dir, embed), failsWith('SEARCH_EMBED_FAILED'), name)
+    if (!list) assert.equal(alone, 3)
+    assert.deepEqual(vectorLines(dir).filter((line) => line.type === 'text'), [], name)
   }
 })
 
