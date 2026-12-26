@@ -142,7 +142,7 @@ export const CLI_FLAGS = Object.freeze({
   changed: ['days', 'limit'],
   revise: ['id', 'thought', 'reason', 'feeling'],
   export: ['out'],
-  import: ['from', 'force'],
+  import: ['from', 'force', 'allow-restoring-withdrawn-or-sealed'],
   purge: ['yes'],
   doctor: [],
   unfinished: ['id', 'state', 'note'],
@@ -161,7 +161,7 @@ export const CLI_FLAGS = Object.freeze({
 })
 export const CLI_GLOBAL_FLAGS = Object.freeze(['data', 'lang'])
 const WITH_SUBCOMMAND = new Set(['chapter', 'unsaid', 'imagined', 'prompt', 'settings'])
-const CLI_BOOLEAN = new Set(['mark', 'explain', 'sealed', 'force', 'yes', 'dry-run', 'all', 'peek', 'diary'])
+const CLI_BOOLEAN = new Set(['mark', 'explain', 'sealed', 'force', 'allow-restoring-withdrawn-or-sealed', 'yes', 'dry-run', 'all', 'peek', 'diary'])
 
 // 两个入口找命令、子命令时也得用同一条分词规则。
 function takesNext(name, next, expectingWord) {
@@ -209,8 +209,8 @@ export function checkCliArgs(argv, cmd) {
     let value
     if (a.includes('=')) value = a.slice(name.length + 3)
     else if (takesNext(name, argv[i + 1], words > 0)) value = argv[++i]
-    // 清库的 --yes 要写明 true：单写一个开关就把整库删掉，太容易误按
-    else if (CLI_BOOLEAN.has(name) && name !== 'yes') value = 'true'
+    // 清库和允许已撤回的经历重新可见都要写明 true，免得误按。
+    else if (CLI_BOOLEAN.has(name) && name !== 'yes' && name !== 'allow-restoring-withdrawn-or-sealed') value = 'true'
     else throw new Error(missingValue(name))
     if (options.has(name) && options.get(name) !== value) {
       throw new Error('--' + name + ' has conflicting values（--' + name + ' 的值前后不一致）')

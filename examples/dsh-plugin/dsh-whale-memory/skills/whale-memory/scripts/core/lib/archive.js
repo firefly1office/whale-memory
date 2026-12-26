@@ -9,6 +9,8 @@ import os from 'node:os'
 import crypto from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { lineSplitter } from './jsonl-stream.js'
+import { pathToFileURL } from 'node:url'
+import { otherImportLibrary } from './env.js'
 import { loadAll } from './self-experience.js'
 import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
@@ -728,6 +730,68 @@ function importVisibility(dir) {
   return new Map([...state.byCur].map(([cur, one]) => [cur, one.isHidden]))
 }
 
+// 预检时不能在任一目录生成 SQLite 旁文件。immutable 看不到尚未合入的日志，有日志就不能据此放行。
+function importIdentities(dir, seals) {
+  const records = new Map()
+  const add = (row) => {
+    const one = classifyRow(row)
+    if (!one.ok) throw new Error()
+    records.set(one.cur, one)
+  }
+  for (const name of [RECORDS_FILE, DB_FILE, 'tombstones.jsonl', 'seal-events.jsonl']) {
+    const file = path.join(dir, name)
+    if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() && (!seals || !fs.existsSync(file))) throw new Error()
+  }
+  const file = path.join(dir, DB_FILE)
+  if (fs.statSync(file, { throwIfNoEntry: false })) {
+    if (['-wal', '-journal'].some((suffix) => fs.statSync(file + suffix, { throwIfNoEntry: false })?.size)) throw new Error()
+    const { DatabaseSync } = process.getBuiltinModule('node:sqlite')
+    const db = new DatabaseSync(pathToFileURL(file).href + '?immutable=1', { readOnly: true })
+    try {
+      for (const row of db.prepare('SELECT json FROM records').all()) add(JSON.parse(row.json))
+      if (seals) {
+        const log = db.prepare("SELECT json FROM events WHERE kind = 'seal' ORDER BY seq").all()
+        if (!log.every((r, i) => JSON.stringify(JSON.parse(r.json)) === JSON.stringify(seals.rows[i]))) throw new Error()
+      }
+    } finally { db.close() }
+  }
+  const recordsFile = path.join(dir, RECORDS_FILE)
+  if (fs.statSync(recordsFile, { throwIfNoEntry: false })) {
+    for (const entry of readEntries(recordsFile)) add(entry.row)
+  }
+  return records
+}
+
+function checkOtherHome(src, target) {
+  let withdrawn = 0, sealed = 0
+  const refuse = (message) => Object.assign(new Error(message
+    + ' 请恢复到原库，或加 --allow-restoring-withdrawn-or-sealed true 允许这些经历重新可见。'
+    + ' Restore to the original library or use --allow-restoring-withdrawn-or-sealed true to allow these experiences to reappear.'), { code: 'IMPORT_OTHER_HOME', publicMessage: true })
+  try {
+    const other = otherImportLibrary(target)
+    if (!other) return
+    const marks = tombstones.readAll(other)
+    if (marks.bad) throw new Error()
+    const seals = sealEvents.readAll(other)
+    const actions = sealEvents.lastActions(seals, { strict: true })
+    const live = importIdentities(other, seals)
+    if (!marks.rows.length && !actions.size && ![...live.values()].some((row) => row.inline)) return
+    const incoming = importIdentities(src)
+    const state = sealState(buildIdentityTable([...live.values()], marks.rows), actions)
+    // 已经撤回的行通常不在现库里了。包里的行内封存不算另一库的决定。
+    const table = buildIdentityTable([...incoming.values()].map((row) => ({ ...row, inline: false })), marks.rows)
+    const fallback = sealState(table, actions)
+    for (const [id, row] of fallback.byCur) {
+      if (row.retired) withdrawn++
+      else if ((state.byCur.get(id) ?? row).isHidden) sealed++
+    }
+  } catch {
+    throw refuse('无法核对另一默认库的撤回和封存，已停止导入。Cannot check withdrawals and seals in the other default library. Import stopped.')
+  }
+  if (withdrawn || sealed) throw refuse('备份中的经历在另一默认库已撤回 ' + withdrawn + ' 条、当前封存 ' + sealed + ' 条，已停止导入。'
+    + ' In the other default library: ' + withdrawn + ' withdrawn, ' + sealed + ' sealed. Import stopped.')
+}
+
 // 恢复：先整包校验；目标已有数据时默认拒绝，force 会先把现有目录改名备份
 //
 // 崩溃窗口（2026-11 修）：rename(target→backup) 之后、rename(stage→target) 之前进程被强杀，
@@ -754,6 +818,7 @@ export function importArchive(fromDir, memDir, opts = {}) {
     if (stat || path.dirname(dir) === dir) break
   }
   if (inside(fromDir, target) || inside(target, fromDir)) throw new Error('Import source and target directories must not overlap（导入源与目标目录不能互相包含）')
+  if (opts.allowRestoringWithdrawnOrSealed !== true) checkOtherHome(fromDir, entry)
   // 代码审3-应改2：记下这次要新建的上级目录，导入没装上就把它们（仍是空的）删掉，不留新目录。
   // 合并 ③ 后要在拿外锁之前记：外锁是 <父目录>/.<目录名>.write.lock，拿锁时就会把上级目录建出来；
   // 也要在放锁之后删：锁还在时上级目录不是空的。
@@ -773,7 +838,7 @@ export function importArchive(fromDir, memDir, opts = {}) {
   }
 }
 
-function importArchiveLocked(fromDir, memDir, target, { force = false } = {}) {
+function importArchiveLocked(fromDir, memDir, target, { force = false, allowRestoringWithdrawnOrSealed = false } = {}) {
   const recovery = recoverImport(target)
   if (recovery.action === 'in-progress') throw recoveryBusyError()
   if (recoveryNeedsAttention(recovery)) throw manualRecoveryError(recovery)
@@ -1006,6 +1071,7 @@ function importArchiveLocked(fromDir, memDir, target, { force = false } = {}) {
       removedIds,
       recovered: recovery.recovered,
       recoveredFrom: recovery.recovered ? recovery.action : '',
+      ...(allowRestoringWithdrawnOrSealed === true ? { allowRestoringWithdrawnOrSealed: true } : {}),
       ...(doubt ? {
         manifestMismatch: true,
         unlisted: doubt,

@@ -67,7 +67,9 @@ function out(obj) {
 
 // 打包与恢复的实现在核心库 archive.js（备份工具、恢复检查也用同一份）
 function doExport(outArg, memDir = MEM_DIR) { return archive.exportArchive(memDir, outArg) }
-function doImport(fromArg, force, memDir = MEM_DIR) { return archive.importArchive(fromArg, memDir, { force }) }
+function doImport(fromArg, force, memDir = MEM_DIR, allowRestoringWithdrawnOrSealed = false) {
+  return archive.importArchive(fromArg, memDir, { force, allowRestoringWithdrawnOrSealed })
+}
 
 // 彻底忘掉：列出/删除所有可能还留着原文的地方
 // 默认只列不删；--yes true 才动手。导出目录不在数据根下，只提示，不替人删。
@@ -262,7 +264,7 @@ function usage() {
     'imagined leave --text ".." | list [--all true] [--limit N] [--before id] | letgo --id ..   the imagined drawer (0.40): one-to-one chats only, never brought up automatically, JSON output only (all require --chat); list gives the latest ' + imagined.LIMITS.listDefault + ' by default (at most ' + imagined.LIMITS.listMax + '); pass next as --before for earlier ones（想象的抽屉：只在一对一里开，不会被自动提起，只出 JSON；均须提供 --chat；list 默认给最近 ' + imagined.LIMITS.listDefault + ' 条、最多 ' + imagined.LIMITS.listMax + ' 条，把 next 当 --before 传回去看更早的）',
     'unsaid leave --kind draft|question|held --text ".." [--reason ..] | list [--all true] | spoken --id .. | discard --id ..   the unsaid drawer: opens only in one-to-one chats and is never injected automatically (--chat required)（没说出口的抽屉：只在一对一会话里打开，永不自动注入（必须传 --chat））',
     'export --out <dir>   pack the whole memory (with manifest and checksums)（把整份记忆打包（含 manifest 与校验和））',
-    'import --from <export-dir> [--force true]   restore; --force backs up the existing directory first, and accepts a package whose manifest was changed but whose files are all intact（恢复；--force 会先备份现有目录；只有清单动过、列着的文件都没坏的包，也要加它才收）',
+    'import --from <export-dir> [--force true] [--allow-restoring-withdrawn-or-sealed true]   restore; --force backs up the existing directory first, and accepts a package whose manifest was changed but whose files are all intact（恢复；--force 会先备份现有目录；只有清单动过、列着的文件都没坏的包，也要加它才收）',
     'purge [--yes true]   list / delete the memory directory, pre-import backups and migration backups (list only by default)（列出/删除记忆目录、导入前备份、迁移备份（默认只列不删））',
     'doctor   capability check: write → read back (incl. feelings, refs, as-of, sealing), export → import, event parsing, ref integrity, waking allowlist (in a temp directory)（能力层体检：写入→读回（含感觉、出处、翻回那天、封存）、导出→导入、事件解析、出处完整、醒来白名单（临时目录））',
     'waking [--chat private:100000000] [--peek true]   printing it counts as shown by default（默认打印即记为已展示）',
@@ -423,7 +425,7 @@ else try {
     const from = arg('from')
     if (!from) throw new Error('Need --from <export-dir>（需要 --from <导出目录>）')
     const force = String(arg('force', 'false')) === 'true'
-    out(doImport(from, force))
+    out(doImport(from, force, MEM_DIR, arg('allow-restoring-withdrawn-or-sealed') === 'true'))
   } else if (cmd === 'purge') {
     out(doPurge(String(arg('yes', 'false')) === 'true'))
   } else if (cmd === 'doctor') {

@@ -229,6 +229,8 @@ After a power cut, a JSONL file may end with half a line while the database stil
 
 ## Withdrawals and restoring backups
 
+Importing into `~/.then-later/data` or `~/.whale-memory/data` first checks the other default library. Import stops and reports counts if it finds withdrawn or currently sealed experiences from the package there. It also stops if the check fails. Prefer restoring to the original library. Only if you accept that these experiences may reappear, add `--allow-restoring-withdrawn-or-sealed true` (API option and receipt field `allowRestoringWithdrawnOrSealed: true`). The `--force true` option alone cannot bypass this check. Import never merges withdrawals or seals across the two libraries.
+
 When importing a backup (`import`, and the import `restore-check` does in a temporary directory), the library merges the target directory's existing tombstones in, then removes from the data being installed every experience it can **prove** was withdrawn, together with:
 
 - later notes, recalls, unfinished and link events on their current id and strong legacy ids;

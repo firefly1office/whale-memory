@@ -219,6 +219,8 @@ npx -y then-later restore-check --from <备份包目录> --data <数据根>
 
 ## 撤回和恢复备份
 
+导入到 `~/.then-later/data` 或 `~/.whale-memory/data` 时，先核对另一个默认库。包里的经历在那边已撤回或仍封存，会停下报条数。另一库无法核对也会停下。优先恢复到原库。确认允许这些经历重新可见，才加 `--allow-restoring-withdrawn-or-sealed true`（库函数选项 `allowRestoringWithdrawnOrSealed: true`，回执也记这一项）。`--force true` 不能代替它。不会合并两个默认库的撤回或封存记录。
+
 导入备份（`import`，以及 `restore-check` 在临时目录里的那次导入）时，库会把目标目录里现有的墓碑并进来，然后从要装进去的数据里剔掉**能证明**是撤回过的经历，连同：
 
 - 它们的当前 id 和强旧 id 上的后记、想起、没弄完、联想事件；

@@ -80,3 +80,16 @@ export function otherHomeWithMemories(dir) {
   if (!homes().some((home) => sameDir(home, dir))) return undefined
   return homes().find((home) => !sameDir(home, dir) && !sameDir(libraryOf(home), libraryOf(dir)) && memoriesIn(home) === 'yes')
 }
+
+// 导入不能把看不清的另一库当空库。两个入口实际指向同一库时，原地恢复已经会核对。
+export function otherImportLibrary(target) {
+  const dirs = homes()
+  const here = dirs.find((dir) => sameDir(libraryOf(dir), target))
+  if (!here) return
+  const other = dirs.find((dir) => dir !== here)
+  const library = libraryOf(other)
+  if (sameDir(library, target)) return
+  const state = memoriesIn(other)
+  if (state === 'unclear') throw new Error('无法核对另一库（cannot check the other library）')
+  if (state === 'yes' || isDir(library)) return library
+}

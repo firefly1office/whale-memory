@@ -38,6 +38,8 @@ export interface ImportReceipt {
   /** 目标目录里原有的数据挪到了哪；原来没有就是空串 */
   backup: string
   counts: { experiences: number }
+  /** 允许另一默认库撤回或封存的经历重新可见 */
+  allowRestoringWithdrawnOrSealed?: true
   /** 下面三项只在「清单对不上、给了 force」时有 */
   manifestMismatch?: true
   /** 包里有、清单没列的文件，没有导入 */
@@ -54,7 +56,7 @@ export function verifyArchive(fromDir: string): ArchiveManifest
  * 先校验并暂存完整副本，再替换；force 保留旧目录备份，替换报错时尝试还原。源与目标不得互相包含。
  * 只有清单自己对不上、列着的文件都没坏的包，也要给 force 才收，回执带 manifestMismatch 和 warning。
  */
-export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean }): ImportReceipt
+export function importArchive(fromDir: string, memDir: string, opts?: { force?: boolean; allowRestoringWithdrawnOrSealed?: boolean }): ImportReceipt
 
 /** 这个目录是备份包、或者在备份包里头：返回包的目录和清单的文件名；不是就返回 null。会写目录的命令动手前先问。目录不在就抛错 */
 export function packageAround(dir: string): { root: string; manifestName: string } | null
