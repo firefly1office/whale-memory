@@ -24,7 +24,7 @@ import { damageIn, readableInPlace } from './damage.js'
 import { eventsWithoutRecords } from './inventory.js'
 import { parseFlags } from './flags.js'
 import { envDataDir } from '../env.js'
-import { RECORDS_FILE, DB_FILE, openDatabase } from '../sqlite-store.js'
+import { RECORDS_FILE, DB_FILE, EVENT_KINDS, openDatabase } from '../sqlite-store.js'
 
 const PREFIX = 'memory-backup-'
 // 这里生成的名字：PREFIX + new Date().toISOString() 把 : 和 . 换成 -，例如 memory-backup-2026-12-07T15-24-21-561Z
@@ -71,6 +71,40 @@ function experienceIds(dir, records) {
     }
     return ids
   } finally { db.close() }
+}
+
+// 同一毫秒的两次想起可能逐字相同。双写的两份算一次，各自重复的行都要数。
+function eventCounts(dir) {
+  const counts = new Map()
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const add = (map, kind, text) => {
+    // 损坏的行不是有效事件，修好新库后仍要能轮换掉坏包。
+    let row
+    try { row = JSON.parse(text) } catch { return }
+    if (!EVENT_KINDS[kind].valid(row)) return
+    const key = archive.sha256(kind + '\n' + JSON.stringify(row))
+    map.set(key, (map.get(key) || 0) + 1)
+  }
+  const kinds = ['later', 'recall', 'link', 'chapter']
+  for (const kind of kinds) {
+    const file = path.join(dir, EVENT_KINDS[kind].file)
+    if (!present(file)) continue
+    const fd = fs.openSync(file, 'r')
+    try { for (const line of readLines(fd, decoder)) if (line.text.trim()) add(counts, kind, line.text) } finally { fs.closeSync(fd) }
+  }
+  // covered 已经确认这份快照可以就地只读。
+  if (present(path.join(dir, DB_FILE))) {
+    const db = openDatabase(dir, { readOnly: true })
+    try {
+      const query = db.prepare('SELECT CAST(json AS BLOB) AS bytes FROM events WHERE kind = ?')
+      for (const kind of kinds) {
+        const store = new Map()
+        for (const row of (query.iterate ? query.iterate(kind) : query.all(kind))) add(store, kind, decoder.decode(row.bytes))
+        for (const [key, n] of store) if ((counts.get(key) || 0) < n) counts.set(key, n)
+      }
+    } finally { db.close() }
+  }
+  return counts
 }
 
 function sealsOf(dir, records, marks) {
@@ -150,6 +184,7 @@ export function backup({ data, out, keep = 7 }) {
   const { places, torn } = damageOf(made.dir)
   const hold = Boolean(places || torn.length)
   let sealWarning = false
+  let events, keptForEvents = 0
   const replaceable = (n) => {
     if (!now || orphaned.length) return false
     const old = covered(path.join(outDir, n))
@@ -158,12 +193,21 @@ export function backup({ data, out, keep = 7 }) {
       sealWarning = true
       return false
     }
-    return [...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))
+    if (![...old.ids].every(([id, hash]) => now.ids.get(id) === hash || now.withdrawn.has(id))) return false
+    try {
+      events ??= eventCounts(made.dir)
+      const before = eventCounts(path.join(outDir, n))
+      let coveredAll = true
+      for (const [key, count] of before) if ((events.get(key) || 0) < count) { coveredAll = false; break }
+      if (coveredAll) return true
+    } catch { /* 核不清的也留下 */ }
+    keptForEvents++
+    return false
   }
   const removed = hold ? [] : expired.filter(replaceable)
   for (const n of removed) fs.rmSync(path.join(outDir, n), { recursive: true, force: true })
   const others = ours.filter((n) => !removed.includes(n))
-  const spared = expired.length - removed.length
+  const spared = expired.length - removed.length - keptForEvents
   let warning = orphaned.length
     ? '这一份里经历主文件 ' + RECORDS_FILE + (fs.existsSync(path.join(made.dir, RECORDS_FILE)) ? ' 是空的' : ' 不见了') + '，事件文件却还指着经历（' + orphaned.join('、') + '）：主文件多半丢了（要是它是个链接，链接指向的内容本来就不打包）。这一轮没有删任何旧备份；先停掉写入，再从更早的备份里把它找回来。（' + RECORDS_FILE + ' is missing or empty while event files still point to experiences; this backup holds no experiences and no older backup was removed）'
     : spared && !hold
@@ -177,8 +221,10 @@ export function backup({ data, out, keep = 7 }) {
     warning += ' ' + torn.join('、') + ' 末尾断了半行，' + (places ? '' : '这一轮旧备份一份都没删。') + '先看更早的备份里这个文件：那里更长，或者有这一行的整行，就是被截短了，从那一份找回来，别删；都没有，才是没存成。怎么处理，跑 then-later restore-check --from <这一份>，看「文件末尾」。'
       + '（' + torn.join(', ') + ' ends with half a line' + (places ? '' : '; all older backups were kept') + '. First look at this file in earlier backups: if it is longer there, or has this line in full, the file was cut short, so recover it from there and do not delete anything. If neither, the line was never saved. Run then-later restore-check on this package and see its last entries.）'
   }
+  if (keptForEvents) warning += ' 有 ' + keptForEvents + ' 份旧备份没删。新包缺少旧包里的后记、想起、关联或章节事件，或无法核对这些事件。请先核对搬家前后的库。'
+    + '（Kept ' + keptForEvents + ' older backup(s) because later notes, recalls, links or chapter events were missing or could not be verified. Compare the two libraries before deleting them.）'
   if (sealWarning) warning += ' 封存状态或日志核不上，已保留相关旧备份。请核对 seal-events.jsonl 和库里的封存记录。（Seal history or state could not be verified. Affected backups were kept.）'
-  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(warning ? { warning: warning.trim() } : {}) }
+  return { ok: true, dir: made.dir, files: made.files, bytes: made.bytes, counts: made.counts, kept: [madeName, ...others], removed, ...(keptForEvents ? { keptForEvents } : {}), ...(warning ? { warning: warning.trim() } : {}) }
 }
 
 /**

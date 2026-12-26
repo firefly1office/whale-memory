@@ -18,6 +18,8 @@ export interface BackupResult {
   kept: string[]
   /** 这一次轮换删掉的备份（只会是本工具建的 memory-backup-*） */
   removed: string[]
+  /** 只在旧包的事件缺失或无法核对时，给出因此保留的份数 */
+  keptForEvents?: number
   /** 主文件缺失而事件还在，或经历、封存核不上而保留了旧备份时提醒 */
   warning?: string
 }
