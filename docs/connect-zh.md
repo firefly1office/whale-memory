@@ -35,6 +35,16 @@
 }
 ```
 
+这段 JSON 写进哪个文件，看你用的客户端（2026 年 12 月按各家自己的说明核对）。文件里已经有别的服务时，只把 `then-later` 那一项加进去，别整个覆盖。
+
+| 客户端 | 写进哪个文件 | 要留意的 |
+| --- | --- | --- |
+| Claude Desktop | 设置 → Developer → Edit Config 会打开它。Windows：`%APPDATA%\Claude\claude_desktop_config.json`；macOS：`~/Library/Application Support/Claude/claude_desktop_config.json` | 存好以后完全退出，再打开 |
+| Cursor | 所有项目都用：`~/.cursor/mcp.json`；只给一个项目用：项目里的 `.cursor/mcp.json` | 它的说明把 `type` 列为必填。连不上时，在 `"command"` 上面加一行 `"type": "stdio",` |
+| VS Code（Copilot） | 所有项目都用：`~/.copilot/mcp-config.json`；只给一个项目用：项目根目录的 `.mcp.json` | 加上 `"type": "stdio",` 和 `"tools": ["*"],` 两行。旧的 `.vscode/mcp.json` 最外层用的是 `servers`，这段 JSON 不能直接贴进去 |
+
+`~` 是你的用户文件夹，Windows 上是 `%USERPROFILE%`。
+
 Windows 客户端如果启动不了 `npx`，可以把启动命令改为 `cmd`，参数依次填 `/c`、`npx`、`-y`、`then-later-mcp`，每行一个。连接后打开客户端的工具列表，找到 `memory_read` 就可以试着翻读记忆了。
 
 工具参数按工具表里写的类型核对。类型不对或字段名拼错时，调用会报错并说出认得的名字，不会当成别的意思去做。MCP 的 `memory_read` 把 `null` 和 `{"limit":null}` 都当没给。本机 HTTP 的同名接口两种都回 400。MCP 的 `memory_search` 传 `{"query":"甲","limit":null}` 仍报 `SEARCH_ARG_INVALID`。

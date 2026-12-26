@@ -25,6 +25,16 @@ Add an MCP server named `then-later`. Choose **Stdio**, enter `npx` as the comma
 }
 ```
 
+Which file this goes into depends on the client (checked against each vendor's own documentation in December 2026). If the file already lists other servers, add only the `then-later` entry and keep the rest.
+
+| Client | File | Notes |
+| --- | --- | --- |
+| Claude Desktop | Settings → Developer → Edit Config opens it. Windows: `%APPDATA%\Claude\claude_desktop_config.json`; macOS: `~/Library/Application Support/Claude/claude_desktop_config.json` | Quit the app completely after saving, then reopen it |
+| Cursor | For every project: `~/.cursor/mcp.json`; for one project: `.cursor/mcp.json` inside it | Its documentation lists `type` as required. If the server does not connect, add `"type": "stdio",` above `"command"` |
+| VS Code (Copilot) | For every project: `~/.copilot/mcp-config.json`; for one project: `.mcp.json` in the project root | Add `"type": "stdio",` and `"tools": ["*"],`. The older `.vscode/mcp.json` uses `servers` as its top-level key, so this block cannot be pasted there as is |
+
+`~` is your home folder; on Windows that is `%USERPROFILE%`.
+
 If your Windows client cannot launch `npx`, use `cmd` with the arguments `/c`, `npx`, `-y`, `then-later-mcp`. Once connected, look for `memory_read` in the tool list.
 
 Tool arguments are checked against the types in the tool list. A wrong type or a misspelled field name returns an error that names the accepted fields, instead of being read as something else. Over MCP, `memory_read` treats both `null` and `{"limit":null}` as omitted arguments. The local HTTP endpoint for `memory_read` returns 400 for both. Over MCP, `memory_search` still returns `SEARCH_ARG_INVALID` for `{"query":"harbor","limit":null}`.
