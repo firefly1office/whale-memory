@@ -50,7 +50,6 @@ export function unit(values) {
 /**
  * 读出 model 这个名字底下的：{ probe, languages, lines, texts, tidy }。
  * probe 是认模型那句话的向量，languages 是 { zh, en }，考过没过（embed-quiz.js）；没有那一行，两样都是 null，别的行也都当作没有。
- * recheck 为 true：没及格，又是 0.48.0 考的。那时把限流也当成答不上来，该重考一次；现在考的都记着 quiz: 2。
  * lines 是 键 → { line, vector, cut }；cut 是只算了开头多少个字，整段算的没有这一项。
  * texts 是除了认模型的行，一共有几行；tidy 为 false 说明有用不上的行：坏的、重复的、别的模型的，或者最后一行没写完。
  */
@@ -60,7 +59,6 @@ export function readVectors(dir, model) {
   const lines = new Map()
   let probe = null
   let languages = null
-  let recheck = false
   let texts = 0
   let strange = raw !== '' && !raw.endsWith('\n')
   for (const line of raw.split('\n')) {
@@ -71,12 +69,12 @@ export function readVectors(dir, model) {
     const isProbe = valid && row.type === 'probe'
     if (!isProbe) texts++
     if (!valid || row.model !== model) strange = true
-    else if (isProbe) [probe, languages, recheck] = [unpackVector(row.vector), row.languages, row.quiz !== 2 && !(row.languages.zh && row.languages.en)]
+    else if (isProbe) [probe, languages] = [unpackVector(row.vector), row.languages]
     else lines.set(row.id + '\n' + row.hash, { line, vector: unpackVector(row.vector), cut: row.cut })
   }
   // 长短跟认模型那句的不一样，或者全是 0：坏了，当作没有
   for (const [key, { vector }] of lines) {
     if (vector.length !== probe?.length || !vector.some(Boolean)) lines.delete(key)
   }
-  return { probe, languages, recheck, lines, texts, tidy: !strange && lines.size === texts }
+  return { probe, languages, lines, texts, tidy: !strange && lines.size === texts }
 }

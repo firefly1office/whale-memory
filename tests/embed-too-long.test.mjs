@@ -127,7 +127,8 @@ test('自己写的 embed：说得出是连不上、超时、5xx 的不截短；�
     ['没说为什么', fail('nope'), true], ['消息里说太长', fail('This model\'s maximum context length is 8192 tokens', { status: 500 }), true],
     ['400', fail('bad request', { status: 400 }), true], ['422', fail('invalid', { status: 422 }), true], ['抛的不是 Error', () => { throw null }, true],
     ['503', fail('overloaded', { status: 503 }), false], ['429', fail('slow down', { status: 429 }), false], ['408', fail('late', { status: 408 }), false],
-    ['400，说太勤', fail('too many tokens per minute', { status: 400 }), false], ['没给状态码，说太勤', fail('Rate limit: input tokens too large for this minute quota'), false],
+    ['400，说太勤', fail('too many tokens per minute', { status: 400 }), false],
+    ['嫌太长，又把原文抄在报错里', fail('input too long: 转速 5000 RPM，rate limit，quota', { status: 422 }), true],
     ['超时', timeout, false], ['连不上', fail('connect ECONNREFUSED 127.0.0.1:1', { code: 'ECONNREFUSED' }), false], ['只有代码', fail('', { code: 'ETIMEDOUT' }), false]
   ]) {
     const dir = writeStore(tmp(t), { exp: [rec('long', LONG)] }), base = fakeEmbed(), sent = []

@@ -24,7 +24,7 @@ const ROWS = ['灯塔的窗坏了', '守夜的人换了灯', '晚饭吃的面'].
 const store = (t, exp) => { const data = tmp(t); writeStore(memOf(data), { exp }); return data }
 const days = (t, count) => store(t, Array.from({ length: count }, (_, i) => alone('d' + i, '第' + i + '天，下雨', i)))
 
-// 本机向量服务的替身。mode：ok 照答，hang 收下不答，cut 断开；slow：头八次（问句、认模型的那句、考题四次、32 段）以后，每次答之前等几毫秒
+// 本机向量服务的替身。mode：ok 照答，hang 收下不答，cut 断开；slow：头十次（问句、认模型的那句、考题五次、27 段）以后，每次答之前等几毫秒
 async function service(t, embed = fakeEmbed()) {
   const state = { embed, mode: 'ok', slow: 0, asked: [] }
   const server = http.createServer(async (req, res) => {
@@ -34,7 +34,7 @@ async function service(t, embed = fakeEmbed()) {
     state.asked.push({ url: req.url, model, count: input.length })
     if (state.mode === 'hang') return
     if (state.mode === 'cut') return req.socket.destroy()
-    if (state.slow && state.asked.length > 8) await new Promise((resolve) => setTimeout(resolve, state.slow))
+    if (state.slow && state.asked.length > 10) await new Promise((resolve) => setTimeout(resolve, state.slow))
     const vectors = await embed(input).catch(() => null)
     if (!vectors) return res.writeHead(500).end('{}')
     res.setHeader('Content-Type', 'application/json')
@@ -59,7 +59,7 @@ test('设了两个变量：结果多一个 vectors 说用上了，说明跟着�
   assert.deepEqual(Object.keys(result), ['ok', 'status', 'text', 'vectors'])
   assert.deepEqual([result.ok, result.status, result.vectors], [true, 'ok', { used: true }])
   assert.match(result.text, /按字面和意思找到/)
-  assert.deepEqual(model.asked.map((one) => one.count), [2, 1, 11, 11, 11, 11, 4], '问句带着认模型的那句、补之前再问一次那句、考题和三段也都带着它')
+  assert.deepEqual(model.asked.map((one) => one.count), [2, 1, 10, 10, 10, 10, 5, 4], '问句带着认模型的那句、补之前再问一次那句、考题和三段也都带着它')
   assert.ok(model.asked.every((one) => one.url === '/v1/embeddings' && one.model === 'bge-m3'))
   assert.equal(vectorLines(memOf(data)).length, 4)
   assert.match((await searchOf(cfgFor(data, { lang: 'en' })).run({ query: '灯塔' })).text, /found by wording and meaning/)
@@ -159,14 +159,14 @@ test('stdio：正文里也写着用没用上；关了 stdin，后台没补完也
   model.slow = 1000
   const mcp = start(t, 'mcp.mjs', ['--data', data], { THEN_LATER_EMBED_PORT: model.port, THEN_LATER_EMBED_MODEL: 'm1' })
   const { content, structuredContent } = await mcp.search('第7天')
-  assert.deepEqual(structuredContent.vectors, { used: false, reason: 'missing', missing: 368 })
+  assert.deepEqual(structuredContent.vectors, { used: false, reason: 'missing', missing: 373 })
   assert.deepEqual(JSON.parse(content[0].text), structuredContent)
   const took = await mcp.leave() // 全补完还要二十多秒
   assert.match(mcp.stderr, new RegExp('memory_search 也按意思找（127\\.0\\.0\\.1:' + model.port + '，m1）'))
   assert.ok(took < 10000, '等了 ' + took + ' 毫秒才退出')
   assert.equal(await mcp.exits, 0)
   const saved = vectorLines(memOf(data)).length
-  assert.ok(saved >= 33 && saved < 401, '存下了几行：' + saved)
+  assert.ok(saved >= 28 && saved < 401, '存下了几行：' + saved)
 })
 
 test('stdio：服务挂住不答，头一问最多多等两秒，下一问不再等；关了 stdin 也不陪着它挂', { timeout: 60000 }, async (t) => {
@@ -201,7 +201,7 @@ test('本机 HTTP 服务：停的时候后台没补完，也照常退出', { tim
   // 等它起来；自己先退了就马上报错，不然会一直等下去
   for (; !serve.lines.length; await new Promise((resolve) => setTimeout(resolve, 20))) assert.equal(serve.child.exitCode, null, serve.stderr)
   const response = await fetch(serve.lines[0].url + '/v1/tools/memory_search', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: '第7天' }) })
-  assert.deepEqual((await response.json()).result.vectors, { used: false, reason: 'missing', missing: 368 })
+  assert.deepEqual((await response.json()).result.vectors, { used: false, reason: 'missing', missing: 373 })
   const took = await serve.leave() // 全补完还要二十多秒
   assert.equal(await serve.exits, 0, serve.stderr)
   assert.ok(took < 10000, '等了 ' + took + ' 毫秒才退出')

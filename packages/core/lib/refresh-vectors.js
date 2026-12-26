@@ -122,21 +122,16 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     const old = readVectors(dir, embedKind)
     const same = sameModel(old.probe, unpackVector(probe))
     const kept = new Map(same ? [...old.lines].filter(([key]) => now.has(key)) : [])
-    return { kept, same, languages: old.languages, recheck: old.recheck, texts: old.texts, tidy: same ? old.tidy : !old.texts && !old.probe }
+    return { kept, same, languages: old.languages, texts: old.texts, tidy: same ? old.tidy : !old.texts && !old.probe }
   }
-  const { kept, same, languages: known, recheck, texts, tidy } = look(planned)
+  const { kept, same, languages: known, texts, tidy } = look(planned)
   // 头一回用这个模型，先考它认不认得中文、英文。考过的记在头一行，模型没换就不再考
   const examine = async (sentences) => {
     const out = []
     for (let i = 0; i < sentences.length; i += BATCH) out.push(...await compute(sentences.slice(i, i + BATCH)))
     return out.map(({ vector, refused }) => vector ? unit(unpackVector(vector)) : refused ? null : undefined)
   }
-  let examined = !same || recheck // 头一行要不要写新的
-  const languages = examined ? await quiz(examine).catch(() => {
-    if (!same) throw searchError('SEARCH_EMBED_FAILED')
-    examined = false // 重考没考成：先照原来记的用，下回再考
-    return known
-  }) : known
+  const languages = same ? known : await quiz(examine).catch(() => { throw searchError('SEARCH_EMBED_FAILED') })
   // 只算了开头的那些：拿一段，照当初没收下的长短再问一声。收下了，就是换了个收得更长的服务，这些全部重算。有人等着答的那一趟不问，留给下一趟
   const short = [...kept].filter(([, { cut }]) => cut)
   const longer = !only && short.length > 0 && await ask([head(planned.get(short[0][0]).text, short[0][1].cut * 2)]).then(() => true, () => false)
@@ -159,10 +154,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     }
     const file = path.join(dir, VECTORS_FILE)
     const lines = [...kept.values(), ...add]
-    if (!tidy || kept.size !== texts || !same || examined) {
-      const first = JSON.stringify({ v: 1, type: 'probe', model: embedKind, quiz: 2, languages, vector: probe })
+    if (!tidy || kept.size !== texts || !same) {
+      const first = JSON.stringify({ v: 1, type: 'probe', model: embedKind, languages, vector: probe })
       writeFileAtomic(file, [first, ...lines.map(({ line }) => line)].join('\n') + '\n')
-      examined = false
     } else if (add.length) fs.appendFileSync(file, add.map(({ line }) => line + '\n').join(''))
     fresh = new Map()
     done.added += add.length
@@ -174,7 +168,7 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   const keys = only?.()
   const todo = (keys ? wanted.filter(([key]) => keys.has(key)) : wanted).slice(0, max)
   // 没有要补的，也没有要清的：不拿锁，不碰文件。考试刚考完、别的还等着补的，先把结论存下
-  if (!todo.length && tidy && kept.size === texts && (!examined || (!same && !wanted.length))) return { ...done, missing: planned.size - kept.size, truncated: short.length }
+  if (!todo.length && tidy && kept.size === texts && (same || !wanted.length)) return { ...done, missing: planned.size - kept.size, truncated: short.length }
   let down = false
   for (let i = 0; i < todo.length && !signal?.aborted; i += BATCH) {
     const batch = todo.slice(i, i + BATCH)

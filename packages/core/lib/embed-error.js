@@ -1,14 +1,14 @@
 // 算向量的服务报错，是不是嫌这段字太长。单独一个文件，是因为 dual-recall.js 也要认，而它连着主动提起那条线，不能牵上 memory-search.js。
 
 /** 这些话是嫌字太长。光看状态码不够：有的回 400、413，有的回 500 */
-const SAYS_TOO_LONG = /too.?(long|large|many.?tokens)|(context|sequence|input).?(length|size|window)/i
-// 这些话是嫌问得太勤。「too many tokens per minute」两样都沾，算这一样；状态码也说不准，有的回 400、503
-const SAYS_BUSY = /per.?(second|minute|min\b|hour|day)|rate.?limit|quota|overloaded|\b[rt]p[smd]\b/i
+const SAYS_TOO_LONG = /too.?(long|large|many.?tokens(?!.?per))|(context|sequence|input).?(length|size|window)/i
+// 这些话是嫌问得太勤。状态码说不准，有的回 400、503。有的服务会把送去的原文抄在报错里，所以话要挑专门的，两样都沾就算字太长
+const SAYS_BUSY = /rate.?limit|too.?many.?(tokens.?per|requests)|quota/i
 
 /** 回来的正文里说的是哪一样：{ busy, tooLong } */
 export const reasonOf = (text) => {
-  const busy = SAYS_BUSY.test(text)
-  return { busy, tooLong: !busy && SAYS_TOO_LONG.test(text) }
+  const tooLong = SAYS_TOO_LONG.test(text)
+  return { tooLong, busy: !tooLong && SAYS_BUSY.test(text) }
 }
 
 const NOT_LENGTH = new Set([401, 402, 403, 404, 407, 408, 429])

@@ -39,7 +39,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   assert.deepEqual(await refresh(dir, embed), { added: 3, removed: 0, failed: 0, missing: 0 })
   assert.deepEqual(texts(embed), ['周三晚上 猫病了，带去看医生 有点慌', '后来好了', '书桌搬到窗边'])
   const [probe, ...lines] = vectorLines(dir)
-  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'quiz', 'languages', 'vector'])
+  assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'languages', 'vector'])
   assert.deepEqual(lines.map((line) => [line.type, line.id, line.model]), [['text', cat, KIND], ['text', cat, KIND], ['text', desk, KIND]])
   for (const words of ['猫病了', '周三', '后来好了', '窗边']) assert.ok(!filesWith(dir, words).includes('meaning-vectors.v1.jsonl'), '里头没有原文：' + words)
 

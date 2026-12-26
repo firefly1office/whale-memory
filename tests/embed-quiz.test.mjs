@@ -112,31 +112,6 @@ test('考着考着服务出了错：哪怕只差一句，也不存结论，好�
   }
 })
 
-test('0.48.0 考的没及格：那时限流也算答不上来，重考一次；别的行一个字节不动，考过就记着，不再考', async (t) => {
-  for (const knows of [['zh', 'en'], ['en']]) {
-    const dir = writeStore(tmp(t), { exp: ROWS }), embed = fakeEmbed({ knows })
-    await refresh(dir, embed)
-    const [head, ...rest] = fs.readFileSync(vectorsFile(dir), 'utf8').split('\n')
-    const { quiz: mark, ...old } = JSON.parse(head)
-    const put = (languages) => fs.writeFileSync(vectorsFile(dir), [JSON.stringify({ ...old, languages }), ...rest].join('\n'))
-    put({ zh: false, en: true })
-    // 正赶上又在限流：先照原来的用，不当服务不通，下回再考
-    const before = fs.readFileSync(vectorsFile(dir), 'utf8')
-    const busy = async (texts) => { if (texts.some(isQuiz)) throw Object.assign(Error('too many tokens per minute'), { status: 429 }); return embed(texts) }
-    assert.deepEqual((await refresh(dir, busy)).languages, { zh: false, en: true })
-    assert.equal(fs.readFileSync(vectorsFile(dir), 'utf8'), before)
-    embed.quizzed = 0
-    assert.deepEqual(await refresh(dir, embed), { added: 0, removed: 0, failed: 0, missing: 0, truncated: 0, languages: { zh: knows.length > 1, en: true } })
-    assert.deepEqual([embed.quizzed, fs.readFileSync(vectorsFile(dir), 'utf8').split('\n').slice(1)], [40, rest])
-    await refresh(dir, embed)
-    assert.equal(embed.quizzed, 40, '只重考一次')
-    if (knows.length < 2) continue
-    put({ zh: true, en: true })
-    await refresh(dir, embed)
-    assert.equal(embed.quizzed, 40, '原来就及格的不用重考')
-  }
-})
-
 test('头一行没写认不认得的：整份当作没算过，下回重考、重算', async (t) => {
   const dir = writeStore(tmp(t), { exp: ROWS }), embed = fakeEmbed()
   await refresh(dir, embed)
