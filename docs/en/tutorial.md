@@ -4,7 +4,13 @@
 
 By the end you will have a small chat program on your computer. It writes down what you tell it. Close it, open it tomorrow, and it still remembers. If you change your mind, you add a new thought under the old one, and yesterday's words stay as they were.
 
-You don't need an account, it costs nothing, and you can follow along if you have only just started programming. Once Node is installed, only step 1 needs the internet. (Step 6, a real model, is optional. It needs one more download.)
+You don't need an account or any programming experience. It's free. With Node and the memory library package, you can follow steps 1 to 5 offline.
+
+**To work offline later, save three things while you're online.**
+
+1. **The memory library package.** Once you have Node (see step 0), type `npm pack then-later` in the terminal. On Windows, type `npm.cmd pack then-later`. Keep the new `then-later-<version>.tgz` file in the current folder. It includes this tutorial.
+2. **The Node installer.** Keep a copy for your computer so you can reinstall Node offline.
+3. **The model files and the program that runs them.** For a real model, download both in step 6 and keep them together. Skip this item if you use the built-in pretend model.
 
 Grey boxes hold **commands to type**. Type one line at a time and press Enter after each. You can also copy and paste them: Ctrl+V on Windows, Command+V on macOS, Ctrl+Shift+V on Linux.
 
@@ -288,9 +294,7 @@ The two settings in the middle only work in this window. To go back to the prete
 
 ## 7. What you can take with you, and what it can't do yet
 
-Everything it needs is in the `my-ai` folder. To check, go offline and do steps 3 and 4 again.
-
-So copy the whole folder and keep it somewhere safe, together with the Node installer. If one day nobody looks after this project and the download sites are gone, you can still install and run it from these copies, with your memory in it.
+Copy the whole `my-ai` folder and keep it with the files you saved at the start. The package doesn't contain your chats. To check that it works offline, disconnect and try steps 3 and 4 again with the pretend model.
 
 **What you can take with you**
 
@@ -303,7 +307,7 @@ So copy the whole folder and keep it somewhere safe, together with the Node inst
 
 - It doesn't open with a double click. It needs the terminal.
 - `/hide` doesn't delete. The line is still in `data` and in your backups. Removing it for good takes a few lines of code. See [erasing and auditing](https://github.com/firefly1office/then-later/blob/main/docs/erase-audit-zh.md) (in Chinese, requires an internet connection). So don't tell it passwords, ID numbers or anything else you may need to delete.
-- A real model is not in this folder. On another computer you install and download it again.
+- A real model lives outside this folder. Take the model files and the program that runs them when you move.
 - Two computers that each had their own chats can't be merged into one memory.
 - It can't import your history from other chat apps.
 - Nothing is encrypted, and neither are the backups. Anyone who has the files can read them. When you give the program to someone, don't include `data`.
