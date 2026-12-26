@@ -13,7 +13,7 @@ import { fillVectors, refreshVectors } from '../packages/core/lib/refresh-vector
 import * as exp from '../packages/core/lib/self-experience.js'
 import { DB_FILE } from '../packages/core/lib/sqlite-store.js'
 import { classifyEntry, classifyName, skipInBackup } from '../packages/core/lib/storage-files.js'
-import { readVectors, sameModel } from '../packages/core/lib/vector-file.js'
+import { PROBE, readVectors, sameModel } from '../packages/core/lib/vector-file.js'
 import { rec, tmp, writeStore } from './_memory-search-helpers.mjs'
 import { fakeEmbed, filesWith, isQuiz, linesOf, vectorLines, vectorsFile } from './_vectors-helpers.mjs'
 
@@ -27,6 +27,8 @@ const counts = ({ languages, left, truncated, ...rest }) => truncated ? { ...res
 const refresh = async (dir, embed, more = {}) => counts(await refreshVectors(dir, { embed, embedKind: KIND, ...more }))
 const fill = async (dir, embed, more = {}) => counts(await fillVectors(dir, { embed, embedKind: KIND, ...more }))
 const days = (dir, count) => writeStore(dir, { exp: Array.from({ length: count }, (_, i) => rec('exp_' + i, '第' + i + '天，下雨', { min: i })) })
+// 收到过的，去掉认模型的那句：补之前、写之前各问一声
+const texts = (embed) => embed.sent.filter((text) => text !== PROBE)
 const failsWith = (code) => (error) => { assert.equal(error.code, code, error.stack); return true }
 
 test('补算：当时写的一段、后记各一段；再跑一次只问认模型的那句，新添的后记也只算新的那段', async (t) => {
@@ -35,7 +37,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   const desk = add(dir, '书桌搬到窗边')
   later(dir, cat, '后来好了')
   assert.deepEqual(await refresh(dir, embed), { added: 3, removed: 0, failed: 0, missing: 0 })
-  assert.deepEqual(embed.sent.slice(1), ['周三晚上 猫病了，带去看医生 有点慌', '后来好了', '书桌搬到窗边'])
+  assert.deepEqual(texts(embed), ['周三晚上 猫病了，带去看医生 有点慌', '后来好了', '书桌搬到窗边'])
   const [probe, ...lines] = vectorLines(dir)
   assert.deepEqual(Object.keys(probe), ['v', 'type', 'model', 'languages', 'vector'])
   assert.deepEqual(lines.map((line) => [line.type, line.id, line.model]), [['text', cat, KIND], ['text', cat, KIND], ['text', desk, KIND]])
@@ -50,7 +52,7 @@ test('补算：当时写的一段、后记各一段；再跑一次只问认模�
   later(dir, desk, '又搬回去了')
   embed.sent = []
   assert.deepEqual(await refresh(dir, embed), { added: 1, removed: 0, failed: 0, missing: 0 })
-  assert.deepEqual(embed.sent.slice(1), ['又搬回去了'])
+  assert.deepEqual(texts(embed), ['又搬回去了'])
 })
 
 test('存成 8 位整数，方向差不出千分之几', async (t) => {
@@ -179,7 +181,7 @@ test('补到一半导入一个更大的库，两边都没封存过：换走的�
     return base(texts)
   } })
   assert.ok(sent)
-  assert.deepEqual(base.sent.slice(sent).filter((text) => text.includes('下雨')), [])
+  assert.deepEqual(base.sent.slice(sent).filter((text) => text.includes('天，下雨')), [])
 })
 
 test('手工拿掉一行：封存记录没动，也认得出来，往后的批里不再送', async (t) => {
@@ -265,7 +267,7 @@ test('一个表情劈成两半的，送去之前换成认得的字；库里原�
   const id = add(dir, half)
   const strict = async (texts) => { if (texts.some((text) => !text.isWellFormed())) throw Object.assign(Error('invalid unicode'), { status: 400 }); return base(texts) }
   assert.deepEqual(await refresh(dir, strict), { added: 1, removed: 0, failed: 0, missing: 0 })
-  assert.deepEqual(base.sent.slice(1), ['灯塔亮了\ufffd'])
+  assert.deepEqual(texts(base), ['灯塔亮了\ufffd'])
   const [row] = fs.readFileSync(path.join(dir, 'self-experience.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
   assert.deepEqual([row.id, row.then.text], [id, half])
 })
@@ -289,7 +291,7 @@ test('封存的不送去算；算过以后才封存的，下次补算时清掉�
   const about = exp.addExperience(dir, { text: '又想起那次看医生', refs: [cat] }).id
   seal(dir, cat)
   assert.deepEqual(await refresh(dir, embed), { added: 1, removed: 0, failed: 0, missing: 0 })
-  assert.deepEqual(embed.sent.slice(1), ['书桌搬到窗边'], '引用了封存那条的回想也不送')
+  assert.deepEqual(texts(embed), ['书桌搬到窗边'], '引用了封存那条的回想也不送')
   seal(dir, cat, false)
   assert.equal((await refresh(dir, embed)).added, 2)
   seal(dir, cat)
@@ -302,7 +304,7 @@ test('assistant 说的不送去算', async (t) => {
   add(dir, '你今天怎么样', { state: { speaker: 'assistant', episode: 'e1', turn: 't001' } })
   add(dir, '还行', { state: { speaker: 'user', episode: 'e1', turn: 't002' } })
   await refresh(dir, embed)
-  assert.deepEqual(embed.sent.slice(1), ['还行'])
+  assert.deepEqual(texts(embed), ['还行'])
 })
 
 test('换了模型：名字换了全部重算；名字没换、底下换了，靠那句固定的话认出来', async (t) => {
@@ -316,6 +318,25 @@ test('换了模型：名字换了全部重算；名字没换、底下换了，�
   assert.equal((await refresh(dir, fakeEmbed({ salt: '另一个', dim: 32 }))).added, 2, '长短变了也算换了')
   assert.equal((await refresh(dir, embed, { embedKind: 'm2' })).added, 2)
   assert.deepEqual(vectorLines(dir).map((line) => line.model), ['m2', 'm2', 'm2'])
+})
+
+test('补到一半，服务底下换了模型：说不清是谁算的那一截不存，报服务没给出能用的；下回全部用新的重算', async (t) => {
+  for (const stored of [0, 1]) {
+    const dir = tmp(t), old = fakeEmbed(), other = fakeEmbed({ salt: '另一个' })
+    for (let i = 0; i < 40; i++) add(dir, '第' + i + '天，下雨')
+    if (stored) await refresh(dir, old, { max: 3 })
+    const before = vectorLines(dir)
+    let batches = 0
+    const swapped = async (list) => (list.length > 1 && !list.some(isQuiz) ? ++batches > 1 : batches > 1) ? other(list) : old(list)
+    await assert.rejects(refresh(dir, swapped), failsWith('SEARCH_EMBED_FAILED'))
+    assert.ok(batches > 1, '真的换过')
+    assert.deepEqual(vectorLines(dir), before)
+    assert.deepEqual(await refresh(dir, other), { added: 40, removed: stored * 3, failed: 0, missing: 0 })
+    const clean = tmp(t)
+    fs.copyFileSync(path.join(dir, 'self-experience.jsonl'), path.join(clean, 'self-experience.jsonl'))
+    await refresh(clean, other)
+    assert.deepEqual(vectorLines(dir), vectorLines(clean))
+  }
 })
 
 test('是不是同一个模型：差一丝的算同一个（成批算、单独算，尾数会不一样），差得远的、长短不一的不算', () => {

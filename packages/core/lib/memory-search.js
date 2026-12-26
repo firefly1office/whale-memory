@@ -176,6 +176,11 @@ export function searchablePassages(dir) {
   return rows.flatMap((row) => passagesOf(projectRecord(projectRow(row, 'zh', byId))).map(({ text }) => ({ id: row.id, text })))
 }
 
+/** 这一问看得见哪几条：Set。补算向量时拿它排先后 */
+export function visibleIds(dir, { allows, asOf = null }) {
+  return new Set(visibleRows(dir, { asOf, allows: guardAllows(allows, new WeakSet()) }).map((row) => row.id))
+}
+
 // 交给 searchRows 的 meaning。文件读不出来，当作还没算：照字面排，不挡这次查询
 function meaningOf(dir, query, { vector, embedKind }, probe) {
   let lines = new Map()

@@ -39,13 +39,15 @@ function hits(from, to) {
   return from.filter((a, i) => a && to[i] && to.every((b, j) => j === i || !b || dot(a, b) < dot(a, to[i]))).length
 }
 
-/** embed：收一批字，还一批向量，都归一过，算不出的那句给 null。回来的是 { zh, en }，认得就是 true */
+/** embed：收一批字，还一批向量，都归一过，算不出的那句给 null，赶上服务出错的给 undefined。回来的是 { zh, en }，认得就是 true */
 export async function quiz(embed) {
   const known = {}
   for (const [language, pairs] of Object.entries(QUIZ)) {
     const left = await embed(pairs.map(([a]) => a))
     const right = await embed(pairs.map(([, b]) => b))
     known[language] = hits(left, right) + hits(right, left) >= PASS
+    // 没答全就不及格，说不准是不认得还是没答上来：结论会存下来，宁可下回重考
+    if (!known[language] && [...left, ...right].includes(undefined)) throw Error('quiz interrupted')
   }
   return known
 }

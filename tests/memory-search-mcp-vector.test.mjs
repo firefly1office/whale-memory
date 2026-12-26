@@ -59,7 +59,7 @@ test('设了两个变量：结果多一个 vectors 说用上了，说明跟着�
   assert.deepEqual(Object.keys(result), ['ok', 'status', 'text', 'vectors'])
   assert.deepEqual([result.ok, result.status, result.vectors], [true, 'ok', { used: true }])
   assert.match(result.text, /按字面和意思找到/)
-  assert.deepEqual(model.asked.map((one) => one.count), [2, 1, 10, 10, 10, 10, 3], '问句带着认模型的那句、补之前再问一次那句、考题、三段')
+  assert.deepEqual(model.asked.map((one) => one.count), [2, 1, 10, 10, 10, 10, 3, 1], '问句带着认模型的那句、补之前再问一次那句、考题、三段、存之前又问一次那句')
   assert.ok(model.asked.every((one) => one.url === '/v1/embeddings' && one.model === 'bge-m3'))
   assert.equal(vectorLines(memOf(data)).length, 4)
   assert.match((await searchOf(cfgFor(data, { lang: 'en' })).run({ query: '灯塔' })).text, /found by wording and meaning/)

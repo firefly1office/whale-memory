@@ -2,7 +2,7 @@
 // 向量要等人家算，所以这一步是异步的，跟查询分开：searchMemory 还是同步的，只读这里存好的。
 import fs from 'node:fs'
 import path from 'node:path'
-import { askTwice, maybeTooLong } from './embed-error.js'
+import { askTwice, malformed, maybeTooLong } from './embed-error.js'
 import { quiz } from './embed-quiz.js'
 import { isLockTimeout, withWriteLock, writeFileAtomic } from './file-lock.js'
 import { fileVersion, isAppendOnly } from './file-version.js'
@@ -29,21 +29,22 @@ const versions = (dir) => GROWS.map((name) => fileVersion(path.join(dir, name)))
 const head = (text, count) => Array.from(text).slice(0, count).join('')
 
 /**
- * refreshVectors 的里子，参数已经核过。另外多收三样，给 search-by-meaning.js 用：
+ * refreshVectors 的里子，参数已经核过。另外多收四样，给 search-by-meaning.js 用：
  * skip（Set）：算不出的那几段的键，这回不试；这回算不出的也记进去。signal：中止了，就算到手上这一批为止，存好再回来。
- * lockWait：写锁最多等几毫秒，不给就照库里的。
+ * lockWait：写锁最多等几毫秒，不给就照库里的。firstIds：回来一个 Set，一趟补不完时先补这几条。
  * 回来的多一个 left：还有几段该试、这回没试成，是 max 到了、叫停了，或者赶上服务出错。
  */
-export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null, lockWait }) {
+export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip = new Set(), signal = null, lockWait, firstIds = null }) {
   let size = 0
   const ask = async (texts) => {
     // 宿主按长度截字，会把一个表情劈成两半；有的服务一见半个就整批不收
     const vectors = await embed(texts.map((text) => text.toWellFormed()))
-    if (!Array.isArray(vectors) || vectors.length !== texts.length) throw Error('embed must return one vector per text')
+    if (!Array.isArray(vectors) || vectors.length !== texts.length) throw malformed('embed must return one vector per text')
     return vectors.map((vector) => {
-      const packed = packVector(vector)
+      let packed
+      try { packed = packVector(vector) } catch (error) { throw malformed(error.message) }
       size ||= vector.length
-      if (vector.length !== size) throw Error('embed returned vectors of different sizes')
+      if (vector.length !== size) throw malformed('embed returned vectors of different sizes')
       return packed
     })
   }
@@ -119,17 +120,24 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
   }
   const { kept, same, languages: known, texts, tidy } = look(planned)
   // 头一回用这个模型，先考它认不认得中文、英文。考过的记在头一行，模型没换就不再考
-  const examine = async (sentences) => (await compute(sentences)).map(({ vector }) => vector && unit(unpackVector(vector)))
+  const examine = async (sentences) => (await compute(sentences)).map(({ vector, refused }) => vector ? unit(unpackVector(vector)) : refused ? null : undefined)
   const languages = same ? known : await quiz(examine).catch(() => { throw searchError('SEARCH_EMBED_FAILED') })
   // 只算了开头的那些：拿一段，照当初没收下的长短再问一声。收下了，就是换了个收得更长的服务，这些全部重算
   const short = [...kept].filter(([, { cut }]) => cut)
   const longer = short.length > 0 && await ask([head(planned.get(short[0][0]).text, short[0][1].cut * 2)]).then(() => true, () => false)
   const wanted = [...planned].filter(([key]) => !kept.has(key) && !skip.has(key))
     .concat(longer ? short.map(([key]) => [key, planned.get(key)]) : [])
+  // 这一趟补不完：先补问的人看得见的。不然别的会话排在前头，他那几段一直缺着，也看得出库里还有别人的话
+  if (firstIds && wanted.length > max) {
+    const ids = firstIds()
+    wanted.sort(([, a], [, b]) => ids.has(b.id) - ids.has(a.id))
+  }
   const done = { added: 0, removed: 0, failed: 0, missing: 0, truncated: 0, languages, left: wanted.length }
   let fresh = new Map()
-  // 等向量的时候库可能变了：写之前拿着写锁重新看一遍，这会儿封存了、撤回了的不写
-  const save = () => {
+  // 等向量的时候库可能变了：写之前拿着写锁重新看一遍，这会儿封存了、撤回了的不写。
+  // 服务底下也可能换了模型：写之前再问一声认模型的那句，对不上，这一截说不清是谁算的，丢掉
+  const save = async () => {
+    if (fresh.size && !sameModel(unpackVector(probe), unpackVector(await askProbe().catch(() => probe)))) throw searchError('SEARCH_EMBED_FAILED')
     locked(() => {
       const now = read()
       const { kept, same, texts, tidy } = look(now)
@@ -176,9 +184,9 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
       if (refused) skip.add(key)
       if (vector || refused || gone) done.left--
     })
-    if (fresh.size >= SAVE_EVERY) save()
+    if (fresh.size >= SAVE_EVERY) await save()
   }
-  save()
+  await save()
   if (down) throw searchError('SEARCH_EMBED_FAILED')
   return done
 }

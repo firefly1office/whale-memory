@@ -1,9 +1,9 @@
 // 给 memory_search 接上算向量的服务（MCP 和本机 HTTP 服务用）：查之前把库里缺的补上，服务不通就照字面答，不让人干等。
 // 库函数 searchMemory 不管这些，那边由宿主自己先 refreshVectors，再把问句的向量交进来。
 import { askTwice, maybeTooLong } from './embed-error.js'
-import { checkSearchOptions, searchMemory } from './memory-search.js'
+import { checkSearchOptions, searchMemory, visibleIds } from './memory-search.js'
 import { SOURCES, fillVectors, stamp } from './refresh-vectors.js'
-import { PROBE, VECTORS_FILE, packVector, unpackVector } from './vector-file.js'
+import { PROBE, VECTORS_FILE, packVector, unit, unpackVector } from './vector-file.js'
 
 const FIRST = 32 // 查之前最多补这么多段，剩下的后台接着补
 const LOCK_WAIT = 200 // 查一次不该卡在写锁上；别人正在写，就过一会儿再补
@@ -37,11 +37,11 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
   }
 
   // 补一趟，回来的是头一截；还有剩的在后台接着补。正在补就不另起一趟，后台那截也不用等
-  function fill() {
+  function fill(options) {
     if (first || now() < fillAgain || stamp(dir, [...SOURCES, VECTORS_FILE]) === settled) return first
     const part = async (max) => {
       const before = stamp(dir, SOURCES)
-      const { left } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT })
+      const { left } = await fillVectors(dir, { embed: (texts) => embed(texts, signal), embedKind, max, skip, signal, lockWait: LOCK_WAIT, firstIds: () => visibleIds(dir, options) })
       if (!left) settled = before + ' ' + stamp(dir, [VECTORS_FILE]) // 该试的都试过了
       return left
     }
@@ -61,11 +61,12 @@ export function createMeaningSearch(dir, { embed, embedKind, readonly = false, s
       // 认模型那句每回都跟着问：服务底下换了模型，名字、长短又都没变的，只有这样看得出来
       const [vector, probe] = await askBoth(query.toWellFormed())
       packVector(vector) // 不是一串数、全是 0 的，在这里抛
+      if (!unit(vector)) throw Error('invalid embedding') // 大得溢出的：也是服务的毛病，别到了查的时候报成参数不对
       const got = { vector, probe: unpackVector(packVector(probe)) }
       askAgain = 0 // 来晚了也算数：服务通了，下一问就用得上
       return got
     })()
-    const filled = asked.then(() => readonly ? null : fill()).catch(() => {})
+    const filled = asked.then(() => readonly ? null : fill(options)).catch(() => {})
     let timer
     // 库大时补算、查询会把主线程占住几秒，到点了，回音可能早到了、还没来得及收：先收一轮，再算没答上来
     const late = new Promise((resolve) => { timer = setTimeout(() => { timer = setTimeout(resolve, 20) }, wait) })

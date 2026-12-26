@@ -5,14 +5,18 @@ export const SAYS_TOO_LONG = /too.?(long|large|many.?tokens)|(context|sequence|i
 
 /**
  * 单独一段算不出，能不能当它是太长、截短了再问。连不上、超时、服务自己出错（5xx）、忙不过来（429）的不能，截短了也没用；
- * 别的不肯收、又没说为什么的，当它是。
+ * 答了、可给的东西不能用（malformed）的也不能：那是它这会儿不对劲，过一阵再试。别的不肯收、又没说为什么的，当它是。
  */
 export function maybeTooLong(error) {
-  const { tooLong, status, name, code, message } = Object(error)
+  const { malformed, tooLong, status, name, code, message } = Object(error)
+  if (malformed) return false
   if (tooLong || SAYS_TOO_LONG.test(message)) return true
   if (status) return status < 500 && status !== 408 && status !== 429
   return !/time.{0,2}out|abort|conn|socket|fetch failed|terminated/i.test([name, code, message].join(' '))
 }
+
+/** 服务答了，给的却不是能用的向量：少给了、长短不一、不是数 */
+export const malformed = (message) => Object.assign(Error(message), { malformed: true })
 
 /** 问一次；连接断在半路的，当场再问一次。服务常把闲着的连接关掉，下一个请求正好撞上就是这样，不是服务没开 */
 export async function askTwice(ask) {

@@ -3,7 +3,7 @@ import { readRecallLayers, resolveRecallLayer, visibleEvents } from './memory-la
 import { assertSealReadable } from './visibility.js'
 import { corpusEmbedder } from './context-vectors.js'
 import { judgeCandidates, judgeReflection, recallLocal, reviewCandidate } from './local-recall.js'
-import { SAYS_TOO_LONG } from './embed-error.js'
+import { SAYS_TOO_LONG, malformed } from './embed-error.js'
 import { readEnv } from './env.js'
 
 const CHUNK = 160
@@ -35,11 +35,11 @@ export function localEmbedder(port, model) {
       throw Object.assign(Error('local embedding service returned HTTP ' + res.status), { status: res.status, tooLong: SAYS_TOO_LONG.test(reason) })
     }
     let body
-    try { body = await res.json() } catch { throw Error('malformed local embedding response') }
+    try { body = await res.json() } catch { throw malformed('malformed local embedding response') }
     const data = body?.data
-    if (!Array.isArray(data) || data.length !== input.length) throw Error('incomplete embedding batch')
+    if (!Array.isArray(data) || data.length !== input.length) throw malformed('incomplete embedding batch')
     return data.sort((a, b) => a.index - b.index).map((v, i) => {
-      if (v.index !== i) throw Error('invalid embedding index')
+      if (v.index !== i) throw malformed('invalid embedding index')
       return v.embedding
     })
   }

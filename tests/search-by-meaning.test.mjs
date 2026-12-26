@@ -38,7 +38,7 @@ test('头一问先补上缺的，当场就用上；库没变，下一问只算�
   const dir = writeStore(tmp(t), { exp: SMALL }), embed = fakeEmbed()
   const search = open(dir, embed)
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal(embed.sent.length, 2 + 1 + 3, '问句带着认模型的那句、补之前再问一次那句、三段')
+  assert.equal(embed.sent.length, 2 + 1 + 3 + 1, '问句带着认模型的那句、补之前再问一次那句、三段、存之前又问一次那句')
   embed.sent = []
   const second = await search('灯塔的窗', all)
   assert.deepEqual(embed.sent, ['灯塔的窗', PROBE])
@@ -47,7 +47,7 @@ test('头一问先补上缺的，当场就用上；库没变，下一问只算�
   exp.addExperience(dir, { text: '灯塔又亮了' })
   embed.sent = []
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.deepEqual([embed.sent[0], embed.sent.length, embed.sent[3]], ['灯塔', 4, '灯塔又亮了'])
+  assert.deepEqual([embed.sent[0], embed.sent.length, embed.sent[3]], ['灯塔', 5, '灯塔又亮了'])
 })
 
 test('库大的：头一问补 32 段，照字面答，说出还差几段；剩下的后台接着补，这时候再问也不等它', { timeout: 30000 }, async (t) => {
@@ -239,7 +239,7 @@ test('服务底下换了模型、长短变了：这一问照字面，下一问�
   embed = other
   assert.deepEqual((await search('灯塔', all)).vectors, { used: false, reason: 'model' })
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
-  assert.equal(other.sent.length, 2 + 2 + 1 + 3)
+  assert.equal(other.sent.length, 2 + 2 + 1 + 3 + 1)
 })
 
 test('服务底下换了模型，名字、长短都没变：库没变也认得出来，这一问照字面，下一问全部重算；只读的一直照字面', async (t) => {
@@ -256,6 +256,48 @@ test('服务底下换了模型，名字、长短都没变：库没变也认得�
   assert.equal(plain(found), JSON.stringify(searchMemory(dir, '灯塔', all)))
   assert.deepEqual((await search('灯塔', all)).vectors, USED)
   assert.deepEqual((await readonly('灯塔', all)).vectors, USED)
+})
+
+test('头一趟补到一半，服务底下换了模型：一次都不拿两个模型混着排', async (t) => {
+  const dir = writeStore(tmp(t), { exp: SMALL }), old = fakeEmbed(), other = fakeEmbed({ salt: '另一个' })
+  let clock = 0, swapped = false
+  const search = open(dir, async (texts) => { swapped ||= isBatch(texts); return (swapped ? other : old)(texts) }, { now: () => clock })
+  const first = await search('灯塔', all)
+  assert.equal(first.vectors.used, false)
+  assert.equal(plain(first), JSON.stringify(searchMemory(dir, '灯塔', all)))
+  assert.deepEqual(vectorLines(dir), [])
+  clock = MINUTE
+  const [vector] = await other(['灯塔'])
+  assert.deepEqual(await search('灯塔', all), searchMemory(dir, '灯塔', { ...all, vector, embedKind: KIND }))
+  assert.equal(vectorLines(dir).length, 4)
+})
+
+// 坏的只有库里那一段（或者考题），认模型的那句、问句都好好的
+test('补的时候服务给了不能用的：不是数、少一维、少给一个，歇一分钟再试，好了就用上；不当成太长，不截短', async (t) => {
+  const bad = { 不是数: (vector) => [NaN, ...vector.slice(1)], 少一维: (vector) => vector.slice(1), 全是零: (vector) => vector.map(() => 0), 少给一个: () => undefined }
+  for (const [name, spoil] of Object.entries(bad)) {
+    const dir = writeStore(tmp(t), { exp: [...SMALL, alone('odd', '灯塔的锁锈住了。'.repeat(60), 9)] }), base = fakeEmbed(), sizes = new Set()
+    let clock = 0, broken = true
+    const search = open(dir, async (texts) => {
+      const vectors = await base(texts)
+      for (const text of texts) if (text.startsWith('灯塔的锁')) sizes.add(text.length)
+      return broken ? vectors.map((vector, i) => texts[i].startsWith('灯塔的锁') ? spoil(vector) : vector).filter(Boolean) : vectors
+    }, { now: () => clock })
+    assert.deepEqual((await search('灯塔', all)).vectors, missing(1), name)
+    await until(async () => { base.sent.length = 0; await search('灯塔', all); return base.sent.length === 2 }, '歇下来')
+    assert.deepEqual([...sizes], [480], name + '：没有截短了再问')
+    broken = false
+    clock = MINUTE
+    assert.deepEqual((await search('灯塔', all)).vectors, USED, name)
+  }
+})
+
+test('服务给回来的问句向量大得归不了一：也算不通，照字面答，不报成参数错', async (t) => {
+  const dir = writeStore(tmp(t), { exp: SMALL }), base = fakeEmbed()
+  const search = open(dir, async (texts) => (await base(texts)).map((vector, i) => texts[i] === '灯塔' ? [1e50, ...vector.slice(1)] : vector))
+  const found = await search('灯塔', all)
+  assert.deepEqual(found.vectors, DOWN)
+  assert.equal(plain(found), JSON.stringify(searchMemory(dir, '灯塔', all)))
 })
 
 test('连接断在半路：当场再问一次，接着用；两次都断才算不通。没开的服务不多问', async (t) => {
