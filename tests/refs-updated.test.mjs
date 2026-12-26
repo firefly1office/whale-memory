@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -199,7 +200,7 @@ test('命令行和 MCP 的 read：不点名也看得到 refsUpdated，没有更�
   t.after(() => safeRemove(data))
   const mem = path.join(data, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(path.dirname(mem), { recursive: true })
-  fs.cpSync(store(t), mem, { recursive: true })
+  copyTree(store(t), mem)
   const want = [{ id: 'exp_src', count: 2, latest: at(4) }]
   const check = (items, name) => {
     assert.deepEqual(items.find((r) => r.id === 'exp_cite').refsUpdated, want, name)

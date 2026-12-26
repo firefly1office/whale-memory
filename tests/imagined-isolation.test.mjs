@@ -63,11 +63,12 @@ function bothSeen(seen, phase) {
 // 每种都必须记到，才说明这些钩子真的装上了——后面「没打开」的结论才站得住。
 test('T6 监视器自检：每一种读法、换大小写、拷走，都记得到', (t) => {
   const { mem, log } = seed(t)
-  const scratch = path.join(path.dirname(log), 'scratch')
+  const scratch = path.join(path.dirname(log), '临时 副本 🚲 e\u0301')
   fs.mkdirSync(scratch)
   const r = spawnSync(process.execPath, ['--import', MONITOR, path.join(root, 'tests/fixtures/imagined-monitor-selftest.mjs'), imagined.eventsFile(mem), scratch],
     { encoding: 'utf8', env: { ...process.env, WHALE_OPEN_LOG: log } })
   assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(fs.readFileSync(path.join(scratch, 'copy-3.bin')), fs.readFileSync(imagined.eventsFile(mem)))
   const seen = phases(log)
   const expected = ['readFileSync', 'openSync', 'upperCase', 'promises.readFile', 'promises.open', 'createReadStream', 'copyFileSync', 'promises.copyFile', 'cpSync']
   if (JSON.parse(r.stdout).openAsBlob) expected.push('openAsBlob')

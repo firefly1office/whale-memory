@@ -852,9 +852,12 @@ test('写建议的那一刻拿着整库写锁：核过以后、写下之前，�
   const { dir } = libraryWithSuggestions(t)
   fs.rmSync(path.join(dir, EVENT))
   const plan = planConsolidation(exp.loadAll(dir), {})
-  const real = fs.appendFileSync
+  const real = fs.openSync
   let held = null
-  fs.appendFileSync = (p, ...rest) => { if (String(p).endsWith(EVENT)) held = fs.existsSync(path.join(dir, '.write.lock')); return real(p, ...rest) }
-  try { assert.ok(nightly.writeSuggestions(dir, plan.suggestions).written.length) } finally { fs.appendFileSync = real }
+  fs.openSync = (p, flags, ...rest) => {
+    if (String(p).endsWith(EVENT) && flags === 'a+') held = fs.existsSync(path.join(dir, '.write.lock'))
+    return real(p, flags, ...rest)
+  }
+  try { assert.ok(nightly.writeSuggestions(dir, plan.suggestions).written.length) } finally { fs.openSync = real }
   assert.equal(held, true)
 })

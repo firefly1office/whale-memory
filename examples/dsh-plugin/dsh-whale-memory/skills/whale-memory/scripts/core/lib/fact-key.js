@@ -17,8 +17,8 @@
 //   · 默认关：没有任何既有模块 import 这个文件；不调用 setFact 就不会产生 fact-events.jsonl，
 //     0.27.0 的读写路径逐字不变。
 //   · 这一轮只做数据层：不接召回、不进注入、不参与封存判定。
-import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog, syncLog } from './append-line.js'
 import { withWriteLock } from './file-lock.js'
 import { isExperienceKey } from './identity.js'
 import { readIdentityTable } from './record-identity.js'
@@ -91,21 +91,9 @@ function optionalText(name, value, limit) {
 
 const newId = (now) => 'fact_' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 6)
 
-// 调用前必须已经持有锁；append 只做一件事：必要时补一个换行，再把这一行追上去
+// 调用前必须已经持有锁；追加完等落盘
 function appendUnlocked(memDir, row) {
-  const file = eventsFile(memDir)
-  let prefix = ''
-  try {
-    const st = fs.statSync(file)
-    if (st.size) {
-      const fd = fs.openSync(file, 'r')
-      const buf = Buffer.alloc(1)
-      fs.readSync(fd, buf, 0, 1, st.size - 1)
-      fs.closeSync(fd)
-      if (buf[0] !== 10) prefix = '\n'
-    }
-  } catch { }
-  fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+  appendLog(eventsFile(memDir), JSON.stringify(row) + '\n')
   return row
 }
 
@@ -147,6 +135,7 @@ export function setFact(memDir, input = {}, opts = {}) {
     }
     const prevForKey = [...rows].reverse().find((r) => r.key === key) || null
     if (prevForKey && String(prevForKey.value) === value && String(prevForKey.about || '') === about && String(prevForKey.expId || '') === expId) {
+      syncLog(eventsFile(memDir))
       return { ok: true, noop: true, key: input.key, value: input.value }
     }
     const event = {

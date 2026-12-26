@@ -4,6 +4,7 @@
 import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog } from './append-line.js'
 import { withFileLock } from './file-lock.js'
 import { before } from './as-of.js'
 import { readView } from './visibility.js'
@@ -37,23 +38,16 @@ export function buildRow({ id, query = '', chatKey = '', backfilled = false } = 
 
 // 追加一行**已经造好**的事件（双写用）
 export function appendRow(memDir, row, opts = {}) {
-  if (!isValid(row)) throw new Error('recall 事件不合格（缺 id），拒绝写入')
+  appendRows(memDir, [row], opts)
+  return row
+}
+
+function appendRows(memDir, rows, opts = {}) {
+  if (!rows.length) return
+  if (!rows.every(isValid)) throw new Error('recall 事件不合格（缺 id），拒绝写入')
   ensureDir(memDir)
   return withFileLock(eventsFile(memDir) + '.lock', () => {
-    const file = eventsFile(memDir)
-    let prefix = ''
-    try {
-      const st = fs.statSync(file)
-      if (st.size) {
-        const fd = fs.openSync(file, 'r')
-        const buf = Buffer.alloc(1)
-        fs.readSync(fd, buf, 0, 1, st.size - 1)
-        fs.closeSync(fd)
-        if (buf[0] !== 10) prefix = '\n'
-      }
-    } catch { }
-    fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
-    return row
+    appendLog(eventsFile(memDir), rows.map(row => JSON.stringify(row) + '\n').join(''))
   }, opts)
 }
 
@@ -144,4 +138,4 @@ export function list(memDir, { id = '', limit = 20, includeSealed, reason } = {}
     .reverse()
 }
 
-export const internals = { FILE }
+export const internals = { FILE, appendRows }

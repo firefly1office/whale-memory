@@ -55,6 +55,8 @@ function readOnce(dir) {
   let db
   try {
     db = new DatabaseSync(path.join(dir, DB), { readOnly: true })
+    // 两个只读进程同时打开 WAL 也会短暂争锁，立即重读往往还在同一次争用里。
+    db.exec('PRAGMA busy_timeout = 100')
     // 审23-阻断3：库侧坏行也要数出来（以前 JSON.parse 抛错就当核不了，不合格行会混进比较）。
     const store = []
     let storeBad = 0
@@ -103,6 +105,10 @@ export function checkSealStorage(dir, { useCache = true } = {}) {
     }
   }
   if (last?.relation === 'unverifiable') {
+    // 扩展错误码（如 SQLITE_BUSY_RECOVERY）的低八位仍是 SQLITE_BUSY。
+    if ((last.error?.errcode & 255) === 5) {
+      throw coded('记忆库正忙，暂时无法核对封存历史，请稍后重试。（Store busy. Try again shortly.）', 'STORE_BUSY', { cause: last.error })
+    }
     throw coded('memory.sqlite 的封存历史核不出来：' + String(last.error?.message || last.error), 'STORAGE_SEAL_UNVERIFIABLE', { cause: last.error })
   }
   return last

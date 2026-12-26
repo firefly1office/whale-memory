@@ -29,6 +29,7 @@
 //
 // 数据是虚构的，落在系统临时目录，不碰真实记忆。
 import fs from 'node:fs'
+import { copyTree } from './lib/copy-tree.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -328,7 +329,7 @@ const r2 = (n) => Math.round(n * 100) / 100
 function measureWrites(mem) {
   const copy = mem + '-writecopy'
   fs.rmSync(copy, { recursive: true, force: true })
-  fs.cpSync(mem, copy, { recursive: true })
+  copyTree(mem, copy)
   const times = []
   try {
     for (let i = 0; i < SAMPLES; i += 1) {

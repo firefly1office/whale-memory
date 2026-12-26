@@ -3,6 +3,7 @@
 // - decide：同一把锁里「重读 → 判断 → 追加」，重复提交只记一次
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog, syncLog } from './append-line.js'
 import { withFileLock, withWriteLock } from './file-lock.js'
 
 export function createLog(fileName, { valid = (r) => Boolean(r) } = {}) {
@@ -35,19 +36,8 @@ export function createLog(fileName, { valid = (r) => Boolean(r) } = {}) {
 
   // 调用前必须已经持有锁
   function appendUnlocked(memDir, row) {
-    const file = eventsFile(memDir)
-    let prefix = ''
-    try {
-      const st = fs.statSync(file)
-      if (st.size) {
-        const fd = fs.openSync(file, 'r')
-        const buf = Buffer.alloc(1)
-        fs.readSync(fd, buf, 0, 1, st.size - 1)
-        fs.closeSync(fd)
-        if (buf[0] !== 10) prefix = '\n'
-      }
-    } catch { }
-    fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+    // 撤回的墓碑断在半行最伤，优先整份换名；别的原地追加，都等落盘再报成功
+    appendLog(eventsFile(memDir), JSON.stringify(row) + '\n', { atomic: fileName === 'tombstones.jsonl' })
     return row
   }
 
@@ -56,8 +46,12 @@ export function createLog(fileName, { valid = (r) => Boolean(r) } = {}) {
   // 以前只拿文件锁：和导入换目录、SQLite 刷新 sources 都不互斥，目录不存在时还会抢先建出来。
   function decide(memDir, judge, opts = {}) {
     return withWriteLock(memDir, () => withFileLock(eventsFile(memDir) + '.lock', () => {
-      const row = judge(readAll(memDir).rows)
-      if (!row) return { row: null, noop: true }
+      const { rows } = readAll(memDir)
+      const row = judge(rows)
+      if (!row) {
+        if (rows.length) syncLog(eventsFile(memDir))
+        return { row: null, noop: true }
+      }
       return { row: appendUnlocked(memDir, row), noop: false }
     }, opts), { ...opts, create: true })
   }

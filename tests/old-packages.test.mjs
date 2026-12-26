@@ -3,6 +3,7 @@
 // 只用临时目录，子进程的主目录也在里面；跑不了 npm 的环境整组跳过并写明原因。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import test, { after, before } from 'node:test'
 import { spawnSync } from 'node:child_process'
@@ -197,7 +198,7 @@ installed('旧包的聊天程序要同时装上同版本的新旧包，只有新
 // 旧教程拷出去的程序，别人文件夹里一直是那一份；现在从旧包里拷的是另一份。两份都照旧教程走一遍：聊、关掉再问、备份、换个文件夹装回来
 for (const [name, from] of Object.entries({ '0.47.0 教程拷出去的那份': () => path.join(root, 'tests/fixtures/my-ai-0.47.0.mjs'), '现在从旧包里拷的': () => path.join(app, 'node_modules/whale-memory-core/examples/my-ai.mjs') })) installed('旧教程的程序照样能用：' + name, () => {
   const dir = path.join(box, 'my-ai-' + name.length), moved = dir + '-2'
-  for (const at of [dir, moved]) { fs.mkdirSync(at); fs.copyFileSync(from(), path.join(at, 'my-ai.mjs')); fs.cpSync(path.join(app, 'node_modules'), path.join(at, 'node_modules'), { recursive: true }) }
+  for (const at of [dir, moved]) { fs.mkdirSync(at); fs.copyFileSync(from(), path.join(at, 'my-ai.mjs')); copyTree(path.join(app, 'node_modules'), path.join(at, 'node_modules')) }
   const talk = (at, ...lines) => { const r = node(['my-ai.mjs'], { cwd: at, input: lines.join('\n') + '\n' }); assert.equal(r.status, 0, r.stderr); return r.stdout }
   assert.match(talk(dir, '今天在海边捡到一块蓝色的石头，放在窗台上了。', '/退出'), /好，我记下了。/)
   assert.match(talk(dir, '那块石头是什么颜色的？', '/后来 现在觉得，那可能是一块磨圆的玻璃。', '/退出'), /我记得。.*蓝色的石头[^]*添好了/)

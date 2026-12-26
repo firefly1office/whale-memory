@@ -12,7 +12,7 @@ import { lineSplitter } from './jsonl-stream.js'
 import { pathToFileURL } from 'node:url'
 import { otherImportLibrary } from './env.js'
 import { loadAll } from './self-experience.js'
-import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
+import { writeFileAtomic, fsyncDir, internals as lock, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
 export { importJournalPath, importInterrupted } from './import-state.js'
 import { skipInBackup, skipNestedInBackup } from './storage-files.js'
@@ -488,8 +488,23 @@ function manifestNameFor(files) {
   return MANIFEST
 }
 
+// 刚写完就读回，校验通过也可能只读到了缓存。轮换会据此删掉上一份。
+function syncFiles(dir, names) {
+  const dirs = new Set([dir])
+  for (const name of names) {
+    const file = safeJoin(dir, name)
+    const fd = fs.openSync(file, process.platform === 'win32' ? 'r+' : 'r')
+    try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) }
+    for (let parent = path.dirname(file); !dirs.has(parent); parent = path.dirname(parent)) dirs.add(parent)
+  }
+  for (const parent of [...dirs].sort((a, b) => b.length - a.length)) fsyncDir(parent)
+}
+
 // 打包：outDir 下新建 <name>/（默认 memory-export-<时间>），不能和记忆目录互相包含
 export function exportArchive(memDir, outDir, { name = '' } = {}) {
+  // 写者停在墓碑和正文之间时，文件大小和时间都不会变。只在碰到写者时排队，只读目录也能导出。
+  const writing = () => lock.otherWriterActive(memDir)
+  if (writing()) withOuterWriteLock(memDir, () => {})
   // 若上次导入正好崩在两次 rename 之间，先自动恢复，别对着一个不存在的目录导出
   const recovery = recoverImport(memDir)
   if (recovery.action === 'in-progress') throw recoveryBusyError()
@@ -516,7 +531,7 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
   // 尽量拷出一个前后对得上的快照：文件是一个一个拷的，拷的时候有人在写，就可能拷到前后对不上的组合
   // （经历是撤回前的、墓碑是撤回后的；库和 -wal 不是同一时刻的）。所以拷之前、拷之后各看一遍每个文件的
   // 大小和修改时间，对不上（或者拷的时候有文件不见了）就整个重来；重试几次还在变就报错，让人先停掉写入。
-  // 这是尽力检测，不是锁：写的人恰好在两次查看之间停住，看不出来（第三轮复核实测）。要保证一致，先停掉写入。
+  // 两次取样之间还要核对写锁，挡住跨过取样边界的写入。不走这把锁的外部写者仍要先停。
   // 库：用 VACUUM INTO 在一个读事务里打出一份一致的单文件，不再分别拷 -wal / -shm。条件见 vacuumable()；
   // 不满足（拿不到 node:sqlite、库打不开、0 字节、是链接……）时原样拷库文件和旁文件，坏掉的库也把原字节留下来。
   let useVacuum = sqliteAvailable() && vacuumable(memDir, first)
@@ -546,6 +561,10 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
     }
     try {
       const before = fileStates(memDir)
+      if (writing()) {
+        withOuterWriteLock(memDir, () => {})
+        continue
+      }
       const add = (name, content) => {
         manifestFiles.push({ name, bytes: content.length, sha256: sha256(content) })
         bytes += content.length
@@ -582,7 +601,7 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
         if (vacuumed) add(DB_FILE, fs.readFileSync(dest))
         else for (const f of all) if (isDbFile(f)) copy(f)
       }
-      done = sameStates(before, fileStates(memDir))
+      done = !writing() && sameStates(before, fileStates(memDir))
     } catch (error) {
       // 拷的时候有文件不见了（被改名、被删）：也是「目录在变」，重来；别的错照原样抛，半成品清掉
       if (!(error && error.code === 'ENOENT')) {
@@ -619,7 +638,15 @@ export function exportArchive(memDir, outDir, { name = '' } = {}) {
       unsaidEvents: countLines(path.join(target, 'unsaid-events.jsonl'))
     }
   }
-  fs.writeFileSync(path.join(target, manifestName), manifestText(manifest), 'utf8')
+  try {
+    syncFiles(target, manifestFiles.map(f => f.name))
+    fs.writeFileSync(path.join(target, manifestName), manifestText(manifest), 'utf8')
+    syncFiles(target, [manifestName])
+    fsyncDir(path.dirname(target))
+  } catch (cause) {
+    cleanTarget()
+    throw new Error('导出未能落盘，保留旧备份。检查可用空间和写权限后重试。（Export could not be saved. Older backups were kept. Check disk space and permissions, then retry.）', { cause })
+  }
   return { ok: true, dir: target, files: manifestFiles.length, bytes, counts: manifest.counts }
 }
 
@@ -1020,6 +1047,13 @@ function importArchiveLocked(fromDir, memDir, target, { force = false, allowRest
       }
     }
     const loaded = loadAll(stage, { allowSealCorrupt: true, includeSealed: true, reason: 'backup:import-check' })
+
+    // 恢复日志一旦指向暂存目录，重启就可能直接装上它。要同步的是合并封存、剔除撤回后的最终内容。
+    try {
+      syncFiles(stage, collectFiles(stage).map(f => f.name))
+    } catch (cause) {
+      throw new Error('导入暂存文件未能落盘，原目录未替换。检查可用空间和写权限后重试。（Could not save the staged import. The original directory is unchanged. Check disk space and permissions, then retry.）', { cause })
+    }
 
     // 切换目录之前再核一次现有目录的墓碑：读过之后又有人撤回了，就别装了（新墓碑会被换走）。
     // 这只能缩小窗口、不能消除它：导入前先停掉所有写入。

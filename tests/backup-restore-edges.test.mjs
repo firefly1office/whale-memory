@@ -5,6 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -139,7 +140,7 @@ sq('库里事件的索引和内容对不上、又牵涉到撤回过的经历：�
   insertLegacyLater(mem, b.id, '别人的后记')
   // 干净的一份留作导入目标：在它上面正常撤回 a，得到墓碑
   const target = path.join(tmp(t), 'plugin-data', 'biomimetic-memory')
-  fs.cpSync(mem, target, { recursive: true })
+  copyTree(mem, target)
   eraseExperience(target, { id: a.id, reason: '测试：撤回', actor: 'self' })
   // 原目录里把 b 的后记的索引错记成 a（内容还是 b 的）
   const db = new sqlite.DatabaseSync(path.join(mem, 'memory.sqlite'))

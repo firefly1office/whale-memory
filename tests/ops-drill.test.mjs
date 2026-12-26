@@ -14,15 +14,18 @@ const REPO = path.resolve(import.meta.dirname, '..')
 const TOOL = path.join(REPO, 'tools/ops-drill.mjs')
 
 test('N4：运维演练 10 步全绿——备份/恢复/擦除/体检/字节残留/截断检查都在，临时目录自动清掉', (t) => {
-  const base = tmpDir('wm-n4-drill-')
+  const base = tmpDir('运维 演练 🚲 e\u0301-')
   t.after(() => safeRemove(base))
   const out = path.join(base, 'report.json')
-  const res = spawnSync(process.execPath, [TOOL, '--json', '--out=' + out], { encoding: 'utf8', timeout: 300000 })
+  const res = spawnSync(process.execPath, [TOOL, '--json', '--out=' + out], {
+    encoding: 'utf8', timeout: 300000, env: { ...process.env, TMPDIR: base, TMP: base, TEMP: base }
+  })
   assert.equal(res.status, 0, '演练退出 ' + res.status + '：' + String(res.stderr || '').split('\n').slice(0, 6).join(' '))
   // --json 的 stdout 就是报告（不再混人读文案）
   const fromStdout = JSON.parse(res.stdout)
   assert.equal(fs.existsSync(out), true, '--out 要落一份 JSON')
   const report = JSON.parse(fs.readFileSync(out, 'utf8'))
+  assert.equal(path.dirname(report.dir.base), base)
   assert.equal(fromStdout.ok, true)
   assert.deepEqual(fromStdout.steps.map((s) => s.name), report.steps.map((s) => s.name))
 

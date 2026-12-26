@@ -21,7 +21,7 @@ import { parseAsOf, before, dayOf, localDay } from './as-of.js'
 import { readSnapshot, appendToStore } from './sqlite-store.js'
 import { similarOptions, pickSimilar } from './similar-write.js'
 import { readLines, readLinesAsync } from './jsonl-stream.js'
-import { withWriteLock } from './file-lock.js'
+import { fsyncDir, withWriteLock } from './file-lock.js'
 import * as metrics from './metrics.js'
 import { isImaginedRow, carriesImagined, NOT_AN_EXPERIENCE } from './imagined-mark.js'
 import { openView, wantsFullView, dropMarked, sealedSwitch, publicViewOptions, notFoundMessage, assertSealReadable } from './visibility.js'
@@ -66,6 +66,7 @@ function* recordLines(dir, { withOffset = false } = {}) {
     for (const line of readLines(fd)) {
       if (!line.text.trim()) continue
       const rec = parseRecordLine(line.text)
+      if (rec.bad && !rec.imagined && line.offset + line.bytes === fs.fstatSync(fd).size) rec.tail = true
       yield withOffset ? { ...rec, offset: line.offset, bytes: line.bytes } : rec
     }
   } finally {
@@ -100,13 +101,22 @@ function readAll(dir, { strict = false } = {}) {
   const classified = []
   let bad = 0
   let imagined = 0
+  let tail = false
   for (const rec of recordLines(dir)) {
     if (rec.bad) {
       bad += 1
+      tail = rec.tail
       if (rec.imagined) imagined += 1
     } else { rows.push(rec.row); classified.push(rec.classified) }
   }
-  if (strict && bad > 0) throw experienceCorrupt(bad, imagined)
+  if (strict && bad > 0) {
+    const error = experienceCorrupt(bad, imagined)
+    if (bad === 1 && tail) {
+      error.message += 'self-experience.jsonl 末行没有换行。停写并另存原文件，核对备份和库，有整行就还原。只有确认是未存成的追加，才移除最后一个换行后的残片再重读。（Stop writes and save the original. Check backups and SQLite for the full last line and restore it. Only for a confirmed incomplete append, remove the fragment after the last newline and retry.）'
+      error.publicMessage = true
+    }
+    throw error
+  }
   return { rows, classified, bad }
 }
 
@@ -314,13 +324,10 @@ function fileSource(dir) {
   return {
     records: (strict) => readAll(dir, { strict }),
     recalls: (until, onError) => readEvents(dir, recallEvents.eventsFile, () => recallEvents.countByExp(dir, { until, includeSealed: true, reason: 'internal:merge' }), onError),
-    later: (until, onError) => readEvents(dir, laterEvents.eventsFile, () => laterEvents.groupByExp(dir, { until, includeSealed: true, reason: 'internal:merge' }), onError),
     laterRows: (onError) => readEvents(dir, laterEvents.eventsFile, () => laterEvents.readAll(dir, { includeSealed: true, reason: 'internal:merge' }).rows, onError),
-    unfinished: (until, onError) => readEvents(dir, unfinishedEvents.eventsFile, () => unfinishedEvents.latestByExp(dir, { until, includeSealed: true, reason: 'internal:merge' }), onError),
     unfinishedRows: (onError) => readEvents(dir, unfinishedEvents.eventsFile, () => unfinishedEvents.readAll(dir, { includeSealed: true, reason: 'internal:merge' }).rows, onError),
     // 封存：每个键上最后一次动作（含解封、带序号），由 sealedOf 按完整身份重放
     sealed: (until, strict) => sealEvents.lastActionsByExp(dir, { until, strict }),
-    links: (until, onError) => readEvents(dir, linkEvents.eventsFile, () => linkEvents.linksByExp(dir, { until, includeSealed: true, reason: 'internal:merge' }), onError),
     linkRows: (onError) => readEvents(dir, linkEvents.eventsFile, () => linkEvents.readAll(dir, { includeSealed: true, reason: 'internal:merge' }).rows, onError),
     chapters: (until, onError) => readEvents(dir, chapterEvents.eventsFile, () => chapterEvents.chapters(dir, { until, internalRaw: true }), onError)
   }
@@ -336,12 +343,9 @@ function sqliteSource(dir) {
       return snap.records
     },
     recalls: (until) => recallEvents.countRows(ev('recall').rows, { until }),
-    later: (until) => laterEvents.groupRows(ev('later').rows, { until }),
     laterRows: () => ev('later').rows,
-    unfinished: (until) => unfinishedEvents.latestRows(ev('unfinished').rows, { until, includeSealed: true }),
     unfinishedRows: () => ev('unfinished').rows,
     sealed: (until, strict) => sealEvents.lastActions(ev('seal'), { until, strict }),
-    links: (until) => linkEvents.linksRows(ev('link').rows, { until, includeSealed: true }),
     linkRows: () => ev('link').rows,
     chapters: (until) => chapterEvents.chapterRows(ev('chapter').rows, { until })
   }
@@ -363,11 +367,10 @@ function readSide(src, { until, rawMode, allowSealCorrupt, dir = null, currentSe
   const counts = src.recalls(until, onEventError)
 
   // 改主意：旧 later 数组 + later-events 事件，按时间合并
-  const laterMap = src.later(until, onEventError)
   const laterRows = src.laterRows(onEventError)
 
   // 没弄完的事后来怎么样了：想通 / 暂放 / 再接着想
-  const unfinishedMap = src.unfinished(until, onEventError)
+  const unfinishedRows = src.unfinishedRows(onEventError)
 
   // 她选择封存的：不再被主动想起，但还在。
   // 读不出来就抛出去，不能当成"什么都没封存"——否则正文可读、日志读不了时，
@@ -381,13 +384,39 @@ function readSide(src, { until, rawMode, allowSealCorrupt, dir = null, currentSe
   const sealedNowMap = (until === null || currentSeal) ? sealedMap : src.sealed(null, !allowSealCorrupt)
 
   // 事后联想（两头都看得见）与人生章节（按 day 落进她起过名字的那段日子）
-  const linkMap = src.links(until, onEventError)
   const linkRows = src.linkRows(onEventError)
-  const unfinishedRows = src.unfinishedRows(onEventError)
   const chapterList = src.chapters(until, rawMode ? () => [] : null)
   const identityThenState = sealState(table, sealedMap)
   const identityNowState = sealState(table, sealedNowMap)
-  return { until, rawMode, counts, laterMap, laterRows, unfinishedMap, unfinishedRows, sealedMap, sealedNowMap, linkMap, linkRows, chapterList, table, identityThenState, identityNowState }
+  const events = indexEvents({ laterRows, unfinishedRows, linkRows }, table, until)
+  return { until, rawMode, counts, ...events, sealedMap, sealedNowMap, chapterList, table, identityThenState, identityNowState }
+}
+
+// 按日志顺序归到当前身份：先按原键分组再拼，会打乱同一时刻新旧键交错的后记和联想。
+function indexEvents(side, table, until) {
+  const laterMap = new Map()
+  const unfinishedMap = new Map()
+  const linkMap = new Map()
+  // 弱旧键不能认领事件，也无需为它遍历全表列出歧义候选。
+  const owner = (key) => table.W_all.has(key) ? '' : table.resolve(key).cur
+  const add = (map, id, event) => {
+    if (!id) return
+    const list = map.get(id)
+    if (list) list.push(event)
+    else map.set(id, [event])
+  }
+  const visible = (event) => before(event, until)
+  for (const event of side.laterRows.filter(visible)) add(laterMap, owner(event.id), event)
+  for (const event of side.unfinishedRows.filter(visible)) add(unfinishedMap, owner(event.id), event)
+  for (const event of side.linkRows) {
+    if (!visible(event)) continue
+    const from = owner(event.from)
+    const to = owner(event.to)
+    if (!from || !to || from === to) continue
+    add(linkMap, from, { other: to, event })
+    add(linkMap, to, { other: from, event })
+  }
+  return { laterMap, unfinishedMap, linkMap }
 }
 
 // 封存状态的口径只写这一份：loadAll / iterate / page 共用，不许各自推一遍
@@ -409,9 +438,9 @@ function sealedOf(r, side) {
 }
 
 // 行内的后记 + 事件里的后记，截到 until，按时间排。mergeRow 和逐条读的指路表共用
-function laterNotes(inlineNotes, keys, representative, side) {
+function laterNotes(inlineNotes, id, representative, side) {
   const inline = (inlineNotes || []).filter((l) => before(l, side.until)).map((l) => ({ l, inline: true }))
-  const extra = representative ? side.laterRows.filter((event) => keys.includes(event.id) && before(event, side.until)).map((l) => ({ l, inline: false })) : []
+  const extra = representative ? (side.laterMap.get(id) || []).map((l) => ({ l, inline: false })) : []
   return [...inline, ...extra]
     .sort((a, b) => String(a.l.at || '').localeCompare(String(b.l.at || '')) || Number(b.inline) - Number(a.inline))
     .map((x) => x.l)
@@ -424,7 +453,7 @@ function mergeRow(r, side) {
   const identity = meta?.identity || side.table.byCur.get(r.id)
   const keys = identity ? [...identity.S] : [r.id]
   const representative = side.representatives ? (side.representatives.has(r) || side.representatives.has(meta?.classified)) : !r.duplicateOf
-  const merged = laterNotes(r.later, keys, representative, side)
+  const merged = laterNotes(r.later, r.id, representative, side)
   const next = { ...r, later: merged }
   if (meta) ROW_META.set(next, meta)
   if (until !== null) {
@@ -434,7 +463,7 @@ function mergeRow(r, side) {
   }
   let state = null
   if (representative) {
-    const events = side.unfinishedRows.filter((event) => keys.includes(event.id) && before(event, until))
+    const events = side.unfinishedMap.get(r.id) || []
     const lastEvent = events[events.length - 1]
     if (lastEvent) state = { id: identity.cur, at: lastEvent.at, day: lastEvent.day, choice: lastEvent.choice, note: lastEvent.note || '', history: events.map((event) => event.choice) }
   }
@@ -526,18 +555,12 @@ function attachRefs(row, seq, cross, side = null) {
 function attachLinks(row, seq, cross, side) {
   if (side.representatives && !(side.representatives.has(row) || side.representatives.has(rowMeta(row)?.classified))) return row
   if (!side.representatives && row.duplicateOf) return row
-  const identity = rowMeta(row)?.identity || side.table.byCur.get(row.id)
-  const ownerOf = (key) => side.table.identities.find((candidate) => candidate.S.has(key)) || null
   const seen = new Set()
   const links = []
-  for (const event of side.linkRows) {
-    if (!before(event, side.until)) continue
-    let other = null
-    if (identity?.S.has(event.from)) other = ownerOf(event.to)
-    else if (identity?.S.has(event.to)) other = ownerOf(event.from)
-    if (!other || other.cur === identity.cur || seen.has(other.cur)) continue
-    seen.add(other.cur)
-    const pointer = cross.pointers.get(other.cur)
+  for (const { other, event } of side.linkMap.get(row.id) || []) {
+    if (seen.has(other)) continue
+    seen.add(other)
+    const pointer = cross.pointers.get(other)
     if (!pointer) continue
     const o = pointer.p
     // ② 2.5：隐藏的一头精确只给 { id, sealed: true }：不给 day，也不给联想那天（审23-应改5）
@@ -739,7 +762,7 @@ function indexCrossRef(index, side) {
   for (const e of index.entries) {
     if (side.representatives ? !side.representatives.has(e) : e.dup) continue
     let notes = null
-    const notesOf = () => (notes ??= laterNotes(e.later, e.identity ? [...e.identity.S] : [e.id], true, side))
+    const notesOf = () => (notes ??= laterNotes(e.later, e.id, true, side))
     for (const key of e.identity ? e.identity.S : [e.id, e.formerId].filter(Boolean)) putPointer(pointers, key, e.seq, pointer(e, key), notesOf)
   }
   const cited = new Map()
@@ -1278,6 +1301,11 @@ function appendRecordLine(dir, row) {
     if (size) fs.readSync(fd, lastByte, 0, 1, size - 1)
     const separator = size && lastByte[0] !== 10 ? '\n' : ''
     fs.writeFileSync(fd, separator + JSON.stringify(row) + '\n', 'utf8')
+    // 双写也要等原文落盘，才能向库提交这行对应的文件版本。
+    try { fs.fsyncSync(fd) } catch (cause) {
+      throw new Error('经历未能同步，停写并核对末行再重试。（Could not sync the experience. Stop writes and check the last line before retrying.）', { cause })
+    }
+    if (!size) fsyncDir(dir)
   } finally {
     fs.closeSync(fd)
   }
@@ -1352,11 +1380,11 @@ function rowsById(dir, id) {
 export function markRecalled(dir, id, opts = {}) {
   const target = writeTarget(opts)
   if (!isExperienceKey(id)) return false
-  return writeRecallMarks(dir, [id], target.backend, opts?.query).has(id)
+  return writeRecallMarks(dir, [id], target.backend, opts?.query, { direct: true }).has(id)
 }
 
 // 全量读取并不授权给封存经历记「想起」。同一把写锁里先核完所有身份，再追加第一笔。
-function writeRecallMarks(dir, ids, backend, query) {
+function writeRecallMarks(dir, ids, backend, query, { direct = false } = {}) {
   const written = new Map()
   const missing = id => { throw Object.assign(new Error(notFoundMessage(id)), { code: 'EXPERIENCE_NOT_FOUND' }) }
   try {
@@ -1367,20 +1395,18 @@ function writeRecallMarks(dir, ids, backend, query) {
         if (hit.kind !== 'found') missing(id)
         return hit.cur
       })
-      for (const [i, id] of targets.entries()) {
-        const row = recallEvents.buildRow({ id, query })
-        const fileWrite = () => recallEvents.appendRow(dir, row)
-        if (backend === 'file') fileWrite()
-        else {
-          const result = appendToStore(dir, { events: [{ kind: 'recall', row }], fileWrite })
-          // JSONL 已经生效时，即使库过期，这一笔也算真的写成。
-          if (!result.storeStale && result.events !== 1) continue
-        }
-        written.set(ids[i], row.at)
+      const rows = targets.map(id => recallEvents.buildRow({ id, query }))
+      const fileWrite = () => recallEvents.internals.appendRows(dir, rows)
+      if (backend === 'file') fileWrite()
+      else {
+        // JSONL 已落盘后库提交失败也算记上了，不重复追加。
+        appendToStore(dir, { events: rows.map(row => ({ kind: 'recall', row })), fileWrite })
       }
+      rows.forEach((row, i) => written.set(ids[i], row.at))
     }, { missing: () => missing(ids[0]) })
   } catch (error) {
     if (error?.code === 'EXPERIENCE_NOT_FOUND') throw error
+    if (direct && (error?.code === 'LOCK_TIMEOUT' || error?.code === 'STORE_BUSY')) throw error
   }
   return written
 }

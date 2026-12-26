@@ -3,6 +3,7 @@
 // feeling 是她「后来再想起时」的感觉；当时的感觉在 then.feeling 里，永远不动
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog } from './append-line.js'
 import { withFileLock } from './file-lock.js'
 import { before } from './as-of.js'
 import { readView } from './visibility.js'
@@ -41,19 +42,7 @@ export function appendRow(memDir, row, opts = {}) {
   if (!isValid(row)) throw inputError('later 事件不合格（缺 id / thought），拒绝写入', 'LATER_EVENT_INVALID')
   fs.mkdirSync(memDir, { recursive: true })
   return withFileLock(eventsFile(memDir) + '.lock', () => {
-    const file = eventsFile(memDir)
-    let prefix = ''
-    try {
-      const st = fs.statSync(file)
-      if (st.size) {
-        const fd = fs.openSync(file, 'r')
-        const buf = Buffer.alloc(1)
-        fs.readSync(fd, buf, 0, 1, st.size - 1)
-        fs.closeSync(fd)
-        if (buf[0] !== 10) prefix = '\n'
-      }
-    } catch { }
-    fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+    appendLog(eventsFile(memDir), JSON.stringify(row) + '\n')
     return row
   }, opts)
 }

@@ -94,6 +94,7 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 - **Reading does not create**: `loadAll` / `recall` / `currentView` / `book` / `exportMemory` / `badLines` return empty for a missing directory (0 rows / `null` / an empty book) and **do not** create it, nor do they create a database.
 - **A wrong target touches nothing**: `reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences` pointing at an entry that does not exist return `{ok: false}` **before** writing anything: no empty directory, no half event.
+- A direct `markRecalled` call can throw `LOCK_TIMEOUT` or `STORE_BUSY`. Retry later. If `recall` with `mark: true` times out while recording marks, it returns the results without increasing the counts.
 - `markRecalled(dir, id)` throws `EXPERIENCE_NOT_FOUND` for a missing or sealed experience. It creates no directory and appends no recall event in that case. A `false` return means the mark was not recorded. `eraseExperience` on a directory that does not exist returns `{ok: true, alreadyGone: true}` and does not create it.
 
 ## Write inputs and receipts
@@ -110,13 +111,20 @@ Three boundaries (verified one by one in `tests/mkdir-behavior.test.mjs`):
 
 ## Concurrency
 
+Experience writes sync `self-experience.jsonl` before reporting success. Power loss between append and sync can leave an incomplete last line. Stop writers, save the original and check backups and SQLite. Restore a complete line if available. Remove the fragment after the final newline only if you can confirm the append never completed. Never apply this procedure to seals or tombstones.
+
+Later notes, recall marks, links, audit entries, consolidation suggestions and incremental vector updates are appended in place and synced before success. One recall saves its marks together. Seals and tombstones normally use a synced temporary copy and a rename. If readers keep blocking replacement but allow writes, the library appends and syncs in place. It also preserves symbolic links and multiple hard links this way. Power loss before an in-place sync can leave a partial line.
+
+Export syncs contents before the manifest. Import syncs the merged staging files before writing the recovery journal.
+
 Actual behavior:
 
 - `addExperience` / `reviseExperience` / `setSealed` / `markRecalled` / `setUnfinishedState` / `linkExperiences` writes first take a sibling lock `<parent>/.<directory-name>.write.lock` that stays in place when import replaces the directory, then `.write.lock` inside the directory (both use mkdir), and the read-compute-write happens inside it: an experience is "append one line"; later notes / seals / recalls are separate event files, each with its own lock on top. It is not a transaction, but writers on the same machine and directory are serialized.
 - Appends to event files such as `later-events` / `recall-events` **take one more file lock** (mkdir mutual exclusion); the mkdir in the lock layer retries on Windows EPERM, **rename does not retry**.
 - Writes to `self-settings` and `prompt` are "lock + temp file + rename".
 - `eraseExperience` takes the directory write lock `.write.lock` plus its own `erase.lock`, and rewrites experience / event files through `writeFileAtomic` (temp file + rename); it **does not take** the `.lock` of each event file, so it cannot deadlock against the event-append path (erasing completes even while another process holds an event file's lock). Writers are on the same directory write lock, so "erasing while writing" is either serialized or the writer fails closed. This is still hardening under the single-writer assumption, not a promise about multiple writers (contract section 6).
-- `export` does not take the outer lock. Concurrent writes can therefore leave some files in the snapshot newer than others. `import` holds the outer lock from reading and merging existing history through installation or rollback. Library writers on the same machine take the same lock and wait their turn.
+- `export` and `backup` wait for other writers and check the lock and files around the copy. The current lock holder can export directly. Retry later on `LOCK_TIMEOUT`. Stop programs that edit the files outside the library first.
+- `import` holds the outer lock from reading and merging existing history through installation or rollback. Library writers on the same machine take the same lock and wait their turn.
 
 Import first prepares a complete copy in an `.import-stage-*` directory next to the target, then replaces the target. If copying or verification fails, the original directory is kept; if the replacement fails, it tries to restore the `.pre-import-*` backup. Between the two renames a `<memDir>.import-journal.json` is written (target / backup / stage / phase), and the next `import` / `export` first calls `recoverImport()`: if it crashed between the two renames, the `.pre-import-*` directory is renamed back and the stage and journal are cleaned up; if the new directory is already in place but the journal was not removed, the new directory and the backup are kept and only the journal is cleared. Writes and withdrawals stop if the swap was interrupted. Rerun the import first. If the old directory, stage and target all exist, recovery stops too. Stop writers, keep the journal and confirm the target was recreated. Save that target separately and move it aside before retrying the import. **Usually no manual action is needed**; only when automatic recovery fails are the journal, backup and stage kept and an error reported. In that case rename the backup back by hand using the journal's `backup` field, confirm the contents, then clean up. This procedure has no cross-filesystem transaction or power-loss durability guarantee.
 

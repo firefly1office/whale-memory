@@ -82,7 +82,7 @@ npx -y then-later doctor <记忆目录>
 | 写锁（目录，里面有 `owner.json`） | 目录内 `.write.lock`、`erase.lock`，目录外兄弟锁 `.<目录名>.write.lock`，以及 `later-events.jsonl.lock` 这类「文件名 + `.lock`」：业务写先拿外锁再拿内锁，导入全程拿外锁；事件文件、抽屉、墓碑、审计、事实键、事实卡、自主行动日志、设置各有自己的锁；还有 `prompt-overlay/.lock` |
 | `<锁名>.stale-<进程号>-<UUID>` | 正在清理的过期锁 |
 | `<文件名>.tmp-<进程号>-<后缀>` | 写到一半的临时文件，正式文件不受影响 |
-| `.memory.sqlite.migrating-*` | 没做完的 SQLite 迁移留下的半成品 |
+| `.memory.sqlite.migrating-*` | 迁移中断后留下的库和旁文件。即使没改成正式库名，也可能有完整原文。撤回回执的 `leftoverCopies` 和体检会点名可能有正文的文件。停写，确认迁移已停止且数据齐全后手动清理 |
 
 体检只把库真会产生的名字和形状认成运行中的临时文件：哪个文件会被加锁、临时文件的后缀长什么样，都照写它的代码一个字一个字地对。比如 `later-events.jsonl.lock` 这样的目录会被认出来；你自己的 `notes.tmp-archive/`、`my-photos.lock`、`self-settings.json.tmp-42-keep-my-copy` 都算认不出。
 

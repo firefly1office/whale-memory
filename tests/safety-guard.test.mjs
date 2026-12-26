@@ -11,6 +11,14 @@ import test from 'node:test'
 
 import { assertRegistered, registerTmpRoot, safeRemove, tmpDir } from './_safety.mjs'
 
+// CI 的临时目录常常只有英文，直接跑用例未必能发现这个问题。
+test('测试进程里不要直接调 Windows Node 22 会写错路径或崩溃的 cpSync', () => {
+  const dir = import.meta.dirname
+  const unsafe = fs.readdirSync(dir).filter(name => name.endsWith('.test.mjs') &&
+    /\bcpSync\s*\(/.test(fs.readFileSync(path.join(dir, name), 'utf8')))
+  assert.deepEqual(unsafe, [], '复制测试材料请用 tools/lib/copy-tree.mjs：' + unsafe.join(', '))
+})
+
 test('拒绝删除仓库里的文件（哪怕仓库就在临时目录下）', () => {
   const file = path.resolve('package.json')
   assert.ok(fs.existsSync(file), '工作区应有 package.json')

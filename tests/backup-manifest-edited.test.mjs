@@ -5,6 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -171,7 +172,7 @@ for (const [name, zh, en] of [['tombstones.jsonl', '撤回过的经历会重新�
     assert.deepEqual(digest(pkg), before)
     // 文档：没有别的备份可用时，把清单以外的文件拷进一个新的记忆目录
     const by = path.join(dir, 'by-hand', MEM)
-    fs.cpSync(pkg, by, { recursive: true })
+    copyTree(pkg, by)
     fs.rmSync(path.join(by, 'manifest.json'))
     assert.deepEqual(exp.loadAll(by).map((r) => r.then.text), ['灯塔的潮汐表抄完了'])
   })

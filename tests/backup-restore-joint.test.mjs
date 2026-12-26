@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -64,7 +65,7 @@ sq('旧 id 在 JSONL 里是两条共用的、过期的库里只见过一条：�
   rawFact(mem, '那天.地点', '码头', MINUTE_ID)
   const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
   const target = fresh(t)
-  fs.cpSync(mem, target, { recursive: true })
+  copyTree(mem, target)
   // 统一身份 ① fix2 保守规则（brief-fix2-conservative）：A 有共用的旧 id，撤回直接拒绝、零改动（不再走到导入那一步）
   void pkg
   assert.throws(() => eraseExperience(target, { id: A, reason: '测试：撤回', actor: 'self' }), (e) => e.code === 'ERASE_SHARED_ALIAS')

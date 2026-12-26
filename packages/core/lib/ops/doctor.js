@@ -11,7 +11,7 @@
 // 不是记忆 CLI 的 --data 数据根。
 //
 // --json 打一个对象：{ version, dir, at, ok, checks: [{ name, ok, detail }], notices: [..] }；
-// notices（0.41 起）是不算失败的提醒，现在有两种：想象抽屉文件超过 LIMITS.warnBytes（只给大小）；
+// notices（0.41 起）是不算失败的提醒，包括向量末尾缺换行、想象抽屉文件超过 LIMITS.warnBytes（只给大小）；
 // 目录里有撤回管不到、里面有正文的旧副本（只给文件名）。
 // 不带 --json 打中文人读版本（一行一项）。
 //
@@ -37,6 +37,7 @@ import * as tombstones from '../tombstones.js'
 import * as audit from '../audit.js'
 import * as imagined from '../imagined.js'
 import { DB_FILE } from '../sqlite-store.js'
+import { VECTORS_FILE } from '../vector-file.js'
 import { DERIVED_OWNERS } from '../withdrawal-plan.js'
 import { readIdentityTable } from '../record-identity.js'
 import { damagedLines, damagedRows, tellDamage } from './damage.js'
@@ -162,7 +163,7 @@ function checkLines(files, dirOk = true, orphaned = []) {
 }
 
 // 夜间整理的建议不算「七个文件」（多数目录没有它），但它有坏行时整理会停下，也要说出来。
-// 按意思找的向量坏一行，只当那一段没算过，下次补算就好，不用报
+// 向量是可重算的缓存，末尾没写完只给提醒。
 function derivedBad(dir) {
   return DERIVED_OWNERS.filter(({ name }) => KNOWN_FILES[name].category !== 'runtime').map(({ name, valid }) => {
     let text = ''
@@ -176,6 +177,9 @@ function derivedBad(dir) {
 
 function checkBad(main, dir, inv) {
   const rows = checkRows(main, dir)
+  if (rows.badLines) {
+    rows.detail += '。停写并另存原文件，核对备份和 SQLite，有完整行就恢复。封存、墓碑和审计须保留现场并核清历史。其他文件仅在确认是未完成的追加后才移除末行残片。'
+  }
   const byteFiles = inv.files.filter((f) => f.type === 'file' && KNOWN_FILES[f.name]
     && f.category !== 'runtime' && /[.]jsonl?$/.test(f.name)).map((f) => f.name)
   let problem
@@ -437,7 +441,27 @@ function drawerNotices(dir) {
 function leftoverNotices(inv) {
   const names = inv.files.filter((f) => isLeftoverCopy(f.name, f.type)).map((f) => f.name)
   if (!names.length) return []
+  if (names.some(name => name.startsWith('.memory.sqlite.migrating-'))) {
+    return ['旧副本或迁移临时库可能仍有撤回过的原文（' + names.join('、') + '）。停写，确认迁移已经停止、数据齐全后再手动清理。（Old copies or migration files may contain withdrawn text. Stop writers and confirm migration has stopped and all data is accounted for before removing them.）']
+  }
   return ['目录里有 ' + names.length + ' 个旧副本（' + names.join('、') + '）：库不再读，里面却有完整正文，撤回经历时碰不到它们。确认现在的数据没问题、里面也没有要补回来的，再手动删掉']
+}
+
+// 向量可能有几十兆，只看末字节。没有换行并不能证明内容损坏。
+function vectorNotices(dir, inv) {
+  const name = VECTORS_FILE
+  const file = inv.files.find(f => f.name === name && f.type === 'file')
+  if (!file?.bytes) return []
+  try {
+    const fd = fs.openSync(path.join(dir, name), 'r')
+    try {
+      const last = Buffer.alloc(1)
+      if (fs.readSync(fd, last, 0, 1, file.bytes - 1) && last[0] !== 10) {
+        return [name + ' 末尾缺少换行，可能写入中断。下次补算向量会重新核对，不用手改。']
+      }
+    } finally { fs.closeSync(fd) }
+  } catch { return [name + ' 读不出来，请检查文件权限后再补算向量。'] }
+  return []
 }
 
 /** 跑一遍体检：返回 { version, dir, at, ok, checks, inventory }。不改数据（SQLite 自己的合并见文件开头）。 */
@@ -459,7 +483,7 @@ export function runDoctor(dir) {
     checkInventory(inv)
   ]
   // 提醒不算没通过，不进任何一项的 detail：程序看 notices，人读版在结尾打「提醒：」
-  const notices = [...drawerNotices(target), ...leftoverNotices(inv)]
+  const notices = [...drawerNotices(target), ...leftoverNotices(inv), ...vectorNotices(target, inv)]
   return {
     version: VERSION,
     dir: target,

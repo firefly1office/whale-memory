@@ -5,6 +5,7 @@ import path from 'node:path'
 import { askTwice, malformed, maybeTooLong } from './embed-error.js'
 import { quiz } from './embed-quiz.js'
 import { isLockTimeout, withWriteLock, writeFileAtomic } from './file-lock.js'
+import { appendLog } from './append-line.js'
 import { fileVersion, isAppendOnly } from './file-version.js'
 import { searchError, searchablePassages } from './memory-search.js'
 import { PROBE, VECTORS_FILE, keyOf, packVector, readVectors, sameModel, unit, unpackVector } from './vector-file.js'
@@ -157,7 +158,7 @@ export async function fillVectors(dir, { embed, embedKind, max = Infinity, skip 
     if (!tidy || kept.size !== texts || !same) {
       const first = JSON.stringify({ v: 1, type: 'probe', model: embedKind, languages, vector: probe })
       writeFileAtomic(file, [first, ...lines.map(({ line }) => line)].join('\n') + '\n')
-    } else if (add.length) fs.appendFileSync(file, add.map(({ line }) => line + '\n').join(''))
+    } else if (add.length) appendLog(file, add.map(({ line }) => line + '\n').join(''))
     fresh = new Map()
     done.added += add.length
     done.removed += texts - kept.size

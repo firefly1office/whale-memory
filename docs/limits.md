@@ -101,6 +101,7 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
   返回空（0 条 / `null` / 空书），**不会**把目录建出来，也不会顺手建库。
 - **目标错了就不碰**：`reviseExperience` / `setSealed` / `setUnfinishedState` / `linkExperiences`
   指向不存在的记录时，在写任何东西**之前**就返回 `{ok: false}`——不会留下空目录、也不会留下半条事件。
+- 单独调用 `markRecalled` 等不到写锁时抛出 `LOCK_TIMEOUT` 或 `STORE_BUSY`，可稍后重试。`recall` 带 `mark: true` 时，如果只是记想起时等不到锁，仍返回结果，次数不增加。
 - `markRecalled(dir, id)` 遇到不存在或已封存的经历会抛 `EXPERIENCE_NOT_FOUND`，不建目录，也不写想起事件。返回 `false` 表示没记上。`eraseExperience` 对不存在的目录返回 `{ok: true, alreadyGone: true}`，不建目录。
 
 ## 写入参数和回执
@@ -117,6 +118,12 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
 
 ## 并发
 
+写经历时，返回成功前会同步 `self-experience.jsonl`。如果断在追加与同步之间，末行可能只写了一半。先停写，另存原件，查备份和 SQLite。有完整行就恢复，只有确认这次追加未完成时，才移除最后一个换行后的残片。不要据此删除封存或墓碑的坏行。
+
+后记、想起、关联、审计、归并建议和向量增量在原文件追加，同步后才报成功。一次召回的多条想起一起写入。封存和墓碑优先在临时副本追加，同步后换名。读者持续阻止换名但允许写入时，或原文件有多个硬链接、是符号链接时，改为原地追加并同步。原地追加若在同步前断电，可能留下半行。
+
+导出先同步内容再同步清单，导入在写恢复日志前同步合并后的暂存文件。
+
 实际行为：
 
 - `addExperience` / `reviseExperience` / `setSealed` / `markRecalled` / `setUnfinishedState` / `linkExperiences`
@@ -129,7 +136,8 @@ node adapters/cli/memory-cli.mjs purge --data <数据根目录> --yes true  # �
   （别的进程正持有某个事件文件的锁时，擦除照常完成）。
   写者也在同一把目录写锁上，所以“一边擦除一边写”要么串行、要么写者 fail closed。
   这仍然是“单写者”假设下的加固，不是对多写者的承诺（契约第六节）。
-- `export` 不拿目录外写锁：宿主还在写的时候导出，仍可能拿到一个文件新、一个文件旧的快照。`import` 从读现有历史、合并、安装到回滚，全程拿目录外兄弟锁；业务写也拿这把锁，所以同机按库内入口写入的进程会和导入串行。
+- `export` 和 `backup` 会等其他调用持有的目录外写锁，复制前后还会核对锁和文件变化。当前调用已持有外锁时可以直接导出。遇到 `LOCK_TIMEOUT` 请稍后重试。直接改文件的程序仍需先停写。
+- `import` 从读现有历史、合并、安装到回滚，全程拿目录外兄弟锁；业务写也拿这把锁，所以同机按库内入口写入的进程会和导入串行。
 
 导入会先在目标旁的 `.import-stage-*` 目录里准备完整副本，再替换目标。复制或校验失败时原目录保留；替换报错时尝试还原 `.pre-import-*` 备份。两步改名之间会写 `<memDir>.import-journal.json`（含 target/backup/stage/phase），下次 `import` / `export` 会先调 `recoverImport()`：崩在两次 rename 之间 → 自动把 `.pre-import-*` 改回记忆目录并清 stage/日志；新目录已装好但日志没删 → 保留新目录与备份、只清日志。如果断在两次改名之间，写入和撤回会停下，先重跑导入。旧目录、暂存和目标同时在时，恢复也会停下。停写并保留日志，核实目标是另建的以后，将它另存并移开，再重跑导入。**通常不需要人工干预**；只有自动恢复失败时才保留 journal、备份与暂存目录并报错，按 journal 的 `backup` 字段人工改名回去，确认内容后再清理。这套流程没有跨文件系统事务或断电持久性保证。
 

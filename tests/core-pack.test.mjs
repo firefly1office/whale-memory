@@ -5,6 +5,7 @@
 // 跑不了 npm 的环境（没装 npm）整组跳过并写明原因。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import zlib from 'node:zlib'
@@ -183,7 +184,7 @@ test('解包后的包目录：不靠仓库其余部分，then-later doctor 与 w
 
   // 装进 node_modules 后按包名引子路径：exports 里登记的每一条都要真能 import（./serve 是起服务的脚本，不 import）
   const consumer = path.join(tmp, 'consumer')
-  fs.cpSync(pkg, path.join(consumer, 'node_modules', 'then-later'), { recursive: true })
+  copyTree(pkg, path.join(consumer, 'node_modules', 'then-later'))
   fs.writeFileSync(path.join(consumer, 'package.json'), '{"name":"consumer","private":true,"type":"module"}')
   fs.writeFileSync(path.join(consumer, 'probe.mjs'), [
     "const subs = JSON.parse(process.argv[2]); const out = {}",

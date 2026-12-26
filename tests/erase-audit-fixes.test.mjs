@@ -9,6 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -306,7 +307,7 @@ eraseExperience(process.argv[4], { id: process.argv[5], reason: '她要求忘掉
   let died = 0
   for (let k = 1; k < 60; k++) {
     const dir = path.join(path.dirname(base), 'k' + k)
-    fs.cpSync(base, dir, { recursive: true })
+    copyTree(base, dir)
     const r = spawnSync(process.execPath, ['--no-warnings', script, String(k), pathToFileURL(path.join(root, 'packages/core/lib/erase.js')).href, dir, a.id], { encoding: 'utf8' })
     if (r.status === 0) break
     assert.equal(r.status, 83, r.stderr)

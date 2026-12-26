@@ -27,6 +27,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { withFileLock, withWriteLock, writeFileAtomic } from './file-lock.js'
 import { readLines } from './jsonl-stream.js'
+import { syncLog } from './append-line.js'
 import * as tombstones from './tombstones.js'
 import * as audit from './audit.js'
 import { eraseReadiness, eraseFromStore, eraseStoreConflicts, storeRecordJson, refreshStoreSources } from './sqlite-store.js'
@@ -206,7 +207,7 @@ function clearTemps(dir, current, gone) {
     const file = path.join(dir, e.name)
     try {
       inodes.push(fs.statSync(file, { bigint: true }).ino)
-      // 算出来的东西丢了重算就有，不用核
+      // 派生文件可以重算。
       if (!spec.derived && !accounted(spec.name, fs.readFileSync(file, 'utf8'), current, gone, (stock ??= stockOf(current)))) stuck.push(e.name)
       else fs.rmSync(file, { force: true })
     } catch { stuck.push(e.name) }
@@ -227,6 +228,9 @@ function leftoverCopies(dir, { stuck = [], unchecked = false } = {}) {
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => isLeftoverCopy(e.name, e.isFile() ? 'file' : 'other')).map((e) => e.name) } catch { unchecked = true }
   names = [...names, ...stuck].sort()
   const result = names.length ? { leftoverCopies: names } : {}
+  if (names.some(name => name.startsWith('.memory.sqlite.migrating-'))) {
+    result.warning = '迁移临时库可能仍有原文。停写，确认迁移已停止且数据齐全后手动清理。（Migration files may still contain withdrawn text. Stop writers and verify migration has stopped and all data is accounted for before removing them.）'
+  }
   if (unchecked) {
     result.uncheckedDirectory = path.resolve(dir)
     result.warning = '目录列不出来，副本没核清。目录可读后用同一个 id 再撤一次。（Could not list the directory to check for copies. Retry the withdrawal with the same id once it is readable.）'
@@ -381,12 +385,13 @@ export function eraseExperience(dir, { id, reason = '', actor = '', now = new Da
     const journal = []
     let derived = 0
     // 6) 墓碑先于任何删除落盘；有弱旧 id 的撤不了，所以 shared 总是空的。重撤不写第二条墓碑。
-    if (!retired) {
-      try {
+    try {
+      if (retired) syncLog(tombstones.eventsFile(dir)) // 上次写进去、同步却报错的，删原文之前先等它落盘
+      else {
         tombstones.append(dir, { v: 1, id: key, ids: [...new Set([key, ...basis.own])], at, reason: String(reason).trim(), actor: actorText, hash, basis: { ...basis, shared: [] } })
-      } catch (error) {
-        throw coded('墓碑写失败：' + String(error && error.message ? error.message : error) + '。（tombstone write failed）', 'ERASE_TOMBSTONE_FAILED', { cause: error })
       }
+    } catch (error) {
+      throw coded('墓碑写失败：' + String(error && error.message ? error.message : error) + '。（tombstone write failed）', 'ERASE_TOMBSTONE_FAILED', { cause: error })
     }
     let completed = null
     try {

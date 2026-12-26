@@ -8,6 +8,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { makeTempRoot, removeRoot, sleep, waitFor } from './test-harness.mjs'
+import { copyDirectory } from './install-candidate.mjs'
 import { createMcpSession } from './mcp.mjs'
 import { acquire } from './backend/lease.mjs'
 import { vault } from './backend/core/vault.mjs'
@@ -123,7 +124,7 @@ test('指针没指到的书桌：stderr 和 desk_status 报数和目录名，不
   await first.close()
   // 旧版两个客户端同时首启会留下这样的第二张。
   const [kept] = fixturesIn(root)
-  fs.cpSync(path.join(root, kept), path.join(root, 'front-fixture-left01'), { recursive: true })
+  copyDirectory(path.join(root, kept), path.join(root, 'front-fixture-left01'))
   const client = open()
   await client.init()
   const status = await client.call('desk_status')

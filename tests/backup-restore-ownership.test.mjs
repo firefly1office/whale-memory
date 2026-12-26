@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -76,7 +77,7 @@ sq('库里记录的主键和内容里的 id 对不上、又牵涉到撤回过的
   migrate(mem)
   const a = exp.addExperience(mem, { text: '要撤回的' }, { backend: 'sqlite' })
   const target = path.join(tmp(t), 'plugin-data', 'biomimetic-memory')
-  fs.cpSync(mem, target, { recursive: true })
+  copyTree(mem, target)
   eraseExperience(target, { id: a.id, reason: '测试：撤回', actor: 'self' })
   const db = new sqlite.DatabaseSync(path.join(mem, 'memory.sqlite'))
   const row = db.prepare('SELECT json FROM records WHERE id = ?').get(a.id)
@@ -98,7 +99,7 @@ sq('旧 id 只有库里认得：身份核不清时保守拒绝撤回，原始库
   rawFact(mem, '旧事.地点', '码头', MINUTE_ID)
   const pkg = archive.exportArchive(mem, out, { name: 'pkg' })
   const target = path.join(tmp(t), 'plugin-data', 'biomimetic-memory')
-  fs.cpSync(mem, target, { recursive: true })
+  copyTree(mem, target)
   // 统一身份 ① fix2 保守规则（brief-fix2-conservative）：只在库里、又带旧 id 的记录，身份核不清，撤回拒绝、零改动（只写库归 ③）
   void pkg
   const tombsBefore = fs.existsSync(path.join(target, 'tombstones.jsonl'))

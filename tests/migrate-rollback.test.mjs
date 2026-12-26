@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { safeRemove, tmpDir } from './_safety.mjs'
@@ -44,7 +45,7 @@ function cut(t, data, { migrate, events }) {
   const mem = memOf(data)
   const whole = tmpDir('whale-rollback-whole-')
   t.after(() => safeRemove(whole))
-  fs.cpSync(mem, memOf(whole), { recursive: true })
+  copyTree(mem, memOf(whole))
   const out = migrate({ dataDir: whole, apply: true, backupDir: path.join(data, 'backups') })
   assert.equal(out.ok, true, JSON.stringify(out))
   fs.copyFileSync(path.join(memOf(whole), events), path.join(mem, events))

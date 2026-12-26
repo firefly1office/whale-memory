@@ -41,6 +41,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { withFileLock } from './file-lock.js'
+import { appendLog } from './append-line.js'
 import { readLines, READ_CHUNK } from './jsonl-stream.js'
 import { currentView, recall as recallInner } from './self-experience.js'
 
@@ -95,25 +96,18 @@ export function record(memDir, { at = new Date().toISOString(), actor, action, i
   fs.mkdirSync(memDir, { recursive: true })
   return withFileLock(eventsFile(memDir) + '.lock', () => {
     const file = eventsFile(memDir)
-    let prefix = ''
     let prev = GENESIS
     try {
       const fd = fs.openSync(file, 'r')
       try {
-        const st = fs.fstatSync(fd)
-        if (st.size) {
-          const buf = Buffer.alloc(1)
-          fs.readSync(fd, buf, 0, 1, st.size - 1)
-          if (buf[0] !== 10) prefix = '\n'
-        }
-        prev = lastSeal(fd, st.size)
+        prev = lastSeal(fd, fs.fstatSync(fd).size)
       } finally { fs.closeSync(fd) }
     } catch (error) {
       if (error.code !== 'ENOENT') throw unreadable(error)
     }
     row.prev = prev
     row.hash = seal(row)
-    fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+    appendLog(file, JSON.stringify(row) + '\n')
     return row
   })
 }

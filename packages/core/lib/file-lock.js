@@ -5,7 +5,7 @@
 // - 同一台机器：用 pid 存活校验（process.kill(pid, 0)）。持有者还活着就绝不抢，哪怕锁很旧。
 // - 别的机器/认不出持有者：用心跳判断；心跳过期才回收。心跳只在拿到锁时写一次，
 //   所以跨机共享目录上的长任务仍可能被误判——跨机写入应在更高层串行化。
-// - 回收先原子 rename 成 tombstone，只有一个竞争者能 rename 成功，避免两个写入者同时进入。
+// - 回收者要互斥并重核身份：只靠 rename，迟到的竞争者可能搬走下一把锁。
 // - 释放时核对 token，只删自己的锁，不误删别人刚抢到的锁。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -41,6 +41,16 @@ export function outerWriteLockPath(dir) {
 // 本进程正在 withWriteLock 里的目录（同步调用栈里的重入用）。锁里的代码都是同步的，同一进程里不会交错。
 // 只认 withWriteLock 自己拿的锁：别人用 withOuterWriteLock 拿着外锁（比如导入）时，业务写照样要等。
 const heldWrite = new Set()
+// 这个进程此刻拿着的锁，按令牌记：导出时要分清外锁是自己拿着的，还是别的写者。
+const heldTokens = new Set()
+/** 别的写者还在写吗。只看不抢，也不留东西；持有者已经死了、锁还留着，不算在写。 */
+function otherWriterActive(dir) {
+  const lock = outerWriteLockPath(dir)
+  const stats = fs.statSync(lock, { throwIfNoEntry: false })
+  if (!stats) return false
+  const owner = readOwner(lock)
+  return !heldTokens.has(owner?.token) && !isStale(owner, stats, DEFAULT_STALE_MS)
+}
 
 /** 换目录时也稳定的兄弟锁。导入全程持有；业务写在外锁里再拿目录内旧锁。 */
 export function withOuterWriteLock(dir, fn, { timeoutMs = writeLockTimeoutMs, pollMs = 5, ...rest } = {}) {
@@ -142,10 +152,14 @@ export function fsyncDir(dir) {
   } catch { }
 }
 
-function renameWithRetry(from, to) {
+function renameWithRetry(from, to, { allowBusy = false } = {}) {
   for (let attempt = 0; ; attempt += 1) {
-    try { return fs.renameSync(from, to) } catch (error) {
-      if (attempt >= 9 || !BUSY.has(error.code)) throw error
+    try { fs.renameSync(from, to); return true } catch (error) {
+      if (!BUSY.has(error.code)) throw error
+      if (attempt >= 9) {
+        if (allowBusy && error.code !== 'ENOENT') return false
+        throw error
+      }
       sleep(10)
     }
   }
@@ -163,21 +177,26 @@ export function withFileLock(lockPath, fn, { timeoutMs = DEFAULT_TIMEOUT_MS, sta
     acquiredAt: Date.now(),
     heartbeatAt: Date.now()
   }
-  const start = Date.now()
+  // 心跳要能跨进程比较，等待预算只看单调时间，免得校时把等待拉长。
+  const start = performance.now()
   for (;;) {
     if (acquire(lockPath, owner)) break
     // 过时锁只在持有者已退出（或跨机心跳过期）时回收；活着就继续等。
-    tryReclaimIfStale(lockPath, staleAfter)
+    tryReclaimIfStale(lockPath, staleAfter, owner)
     // code 是给上层分辨「稍后重试」用的（本机服务据此回 503）；消息原文不变，按消息判断的旧代码照常工作
-    if (Date.now() - start >= waitMs) throw Object.assign(new Error(LOCKED_MESSAGE), { code: 'LOCK_TIMEOUT' })
+    if (performance.now() - start >= waitMs) throw Object.assign(new Error(LOCKED_MESSAGE), { code: 'LOCK_TIMEOUT' })
     sleep(interval)
   }
-  try { return fn() } finally { release(lockPath, token) }
+  heldTokens.add(token)
+  try { return fn() } finally {
+    release(lockPath, token)
+    heldTokens.delete(token)
+  }
 }
 
-function acquire(lockPath, owner) {
+function acquire(lockPath, owner, createParent = true) {
   try {
-    fs.mkdirSync(path.dirname(lockPath), { recursive: true })
+    if (createParent) fs.mkdirSync(path.dirname(lockPath), { recursive: true })
     fs.mkdirSync(lockPath)
   } catch (error) {
     if (error.code === 'EEXIST') return false
@@ -187,6 +206,7 @@ function acquire(lockPath, owner) {
   try {
     fs.writeFileSync(path.join(lockPath, OWNER_FILE), JSON.stringify(owner), 'utf8')
   } catch (error) {
+    if (!createParent && BUSY.has(error.code)) return false
     try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
     throw error
   }
@@ -220,23 +240,38 @@ function ownerStatus(owner) {
   return 'unknown'
 }
 
+// 持有者死了，或者认不出是谁、心跳也早过期了
+function isStale(owner, stats, staleMs) {
+  if (!owner) return Date.now() - stats.mtimeMs > staleMs
+  const status = ownerStatus(owner)
+  if (status !== 'unknown') return status === 'dead'
+  return Date.now() - (Number(owner.heartbeatAt) || Number(owner.acquiredAt) || stats.mtimeMs) > staleMs
+}
+
 // 返回 true 表示这轮尝试过回收（或锁已经不在），调用方睡一下再重试
-function tryReclaimIfStale(lockPath, staleMs) {
+function tryReclaimIfStale(lockPath, staleMs, claimant) {
   let stats
   try { stats = fs.statSync(lockPath) } catch { return true }
-  const now = Date.now()
-  const age = now - stats.mtimeMs
   const owner = readOwner(lockPath)
-  if (owner) {
-    const status = ownerStatus(owner)
-    if (status === 'alive') return false
-    if (status === 'dead') return takeOver(lockPath)
-    const beat = Number(owner.heartbeatAt) || Number(owner.acquiredAt) || stats.mtimeMs
-    if (now - beat <= staleMs) return false
-    return takeOver(lockPath)
+  if (!isStale(owner, stats, staleMs)) return false
+
+  // 把回收锁放在旧锁里面，改名时一起带走。回收者自己被杀，也能用同一规则接手。
+  const guard = path.join(lockPath, '.reclaim')
+  if (!acquire(guard, claimant, false)) {
+    if (fs.existsSync(guard)) tryReclaimIfStale(guard, staleMs, claimant)
+    return false
   }
-  if (age <= staleMs) return false
-  return takeOver(lockPath)
+  let moved = false
+  try {
+    const current = fs.statSync(lockPath, { throwIfNoEntry: false })
+    if (!current || current.dev !== stats.dev || current.ino !== stats.ino || current.birthtimeMs !== stats.birthtimeMs) return false
+    const again = readOwner(lockPath)
+    if (JSON.stringify(again) !== JSON.stringify(owner)) return false
+    moved = takeOver(lockPath)
+    return moved
+  } finally {
+    if (!moved) release(guard, claimant.token)
+  }
 }
 
 function takeOver(lockPath) {
@@ -299,8 +334,11 @@ function release(lockPath, token) {
   try { fs.rmSync(lockPath, { recursive: true, force: true }) } catch { }
 }
 
+// 只给库里别的模块用，不是对外的接口
+export const internals = { otherWriterActive, renameWithRetry, sleep }
+
 // 阻塞式小睡，不空转 CPU；Node 主线程允许 Atomics.wait
 const sleepBuf = new Int32Array(new SharedArrayBuffer(4))
 function sleep(ms) {
-  try { Atomics.wait(sleepBuf, 0, 0, ms) } catch { const t = Date.now(); while (Date.now() - t < ms) { } }
+  try { Atomics.wait(sleepBuf, 0, 0, ms) } catch { const t = performance.now(); while (performance.now() - t < ms) { } }
 }

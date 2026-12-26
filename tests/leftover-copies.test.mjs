@@ -127,6 +127,25 @@ test('旧版本留下的库副本：不自动删；撤回的回执和体检都�
   assert.equal(JSON.stringify(report).includes(SECRET), false)
 })
 
+test('迁移中断的临时库和日志可能有原文，撤回和体检都提醒，不跟着打包', t => {
+  const dir = tmp(t)
+  const { id } = exp.addExperience(dir, { text: SECRET })
+  const db = '.memory.sqlite.migrating-123-mf3k2a1bx7q2'
+  const names = [db, db + '-journal', db + '-wal']
+  for (const name of names) {
+    fs.writeFileSync(path.join(dir, name), SECRET)
+    assert.equal(skipInBackup(name, 'file'), true)
+  }
+  for (const name of [db + '-shm', '.memory.sqlite.migrating-old']) fs.writeFileSync(path.join(dir, name), '')
+  const res = eraseExperience(dir, { id, reason: '虚构', actor: 'self' })
+  assert.deepEqual(res.leftoverCopies, names)
+  assert.match(res.warning, /原文.*withdrawn/)
+  const notice = runDoctor(dir).notices.join(' ')
+  for (const name of names) assert.ok(notice.includes(name))
+  assert.match(notice, /撤回.*withdraw/i)
+  assert.ok(!notice.includes(dir) && !notice.includes(SECRET))
+})
+
 test('旧副本的名字：只认工具真会写的格式；照旧打进备份包', () => {
   assert.equal(classifyName(OLD_COPY).category, 'record')
   assert.match(classifyName(OLD_COPY).what, /完整正文/)

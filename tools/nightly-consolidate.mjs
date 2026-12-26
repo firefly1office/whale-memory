@@ -28,6 +28,7 @@ import { loadAll } from '../packages/core/lib/self-experience.js'
 import * as laterEvents from '../packages/core/lib/later-events.js'
 import { normalizeText, queryTerms } from '../packages/core/lib/query-match.js'
 import { withFileLock, withWriteLock } from '../packages/core/lib/file-lock.js'
+import { appendLog, syncLog } from '../packages/core/lib/append-line.js'
 import { indentFollowing, oneLine } from '../packages/core/lib/stored-lines.js'
 import { isConsolidateEvent } from '../packages/core/lib/withdrawal-plan.js'
 import { isMainModule } from './lib/is-main.mjs'
@@ -574,18 +575,7 @@ export function appendEvents(memDir, events, { now = Date.now() } = {}) {
   const file = eventsFile(memDir)
   const rows = events.map((event) => toEventRow(event, now))
   return withFileLock(file + '.lock', () => {
-    let prefix = ''
-    try {
-      const st = fs.statSync(file)
-      if (st.size) {
-        const fd = fs.openSync(file, 'r')
-        const buf = Buffer.alloc(1)
-        fs.readSync(fd, buf, 0, 1, st.size - 1)
-        fs.closeSync(fd)
-        if (buf[0] !== 10) prefix = '\n'
-      }
-    } catch { }
-    fs.appendFileSync(file, prefix + rows.map((row) => JSON.stringify(row) + '\n').join(''), 'utf8')
+    appendLog(file, rows.map((row) => JSON.stringify(row) + '\n').join(''))
     return rows
   })
 }
@@ -609,6 +599,7 @@ export function writeSuggestions(memDir, suggestions, { now = Date.now() } = {})
     const open = stillOpen(memDir, suggestions)
     const already = new Set(readEventLog(memDir).rows.map((row) => row.id))
     const fresh = suggestions.filter((s) => !already.has(s.id))
+    if (fresh.length < suggestions.length) syncLog(eventsFile(memDir)) // 上次写进去、同步却报错的，这次等它落盘
     const still = fresh.filter((s) => open.includes(s))
     const written = appendEvents(memDir, still.map(({ type, id, ids, summary, reason }) => ({ type, id, ids, summary, reason })), { now })
     return { written, changed: fresh.length - still.length, open }
@@ -707,6 +698,7 @@ function run(argv) {
     if (args.undo) {
       const undo = planUndo(log.rows, { id: args.id })
       if (undo.noop) {
+        syncLog(eventsFile(dir))
         if (args.json) {
           process.stdout.write(JSON.stringify({ ok: true, dir, undo: { id: undo.targetId, noop: true } }) + '\n')
         } else {

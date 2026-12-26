@@ -3,6 +3,7 @@
 import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog, syncLog } from './append-line.js'
 import { withFileLock, withWriteLock } from './file-lock.js'
 import { before } from './as-of.js'
 import { readView, sealedSwitch, dropMarked } from './visibility.js'
@@ -29,19 +30,7 @@ function makeRow({ id, choice, note }) {
 
 // 调用前必须已经持有锁；append 和 decide 共用这一层，避免同一次选择被锁外读到两次
 function appendUnlocked(memDir, row) {
-  const file = eventsFile(memDir)
-  let prefix = ''
-  try {
-    const st = fs.statSync(file)
-    if (st.size) {
-      const fd = fs.openSync(file, 'r')
-      const buf = Buffer.alloc(1)
-      fs.readSync(fd, buf, 0, 1, st.size - 1)
-      fs.closeSync(fd)
-      if (buf[0] !== 10) prefix = '\n'
-    }
-  } catch { }
-  fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+  appendLog(eventsFile(memDir), JSON.stringify(row) + '\n')
   return row
 }
 
@@ -63,7 +52,10 @@ function decideWithKeys(memDir, { id, keys = [id], choice, note = '' } = {}, opt
   return withWriteLock(memDir, () => withFileLock(eventsFile(memDir) + '.lock', () => {
     const rows = readRaw(memDir).rows.filter((r) => own.has(r.id))
     const last = rows[rows.length - 1] || null
-    if (last && last.choice === choice) return { row: last, noop: true }
+    if (last && last.choice === choice) {
+      syncLog(eventsFile(memDir))
+      return { row: last, noop: true }
+    }
     if (choice === 'reopen' && !last) return { row: null, noop: true }
     return { row: appendUnlocked(memDir, makeRow({ id, choice, note })), noop: false }
   }, opts), { ...opts, create: true })

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import os from 'node:os'
 import path from 'node:path'
@@ -42,7 +43,7 @@ test('系统答不了真实路径的盘上（内存盘一类），导出照样�
 test('import rejects a backup nested inside its target before moving any data', (t) => {
   const { target, archive } = fixture(t)
   const nested = path.join(target, 'backup')
-  fs.cpSync(archive, nested, { recursive: true })
+  copyTree(archive, nested)
   assert.throws(() => importArchive(nested, target, { force: true }), /overlap|inside/i)
   assert.equal(fs.readFileSync(path.join(target, 'original.txt'), 'utf8'), 'old-memory')
   assert.ok(fs.existsSync(path.join(nested, 'manifest.json')))
@@ -98,7 +99,7 @@ test('overlap detection resolves directory junctions before export and import', 
   fs.symlinkSync(source, alias, 'junction')
   assert.throws(() => exportArchive(source, alias, { name: 'nested' }), /inside/)
   const nested = path.join(source, 'backup')
-  fs.cpSync(archive, nested, { recursive: true })
+  copyTree(archive, nested)
   assert.throws(() => importArchive(nested, alias, { force: true }), /overlap/)
   assert.equal(fs.readFileSync(path.join(source, 'a.txt'), 'utf8'), 'new-a')
 })

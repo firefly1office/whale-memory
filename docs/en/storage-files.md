@@ -82,7 +82,7 @@ With the `sqlite` backend, experiences and the six event kinds (later notes, sea
 | Write locks (directories containing `owner.json`) | `.write.lock`, `erase.lock`, and "file name + `.lock`" such as `later-events.jsonl.lock`. Only these files get locked: later notes, seals, recalls, unfinished, links, chapters, the drawer, tombstones, audit, fact keys, fact cards, the self-action log and settings. Plus `prompt-overlay/.lock` |
 | `<lock>.stale-<pid>-<UUID>` | Expired locks being cleaned up |
 | `<file>.tmp-<pid>-<suffix>` | Half-written temporary files; the real file is unaffected |
-| `.memory.sqlite.migrating-*` | Leftovers from an interrupted SQLite migration |
+| `.memory.sqlite.migrating-*` | An interrupted migration can leave a database and side files containing full text. The withdrawal receipt lists possible copies in `leftoverCopies` and the health check flags them. Stop writers and confirm migration has stopped and all data is accounted for before removing them. |
 
 The health check only treats names and shapes the library actually produces as runtime files: which files get locked and what temporary-file suffixes look like are matched character by character against the code that writes them. A directory such as `later-events.jsonl.lock` is recognized; your own `notes.tmp-archive/`, `my-photos.lock` or `self-settings.json.tmp-42-keep-my-copy` is reported as unrecognized.
 

@@ -18,6 +18,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -131,7 +132,7 @@ async function collect() {
   try {
     for (const tier of ['t1', 't2', 't3']) {
       const dir = path.join(work, tier)
-      fs.cpSync(path.join(FIX, 'tier' + tier.slice(1)), dir, { recursive: true })
+      copyTree(path.join(FIX, 'tier' + tier.slice(1)), dir)
       const now = spec.tiers[tier].now
       clock = now
       const rows = core.selfExperience.loadAll(dir).filter((r) => !r.sealed)
@@ -230,7 +231,7 @@ async function collect() {
       }
       // 记次：另拷一份库，记完把库里的文件内容也算进来
       const dir2 = path.join(work, tier + '-mark')
-      fs.cpSync(path.join(FIX, 'tier' + tier.slice(1)), dir2, { recursive: true })
+      copyTree(path.join(FIX, 'tier' + tier.slice(1)), dir2)
       for (const { q, ctx } of queries.slice(0, 15)) {
         await rec('mark', () => [
           core.selfExperience.recall(dir2, q, { limit: 2, mark: true }),

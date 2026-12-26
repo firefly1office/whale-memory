@@ -69,7 +69,8 @@ const STALE = new RegExp('^(.+)[.]stale-' + PID + '-' + UUID + '$')
 // 原子写的临时文件：target + '.tmp-' + pid + '-' + randomUUID()（file-lock.js writeFileAtomic；erase、fact-store、想象抽屉的索引、refresh-vectors、tools/migrate-later-events.mjs 写回执用它）
 const TMP_UUID = new RegExp('^(.+)[.]tmp-' + PID + '-' + UUID + '$')
 const TMP_UUID_FILES = new Set(['self-experience.jsonl', 'later-events.jsonl', 'recall-events.jsonl', 'unfinished-events.jsonl',
-  'link-events.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl', 'consolidate-events.jsonl', 'meaning-vectors.v1.jsonl', 'imagined-index.json', 'later-events-migration-receipt.json'])
+  'link-events.jsonl', 'seal-events.jsonl', 'tombstones.jsonl', 'fact-events.jsonl', 'fact-cards.jsonl',
+  'consolidate-events.jsonl', 'meaning-vectors.v1.jsonl', 'imagined-index.json', 'later-events-migration-receipt.json'])
 // 另一种临时文件：file + '.tmp-' + pid + '-' + Math.random().toString(36).slice(2, 8)，后缀 0 到 6 个小写字母数字
 // （self-settings.js；tools/migrate-later-events.mjs、tools/migrate-recall-events.mjs 改这几个文件时）
 const TMP_B36 = new RegExp('^(.+)[.]tmp-' + PID + '-[0-9a-z]{0,6}$')
@@ -92,7 +93,8 @@ const SEAL_BACKUP = new RegExp('^seal-events[.]jsonl[.]backup-' + TOOL_STAMP + '
  */
 export function isLeftoverCopy(name, type) {
   const n = String(name || '')
-  return type === 'file' && (RESIGN_BACKUP.test(n) || ROLLED_BACK.test(n))
+  // 提交后、改名前断电，临时库也可能已经有全部原文。共享索引不存数据页。
+  return type === 'file' && (RESIGN_BACKUP.test(n) || ROLLED_BACK.test(n) || (MIGRATING.test(n) && !n.endsWith('-shm')))
 }
 
 // 名字 + 形状 → { category, what }；type 为 null 时只看名字（给文档和测试用）

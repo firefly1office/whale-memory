@@ -20,6 +20,7 @@
 //
 // 全程只碰系统临时目录里的虚构数据，不读、不写任何真实记忆。
 import fs from 'node:fs'
+import { copyTree } from './lib/copy-tree.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
@@ -285,7 +286,7 @@ function main() {
 
   run('10. 故意截断备份（必须报错，不许静默）', () => {
     const broken = path.join(base, 'broken-backup')
-    fs.cpSync(backupInfo.dir, broken, { recursive: true })
+    copyTree(backupInfo.dir, broken)
     const victimName = 'self-experience.jsonl'
     const victim = path.join(broken, victimName)
     const buf = fs.readFileSync(victim)

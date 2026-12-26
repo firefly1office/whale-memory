@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import { safeRemove, tmpDir } from './_safety.mjs'
 import os from 'node:os'
 import path from 'node:path'
@@ -120,7 +121,7 @@ test('召回能凭后来才明白的词和原文锚找回当时', (t) => {
 test('评测分母取全部用例，故意答错一条就会红', (t) => {
   const copy = tmp(t)
   for (const file of ['packages/core', 'tools/eval-recall.mjs', 'tests/fixtures/recall-cases.json']) {
-    fs.cpSync(path.join(root, file), path.join(copy, file), { recursive: true })
+    copyTree(path.join(root, file), path.join(copy, file))
   }
   const fixtureFile = path.join(copy, 'tests/fixtures/recall-cases.json')
   const fixture = JSON.parse(fs.readFileSync(fixtureFile, 'utf8'))

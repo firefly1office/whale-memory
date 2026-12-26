@@ -2,6 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.49.0] - 2026-12-26
+
+写完先落到磁盘再报成功，几个程序同时写更稳，大库头一次召回少扫几遍日志。照常升级，记忆库不用迁移。
+
+English: writes reach the disk before they report success, several programs can write at once more safely, and the first recall in a large library scans its logs fewer times. Upgrade as usual; nothing has to be migrated.
+
+### Changed — 存和找
+
+- **写完先落盘，再报成功。**经历、后记、想起、关联、封存、撤回、未完事项、章节、没说出口的话和事实都这样。以前程序报了成功，紧接着断电，最后几条还可能丢。上次没落盘的，重试时也会等它落盘；落不了盘就报错，不说成功。撤回会先等撤回记录落盘，再删原文。
+- 后记、未完事项和关联按经历一次归好组，大库头一次召回少扫几遍日志。一次召回记多条想起，只落盘一次。
+
+### Fixed — 几个程序同时用
+
+- **占着锁的程序死了以后，几个程序一起来回收，可能把别人刚拿到的锁搬走。**现在回收也要排队，动手前再核一遍是不是同一把。电脑校时不再把等锁的时间拉长。
+- **别的程序正在写的时候备份，可能打进一份前后对不上的包。**比如撤回只做了一半，或者 JSONL 是新的、SQLite 还是旧的。现在会先等它写完，拷完再核一遍；新包落盘以后才轮换旧备份。导入也先让准备好的副本落盘，再替换原目录。
+- 记忆库正被别的程序占着时，会先等一会儿；等不到就用中英文说清楚「稍后重试」，不再把底层报错原样丢出来。
+- 体检碰到坏行，会提醒先存一份原件、核对备份，不要直接删。以前迁移留下的临时文件里可能还有撤回过的原文，体检和撤回回执会说出来。
+- Windows 上用 Node 22，运维演练和增长基准碰到中文、表情符号的路径会崩溃，已修。
+
+### Known limits — 还没解决
+
+- 正在覆盖导入时去读，有一瞬间可能读成空库；记忆目录是联接时，从联接写入的不一定会等导入。**导入之前先停掉别的程序的读和写。**下一版重做这一块。
+
+English, in short: all event logs are synced before success is reported, and a retry waits for a line an earlier attempt left unsynced. Reclaiming a dead program's lock is now serialized. Exports and backups wait for writers and check again afterwards. `doctor` tells you to keep the original before touching a damaged line. Still open: a read during an overwriting import can briefly see an empty library, and writes through a link may not wait for the import, so stop other programs before importing.
+
 ## [0.48.1] - 2026-12-26
 
 主要是修毛病，照常升级，记忆库不用迁移，算好的向量也接着用。**恢复旧备份时多一道确认**：往默认目录导入，备份里有在另一个默认目录里撤回过、或者还封存着的经历，以前会悄悄变回看得见，现在先停下来问。

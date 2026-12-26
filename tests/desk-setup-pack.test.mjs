@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { spawnSync } from 'node:child_process'
@@ -89,7 +90,7 @@ test('许可文件少了、改了一个字、多出文件、权限丢了、包�
 
 test('仓库里少了许可文件，打不出包', (t) => {
   const copy = path.join(temp(t), 'desk')
-  fs.cpSync(desk, copy, { recursive: true, filter: (f) => !/node_modules|electron|examples/.test(path.relative(desk, f)) })
+  copyTree(desk, copy, (f) => !/node_modules|electron|examples/.test(path.relative(desk, f)))
   assert.ok(packSetup(copy).bytes.equals(packSetup().bytes))
   fs.rmSync(path.join(copy, 'NOTICE'))
   assert.throws(() => packSetup(copy), /ENOENT.*NOTICE/)

@@ -14,7 +14,7 @@ const REPO = path.resolve(import.meta.dirname, '..')
 const TOOL = path.join(REPO, 'tools/bench-growth.mjs')
 
 test('N2：bench-growth 两档冒烟——JSON 结构齐、条数对、拐点有结论、写入真走 addExperience', (t) => {
-  const base = tmpDir('wm-n2-growth-')
+  const base = tmpDir('增长 基准 🚲 e\u0301-')
   t.after(() => safeRemove(base))
   const out = path.join(base, 'growth.json')
   const res = spawnSync(process.execPath, [TOOL, '--steps=200,600', '--samples=3', '--dir=' + path.join(base, 'bench'), '--json', '--out=' + out], {
@@ -57,6 +57,7 @@ test('N2：bench-growth 两档冒烟——JSON 结构齐、条数对、拐点有
 
   // 增长确实落在同一个目录里（不重建）：第二档的条数是第一档的 3 倍，文件只有一个
   const mem = path.join(path.join(base, 'bench'), 'mem')
+  assert.equal(report.dir, mem)
   assert.equal(fs.existsSync(path.join(mem, 'self-experience.jsonl')), true)
   assert.equal(fs.readFileSync(path.join(mem, 'self-experience.jsonl'), 'utf8').split('\n').filter((l) => l.trim()).length, 600)
 })

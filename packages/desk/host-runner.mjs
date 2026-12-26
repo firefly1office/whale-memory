@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { installCandidate, PLUGIN_ID } from './install-candidate.mjs'
+import { copyDirectory, installCandidate, PLUGIN_ID } from './install-candidate.mjs'
 
 const id = PLUGIN_ID
 const args = process.argv.slice(2)
@@ -27,8 +27,8 @@ function prepareFiles() {
   const hostApp = path.join(rootDir, 'host-app')
   if (!fs.existsSync(hostApp)) {
     fs.mkdirSync(hostApp, { recursive: true })
-    fs.cpSync(path.join(hostAppSource, 'src'), path.join(hostApp, 'src'), { recursive: true })
-    fs.cpSync(path.join(hostAppSource, 'bundled'), path.join(hostApp, 'bundled'), { recursive: true })
+    copyDirectory(path.join(hostAppSource, 'src'), path.join(hostApp, 'src'))
+    copyDirectory(path.join(hostAppSource, 'bundled'), path.join(hostApp, 'bundled'))
     fs.copyFileSync(path.join(hostAppSource, 'package.json'), path.join(hostApp, 'package.json'))
     fs.mkdirSync(path.join(hostApp, 'bundled', 'telemetry'), { recursive: true })
     fs.writeFileSync(path.join(hostApp, 'bundled', 'telemetry', 'service.js'), `

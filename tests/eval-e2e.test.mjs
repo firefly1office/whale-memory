@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import http from 'node:http'
 import os from 'node:os'
 import { spawnSync } from 'node:child_process'
@@ -304,7 +305,7 @@ test('run：作答、判卷逐题落盘（请求哈希、回答、usage、判卷
   // verify：自己的目录全对上；改一个回答，判卷哈希就对不上
   assert.equal(await main(['verify', '--dataset=longmemeval', `--data=${lme}`, `--materials=${mat}`, `--answers=${out}`, '--answer-model=fake-answer', '--judge-model=fake-judge'], {}, { log: quiet }), 0)
   const tampered = path.join(dir, 'tampered')
-  fs.cpSync(out, tampered, { recursive: true })
+  copyTree(out, tampered)
   const rows = readRows(path.join(tampered, 'answers.jsonl'))
   rows[0].hypothesis += ' (edited)'
   fs.writeFileSync(path.join(tampered, 'answers.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
@@ -494,7 +495,7 @@ test('score、verify：缺题不通过（score 可显式 --allow-missing）；�
   assert.equal(await main(['run', '--dataset=longmemeval', `--data=${lme}`, `--materials=${mat}`, `--out=${out}`, '--name=m', '--repeat=1'], envFor(fake.baseUrl), { log: quiet }), 0)
   const variant = (name, file, edit) => {
     const d = path.join(dir, name)
-    fs.cpSync(out, d, { recursive: true })
+    copyTree(out, d)
     const f = path.join(d, file)
     if (edit === null) fs.rmSync(f)
     else fs.writeFileSync(f, edit(readRows(f)).map((r) => JSON.stringify(r)).join('\n') + '\n')

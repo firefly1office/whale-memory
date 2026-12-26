@@ -84,6 +84,10 @@ recall(dir, '海边', { backend: 'sqlite', limit: 3 })
 
 目录里既没有库、也没有任何 JSONL 数据时，如实返回空数组。读路径不会顺手建库。sqlite 的新鲜度核对、读记录、读事件在同一个只读事务里完成。
 
+默认读取 JSONL 时，若目录里有 SQLite，核对封存历史会短暂等待数据库解锁。仍然忙时抛 `STORE_BUSY`，请稍后重试。核对失败时不返回正文。
+
+When the JSONL reader checks seal history against SQLite, it waits briefly for a busy database. Retry later on `STORE_BUSY`. Failed checks return no text.
+
 ### 默认展示的一致读
 
 `loadAll`、事件、事实、召回、醒来、书、分层视图等默认展示读取，在读前、读后核 `self-experience.jsonl`、`tombstones.jsonl`、`seal-events.jsonl` 的完整版本键。变化就整次重算一次，再变抛 `MEMORY_CHANGED`。经历文件同一个 ino 真正变长算追加，不算变化；同长度原地改写、换文件、变短，以及墓碑或封存日志变化，都要重算或报错。
@@ -109,7 +113,7 @@ recall(dir, '码头', { backend: 'sqlite', mark: true })                        
 - **库内写入是一个事务。** 记录、事件和 `sources` 刷新一起提交；这不回滚已经写成的 JSONL。
 - **先对账再写。** 库没迁移、表不全、JSONL 迁移后又变过，都直接拒绝（`STORAGE_NOT_MIGRATED`、`STORAGE_INCOMPLETE`、`STORAGE_STALE`），JSONL 也不写。
 - **封存的重复动作**（已封存又封存、没封存却解封）仍返回 `noop: true`，不写第二条。
-- `markRecalled` 遇到不存在或已封存的经历会抛 `EXPERIENCE_NOT_FOUND`。召回和记想起之间可能发生封存，宿主要处理这个错误。返回 `false` 表示没记上。
+- `markRecalled` 遇到不存在或已封存的经历会抛 `EXPERIENCE_NOT_FOUND`。召回和记想起之间可能发生封存，宿主要处理这个错误。返回 `false` 表示没记上。单独调用 `markRecalled` 遇到 `LOCK_TIMEOUT` 或 `STORE_BUSY` 可稍后重试。带 `mark: true` 的 `recall` 在记想起时等不到锁，仍返回召回结果，次数不增加。
 - **库被别的写者锁住时**，会等 5 秒（`busy_timeout`），再重试 3 次，仍然锁不上就报 `STORE_BUSY`。
 
 ### 封存历史核对与修复工具

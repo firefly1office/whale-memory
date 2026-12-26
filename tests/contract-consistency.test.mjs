@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import os from 'node:os'
 import path from 'node:path'
 import { inspect } from 'node:util'
@@ -122,7 +123,7 @@ function fixture(t, { long = false, chatKey = '', onlyTarget = false } = {}) {
 
 function cloneFixture(t, source) {
   const { root } = tempRoot(t)
-  fs.cpSync(source.root, root, { recursive: true })
+  copyTree(source.root, root)
   return {
     ...source, root, data: root, dir: path.join(root, 'plugin-data', 'biomimetic-memory'),
     modelRequests: [], cue: undefined, actionLog: undefined

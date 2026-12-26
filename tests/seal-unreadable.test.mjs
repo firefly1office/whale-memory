@@ -6,6 +6,7 @@
 // seal-events.jsonl 是个目录，读它必然报错（并不是 ENOENT）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import test from 'node:test'
 
@@ -45,7 +46,7 @@ test('自动展示宁可为空：醒来块不把经历露出来；显式导出�
   const dataDir = tmpDir('seal-display-')
   const memDir = path.join(dataDir, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(memDir, { recursive: true })
-  fs.cpSync(dir, memDir, { recursive: true })
+  copyTree(dir, memDir)
 
   const wake = buildWakingBlock(dataDir, 'private:fixture-owner')
   assert.equal(wake, '', '醒来块应为空')
@@ -66,7 +67,7 @@ test('日志可读但坏了一行：封存状态未知，默认展示也要挡�
   const dataDir = tmpDir('seal-corrupt-display-')
   const memDir = path.join(dataDir, 'plugin-data', 'biomimetic-memory')
   fs.mkdirSync(memDir, { recursive: true })
-  fs.cpSync(dir, memDir, { recursive: true })
+  copyTree(dir, memDir)
   assert.equal(buildWakingBlock(dataDir, 'private:fixture-owner'), '')
 
   // 封存/解封本身还能工作：坏行不该把写入口也堵死，诊断工具需要看到 bad 计数。

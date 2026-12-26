@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import { spawnSync } from 'node:child_process'
@@ -201,7 +202,7 @@ test('本机 HTTP 服务自报的名字没有跟着改：接它的程序可能�
 
 test('只拷走 packages/core 用的（Docker 镜像就是这样），旧路径也能跑', (t) => {
   const base = tmp(t), copy = path.join(base, 'app', 'packages', 'core')
-  fs.cpSync(path.join(root, 'packages', 'core'), copy, { recursive: true })
+  copyTree(path.join(root, 'packages', 'core'), copy)
   for (const [before] of OLD_FILES) if (before.startsWith('packages/core/')) {
     const r = run(base, [path.join(base, 'app', before), '--help'])
     assert.equal(r.status, 0, before + '\n' + r.said); assert.equal(r.err, ''); assert.ok(r.out.length > 100)

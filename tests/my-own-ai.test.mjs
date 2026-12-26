@@ -3,6 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { copyTree } from '../tools/lib/copy-tree.mjs'
 import http from 'node:http'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -228,7 +229,7 @@ for (const lang of LANGS) {
       assert.match(screen, why)
     }
     await refused(restore.at(-1), /Not a then-later export directory/) // 没按 Tab 就回车
-    fs.cpSync(path.join(backups, name), path.join(there, 'half'), { recursive: true })
+    copyTree(path.join(backups, name), path.join(there, 'half'))
     fs.unlinkSync(path.join(there, 'half', 'later-events.jsonl'))
     await refused('half', /WRITE_FAILED[\s\S]*File missing from export/)
     assert.ok(!fs.existsSync(path.join(there, 'data')), '没拷全的备份不该留下半份记忆')
@@ -237,7 +238,7 @@ for (const lang of LANGS) {
 
     // 真的换电脑：备份跟程序放在一起，只写它的名字
     const moved = add('new computer')
-    fs.cpSync(path.join(backups, name), path.join(moved, name), { recursive: true })
+    copyTree(path.join(backups, name), path.join(moved, name))
     const [, short] = read(doc).match(/`node (my-ai\.mjs import --from memory-backup-)`/)
     good(await run(moved, (short + name.slice('memory-backup-'.length)).split(' ')))
 

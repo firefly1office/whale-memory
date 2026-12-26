@@ -4,6 +4,7 @@
 import { clipText } from './text-boundary.js'
 import fs from 'node:fs'
 import path from 'node:path'
+import { appendLog, syncLog } from './append-line.js'
 import { withFileLock, withWriteLock } from './file-lock.js'
 import { before } from './as-of.js'
 import { buildIdentityTable, sealState } from './identity.js'
@@ -36,19 +37,7 @@ export function appendRow(memDir, row, opts = {}) {
 
 // 调用前必须已经持有锁
 function appendUnlocked(memDir, row) {
-  const file = eventsFile(memDir)
-  let prefix = ''
-  try {
-    const st = fs.statSync(file)
-    if (st.size) {
-      const fd = fs.openSync(file, 'r')
-      const buf = Buffer.alloc(1)
-      fs.readSync(fd, buf, 0, 1, st.size - 1)
-      fs.closeSync(fd)
-      if (buf[0] !== 10) prefix = '\n'
-    }
-  } catch { }
-  fs.appendFileSync(file, prefix + JSON.stringify(row) + '\n', 'utf8')
+  appendLog(eventsFile(memDir), JSON.stringify(row) + '\n', { atomic: true })
   return row
 }
 
@@ -66,7 +55,10 @@ function decideWithTable(memDir, { id, action, note = '', dryRun = false, table,
     const state = sealState(table, lastActions(all))
     const target = identity || table.byCur.get(id)
     const decision = action === 'seal' ? state.sealDecision(target) : state.unsealDecision(target)
-    if (!all.bad && decision.noop) return { row: decision.row, noop: true }
+    if (!all.bad && decision.noop) {
+      if (!dryRun && all.rows.length) syncLog(eventsFile(memDir))
+      return { row: decision.row, noop: true }
+    }
     if (dryRun) return { row: null, noop: false }
     return { row: appendUnlocked(memDir, makeRow({ id, action, note })), noop: false }
   }
