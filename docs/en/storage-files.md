@@ -235,7 +235,7 @@ When importing a backup (`import`, and the import `restore-check` does in a temp
 - nightly review suggestions that involve them (rows in `consolidate-events.jsonl` whose `ids` include any key in the tombstones, even if the experience itself is not in the backup; unparseable rows go too, because nobody can tell whose words they copied);
 - the same experiences and events in `memory.sqlite`. After removing them, it reads the database again to confirm they are gone before installing.
 
-Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were.
+Seal events are kept, as withdrawal itself keeps them (only id, action and reason). Files with nothing to remove are left byte for byte as they were. When import removes rows, it preserves any invalid UTF-8 bytes in the remaining records and events for inspection and repair.
 
 What counts as withdrawn (judged over the JSONL files and the database together; a row present in both counts once): an experience counts only when both hold:
 

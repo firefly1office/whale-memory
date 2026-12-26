@@ -212,7 +212,7 @@ export function restoreCheck({ from, data = '' }) {
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'then-later-restore-check-'))
   try {
-    // 看包里的，不看恢复出来的：导入按墓碑剔行时会把文件重写一遍，坏字节在那一步就变成合法的「�」，断了的半行也补上了换行
+    // 导入按墓碑剔行后行号可能变了，定位损坏要看包里的原文件。
     let torn = tornTails(from)
     const damaged = damagedLines(from, torn)
     checkContent('文件内容', damaged, () => damagedLines(origMem))

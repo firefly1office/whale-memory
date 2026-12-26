@@ -7,6 +7,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import crypto from 'node:crypto'
+import { isUtf8 } from 'node:buffer'
+import { lineSplitter } from './jsonl-stream.js'
 import { loadAll } from './self-experience.js'
 import { writeFileAtomic, fsyncDir, withOuterWriteLock } from './file-lock.js'
 import { conflictMessage, IMPORT_JOURNAL_FORMAT, importJournalPath, readImportJournal, journalArtifacts, scanInterruptedSiblings, interruption } from './import-state.js'
@@ -315,17 +317,24 @@ function sleepBlocking(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
-// 读一个 JSONL：只留非空行，每行带原文（墓碑哈希核对、原样写回都用它）和解析结果（解析不了是 null）
+// 墓碑和归属仍按原来的文本核对。坏字节一经解码就变成了「�」，写回只能用原来的字节。
 function readEntries(file) {
-  return fs.readFileSync(file, 'utf8').split('\n').filter((line) => line.trim()).map((text) => {
+  const buf = fs.readFileSync(file)
+  const keepBytes = !isUtf8(buf)
+  const entries = []
+  const split = lineSplitter((text, offset, length) => {
+    if (!text.trim()) return
     let row = null
     try { row = JSON.parse(text) } catch { row = null }
-    return { text, row }
+    entries.push({ text, row, bytes: keepBytes ? buf.subarray(offset, offset + length + 1) : null })
   })
+  split.push(buf, 0)
+  split.end()
+  return entries
 }
 
-// 原样写回留下的行（每行的原文不动，包括行尾的 \r）
 function writeEntries(file, entries) {
+  if (entries[0]?.bytes) return fs.writeFileSync(file, Buffer.concat(entries.map((e) => e.bytes)))
   fs.writeFileSync(file, entries.map((e) => e.text).join('\n') + (entries.length ? '\n' : ''), 'utf8')
 }
 

@@ -522,20 +522,33 @@ test('经历文件末尾断了半行，事件指着的经历都在、或者是�
   assert.match(check(r, TAIL).detail, /^self-experience[.]jsonl 前面 1 行都好，最后一行没写完。先看更早的备份里这个文件.*没存成/)
 })
 
-test('坏字节和撤回撞在一起：导入会把剔过的文件重写一遍，坏字节变成合法的「�」，照样要查得出来', (t) => {
+test('导入按墓碑剔行：剩下的经历和后记保留坏字节，演练仍能定位', (t) => {
   const { mem, out } = seedAll(t)
   // 备份里还有一条撤回过的（被别的工具恢复回来过）：恢复时会剔，经历文件整份重写
   const row = JSON.stringify({ id: 'exp_back', at: '2026-12-20T00:00:00.000Z', day: '2026-12-20', then: { text: '又回来了的一条' }, author: 'self', source: 'own-time' })
   fs.appendFileSync(path.join(mem, 'self-experience.jsonl'), row + '\n')
   fs.appendFileSync(path.join(mem, 'tombstones.jsonl'), line({ v: 1, id: 'exp_back', at: '2026-12-21T00:00:00.000Z', reason: '不要了', actor: 'self', hash: crypto.createHash('sha256').update(row).digest('hex') }))
-  spoil(path.join(mem, 'self-experience.jsonl'))
+  const records = path.join(mem, 'self-experience.jsonl')
+  spoil(records)
+  const kept = fs.readFileSync(records)
+  const later = path.join(mem, 'later-events.jsonl')
+  spoil(later)
+  const note = fs.readFileSync(later).subarray(0, -1)
+  const gone = { id: 'exp_back', at: '2026-12-21T00:00:00.000Z', day: '2026-12-21', thought: '应该一并剔掉' }
+  fs.writeFileSync(later, Buffer.concat([Buffer.from(JSON.stringify(gone) + '\r\n'), note]))
   const pkg = archive.exportArchive(mem, out, { name: 'pkg' }).dir
   const target = path.join(tmp(t), 'mem')
-  assert.equal(archive.importArchive(pkg, target).purged['self-experience.jsonl'], 1, '这一条真的剔了')
-  assert.equal(fs.readFileSync(path.join(target, 'self-experience.jsonl')).includes(0xff), false, '恢复出来的已经看不出坏过')
+  const { purged } = archive.importArchive(pkg, target)
+  assert.equal(purged['self-experience.jsonl'], 1)
+  assert.equal(purged['later-events.jsonl'], 1)
+  const restored = fs.readFileSync(path.join(target, 'self-experience.jsonl'))
+  assert.ok(restored.includes(0xff), '经历里的坏字节不应变成 �')
+  assert.deepEqual(restored, kept.subarray(0, kept.indexOf(row)))
+  assert.deepEqual(fs.readFileSync(path.join(target, 'later-events.jsonl')), note)
   const r = restoreCheck({ from: pkg })
   assert.equal(r.verdict, '不可恢复', brief(r))
   assert.match(check(r, '文件内容').detail, /self-experience[.]jsonl 第 1 行有坏字节/)
+  assert.match(check(r, '文件内容').detail, /later-events[.]jsonl 第 2 行有坏字节/)
 })
 
 test('好的备份不许误报：换行、BOM、少见的字、你自己放的文件、空目录', (t) => {
