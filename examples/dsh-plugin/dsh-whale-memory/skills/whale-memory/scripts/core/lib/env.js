@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { importInterrupted } from './import-state.js'
-import { classifyEntry } from './storage-files.js'
+import { storageEntry } from './storage-entries.js'
 
 const NOW = 'THEN_LATER_'
 const BEFORE = 'WHALE_'
@@ -60,7 +60,7 @@ function memoriesIn(dir) {
       if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return 'no'
       throw error
     }
-    const files = entries.filter((e) => classifyEntry(e.name, e.isSymbolicLink() ? 'link' : e.isDirectory() ? 'dir' : 'file')?.category === 'memory').map((e) => path.join(library, e.name))
+    const files = entries.filter((e) => storageEntry(library, e).hit?.category === 'memory').map((e) => path.join(library, e.name))
     if (files.some((file) => fs.statSync(file, { throwIfNoEntry: false })?.size > 0)) return 'yes'
     return files.some(dangling) ? 'unclear' : 'no'
   } catch { return 'unclear' }

@@ -82,6 +82,8 @@ Take care with the data directory. If `THEN_LATER_DATA_DIR` and `WHALE_DATA_DIR`
 
 ### Where the memories live
 
+The library checks whether the disk can open the standard filename. On a case-insensitive disk, for example, `SELF-EXPERIENCE.JSONL` in the old directory counts as memory.
+
 There is no need to move them. If you do want them in the new default place, `~/.then-later/data`, follow [Moving](storage-files.md#moving): stop every program that uses them, copy the whole `data` folder over, and start again. When both places hold memories, the new one is used, and the MCP server says at startup that the old one is not.
 
 Before you move, upgrade every program that uses them. One that has not been upgraded does not know the new place and keeps writing to the old one.
